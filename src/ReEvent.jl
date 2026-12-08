@@ -12,13 +12,14 @@ include("WAVEGEM.jl")
 import .WAVEGEM
 include("func/text_process.jl"); include("func/signal_processing.jl")
 include("func/peak_detect.jl");  include("func/runge_kutta.jl")
-include("func/fugees.jl");  include("func/directories.jl")
+include("func/fugees.jl");       include("func/directories.jl")
 include("func/wave_theory.jl");  include("func/jonswap.jl")
+include("func/event_proc.jl")
 
 #############################################################################################
 # Global variables
 ρ, g, _, d, _, _, γ, fcut = WAVEGEM.GlobInp0
-_, case_id, _, _, _, _, _, _, Decpath,_,_,_,_, OFASTpath = WAVEGEM.GlobPaths
+_, case_id, _, _, _, _, _, _, Decpath,_,_,postOFpath,_, OFASTpath = WAVEGEM.GlobPaths
 T₀ₛ, T₀ₕ, T₀ₚ = WAVEGEM.FOWT[:]
 CET, evID = WAVEGEM.CET, WAVEGEM.evID
 prop = WAVEGEM.Mprop
@@ -45,6 +46,7 @@ fid = joinpath(Eventpath,"event_lin") # Event filename of 1st order elevation
 fid_pEWG = joinpath(GRrespath,"EWG_norm_pars")
 fid_pG = joinpath(GRrespath,"G_pars")
 
+
 if !isdir(ReEvpath)
     mkdir(ReEvpath)
 end
@@ -54,13 +56,14 @@ cont = parse_fxw(fid, 0)
 tᵢ = (cont[:,1] .- cont[1,1])   # Event time vector
 ηᵢ = cont[:,2]      # Surface elevation
 
-## Shift zero time at highest peak
-ηHP = findmax(ηᵢ)[1]   # η = η ./ ηHP
+# ## Shift zero time at highest peak
+ηHP = findmax(ηᵢ)[1]   
 iHP = findmax(ηᵢ)[2]
 t₀ = tᵢ[iHP]
+
 tᵢ = tᵢ .- t₀
 
-Tₑ = nextpow(2,tᵢ[end]+2*t₀)    # Maximum period / Return period
+Tₑ = nextpow(2,tᵢ[end]-tᵢ[1])    # Maximum period / Return period
 tₑ = Tₑ    # [s] Simulation duration
 Nₛ = Int(tₑ/2)  # No of frequency components
 df = 1/tₑ       # Frequency resolution
@@ -74,6 +77,7 @@ lenT = length(t̅ᶜ)
 
 cont = parse_fxw(fid_pG, 1)     # Read event and GR parameters
 Hₛ, Tₚ, Ω = cont[1:3]
+# t̅ᶜ .-= tᶜₛ/Tₚ
 
 # Read event parameters from file
 fpar = joinpath(Eventpath,"ev_pars")
@@ -103,6 +107,8 @@ t = zeros(Float64,Nₜ)
 # t₀ = t[end]/2
 # t₀ = 2^6
 t = t .- (Tₑ-tᵢ[end]-t₀)
+# t = t .- (Tₑ - tᵢ[end])
+# t = t .- (Tₑ - (tᵢ[end]-tᵢ[1]))/2 .- t₀ 
 
 # Re-sampling event
 itp_ηᵢ = interpolate(tᵢ, ηᵢ, BSplineOrder(4))

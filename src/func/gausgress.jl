@@ -1,0 +1,201 @@
+## Define the Elementary Gaussian model function
+function gauss_envelope(t, a, tᶜ, T)
+    g = a * exp.(-((t.-tᶜ)/T).^2)
+
+    return g
+end
+
+# Define the Gaussian model function
+function gauss_fun(t, a, tᶜ, T)
+    N = length(tᶜ)
+    G = sum(gauss_envelope(t, a[n], tᶜ[n], T[n]) for n in 1:N)
+
+    return G
+end
+
+function dGdT(t, a, tᶜ, T)
+    N = length(tᶜ)
+    dGdT = [-2 * (t.-tᶜ[n]).^2 / T[n].^3 .* gauss_envelope(t, a[n], tᶜ[n], T[n]) for n ∈ 1:N]
+
+    return dGdT
+end
+
+function dTdτ(τ,T, t, A, tᶜ,u, dt)
+    N = length(tᶜ)
+    Gder = dGdT(t, A, tᶜ, T)
+    I = [(gauss_fun(t, A, tᶜ, T) - u).*Gder[n] for n ∈ 1:N]
+    dTdτ = [sum(I[n]*dt) for n ∈ 1:N]
+    return dTdτ
+end 
+
+function fcsd_wg(fⱼ, Sⱼ, t, Aₒ, tᶜ, ξ)
+    Nₛ = length(fⱼ)
+    M = length(t)
+
+    ωⱼ = 2π * fⱼ
+    dfⱼ = abs(fⱼ[end]-fⱼ[1])/(Nₛ-1)
+    η̂ = zeros(Float64,Nₛ)
+
+    # Random.seed!(Int.(round.(rand()*1000)))
+    # distr = Rayleigh(1) # Rayleigh distribution with unit scale (i.e. Rayleigh(1))
+    # ξ = π/2 * rand(Uniform(-1,1))
+    # α = rand(distr,Nₛ)
+
+    # Spectrum energy through integration == Variance m₀
+    m₀ = sum(Sⱼ*dfⱼ)
+
+    η = zeros(Float64,M)
+    for n ∈ 1:Nₛ
+        η̂[n] = Aₒ/m₀ * Sⱼ[n]*dfⱼ  
+        for m ∈ 1:M
+        η[m] = η[m] + η̂[n] * cos(-ωⱼ[n]*(t[m].- tᶜ) + ξ)
+        # η[m] = η[m] + α[n] * η̂[n] * cos(-ωⱼ[n]*(t[m].-tᶜ)+ξ)
+        end
+    end
+
+    return η, η̂
+end
+
+function recon(prop, A̅ₒ, t̅ᶜ, T̅ₒ, β̃, Hₛ, Tₚ, Ω, t)
+    ωₚ = 2π/Tₚ
+    # Gaussian EWG envelope
+    gₙ = gauss_envelope(t, A̅ₒ*Hₛ, t̅ᶜ*Tₚ, T̅ₒ*Tₚ)
+
+    # Propagated EWG
+    if prop == 0
+        # Focused WG (FWG)
+        ηᶜ = exp.(-1im * Ω*ωₚ * t)
+        # ηᶜ,_,_ = wave_group(1,2π/ω₁,1,2π/ω₂,d,t,0, 0)
+        # ηᶜ,_ = wave_group(1,Tₚ,1,2π/(Ω*ωₚ),d,t,0, 0)
+        FR, MAG, ang, df,_ = one_side_asp(real(gₙ.*ηᶜ),t)
+        Sᵥ = 0.5/df .* MAG.^2
+        ηₙ = fcsd_wg(FR, Sᵥ, t, A̅ₒ*Hₛ, t̅ᶜ*Tₚ, β̃)
+    elseif prop == 1
+        # Direct Amplitude Modulation (DAM) 
+        ηᶜ = exp.(-1im * Ω*ωₚ* t)
+        # ηᶜ = exp.(-1im * (Ω*ωₚ .+ ωg[n]/2/π*sin.(ωg[n]*t.+π/2)) .* t)
+        ηₙ = gₙ .* ηᶜ
+        FR, MAG, ang, df,_ = one_side_asp(real(ηₙ) ,t)
+    elseif prop == 2
+        # Double Amplitude Modulation (2AM)
+        ηᶜ,_,_ = wave_group(1,Tₚ,1,2π/(Ω*ωₚ),d,t,0, 0)
+        ηₙ = gₙ .* ηᶜ
+        FR, MAG, ang, df,_ = one_side_asp(real(ηₙ) ,t)
+    else
+        # Alternative 2AM
+        ηᶜ,Tᵍ,Tʷ = wave_group(1,2π/ω₁,1,2π/ω₂,d,t,t̅ᶜ*Tₚ, 0)
+        ηₙ = gₙ .* ηᶜ
+        FR, MAG, ang, df,_ = one_side_asp(real(ηₙ) ,t)
+    end
+
+    Nₜ = length(t)
+
+    for i ∈ 1:Nₜ
+        if abs(ηₙ[i]) < 1e-6
+            ηₙ[i] = 0
+        end
+    end    
+
+    return gₙ, ηᶜ, ηₙ, FR, MAG
+end
+
+function dϕdτ(ϕ, τ, dτ, t, η, A, tᶜ, T)
+    # Compute the focused wave group
+    gₙ = gauss_envelope(t, A, tᶜ, T)
+    ηᶜ = gₙ.*η
+    FR, MAG, ang, df,_ = one_side_asp(ηᶜ,t)
+    Sᵥ = 0.5/df .* MAG.^2
+    ηₙ, η̂ = fcsd_wg(FR, Sᵥ, t, A, tᶜ, ϕ)
+
+    # Compute the derivative of ηₙ with respect to ϕ
+    Nₛ = length(FR)
+    dηdϕ = sum(η̂[m] * sin.(-2π*FR[m] * (t .- tᶜ) .+ ϕ) for m in 1:Nₛ)
+
+    # Compute dϕ/dτ
+    dϕdτ = -sum((ηₙ .- ηᶜ) .* dηdϕ) * dτ
+
+    return dϕdτ
+end
+
+function dCSdϕ(ϕ, τ, dτ, t, η, A, tᶜ, T)
+    # Compute the focused wave group
+    gₙ = gauss_envelope(t, 1, tᶜ, T)
+    ηᶜ = gₙ.*η
+    FR, MAG, ang, df,_ = one_side_asp(ηᶜ,t)
+    FRₚ = FR[findmax(MAG)[2]]
+    ω̃ₙ = 2π*FRₚ 
+    ηᶜₙ = exp.(-1im * ω̃ₙ * t)
+    gₙ = gauss_envelope(t, A, tᶜ, T)
+    FR, MAG, ang, df,_ = one_side_asp(real(gₙ.*ηᶜₙ),t)
+    ηₙ, η̂ = fcsd_wg(FR, MAG, t, A, tᶜ, ϕ)
+
+    # Compute the derivative of ηₙ with respect to ϕ
+    Nₛ = length(FR)
+    dηdϕ = sum(η̂[m] * sin.(-2π*FR[m] * (t .- tᶜ) .+ ϕ) for m in 1:Nₛ)
+
+    # Compute the norms
+    N_n = sqrt(sum(ηₙ.^2))
+    N_c = sqrt(sum(ηᶜ.^2))
+
+    # Compute the dot products
+    dot_ηn_ηc = sum(ηₙ .* ηᶜ) * dτ
+    dot_dηdϕ_ηc = sum(dηdϕ .* ηᶜ) * dτ
+    dot_ηn_dηdϕ = sum(ηₙ .* dηdϕ) * dτ
+
+    # Compute the cosine similarity
+    CS = dot_ηn_ηc / (N_n * N_c)
+
+    # Compute the derivative of CS with respect to ϕ
+    dCSdϕ = -((dot_dηdϕ_ηc / (N_n * N_c)) - CS * (dot_ηn_dηdϕ / N_n^2))
+
+    return dCSdϕ
+end
+
+function regress_gauss_fun(t,u,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ)
+    # Regression of a curve using a sum of Gaussian functions: G=∑gₙ, gₙ=aₙ exp(-((t-tᶜₙ)/Tₙ)²)
+    # Required inputs:
+    #   u=u(t), t: vectors of independent and dependent variables 
+    #   MinPeakVal, MinPeakDist: thresholds for peak detection
+    #   ϵ,Nτ,dτ,Tlb,Tub: Runge-Kutta solution parameters = accuracy, max. No of iterations, step of fictitious time, constraints for T
+
+    # Initialise parameter vectors
+    Ø = Array{Float64}(undef,0)
+    Tₒ, Aₒ, tᶜₒ = [Ø[:] for _ = 1:3]
+    i⁺ₒ = Array{Int64}(undef,0)
+    N = length(tᶜ) 
+
+    # Definition of the ODE's dLₘ 
+    τ = zeros(Float64,Nτ)
+    [τ[i] = (i-1)*dτ for i ∈ 2:Nτ]
+    println("τₑ = ", τ[end])
+    fun(τ,T) = dTdτ(τ,T, t, A, tᶜ,u, dτ)
+
+    # Solve optimization problem
+    Tₒₚₜ = RK4_nln_sys(τ,T,fun,Tlb,Tub,ϵ)
+
+    # Optimal values
+    pltCONV = plot(palette=:darkrainbow)
+
+    for n ∈ 1:N
+        plot!(pltCONV, Tₒₚₜ[2][:,n],xlab = "Iteration",  ylab = L"T_n^i [s]", xscale=:log10,
+                lab = latexstring("T_{$(n)}"), lw=2, legend=:outerright, legendcolumns=1)
+
+        if Tₒₚₜ[1][n] > Tcut
+            push!(Tₒ, Tₒₚₜ[1][n])
+            push!(Aₒ, A[n])
+            push!(tᶜₒ, tᶜ[n])
+            push!(i⁺ₒ,i⁺[n])
+        end
+    end
+
+    Lᵢₜₑᵣ = length(Tₒₚₜ[2][:,1])
+    plot!(pltCONV,xlim=(1e1,ceil(Lᵢₜₑᵣ/1e3)*1e3))
+
+    # Resulting Gaussian approximation of the envelope
+    G = gauss_fun(t, Aₒ, tᶜₒ, Tₒ)
+
+    Tₒₚₜ = nothing  # Explicitly clear the large object
+    GC.gc()          # Force garbage collection
+
+    return Tₒ, Aₒ, tᶜₒ, i⁺ₒ, G, Lᵢₜₑᵣ, pltCONV
+end

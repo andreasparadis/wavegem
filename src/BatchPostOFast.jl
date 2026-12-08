@@ -1,0 +1,360 @@
+using Plots, PGFPlotsX, LaTeXStrings, DelimitedFiles, Dates, LinearAlgebra
+using FFTW, DSP, BSplineKit
+using Statistics, StatsBase, StatsPlots, Distributions 
+using HypothesisTests, Optim, ExtremeStats, InformationMeasures
+using SQLite, DataFrames
+
+# Include necessary scripts for functions
+include("func/openfast.jl")
+include("func/signal_processing.jl")
+include("func/text_process.jl")
+include("func/peak_detect.jl")
+include("func/jonswap.jl")
+include("func/event_proc.jl")
+include("func/stat_process.jl")
+include("func/directories.jl")
+include("func/SQLiteQueries.jl")
+include("func/wave_theory.jl")
+
+import ColorSchemes.darkrainbow
+cb = darkrainbow
+
+# Plots backend
+# gr(fontfamily = "Computer Modern", titlefont = (11, "New Century Schoolbook Bold"))
+push!(PGFPlotsX.CUSTOM_PREAMBLE, "\\usepackage{amsmath}")
+pgfplotsx()
+
+# Set global defaults for PGFPlotsX
+default(
+    # size = (500, 400),
+    titlefontsize = 16,
+    guidefontsize = 14,
+    tickfontsize = 14,
+    legendfontsize = 12,
+    legend_position = :topright,
+    fontfamily = "serif"
+)
+
+#############################################################################################
+# INPUT
+const whichFOWT::Int8 = 1   # 1: OC4 semi-sub, 2: Mikes, 3: NREL OC4 semi-sub, 4: IEA Semi-sub
+const d, Ldom::Float64 = 100.0, 2000    # depth [m], Domain length [m]
+
+const pdir::String = "SE" # Parent directory in library folder
+const phi_id::Int8 = 0    # Phase shift for decomposition: 0, 1, 2 , 3 == rand(), +π/2, +π, +3π/2
+const prb_id::Int8 = 4    # ID No of probe from OW3D simulations
+const ρ, g::Float64 = 1025.0, 9.81   # density [kg/m³], gravity [m/s²]
+const fₛ, Tₑ::Float64 = 2^3, 2^5           # Sampling frequency and return period 
+γ = 3.3
+fcut = 17/32
+
+flong = true # Long simulation? Set true or false
+fgamma = false  # DNV calculation of JONSWAP γ?
+CET = 1 
+NoRuns = 20
+
+FOWTs = ("1_OC4Semi","2_Mikes","3_OC4Semi_OG","4_IEA_UMaineSemi")
+Fᵢʳᵉᶠ = (611.389, NaN, 1108.576, 2417.5748)
+T₀ₛ = (102.388, 93.08, 112.191, 133.803)
+
+libpath::String = joinpath(pwd(),"library", pdir) 
+dstr = "d" * string(Int(d)) * "m"  
+
+welch_nseg = nextpow(2,15*fₛ*Tₑ)
+
+cases = ([5.0 8.0], [6.0 8.0], [6.0 10.0], [7.0 10.0], [8.0 10.0], [7.0 12.0], [8.0 12.0])
+# cases = ([5.0 8.0],)
+
+#############################################################################################
+Nc = length(cases)
+
+for i ∈ 1:Nc
+    global Hₛ = cases[i][1]
+    global Tₚ = cases[i][2]
+    if fgamma
+        global γ = DNV_gamma(Hₛ,Tₚ)
+        global fcut = 5/Tₚ      # generation cut-off: 5 × nominal peak frequency
+    end
+
+    case_id = js_case(Hₛ, Tₚ, γ, flong) # Case of JONSWAP realisation
+    case_label = "Hs$(Int(Hₛ))_Tp$(Int(Tₚ))"  
+    ofast_db_path = joinpath(libpath,case_id,dstr,"0",FOWTs[whichFOWT],"OFastResp_$(case_label).db")  # OFastResp db path
+
+    case_str = ""
+    if CET == 1        # Fairlead tension critical event
+        case_str = "MaxFair"
+        varname = raw"\overline{F}^{rms}"
+    elseif CET == 2    # Pitch critical event
+        case_str = "MaxPitch"
+        varname = raw"\overline{\theta}^{rms}"
+    else                # Response to extreme wave event
+        case_str = "MaxWave"
+        varname = raw"\overline{\eta}^{rms}"
+    end
+    figOF = joinpath(libpath,case_id,dstr,"0",FOWTs[whichFOWT])
+
+    dt = 0.0
+    t = Vector{Float64}
+    CaseSurfElev = Vector{Vector{Float64}}()
+    CaseRespVar = Vector{Vector{Float64}}()
+    CaseWave1Elev = Vector{Vector{Float64}}()
+    CaseWave1Elev1 = Vector{Vector{Float64}}()
+    AllCasePlots = Array{Any}(undef,0)
+    CasePlotNames = Array{Any}(undef,0)
+    
+    for run_id ∈ 1:NoRuns
+        # Paths
+        GlobPaths = paths(pdir, run_id, phi_id, prb_id, flong, whichFOWT, Hₛ, Tₚ, Ldom)
+        rundir = GlobPaths[4]
+        Decpath, _, DecFigs, postOFpath, _, OFASTpath = GlobPaths[9:end]
+
+        if !isdir(postOFpath)
+            mkdir(postOFpath)
+            for item in readdir(joinpath(rundir,"0","postOFAST"))
+                if joinpath(rundir,"0","postOFAST", item) != joinpath(postOFpath)
+                    mv(joinpath(rundir,"0","postOFAST", item), joinpath(postOFpath, item); force=true)
+                end
+            end
+        end
+        
+        #############################################################################################
+        # Open and read files
+        ## Full simulation
+        OFASTout = joinpath(postOFpath,"outD_")   # OpenFAST output file
+        cont = parse_fxw(OFASTout, 5)
+        heads = readdlm(joinpath(postOFpath,"dataHdr"))
+
+        ## Surface elevations for comparative plots
+        sefname = joinpath(Decpath,"eta_nln")      # Surface elevation from OW3D (0 phase shift)
+        ηOW3D = parse_fxw(sefname, 0)
+        push!(CaseSurfElev, ηOW3D[:,2])
+
+        #############################################################################################
+        # Assign Variables
+        t, Surge, Heave, Pitch, Wave1Elev, Wave1Elev1, FAIRTEN1, FAIRTEN2 = [cont[:,i] for i = 1:8]
+
+        Nₜ = length(t)       
+        dt = t[2]-t[1]
+
+        #############################################################################################
+        # Critical Event statistics & selection
+        TargetVar = zeros(Float64,Nₜ) # The response variable to be analysed
+
+        if CET == 1        # Fairlead tension critical event
+            if whichFOWT == 4
+                TargetVar[:] = FAIRTEN1[:]
+            else
+                TargetVar[:] = FAIRTEN2[:]
+            end
+        elseif CET == 2    # Pitch critical event
+            TargetVar[:] = Pitch[:]
+        else                # Response to extreme wave event
+            TargetVar[:] = Wave1Elev[:]
+        end
+
+        # Clip initial transient
+        iₜᵣ = Int(round(nextpow(2,T₀ₛ[whichFOWT])/dt))   # Transient range
+        sup_rng = clamp.(TargetVar[1:iₜᵣ], mean(TargetVar)-3*std(TargetVar), mean(TargetVar)+3*std(TargetVar)) # Transient clipped ∈ mean±3*std
+        RespVar = [sup_rng; TargetVar[iₜᵣ+1:end]]  # Signal with suppressed transient
+
+        push!(CaseRespVar, RespVar)
+        push!(CaseWave1Elev, Wave1Elev)
+        push!(CaseWave1Elev1, Wave1Elev1)
+    end
+
+    #############################################################################################
+    # Surface elevations
+    CaseSurfElev = reduce(vcat, CaseSurfElev)   # OCW3D nonlinear
+    CaseWave1Elev = reduce(vcat, CaseWave1Elev) # OpenFAST 1st+2nd-order waves
+    CaseWave1Elev1 = reduce(vcat, CaseWave1Elev1)   # 1st-order component
+    tₜₒₜ = collect(range(0, step=dt, length=length(CaseWave1Elev)))
+
+    elev_src = ("JONSWAP", "Nonlinear","Wave1Elev","Wave1Elev1")
+    surf_elevs = (CaseSurfElev, CaseWave1Elev, CaseWave1Elev1)
+
+    ## Spectral analysis (with Welch's method)
+    _, PSD_nln, _, _, _, Eₛₚ_nln = welch_psd(CaseSurfElev,tₜₒₜ, welch_nseg) 
+    _, PSD_W1E, _, _, _, Eₛₚ_W1E = welch_psd(CaseWave1Elev,tₜₒₜ, welch_nseg) 
+    f_psd, PSD_W1E1, _, _, _, Eₛₚ_W1E1 = welch_psd(CaseWave1Elev1,tₜₒₜ, welch_nseg) 
+
+    f_psd = collect(f_psd)  
+    # Drop the f = 0 bin (jonswap_grid is singular there)
+    i⁺ = findall(f_psd .> 0)
+    f_psd = f_psd[i⁺]
+    PSD_nln, PSD_W1E, PSD_W1E1 = PSD_nln[i⁺], PSD_W1E[i⁺], PSD_W1E1[i⁺]
+    fₚ = f_psd[findmax(PSD_W1E1)[2]]
+    Tₚᴿ = 1/fₚ
+
+    Eₛₚ = [Hₛ^2/16; Eₛₚ_nln; Eₛₚ_W1E; Eₛₚ_W1E1]
+
+    ## Significant wave height (time domain statistical definition)
+    Hₛᴿ = [Hₛ; 4*std(CaseSurfElev); 4*std(CaseWave1Elev); 4*std(CaseWave1Elev1)]
+    ## Significant wave height (time domain 1/3 average definition)
+    H₁₃ = [Hₛ; 0; 0; 0]
+    for i ∈ 1:3
+        H₁₃[i+1], _ = Hs13(surf_elevs[i]; threshold_factor=0.05)
+    end
+    ## Significant wave height (spectral definition)
+    Hₘ₀ = [Hₛ; 4*sqrt(Eₛₚ_nln); 4*sqrt(Eₛₚ_W1E); 4*sqrt(Eₛₚ_W1E1)]
+
+    ϵₛₛ = Hₛᴿ./ Tₚᴿ^2 .* (2π / g)
+    ϵₛₛ[1] =  Hₛ/ Tₚ^2 * (2π / g)
+    ϵₛₛ = round.(ϵₛₛ, digits=5)
+
+    γ_fit = fit_jonswap_gamma(f_psd, PSD_W1E1, Hₘ₀[4], Tₚᴿ; f_range = (0.5 * fₚ, 2.0 * fₚ), weighting = :uniform, γ_bounds = (1.0, 10.0))
+    Sⱼ = jonswap_grid(f_psd, Hₘ₀[4], Tₚᴿ, γ_fit)
+
+    ## Spectral shape: Goda's peakedness Qp and spectral bandwidth ν
+    # Moments over f ≤ fcut (generation cut-off frequency; excludes the high-frequency noise floor)
+    iᵇ = findall(f_psd .<= fcut)
+    fᵇ = f_psd[iᵇ]
+    PSDs = (jonswap_grid(fᵇ, Hₛ, Tₚ, γ), PSD_nln[iᵇ], PSD_W1E[iᵇ], PSD_W1E1[iᵇ])  # nominal JONSWAP first
+    Qₚ = [goda_peakedness(fᵇ, S) for S in PSDs]
+    ν = [spectral_bandwidth(fᵇ, S) for S in PSDs]
+
+    Hₛᴿ = round.(Hₛᴿ, digits=3);    H₁₃ = round.(H₁₃, digits=3);    Hₘ₀ = round.(Hₘ₀, digits=3)   
+    Tₚᴿ = round.(Tₚᴿ, digits=3);    Eₛₚ = round.(Eₛₚ, digits=3);    γ_fit = round(γ_fit, digits=3)
+    Qₚ = round.(Qₚ, digits=3);      ν = round.(ν, digits=3)
+
+    init_ofastresp_db(ofast_db_path)
+    add_inp_sea_state(ofast_db_path, elev_src, Hₛᴿ, Hₘ₀, H₁₃, Tₚ, γ, Tₚᴿ, γ_fit, ϵₛₛ, Eₛₚ, Qₚ, ν)
+
+    ## Plot surface elevation PSDs
+    qᶠ = f_psd./fₚ
+    plt_psds = plot(qᶠ, PSD_nln, lw=2.5, lab="OCW3D NLN", palette=[cb[11];cb[4];cb[8];cb[1]])
+    plot!(qᶠ, PSD_W1E1, lw=2, label = "OpenFAST LIN")
+    plot!(qᶠ, PSD_W1E, lw=1.5, label = "OpenFAST NLN")
+    plot!(qᶠ, Sⱼ, lab="JONSWAP", ls=:dash, lc=:black, lw=1.5)
+    plot!(title = "Surface elevation PSDs", xlab = L"q=f/f_p", ylab = L"S(f) \quad [m^2 s]")
+    plot!(yscale=:log10, legendcolumns=1)
+    plot!(xlim=(0,fcut/fₚ), ylim=(1e-4,1e3), minorgrid=true)
+    push!(AllCasePlots, plt_psds)
+    push!(CasePlotNames, "surf_elev_spectra_$(case_label)")
+
+    #############################################################################################
+    # Response Statistics
+    CaseRespVar = reduce(vcat, CaseRespVar)
+    RefVar = rms(CaseRespVar)   # Reference/normalisation variable 
+
+    ## Find all maxima above a given threshold of the selected response time history
+    RespVar_Peaks, tpeaks, _ = peaks_max_ext(CaseRespVar,tₜₒₜ, rms(CaseRespVar), 0, false)
+    SampVar = RespVar_Peaks./RefVar .- 1   # Sample variable
+    Nₚᵗʰʳ = length(RespVar_Peaks)   # Number of peaks above rms
+
+    # Define empirical quantiles (normalised)
+    Q2 = quantile(SampVar, 0.5);    Q2 = round(Q2, digits=3)
+    Q1 = quantile(SampVar, 0.25);   Q1 = round(Q1, digits=3)
+    Q3 = quantile(SampVar, 0.75);   Q3 = round(Q3, digits=3)
+    Q₉₉ = quantile(SampVar, 0.99);  Q₉₉ = round(Q₉₉, digits=3)   # Empirical 99th percentile 
+    IQR = Q3 - Q1
+    out_ub = Q3 + 1.5 * IQR # Empirical outlier bound based on IQR (normalised)
+    emp_var = round(var(SampVar), digits=3)
+
+    emp_vals = (case_str, "Empirical", Q₉₉, out_ub, Q2, emp_var, round(RefVar, digits=3), Fᵢʳᵉᶠ[whichFOWT], 
+                missing, missing, missing, missing, missing) 
+    add_thres_peaks_dist(ofast_db_path, emp_vals)
+
+    ## Distribution of normalised peaks by the reference value 
+    ### Fit distribution
+    FitFuncs, EmpFuncs, fitted_dist, pars, samp_params, metrics, StatPlots, value_range = dist_fit(SampVar, Weibull, 2^9)
+    # FitFuncs, EmpFuncs, fitted_dist, pars, samp_params, metrics, StatPlots, value_range = dist_fit(SampVar, Exponential, 2^9)
+
+    # Threshold value based on fitted distribution
+    F̅₁ₚ = quantile(fitted_dist, 0.99);  F̅₁ₚ = round(F̅₁ₚ, digits=3)
+    F₁ₚ = (F̅₁ₚ+1)*RefVar
+    println(case_label,": F₁ₚ = ", F₁ₚ)
+
+    # Outliers/Quantiles of fitted distribution
+    Q2_fit = quantile(fitted_dist, 0.5);    Q2_fit = round(Q2_fit, digits=3)
+    Q1_fit = quantile(fitted_dist, 0.25);   Q1_fit = round(Q1_fit, digits=3)
+    Q3_fit = quantile(fitted_dist, 0.75);   Q3_fit = round(Q3_fit, digits=3)
+    IQR_fit = Q3_fit - Q1_fit
+    out_ub_fit = Q3_fit + 1.5 * IQR_fit # outlier bound based on IQR (normalised)
+    fit_var = round(var(fitted_dist), digits=3)
+
+    fit_vals = (case_str, "Weibull", F̅₁ₚ, out_ub_fit, Q2_fit, fit_var, round(RefVar, digits=3), Fᵢʳᵉᶠ[whichFOWT], 
+                round(pars[1], digits=3), round(pars[2], digits=3), missing, metrics["NMSE"], metrics["AIC"]) 
+    add_thres_peaks_dist(ofast_db_path, fit_vals)
+
+    # Additions to StatsPlots
+    plot!(StatPlots[1], title= latexstring(raw"\text{PDF - }\mathrm{f(",varname,")}"), xlab=latexstring(varname), ylab=latexstring("f(",varname,")"))
+    plot!(StatPlots[1],[F̅₁ₚ; F̅₁ₚ], [0; maximum(FitFuncs[2])], ls=:dashdot, lab=latexstring("Q_{99th}=$(round(F̅₁ₚ,digits=3))"))
+    plot!(StatPlots[1], xlim=(value_range[1], maximum(SampVar)))
+
+    plot!(StatPlots[2],[F̅₁ₚ; F̅₁ₚ], [0; maximum(FitFuncs[1])], ls=:dashdot, lab=:false, lc=:green)
+
+    plot!(StatPlots[3], title= latexstring(raw"\text{CCDF - }\mathrm{S(",varname,")}"), xlab=latexstring(varname), ylab=latexstring("S(",varname,")"))
+    plot!(StatPlots[3],[F̅₁ₚ; F̅₁ₚ], [minimum(FitFuncs[4]);1], yscale=:log10, ls=:dashdot, lab=:false, lc=:green)
+    plot!(StatPlots[3], xlim=(value_range[1], maximum(SampVar)))
+    
+    FitPlot = plot(StatPlots[1], StatPlots[2], StatPlots[3], layout = @layout[a; b c])
+    push!(AllCasePlots, FitPlot)
+    push!(CasePlotNames, "Frms_WeibFit_$(case_label)")
+
+    for i ∈ eachindex(AllCasePlots)
+        display(AllCasePlots[i])
+        savefig(AllCasePlots[i],joinpath(figOF,"$(CasePlotNames[i]).png"))
+        savefig(AllCasePlots[i],joinpath(figOF,"$(CasePlotNames[i]).svg"))
+    end
+    
+    #############################################################################################
+    # Identify and record the extreme response events' instances and values
+    ⦳ = zeros(Float64, NoRuns)
+    Nₚ⁹⁹ᵗʰ::Int64 = 0   # Number of peaks above 99th threshold
+    Nᶜʷᵉ::Int64 = 0     # Number of CWEs
+    Nₜ = length(t) 
+
+    db_temp = SQLite.DB(ofast_db_path)
+    for run_id ∈ 1:NoRuns
+        iᶠ = Array{Int64}(undef,0)
+        Aᶠ = Array{Float64}(undef,0)
+        tᶠ = Array{Float64}(undef,0)
+        
+        ### Find peaks over threshold
+        RespVar = CaseRespVar[Int((run_id-1)*Nₜ+1):Int(run_id*Nₜ)]
+        Aᵢ, tᵢ, i⁺, _ = peaks_max_ext(RespVar, t, F₁ₚ, 0, true)
+        Nₚ⁹⁹ᵗʰ_run = length(Aᵢ)        # Number of peaks above threshold
+        Nₚ⁹⁹ᵗʰ += Nₚ⁹⁹ᵗʰ_run
+
+        if Nₚ⁹⁹ᵗʰ_run > 0
+            # Identify corresponding wave events
+            Wave1Elev1 = CaseWave1Elev1[Int((run_id-1)*Nₜ+1):Int(run_id*Nₜ)]
+            u, θ, ωᴴ,_, ω̄,_,_,_,Nᵤₚ,_ = instant_freq(Wave1Elev1,t) 
+
+            ## Starting point of corresponding event
+            lbs = zeros(Int64,Nₚ⁹⁹ᵗʰ_run)
+
+            for i ∈ 1:Nₚ⁹⁹ᵗʰ_run
+                ilb, _ = cwe_bounds(ωᴴ, ω̄, i⁺[i])
+                # Remove duplicates
+                if !(ilb ∈ lbs)
+                    push!(iᶠ,i⁺[i])
+                    push!(Aᶠ, Aᵢ[i])
+                    push!(tᶠ, tᵢ[i])
+                end
+                lbs[i] = ilb
+            end
+
+            Nᶜʷᵉ += length(tᶠ)
+        else
+            println("No CWEs have been identified.")
+        end
+        # Store the response extremes (time and value) in SQL database
+        if CET ==1 
+            add_fairten_extremes(db_temp, run_id, tᶠ, Aᶠ)
+        end
+    end
+    SQLite.close(db_temp)
+
+    # Duration of each run [s] (2^13 s truncated for NLN mixing)
+    Lᵣ = t[end] - nextpow(2,T₀ₛ[whichFOWT])   
+
+    r₀ = round.(Nₚᵗʰʳ/(NoRuns*Lᵣ), digits=4)  # Baseline arrival rate of peaks over threshold
+    P₉₉ₜₕ = round.(Nₚ⁹⁹ᵗʰ/Nₚᵗʰʳ, digits=4)    # Probability  P(X > X99th | X > Xthr) 
+    Cᶜʷᵉ = round.(Nᶜʷᵉ/Nₚ⁹⁹ᵗʰ, digits=4)      # Declustering ratio (grouping of extreme peaks to CWEs, clustering ratio = 1/Cᶜʷᵉ)
+    rᶜʷᵉ = round.(r₀*Cᶜʷᵉ*P₉₉ₜₕ, digits=5)    # CWE arrival rate
+
+    cwe_stats = (NoRuns, Lᵣ, Nₚᵗʰʳ, Nₚ⁹⁹ᵗʰ, Nᶜʷᵉ, r₀, P₉₉ₜₕ, Cᶜʷᵉ, rᶜʷᵉ)
+    add_ext_resp_stats(ofast_db_path, case_str, cwe_stats)
+end
+

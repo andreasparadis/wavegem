@@ -33,7 +33,7 @@ sigf = ("A00.txt", "A05.txt", "A10.txt", "A15.txt") # Signals to decompose
 
 # Paths    
 libpath = joinpath(pwd(),"library") # Project's library folder (don't edit)
-Parent = joinpath(libpath,"UCL","Waves",cfld)
+Parent = joinpath(libpath,"UCL","Waves",cfld,"Random")
 Decpath = joinpath(Parent,"Decomposition")
 CBpath = joinpath(Parent,"CLB")
 DecFigs = joinpath(Decpath,"Figures")
@@ -125,7 +125,7 @@ phi_out = itp_phi.(fⱼ)
 phi_in = phi_in .- (phi_tgt .- phi_out)
 
 #  Calculate phase difference between focus location and X = 0
-phi_diff = -2π*prb_pos/g * fⱼ
+phi_diff = -(2π*fⱼ).^2/g *prb_pos
 
 #  Calculate phases at X = 0 by subtracting phase difference
 phi_in = phi_in .- phi_diff

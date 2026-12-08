@@ -31,7 +31,7 @@ stats_path, gen_method, wout = WAVEGEM.HyperGroupInp[1:3]
 Tₑ = WAVEGEM.Tₑ
 T₀ₛ, T₀ₕ, T₀ₚ = WAVEGEM.FOWT[:]
 
-Tᶜᵘᵗ = 1/fᶜᵘᵗ   # Cut-off periodv
+Tᶜᵘᵗ = 1/fᶜᵘᵗ   # Cut-off period
 ϵₛₛ = Hₛⱼ/Tₚⱼ^2 * 2π/g  # Effective steepness
 
 # Some initialisations
@@ -89,6 +89,7 @@ fitβ = linear_fit(allt̅ᶜᵣ.*T₀ₚ,allβ)
 
 # beta = mod2pi.(fitβ[2].*t .+ fitβ[1])
 # plot(t,beta, xlim=(-12,12))
+
 #############################################################################################
 # Determine number of Gaussian Elementary Envelopes
 ΔTₑᵥᴴ = nextpow(2,ΔTₑᵥ_dist[5]*(ϵₛₛ*T₀ₛ)) / (ϵₛₛ*T₀ₛ)
@@ -111,7 +112,6 @@ t = t̅*T₀ₚ   # Dimensional time vector
 # Some heatmaps
 hplt_tᶜᵣA, P₁₂, e₁, e₂, W¹² = joint_pdf_hmap(allt̅ᶜᵣ, allA̅, 1)
 plot!(hplt_tᶜᵣA, xlab = L"\overline{t}_d", ylab = L"\overline{A}", title=L"P(\overline{t}_d,\overline{A})", xlim=(-t̅ₑ,t̅ₑ), ylim=(minimum(allA̅),1))
-# push!(AllPlots,hplt_tᶜᵣA);    push!(plt_img_names,"hmap_trA")
 
 hplt_ATᵣ, P₂₃, e₂, e₃,_ = joint_pdf_hmap(allA̅, allT̅ᵣ, 1)
 hmap_PTAt = contourf(e₁[1:end-1],e₃[1:end-1],(P₂₃*100)*(P₁₂*100), show_empty_bins=true, color=:plasma, colorbar_title="P[%]",lw=0)
@@ -126,7 +126,6 @@ plot!(hplt_tᶜₑA,xlab = L"\overline{t}_{ev}", ylab = L"\overline{A}", title=L
 
 hplt_tᶜᵣTᵣ,P₁₃,_,_,W¹³ = joint_pdf_hmap(allt̅ᶜᵣ, allT̅ᵣ, 1)
 plot!(hplt_tᶜᵣTᵣ, xlab = L"\overline{t}_d", ylab = L"\overline{T}_d", title=L"P(\overline{t}_d,\overline{T}_d)", xlim=(-t̅ₑ,t̅ₑ), ylim=(minimum(allT̅ᵣ),1))
-# push!(AllPlots,hplt_tᶜᵣTᵣ);    push!(plt_img_names,"hmap_P(td,Td)")
 
 hplt_tᶜₑTᵣ,_ = joint_pdf_hmap(allt̅ᶜₑ, allT̅ᵣ, 1)
 plot!(hplt_tᶜₑTᵣ, xlab = L"\overline{t}_{ev}", ylab = L"\overline{T}_d", title=L"P(\overline{t}_{ev},\overline{T}_d)", xlim=(-1,1), ylim=(minimum(allT̅ᵣ),1))
@@ -135,6 +134,13 @@ hmap_TᵣA, P₃₂, e₂, e₃,_ = joint_pdf_hmap(allT̅ᵣ, allA̅, 1)
 hmap_PATt = contourf(e₁[1:end-1],e₃[1:end-1],(P₃₂*100)*(P₁₃*100), show_empty_bins=true, color=:plasma, colorbar_title="P[%]",lw=0)
 plot!(hmap_PATt, title=L"P(A|t) =  E_T[P(A|T)|t]", xlab=L"\overline{t}_d", ylab=L"\overline{A}", xlim=(-t̅ₑ,t̅ₑ), ylim=(minimum(allA̅),1))
 push!(AllPlots,hmap_PATt);    push!(plt_img_names,"ATt_coinditional")
+
+hplt_tᶜᵣβ, P₁₂, e₁, e₂, W¹² = joint_pdf_hmap(allt̅ᶜᵣ, mod2pi.(allβ), 1)
+plot!(hplt_tᶜᵣβ, xlab = L"\overline{t}_d", ylab = L"\beta", title=L"P(\overline{t}_d,\beta)", xlim=(-t̅ₑ,t̅ₑ), ylim=(0,maximum(mod2pi.(allβ))))
+
+Pmax, pos_max = findmax(P₁₂)
+e₁[pos_max[2]]
+e₂[pos_max[1]]/π
 
 #############################################################################################
 ## Copula: C[F(Tᵣ),F(A)]
@@ -208,15 +214,18 @@ push!(AllPlots,plt_BinDist0);    push!(plt_img_names,"ATr_BinDists")
 T̅ᵣ_range = range(T̅ᵣ_bins[1],T̅ᵣ_bins[end],1000)
 κⁱ = κ_itp.(T̅ᵣ_range)  
 
+κ_ma, i_ma = moving_average(κⁱ, 4*div(1000,length(T̅ᵣ_bins)))
+
 plt_kLN = plot(title="A̅ Distributions: Weibull shape parameter", xlab=L"\overline{T}_d", ylab=L"\kappa", palette=[cb[11];cb[8];cb[4]])
 plot!(plt_kLN, T̅ᵣ_bins, A̅_WeiFits[:,1], seriestype=:scatter, lab=L"\kappa"*"(bins)")
 plot!(plt_kLN, T̅ᵣ_range, κⁱ, lab=L"\kappa (\overline{T}_d)"*" B-Spline interpolation", lw=2)
+plot!(plt_kLN, T̅ᵣ_range[i_ma], κ_ma, lab="Moving average", lw=2, ls=:dash)
 
 ## Polynomial interpolation
 k_poly = pfit(T̅ᵣ_bins, A̅_WeiFits[:,1],4); k_coefs = round.(k_poly[:]*1000)./1000
 k_eval = k_poly.(T̅ᵣ_range)
 
-plot!(plt_kLN, T̅ᵣ_range, k_eval, lw=2)#, lab=L"\kappa (\overline{T}_d)"*"=$(k_coefs[5])"*L"x^4"*"$(k_coefs[4])"*L"x^3"*"+$(k_coefs[3])"*L"x^2"*"$(k_coefs[2])"*L"x"*"$(k_coefs[1])")
+plot!(plt_kLN, T̅ᵣ_range, k_eval, lw=2, lab="Poly")#, lab=L"\kappa (\overline{T}_d)"*"=$(k_coefs[5])"*L"x^4"*"$(k_coefs[4])"*L"x^3"*"+$(k_coefs[3])"*L"x^2"*"$(k_coefs[2])"*L"x"*"$(k_coefs[1])")
 push!(AllPlots,plt_kLN);    push!(plt_img_names,"k_ATr_poly")
 
 ## B-spline interpolation for λ
@@ -263,9 +272,35 @@ K =  maximum(κⁱ) - sₖ   # Peak value of function
 p1 = findall(diff(sign.(κⁱ.-sₖ.-K*exp(-1/4))) .== 2)
 p2 = findall(diff(sign.(κⁱ.-sₖ.-K*exp(-1/4))) .== -2)
 Tₖ = abs(t̅ᵣ_range[p2[1]] - t̅ᵣ_range[p1[1]])  
-
+println("sₜ, K, Tₖ, sₖ = $sₜ , $K , $Tₖ , $sₖ")
 gᵏ = cgaussian(t̅ᵣ_range, K, sₜ, Tₖ) .+ sₖ
-plot!(plt_kw, t̅ᵣ_range, gᵏ, lw=2, lab=L"\kappa (\overline{t}_d)=K \exp{(\frac{\overline{t}_d-s_t}{T_{\kappa}}})^2+s_{\kappa}")
+plot!(plt_kw, t̅ᵣ_range, gᵏ, lw=2, lab=L"\kappa (\overline{t}_d)=K \exp{-(\frac{\overline{t}_d-s_t}{T_{\kappa}}})^2+s_{\kappa}")
+
+# Improved regression with addition of Fourier components
+FRk, MAGk, ϕk, _ = one_side_asp(κⁱ.-gᵏ, t̅ᵣ_range)
+K₀ᶠ = MAGk[1]
+i_sort = sortperm(MAGk[2:end], rev=true) .+ 1
+MAGk_sort = MAGk[i_sort]
+FRk_sort = FRk[i_sort]
+ϕk_sort = ϕk[i_sort]
+k_rec = zeros(Float64,1000)
+Nᶠᵗ = 2
+
+for i ∈ 1:Nᶠᵗ
+    k_rec[:] = k_rec[:] .+ MAGk_sort[i]*cos.(2π*FRk_sort[i].*t̅ᵣ_range .- ϕk_sort[i] .+ 0π)
+end
+k_rec = K₀ᶠ .+ k_rec .+ gᵏ
+
+K₁ᶠ, K₂ᶠ = MAGk_sort[1], MAGk_sort[2]
+ω₁ᶠᵏ, ω₂ᶠᵏ = 2π*FRk_sort[1], 2π*FRk_sort[2]
+ϕ₁ᶠᵏ, ϕ₂ᶠᵏ = ϕk_sort[1], ϕk_sort[2]
+
+println("K₀ᶠ, K₁ᶠ, K₂ᶠ, ω₁ᶠᵏ, ω₂ᶠᵏ, ϕ₁ᶠᵏ, ϕ₂ᶠᵏ = $K₀ᶠ, $K₁ᶠ, $K₂ᶠ, $ω₁ᶠᵏ, $ω₂ᶠᵏ, $ϕ₁ᶠᵏ, $ϕ₂ᶠᵏ")
+
+plot!(plt_kw, t̅ᵣ_range, k_rec, lab=L"\kappa (\overline{t}_d)=Gauss + Fourier~terms", lw=2, ls=:dash)
+
+# plot(t̅ᵣ_range, [κⁱ.-gᵏ κⁱ.-k_rec])
+
 push!(AllPlots,plt_kw);    push!(plt_img_names,"k_Weib_interp")
 
 ## B-spline interpolation for λ
@@ -285,10 +320,58 @@ p1 = findall(diff(sign.(λⁱ.-sₗ.-Λ*exp(-1/4))) .== 2)
 p2 = findall(diff(sign.(λⁱ.-sₗ.-Λ*exp(-1/4))) .== -2)
 # Dispersion
 Tₗ = abs(t̅ᵣ_range[p2[1]] - t̅ᵣ_range[p1[1]])
-
+println("sₜ, Λ, Tₗ, sₗ = $sₜ , $Λ , $Tₗ , $sₗ")
 gˡ = cgaussian(t̅ᵣ_range, Λ, sₜ, Tₗ) .+ sₗ
-plot!(plt_λw, t̅ᵣ_range, gˡ, lw=2, lab=L"\lambda (\overline{t}_d)=\Lambda \exp{(\frac{\overline{t}_d-s_t}{T_{\lambda}}})^2+s_{\lambda}")
-push!(AllPlots,plt_λw);    push!(plt_img_names,"λ_Weib_interp")
+plot!(plt_λw, t̅ᵣ_range, gˡ, lw=2, lab=L"\lambda (\overline{t}_d)=\Lambda \exp [-(\frac{\overline{t}_d-s_t}{T_{\lambda}})^2]+s_{\lambda}")
+
+# Improved regression with addition of Fourier components
+FRλ, MAGλ, ϕλ, _ = one_side_asp(λⁱ.-gˡ, t̅ᵣ_range)
+Λ₀ᶠ = MAGλ[1]
+i_sort = sortperm(MAGλ[2:end], rev=true) .+ 1
+MAGλ_sort = MAGλ[i_sort]
+FRλ_sort = FRλ[i_sort]
+ϕλ_sort = ϕλ[i_sort]
+λ_rec = zeros(Float64,1000)
+Nᶠᵗ = 2
+
+for i ∈ 1:Nᶠᵗ
+    λ_rec[:] = λ_rec[:] .+ MAGλ_sort[i]*cos.(2π*FRλ_sort[i].*t̅ᵣ_range .- ϕλ_sort[i] .+ 1.15π)
+end
+λ_rec = Λ₀ᶠ .+ λ_rec .+ gˡ
+
+Λ₁ᶠ, Λ₂ᶠ = MAGλ_sort[1], MAGλ_sort[2]
+ω₁ᶠˡ, ω₂ᶠˡ = 2π*FRλ_sort[1], 2π*FRλ_sort[2]
+ϕ₁ᶠˡ, ϕ₂ᶠˡ = ϕλ_sort[1]-1.15π, ϕλ_sort[2]-1.15π
+
+println("Λ₀ᶠ, Λ₁ᶠ, Λ₂ᶠ, ω₁ᶠˡ, ω₂ᶠˡ, ϕ₁ᶠˡ, ϕ₂ᶠˡ = $Λ₀ᶠ, $Λ₁ᶠ, $Λ₂ᶠ, $ω₁ᶠˡ, $ω₂ᶠˡ, $ϕ₁ᶠˡ, $ϕ₂ᶠˡ")
+
+plot!(plt_λw, t̅ᵣ_range, λ_rec, lab=L"\lambda (\overline{t}_d)=Gauss + Fourier~terms", lw=2, ls=:dash)
+
+# plot(t̅ᵣ_range, [λⁱ.-gˡ λⁱ.-λ_rec])
+
+# λ_rec = fourier_regression(t̅ᵣ_range, λⁱ.-gˡ, 10)
+# plot!(plt_λw, t̅ᵣ_range, λ_rec.+ gˡ)
+
+push!(AllPlots,plt_λw);    push!(plt_img_names,"lambda_Weib_interp")
+
+# Smoothed joint probability distribution
+samp_rand = rand(t̅ᶜₑ_Fit,2^16)
+t_samp = samp_rand*t̅ₑ
+A_samp = Ø[:]
+for i ∈ 1:2^16
+    κ = K*exp(-((t_samp[i]-sₜ)/Tₖ)^2) + sₖ + K₀ᶠ + K₁ᶠ*cos(ω₁ᶠᵏ*t_samp[i]-ϕ₁ᶠᵏ) + K₂ᶠ*cos(ω₁ᶠᵏ*t_samp[i]-ϕ₂ᶠᵏ)
+    λ = Λ*exp(-((t_samp[i]-sₜ)/Tₗ)^2) + sₗ + Λ₀ᶠ + Λ₁ᶠ*cos(ω₁ᶠˡ*t_samp[i]-ϕ₁ᶠˡ) + Λ₂ᶠ*cos(ω₁ᶠˡ*t_samp[i]-ϕ₂ᶠˡ)
+    fitted_dist = Weibull(κ,λ)
+    push!(A_samp, rand(fitted_dist))
+end
+
+hmap_smooth,_ = joint_pdf_hmap(t_samp, A_samp, 1)
+plot!(hmap_smooth, xlab = L"\overline{t}_d", ylab = L"\overline{A}", title=L"\mathrm{Smoothed}~-~P(\overline{t}_d,\overline{A})", xlim=(t̅ᵣ_bins[1],t̅ᵣ_bins[end]), ylim=(minimum(allA̅),1))
+push!(AllPlots,hmap_smooth);    push!(plt_img_names,"hmap_tdA_smooth")
+
+plot!(hplt_tᶜᵣA, xlab=" ", ylab = L"\overline{A}", title=L"P(\overline{t}_d,\overline{A})", xlim=(t̅ᵣ_bins[1],t̅ᵣ_bins[end]), ylim=(minimum(allA̅),1))
+mplt_tA_smooth = plot(hplt_tᶜᵣA, hmap_smooth, layout=@layout[a; b])
+push!(AllPlots,mplt_tA_smooth);    push!(plt_img_names,"comp_hmap_tdA_smooth")
 
 #############################################################################################
 # Distributions of T̅ᵣ by binning joint probability distribution P(A̅,T̅ᵣ)
@@ -303,7 +386,7 @@ push!(AllPlots,plt_BinDist2);    push!(plt_img_names,"Tr_LogNorm_BinDists")
 A̅_range = range(A̅_bins[1],A̅_bins[end],1000)
 μⁱ = μ_itp.(A̅_range)  
 
-plt_μLN = plot(title="T̅ᵣ Distributions: LogNormal shape parameter", xlab=L"\overline{A}", ylab=L"\mu", palette=[cb[11];cb[8];cb[4]])
+plt_μLN = plot(title=L"\mathbf{\overline{T}_d}"*"Distributions: LogNormal shape parameter", xlab=L"\overline{A}", ylab=L"\mu", palette=[cb[11];cb[8];cb[4]])
 plot!(plt_μLN, A̅_bins, T̅ᵣ_LogNormFits[:,1], seriestype=:scatter, lab=L"\mu"*"(bins)")
 plot!(plt_μLN, A̅_range, μⁱ, lab=L"\mu (\overline{A})"*" B-Spline interpolation", lw=2)
 
@@ -317,7 +400,7 @@ push!(AllPlots,plt_μLN);    push!(plt_img_names,"mu_Tr_poly")
 σ_itp = interpolate(A̅_bins, T̅ᵣ_LogNormFits[:,2], BSplineOrder(4))    
 σⁱ = σ_itp.(A̅_range)  
 
-plt_σLN = plot(title="T̅ᵣ Distributions: LogNormal scale parameter", xlab=L"\overline{A}", ylab=L"\sigma", palette=[cb[11];cb[8];cb[4]])
+plt_σLN = plot(title=L"\mathbf{\overline{T}_d}"*"Distributions: LogNormal scale parameter", xlab=L"\overline{A}", ylab=L"\sigma", palette=[cb[11];cb[8];cb[4]])
 plot!(plt_σLN, A̅_bins, T̅ᵣ_LogNormFits[:,2], seriestype=:scatter, lab=L"\sigma"*"(bins)")
 plot!(plt_σLN, A̅_range, σⁱ, lab=L"\sigma (\overline{A})"*" B-Spline interpolation", lw=2)
 
@@ -327,6 +410,30 @@ plot!(plt_σLN, A̅_range, σⁱ, lab=L"\sigma (\overline{A})"*" B-Spline interp
 
 plot!(plt_σLN, A̅_range, σ_eval, lw=2, lab=L"\sigma (\overline{A})"*"=$(σ_coefs[4])"*L"~x^3"*"+$(σ_coefs[3])"*L"~x^2"*"$(σ_coefs[2])"*L"~x"*"+$(σ_coefs[1])")
 push!(AllPlots,plt_σLN);    push!(plt_img_names,"sigma_Tr_poly")
+
+# Smoothed joint probability distribution
+A_samp = Ø[:]
+T_samp = Ø[:]
+for i ∈ 1:2^16
+    A = rand(A̅_Fit)
+    μᴸᴺ = μ_poly(A)
+    σᴸᴺ = σ_poly(A)
+    while σᴸᴺ < 0
+        A = rand(A̅_Fit)
+        μᴸᴺ = μ_poly(A)
+        σᴸᴺ = σ_poly(A)
+    end
+    fitted_dist = LogNormal(μᴸᴺ,σᴸᴺ)
+    push!(A_samp, A)
+    push!(T_samp, rand(fitted_dist))
+end
+
+hmap_smooth,_ = joint_pdf_hmap(A_samp, T_samp, 1)
+plot!(hmap_smooth, xlab = L"\overline{A}", ylab = L"\overline{T}_d", title=L"\mathrm{Smoothed}~-~P(\overline{A},\overline{T}_d)", xlim=(A̅_bins[1],A̅_bins[end]), ylim=(minimum(allT̅ᵣ),0.6))
+push!(AllPlots,hmap_smooth);    push!(plt_img_names,"hmap_ATd_smooth")
+plot!(hplt_ATᵣ, ylab = L"\overline{T}_d", title=L"P(\overline{A},\overline{T}_d)", xlim=(A̅_bins[1],A̅_bins[end]), ylim=(minimum(allT̅ᵣ),0.6))
+mplt_ATd_smooth = plot(hplt_ATᵣ, hmap_smooth, layout=@layout[a; b])
+push!(AllPlots,mplt_ATd_smooth);    push!(plt_img_names,"comp_hmap_ATd_smooth")
 
 #############################################################################################
 # Distributions of T̅ᵣ by binning joint probability distribution P(t̅ᵣ,T̅ᵣ)
@@ -425,8 +532,8 @@ for i ∈ 1:NoGEEs
     # pdf_A̅, fitted_dist, _ = dist_fit(A̅_samp, Weibull, 2^9)
 
     # B1: Sampling from dataset by binning using interpolated Weibull parameters
-    κ = K*exp(-((t̅ᶜᵣ[i]-sₜ)/Tₖ)^2) + sₖ
-    λ = Λ*exp(-((t̅ᶜᵣ[i]-sₜ)/Tₗ)^2) + sₗ
+    κ = K*exp(-((t̅ᶜᵣ[i]-sₜ)/Tₖ)^2) + sₖ + K₀ᶠ + K₁ᶠ*cos(ω₁ᶠᵏ*t̅ᶜᵣ[i]-ϕ₁ᶠᵏ) + K₂ᶠ*cos(ω₁ᶠᵏ*t̅ᶜᵣ[i]-ϕ₂ᶠᵏ)
+    λ = Λ*exp(-((t̅ᶜᵣ[i]-sₜ)/Tₗ)^2) + sₗ + Λ₀ᶠ + Λ₁ᶠ*cos(ω₁ᶠˡ*t̅ᶜᵣ[i]-ϕ₁ᶠˡ) + Λ₂ᶠ*cos(ω₁ᶠˡ*t̅ᶜᵣ[i]-ϕ₂ᶠˡ)
     fitted_dist = Weibull(κ,λ)
     pdf_A̅ = pdf.(fitted_dist, A̅_range)
 
@@ -486,10 +593,13 @@ G = gauss_fun(t, A, tᶜ, T)
 
 #############################################################################################
 # Plot sampled values on top of corresponding joint pdfs
-# push!(AllPlots,hplt_TᵣA);    push!(plt_img_names,"hmap_P(Td,A)")
-# push!(AllPlots,hplt_tᶜₑA);    push!(plt_img_names,"hmap_P(tev,A)")
+# push!(AllPlots,hplt_tᶜᵣA);    push!(plt_img_names,"hmap_tdA")
+# push!(AllPlots,hplt_TᵣA);    push!(plt_img_names,"hmap_TdA")
+# push!(AllPlots,hplt_tᶜᵣTᵣ);    push!(plt_img_names,"hmap_tdTd")
+# push!(AllPlots,hplt_tᶜₑA);    push!(plt_img_names,"hmap_tevA")
 # push!(AllPlots,plt_tcbins);    push!(plt_img_names,"tc_bins")
 # push!(AllPlots,plt_Abins);    push!(plt_img_names,"A_Bins")
+# push!(AllPlots,hplt_tᶜᵣβ);    push!(plt_img_names,"hmap_tdbeta")
 
 plot!(hplt_TᵣA, [T̅ᵣ], [A̅], seriestype=:scatter, lab="Sampled")
 push!(AllPlots,hplt_TᵣA);    push!(plt_img_names,"TrA_samp_on_hist")

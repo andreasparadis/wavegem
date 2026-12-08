@@ -115,7 +115,7 @@ else
     println("-----------------------------------------------")
 end
 
-content = ["JONSWAP: Hₛ=$Hₛ [m] , Tₚ=$Tₚ [sec] , γ=$γ , d=$d [m]";
+content = ["JONSWAP: Hₛ=$Hₛ [m] , Tₚ=$Tₚ [sec] , γ=$γ , d=$d [m], Ldom=$Ldom [m]";
         "T ∈ $([Tᵢ Tₑ]) [sec]";
         "f ∈ $([round(f⁻*1e4)/1e4 fcut]) [Hz]";
         "ω ∈ $([round(ω⁻*1e4)/1e4 round(ωcut*1e4)/1e4]) [rad/s]";
@@ -232,7 +232,7 @@ if fplot
     plt = plot(t, u, xlab = L"t~[s]", ylab = L"u~[m/s]", lab = L"u(t)", lw=1) 
     display(plt)
 
-    plt = plot(t, ẇ, xlab = L"t~[s]", ylab = L"ẇ~[m/s]", lab = L"ẇ(t)", lw=1) 
+    plt = plot(t, ẇ, xlab = L"t~[s]", ylab = L"ẇ~[m/s^2]", lab = L"ẇ(t)", lw=1) 
     plot!([t[1]; t[end]], [0.5*g; 0.5*g], lab = L"Breaking~limit", line=:dash)
     display(plt)
 
@@ -248,18 +248,21 @@ if fplot
     # plt = plot(t, P, xlab = L"t~[s]", ylab = L"\overline{P}~[W/m]", lab = L"η(t)", lw=2) 
     # display(plt)
 
-    freq, mag, ϕₜ, dfₜ,_ = one_side_asp(ηₜ,t) # Surface elevation spectrum
-    plt = plot(freq, mag, xlab = L"f~[Hz]", ylab = L"\tilde{\eta}~[m]", lab = "Non-linear spectrum", lw=2)
+    nperseg = nextpow(2,5*fₛ*Tₑ)    
+    fpsd, PSD, _, _, _, Enrg = welch_psd(ηₜ,t, nperseg)  # with Welch's method
+    FR, mag, ϕₜ, dfₜ,_ = one_side_asp(ηₜ,t) # Surface elevation spectrum
+
+    plt = plot(FR, mag, xlab = L"f~[Hz]", ylab = L"\tilde{\eta}~[m]", lab = "Non-linear spectrum", lw=2)
     plot!(fⱼ, η̂, xlab = L"f~[Hz]", ylab = L"\tilde{\eta}~[m]", lab = "JONSWAP component amplitudes", lw=2)
     plot!(xlim=(0,fⱼ[end]))
     display(plt)
 
-    plt_var = plot(freq, mag.^2 /(2*dfₜ), xlab = L"f~[Hz]", ylab = L"S(f)~[m^2/Hz]", lab = "Realisation", lw=2)
+    plt_var = plot(fpsd, PSD, xlab = L"f~[Hz]", ylab = L"S(f)~[m^2/Hz]", lab = "Realisation", lw=2)
     plot!(fⱼ, Sⱼ, lab = "JONSWAP", lw=2)
     plot!(title="Non-linear variance spectrum")
     plot!(xlim=(0,fⱼ[end]))
 
-    plt_phase = plot(freq, unwrap(ϕₜ), xlab = L"f~[Hz]", ylab = L"\phi~[rad]", lab = "Realisation", lw=2)
+    plt_phase = plot(FR, unwrap(ϕₜ), xlab = L"f~[Hz]", ylab = L"\phi~[rad]", lab = "Realisation", lw=2)
     plot!(fⱼ, unwrap(ϕ), lab = "JONSWAP", lw=2)
     plot!(xlim=(0,fⱼ[end]))
 
@@ -269,8 +272,8 @@ if fplot
         savefig(joinpath(phipath,"spectral.svg"))
     end
 
-    # freq, mag, _, _ = one_side_asp(U,t)
-    # plot(freq, mag, xlab = L"f~[Hz]", ylab = L"\tilde{U}~[m]", lab = "Spectrum U", lw=1)
+    # FR, mag, _, _ = one_side_asp(U,t)
+    # plot(FR, mag, xlab = L"f~[Hz]", ylab = L"\tilde{U}~[m]", lab = "Spectrum U", lw=1)
     # plot!(fⱼ, ω.*η̂, xlab = L"f~[Hz]", ylab = L"\tilde{\eta}~[m]", lab = "JONSWAP component amplitudes", lw=1)
 
     # plt = plot(x, ηₓ, xlab = L"x~[m]", ylab = L"\eta~[m]", lab = L"η(x)", lw=1, aspect_ratio=80)

@@ -1,13 +1,11 @@
 module ERGEEs 
 # Load necessary modules
-using Plots, LaTeXStrings, LinearAlgebra, DelimitedFiles
+using Plots, PGFPlotsX, LaTeXStrings, LinearAlgebra, DelimitedFiles
 using FFTW.AbstractFFTs,  DSP, BSplineKit
-using Statistics: std, mean
-using CurveFit: linear_fit
-
+using Statistics: std, mean, var
+using Polynomials
+import Polynomials: fit as polyfit
 import ColorSchemes.darkrainbow
-gr(fontfamily = "Computer Modern", titlefont = (11, "New Century Schoolbook Bold"))
-cb = darkrainbow
 
 # Include necessary scripts for functions
 include("WAVEGEM.jl")
@@ -17,14 +15,30 @@ include("func/peak_detect.jl");  include("func/runge_kutta.jl")
 include("func/fugees.jl");  include("func/directories.jl")
 include("func/wave_theory.jl");  include("func/jonswap.jl")
 
+# Set up pgfplots
+push!(PGFPlotsX.CUSTOM_PREAMBLE, "\\usepackage{amsmath}")
+pgfplotsx()
+default(
+    size = (630, 540),
+    titlefontsize = 11,
+    guidefontsize = 11,
+    tickfontsize = 10,
+    legendfontsize = 10,
+    legendposition =:topright,
+    fontfamily = "serif"
+)
+cb = darkrainbow
+
 #############################################################################################
-# Global variables
+# Global variables & IO directories
 ρ, g, _, d, _, _, _, fcut = WAVEGEM.GlobInp0
 T₀ₛ, T₀ₕ, T₀ₚ = WAVEGEM.FOWT[:]
-CET, evID = WAVEGEM.CET, WAVEGEM.evID
-#############################################################################################
-# IO directories
-Parent, _, _, _, _, _, _, _, Decpath, _ = WAVEGEM.GlobPaths
+CET = WAVEGEM.CET
+# If called from WAVEGEM
+# evID = WAVEGEM.evID     
+# Parent, _, _, _, _, _, _, _, Decpath, _ = WAVEGEM.GlobPaths
+# If called from BatchERGEEs
+evID, Parent, Decpath = Main.evID, Main.Parent, Main.Decpath    
 
 if CET == 1        # Fairlead tension critical event
     case_str = "MaxFair"
@@ -146,10 +160,11 @@ end
 τ = zeros(Float64,Nτ)
 [τ[i] = (i-1)*dτ for i ∈ 2:Nτ]
 println("τₑ = ", τ[end])
-fun(τ,T) = dLdτ(τ,T, t, A, tᶜ,u, dt)
+fun(τ,T) = dLdτ(τ,T, t, A, tᶜ,u, dτ)
 
 # Solve optimization problem
-Tₒₚₜ = RK4_nln_sys(τ,T,fun,Tlb,Tub,ϵ)
+# Tₒₚₜ = RK4_nln_sys(τ,T,fun,Tlb,Tub,ϵ)
+Tₒₚₜ = RK4_nln_sys_mod1(τ,T,fun,Tlb,Tub,ϵ, A, tᶜ, u, t)
 
 # Optimal values
 Tₒ, Aₒ, tᶜₒ = [Ø[:] for _ = 1:3]
@@ -157,7 +172,9 @@ i⁺ₒ = Array{Int64}(undef,0)
 pltCONV = plot(palette=:darkrainbow)
 
 for n ∈ 1:N
-    plot!(pltCONV, Tₒₚₜ[2][:,n], xlab = "Iteration",  ylab = L"T_o^i [s]", xscale=:log10, lab = "To[$(n)]", lw=2, legend=:outerbottom, legendcolumns=N)
+    plot!(pltCONV, Tₒₚₜ[2][:,n], xlab = "Iteration",  ylab = L"T_n^i [s]", 
+        xscale=:log10, lab = latexstring("T_{$(n)}"), lw=2, legend=:outerright, legendcolumns=1)
+
     if Tₒₚₜ[1][n] > Tcut
         push!(Tₒ, Tₒₚₜ[1][n])
         push!(Aₒ, A[n])
@@ -165,6 +182,8 @@ for n ∈ 1:N
         push!(i⁺ₒ,i⁺[n])
     end
 end
+Lᵢₜₑᵣ = length(Tₒₚₜ[2][:,1])
+plot!(pltCONV,xlim=(1e1,ceil(Lᵢₜₑᵣ/1e3)*1e3))
 
 lenT = length(Tₒ)
 
@@ -178,13 +197,19 @@ eθ = exp.(1im*θ)     # exp(iθ) = exp(-iωt)*exp(iϕ)
 # ηₜ = G.*eθ
 
 ## Instantaneous frequency
-omH = zeros(Float64, M)
+ωᴴ = zeros(Float64, M)
 θᵤ = unwrap(θ)
 for i ∈ 2:M-1
-    omH[i] = (θᵤ[i+1] - θᵤ[i-1]) / (t[i+1]-t[i-1])
+    ωᴴ[i] = (θᵤ[i+1] - θᵤ[i-1]) / (t[i+1]-t[i-1])
 end
 
-frH, mgH, angH, _,_ = one_side_asp(omH,t)
+frH, mgH, angH, _,_ = one_side_asp(ωᴴ,t)
+ω̅ᵢₙₛₜ = mean(ωᴴ)
+
+phi_fit = polyfit(t,θᵤ,1)
+# phi_fit = polyfit(t.-t[1],θᵤ,1)
+ω̃ = phi_fit.coeffs[2]    
+βᶠⁱᵗ = phi_fit.coeffs[1]
 
 ωₒ = 2π ./ Tₒ
 ωᵢ = zeros(Float64, lenT)
@@ -192,46 +217,30 @@ frH, mgH, angH, _,_ = one_side_asp(omH,t)
 βₒ = zeros(Float64, lenT)
 
 for n ∈ 1:lenT
-    eϕᵢ = eθ .* exp.(1im*ωₒ[n]*t)           # exp(iϕ) = exp(iθ)/exp(-iωt) = exp(iθ)*exp(iωt)
-    ϕᵢ = real(-1im*log.(eϕᵢ))
-    ϕᵢᵢ = unwrap(ϕᵢ)
-    # ωᵢ[n] = (ϕᵢᵢ[end]-ϕᵢᵢ[1])/(t[end]-t[1])
-    local fit = linear_fit(t,ϕᵢᵢ)
-    ωᵢ[n] = fit[2]    # ϕ = ω⁺*t + β
-    βᵢ[n] = fit[1]
+    ϕᵢᵢ = θᵤ .+ ωₒ[n]*t
+
+    loc_fit = polyfit(t,ϕᵢᵢ,1)
+    ωᵢ[n] = loc_fit.coeffs[2]  
+    βᵢ[n] = loc_fit.coeffs[1]
 
     nᵦ = Int(round((tᶜₒ[n]-t[1])/dt + 1))
     βₒ[n] = ϕᵢᵢ[nᵦ]
-    # βₒ[n] = ωᵢ[n]*tᶜₒ[n]+βᵢ[n]
 end
 
-ω̃ = (ωᵢ.-ωₒ)[1]
-β̃ = (βᵢ.-βₒ)
+# ω̃ = (ωᵢ.-ωₒ)[1]
+# β̃ = (βᵢ.-βₒ)
 
-eωt = sum(exp.(-1im*ωₒ[n]*t) for n ∈ 1:lenT)    # exp(-iωt) = ∑exp(-iωₙt)
-# eωt = eωt ./ maximum(real(eωt))
-ωt = unwrap(real(-1im*log.(eωt)))
-f⁺ᵢ = ωᵢ/2/π
-T⁺ᵢ = 1/f⁺ᵢ
+β̃ = βᶠⁱᵗ .- βₒ
+# β̃ = -(ω̃ .+ ωₒ) .* tᶜₒ
+# β̃ = βᶠⁱᵗ .+ (ω̃ .+ ωₒ) .* (tᶜₒ .- t[1])
 
-eϕ = eθ ./ eωt
-ϕ = real(-1im*log.(eϕ))
-fit = linear_fit(t,unwrap(ϕ))
-ω⁺ = fit[2]    # ϕ = ω⁺*t + β ≡ mean(ωᵢ)
-β = fit[1]     # ≡ mean(βᵢ)
-f⁺ = ω⁺/2/π
-T⁺ = 1/f⁺
-
-eϕ̃ = exp.(1im*(ω⁺*t .+ β))
-eθ̃ = exp.(1im*(ω̃*t .+ β̃[1]))
-# eθ̃ = exp.(1im*(ω⁺*t .+ β)) .* exp.(1im*ωt)
-# eθ̃ = exp.(1im*(ω⁺*t .+ β)) .* eωt
-ηₜ = G.*real(eθ̃)
+# ηₜ = G.*real(eθ)
+ηₜ = G.*real.(exp.(1im*(ω̃*t.+βᶠⁱᵗ)))
 
 #############################################################################################
 # Normalization
 ωₚ = 2π/Tₚ
-Ω = ω̃/ωₚ;      ω̅⁺ = ω⁺/ωₚ;      ω̅ᵢ = ωᵢ./ωₚ
+Ω = ω̃/ωₚ;  ω̅ᵢ = ωᵢ./ωₚ
 G̅ = G ./ maximum(u)
 t̅ = t ./ Tₚ
 T̅z = Tz / Tₚ    
@@ -252,20 +261,24 @@ TOT = zeros(ComplexF64, M)  # Total surface elevation
 Nₛ = Int(nextpow(2,M)/2)
 SP_TOT = zeros(Float64, Nₛ) # Total spectrum of propagated Gaussian EWGs
 
-plt_gn = plot(palette=:darkrainbow)
+plt_gn = plot(xlab = "t [s]", ylab = "A [m]", palette=:darkrainbow)
+plot!(t, [u real(G)], lab = [L"u(t)" L"G(t)"], lw=[2 2], ls=[:solid :dot], lc=[:grey :grey])
+plot!(tᶜ, A, seriestype=:scatter, ms=3, mc=:red, lab="Peaks")
+
 pltEWG = plot(palette=:darkrainbow)
 pltSPEC = plot(palette=:darkrainbow)
 
 for n ∈ 1:lenT  
     # Propagated EWG - Focused WG
     gₙ, ηᶜ, ηₙ, FR, MAG = recon(0, A̅ₒ[n], t̅ᶜ[n], T̅ₒ[n], β̃[n], Hₛ, Tₚ, Ω, t)
+    # gₙ, ηᶜ, ηₙ, FR, MAG = recon(0, A̅ₒ[n], t̅ᶜ[n], T̅ₒ[n], β̃[n], Hₛ, Tₚ, ωᵢ[n]/ωₚ, t)
 
     TOT[:] = TOT[:] .+ ηₙ
     SP_TOT[:] = SP_TOT[:] .+ MAG
 
-    plot!(plt_gn, t̅*Tₚ, gₙ, xlab = "t [s]", ylab = "A [m]", lab = "g$(n)", lw=2, legend=:outerbottom, legendcolumns=lenT)
-    plot!(pltEWG, t̅*Tₚ, real(ηₙ), xlab = "t [s]", ylab = "η [m]", lab = "η$(n)", lw=2, legend=:outerbottom, legendcolumns=lenT)
-    plot!(pltSPEC, FR, MAG, xlab = L"f [Hz]", ylab = L"A [m^2 s]", lab = "g$(n)", lw=2, legend=:outerbottom, legendcolumns=lenT)                            
+    plot!(plt_gn, t̅*Tₚ, gₙ, lab = latexstring("g_{$(n)}"), lw=1.5, legend=:outerright, legendcolumns=1)
+    plot!(pltEWG, t̅*Tₚ, real(ηₙ), xlab = "t [s]", ylab = "η [m]", lab = latexstring(raw"\eta"*"_{$(n)}"), lw=2, legend=:outerright, legendcolumns=1)
+    plot!(pltSPEC, FR, MAG, xlab = L"f [Hz]", ylab = L"A [m^2 s]", lab = latexstring("g_{$(n)}"), lw=2, legend=:outerright, legendcolumns=1)                            
 
     fid_EWG = joinpath(fid_res,"EWG_$n") # File name
     open(fid_EWG, "w")
@@ -323,7 +336,7 @@ plot!(freq, SP_TOT, xlab = "f [Hz]", ylab = L"A [m^2 s]", lab = "SP_TOT", lw=2, 
 plot!(xlim=(0,fcut))
 
 # Plot the group parameters in ascending order
-plt_pars = plot(xlab = L"T_o~[s]", ylab = L"A_o~[m]")
+plt_pars = plot(xlab = L"T_n~[s]", ylab = L"A_n~[m]")
 plot!(Tₒ, Aₒ, seriestype=:scatter, ms=2, mc=:red, lab = "Group parameters (sorted)")
 
 # Normalized envelope
@@ -332,60 +345,37 @@ plot!(plt_G̅, xlab=L"t/T_p~[-]", ylab=L"\overline{G} = G/u_{max}~[-]")
 
 plt_ang_un = plot(xlab=L"t/T_p", ylab=L"\angle ~[rad]", palette=[cb[11];cb[4];cb[8]])
 plot!(plt_ang_un, t̅, θᵤ, lab=L"\theta (t)", lw=2)
-plot!(plt_ang_un, t̅, ω⁺*t .+ β .+ ωt, lab=L"\theta_{cal} (t)", lw=2)
-plot!(plt_ang_un, t̅, ω⁺*t .+ β, lab=L"\phi_{cal} (t)", line=:dash)
-plot!(plt_ang_un, t̅, -ωt, lab=L"ωt_{cal} (t)", line=:dash)
+plot!(plt_ang_un, t̅, ω̃*t.+βᶠⁱᵗ, lab=L"\tilde{\omega}t+\tilde{\phi}", line=:dash)
 
 plt_ang = plot(xlab=L"t/T_p", ylab="Temporal term ~[-]", palette=[cb[11];cb[4];cb[8]])
 plot!(plt_ang, t̅, real(eθ), lab=L"Re\{e^{\theta (t)}\}", lw=2)
-plot!(plt_ang, t̅, real(eθ̃), lab=L"Re\{e^{\theta_{cal} (t)}\}", lw=2)
-plot!(plt_ang, t̅, real(eϕ̃), lab=L"Re\{e^{\phi_{cal} (t)}\}", line=:dash)
-plot!(plt_ang, t̅, real(exp.(1im*ωt)), lab=L"Re\{e^{ωt_{cal} (t)}\}", line=:dash)
-
-plot!(pltCONV,xlim=(1e1,1e5))
+plot!(plt_ang, t̅, real(exp.(1im*(ω̃*t.+βᶠⁱᵗ))), lab=L"Re\{e^{ωt_{cal} (t)}\}", line=:dash)
 
 # Display plots
-display(plt_sigenv)
-display(plt_env)
-display(plt_G)
-display(plt_gn)
-display(pltEWG)
-display(pltSPEC)
-display(plt_eta0)
-display(plt_eta1)
-display(plt_eta2)
-display(plt_spec)
-display(plt_pars)
-display(plt_G̅)
-display(plt_ang_un)
-display(plt_ang)
-display(pltCONV)
+PlotsToSave = [plt_gn pltEWG plt_eta1 pltCONV]
+PlotNames = ["gees" "EWGs" "new_sig_comp" "Tn_converge"]
+SecondaryPlots = [plt_sigenv plt_G plt_env pltSPEC  plt_eta0 plt_eta2 plt_spec plt_G̅ plt_ang_un plt_ang plt_pars]
+
+for i ∈ PlotsToSave
+    display(i)
+end
+# for i ∈ SecondaryPlots
+#     display(i)
+# end
+
+# Save figures
+for i ∈ 1:length(PlotsToSave)
+    savefig(PlotsToSave[i],joinpath(fid_res,"$(PlotNames[i]).pdf"))
+end
 
 etaG = zeros(Float64, Lᵢ)
 etaG[istart:iend] = real(ηₜ)[:]
-plot(tᵢ, ηᵢ, lw=2, lab=L"\eta (t)")
+# plot(tᵢ, ηᵢ, lw=2, lab=L"\eta (t)")
 # plot!(tᵢ,etaG, lw=2, lab=L"G (t)")
 
 EWGsum = zeros(Float64, Lᵢ)
 EWGsum[istart:iend] = real(TOT)[:]
-display(plot!(tᵢ,EWGsum, lw=2, lab=L"\sum g_i (t)"))
-
-ηTOT = fcsd_wg(freq, SP_TOT, t, Aₒ[1], 0, β̃[1])
-etaFCSD = zeros(Float64, Lᵢ)
-etaFCSD[istart:iend] = ηTOT[:]
-# display(plot!(tᵢ, etaFCSD, lw=2, lab="Focused wave"))
-
-# Save figures
-fid = joinpath(fid_res,"envelope")
-savefig(plt_sigenv, fid*".svg");  savefig(plt_sigenv, fid*".png")
-fid = joinpath(fid_res,"env_Ginterp")
-savefig(plt_G, fid*".svg");  savefig(plt_G, fid*".png")
-fid = joinpath(fid_res,"EWGs")
-savefig(pltEWG, fid*".svg");    savefig(pltEWG, fid*".png")
-fid = joinpath(fid_res,"new_sig_comp")
-savefig(plt_eta0, fid*".svg");   savefig(plt_eta0, fid*".png")
-fid = joinpath(fid_res,"EWGpars")
-savefig(plt_pars, fid*".svg");   savefig(plt_pars, fid*".png")
+# display(plot!(tᵢ,EWGsum, lw=2, lab=L"\sum g_i (t)"))
 
 #############################################################################################
 if frec
@@ -402,33 +392,30 @@ if frec
     writedlm(fid, [tᵢ etaG], '\t')
     # writedlm(fid, [t real(ηₜ) angle.(ηₜ)], '\t')
 
-    fid = joinpath(fid_res,"EWGsum")
+    fid = joinpath(fid_res,"ReFoGWs")
     open(fid, "w")
     writedlm(fid, [tᵢ EWGsum], '\t')
     # writedlm(fid, [t real(TOT) angle.(TOT)], '\t')
 
-    fid = joinpath(fid_res,"etaFCSD")
-    open(fid, "w")
-    writedlm(fid, [tᵢ etaFCSD], '\t')
-
-    fid = joinpath(fid_res,"EWGpars")
+    fid = joinpath(fid_res,"GEE_pars")
     head = ["tᶜₒ [s]" "Tₒ [s]" "Aₒ [m]"]
     open(fid, "w")
     writedlm(fid, [head; tᶜₒ Tₒ Aₒ], '\t')    
 
-    fid = joinpath(fid_res,"EWG_norm_pars")
+    fid = joinpath(fid_res,"GEE_norm_pars")
     # head = ["t̅ᶜ [-]" "T̅ₒ [-]" "A̅ₒ [-]" "βᵢ [rad]" "ω̅ᵢ [-]" "T̅DE [-]" "t̅ₘ"]
-    head = ["t̅ᶜ [-]" "T̅ₒ [-]" "A̅ₒ [-]" "β̃ [rad]" "ω̅ᵢ [-]" "T̅ₛ" "T̅ₕ" "T̅ₚ"]
+    head = ["t̅ᶜ [-]" "T̅ₒ [-]" "A̅ₒ [-]" "β̃ [rad]" "ω̅ᵢ [-]"]
     open(fid, "w")
     # row = round.([t̅ᶜ T̅ₒ A̅ₒ β̃ ω̅ᵢ T̅DE t̅ₘ]*1e6)./1e6
-    row = round.([t̅ᶜ T̅ₒ A̅ₒ β̃ ω̅ᵢ Tₒ./T₀ₛ Tₒ./T₀ₕ Tₒ./T₀ₚ]*1e6)./1e6
+    row = round.([t̅ᶜ T̅ₒ A̅ₒ β̃ ω̅ᵢ]*1e6)./1e6
     writedlm(fid, [head; row], '\t')
 
     fid = joinpath(fid_res,"G_pars")
-    head = ["Hₛ [m]" "Tₚ [s]" "Ω [-]" "β [rad]" "$std_fac*σₙ" "ηₘₐₓ [m]" "uₘₐₓ [m]" "t̅ₑᵥ [-]" "ω̅⁺ [-]" "T̅z [-]"]
+    head = ["Hₛ [m]" "Tₚ [s]" "Ω [-]" "β [rad]" "$std_fac*σₙ" "ηₘₐₓ [m]" "uₘₐₓ [m]" "t̅ₑᵥ [-]" "T̅z [-]"]
     open(fid, "w")
-    row = round.([Hₛ Tₚ Ω β MinPeakVal ηHP maximum(u) t̅[end]-t̅[1] ω̅⁺ T̅z]*1e6)./1e6
+    row = round.([Hₛ Tₚ Ω βᶠⁱᵗ MinPeakVal ηHP maximum(u) t̅[end]-t̅[1] T̅z]*1e6)./1e6
     writedlm(fid, [head; row], '\t')
 end
 
+export Lᵢₜₑᵣ
 end

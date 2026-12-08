@@ -1,6 +1,7 @@
 module Events
 using Plots, LaTeXStrings, DelimitedFiles, Dates, LinearAlgebra
 using FFTW, DSP, Statistics, BSplineKit
+using SQLite, DBInterface, DataFrames
 import ColorSchemes.darkrainbow
 
 gr(fontfamily = "Computer Modern", titlefont = (11, "New Century Schoolbook Bold"))
@@ -9,8 +10,6 @@ cb = darkrainbow
 # Load modules
 include("WAVEGEM.jl")
 import .WAVEGEM
-include("Decomposition.jl")
-import .Decomposition
 
 # Include necessary scripts for functions
 include("func/signal_processing.jl")
@@ -20,228 +19,270 @@ include("func/directories.jl")
 include("func/wave_theory.jl")
 include("func/event_proc.jl")
 include("func/text_process.jl")
+include("func/SQLiteQueries.jl")
 
 #############################################################################################
 # Import Global Variables & Module specific inputs
-ρ, g, Ldom, d, _, _, γ, fcut = WAVEGEM.GlobInp0
-pdir, run_id, phi_id, prb_id = WAVEGEM.GlobInp1
-case_id, _, rundir = WAVEGEM.GlobPaths[2:4]
-Decpath, _, DecFigs, postOFpath, _, OFASTpath = WAVEGEM.GlobPaths[9:end]
+ρ, g, Ldom, d, Hₛᴶ, Tₚᴶ, γ, fcut = WAVEGEM.GlobInp0
+pdir, _, phi_id, prb_id = WAVEGEM.GlobInp1          # run_id is set by the run loop below
+case_id, casedir = WAVEGEM.GlobPaths[2:3]
+postOFpath, OFASTpath = WAVEGEM.GlobPaths[12], WAVEGEM.GlobPaths[end]
+tstart, tend, sigf = WAVEGEM.tstart, WAVEGEM.tend, WAVEGEM.DecSigs
+Tₑ, CET, flong = WAVEGEM.Tₑ, WAVEGEM.CET, WAVEGEM.flong
+whichFOWT, FOWT_mdl = WAVEGEM.whichFOWT, WAVEGEM.FOWT_mdl
 frec, fplot = WAVEGEM.Evflags
-CET, evID = WAVEGEM.CET, WAVEGEM.evID
 Wave = WAVEGEM.Wave
 
-A̅00, Val_LNR = Decomposition.A̅00, Decomposition.Val_LNR
-PeakId = Decomposition.PeakId
-tOG, nₜ, dt = Decomposition.tOG, Decomposition.nₜ, Decomposition.dt
-sig_comps, sig_recon = Decomposition.sig_comps, Decomposition.sig_recon
-ωᴴ, idᵤₚ = Decomposition.ωᴴ, Decomposition.idᵤₚ
-T₂₋, T₂₊ = Decomposition.T₂₋, Decomposition.T₂₊
+Nruns = 20    # Number of runs per case
 
 #############################################################################################
-# Make directories
+# Paths/Make directories
+case_label = "Hs$(Int(Hₛᴶ))_Tp$(Int(Tₚᴶ))"  
+case_str, db_table = "", ""
+
 if CET == 1        # Fairlead tension critical event
     case_str = "MaxFair"
+    db_table = "fairten_extremes"
+    println("CET: Fairlead tension")
 elseif CET == 2    # Pitch critical event
     case_str = "MaxPitch"
+    db_table = "pitch_extremes"
+    println("CET: Pitch")
 elseif CET == 3    # CoM extreme displacement event 
     case_str = "MaxCoM"
-else                # Response to extreme wave event
-    case_str = "MaxWave"
-end
-
-if CET ∈ [1;2;3]
-    f_tinst = joinpath(postOFpath,case_str*"_tinsts_1ptile")   # OpenFAST events timestamps
-    cont = parse_fxw(f_tinst, 0)                        # Read timestamps file
-    tinst = cont[:,1]                                   # Vector of time instances
-    println("Number of identified events: ", size(cont)[1])
-end
-
-evdir = joinpath(Decpath,case_str,"EV$evID") # Output directory
-make_dirs(2, joinpath(Decpath,case_str), evdir)
-
-#############################################################################################
-# Event Isolation & Analysis
-## Event limits
-if CET ∈ [1;2;3]
-    lb = Int(tinst[evID]/dt+1)
+    db_table = "com_extremes"
+    println("CET: Centre of Mass")
+elseif CET == 4    # Heave critical event
+    case_str = "MaxHeave"
+    db_table = "heave_extremes"
+    println("CET: Heave")
 else
-    lb = PeakId[evID]
-end
-ub = lb+1
-
-while sign(ωᴴ[lb]) == sign(ωᴴ[lb-1]) && lb > 2
-    global lb = lb - 1
+    error("Aborting: Select a valid Critical Event Type (CET)")
 end
 
-while sign(ωᴴ[ub]) == sign(ωᴴ[ub+1]) && ub < (nₜ-1)
-    global ub = ub + 1
-end
-# Event exact duration
-ΔTₑᵥ = tOG[ub] - tOG[lb]
+# Parent directories for CWEs and FOWT model
+SummPaths = paths(pdir, 0, phi_id, prb_id, flong, whichFOWT, Hₛᴶ, Tₚᴶ, Ldom)  # Paths to summary directory
+CWE_dir = joinpath(SummPaths[4], FOWT_mdl, "CWEs")
+Max_dir = joinpath(CWE_dir,case_str)
+make_dirs(2, CWE_dir, Max_dir)
 
-# Extend event by one up- and one down-crossing prior to lb and after ub
-while sign(Val_LNR[lb-1])-sign(Val_LNR[lb]) ≠ -2 && lb > 2
-    global lb = lb - 1
-end
-while sign(Val_LNR[lb-1])-sign(Val_LNR[lb]) ≠ 2 && lb > 2
-    global lb = lb - 1
-end
-
-while sign(Val_LNR[ub+1])-sign(Val_LNR[ub]) ≠ 2 && ub < (nₜ-1)
-    global ub = ub + 1
-end
-while sign(Val_LNR[ub+1])-sign(Val_LNR[ub]) ≠ -2 && ub < (nₜ-1)
-    global ub = ub + 1
-end
-
-tpart = tOG[lb:ub]; Lₚ = length(tpart)
-
-Aₑₑ = A̅00[lb:ub]
-Aₑₑ¹ = Val_LNR[lb:ub]
-tₑₑ = tOG[lb:ub] .- tOG[lb]
-Aᵐᵃˣ, idᵐᵃˣ = findmax(Aₑₑ) 
-tᵐᵃˣ = tₑₑ[idᵐᵃˣ] .+ tOG[lb]
-
-fr_ev, mag_ev, phi,_,_,Nfft, H = one_side_asp(Aₑₑ¹, tₑₑ)
-itp_sp = interpolate(fr_ev, mag_ev, BSplineOrder(4))
-itp_phi = interpolate(fr_ev, phi, BSplineOrder(4))
-FR = range(0,fcut, Nfft)
-MAG = itp_sp.(FR)
-PHI = itp_phi.(FR)
-EV = ifft(H)
-tEV = zeros(Float64,Nfft)
-tEV[1:Lₚ] = tₑₑ[:]
+# Initialise the CWEs database
+cwe_db_path = joinpath(CWE_dir, "CWEs_$(case_label).db")
+init_cwes_db(cwe_db_path)
+# Open database
+cwe_db = SQLite.DB(cwe_db_path)
 
 #############################################################################################
-## PLOTS 
-if fplot
-    plt_mag_itp = plot(fr_ev, mag_ev, lw=2, ylab = L"Amplitude", lab="Event", palette=[cb[8];cb[11]])
-    plot!(FR, MAG, line =:dot, lw=2, lab="Interpolation")
-    plot!(xlim=(0,fcut))
+# Read critical response event instances and identify the corresponding CWE
+ofast_db_path = joinpath(SummPaths[4],FOWT_mdl,"OFastResp_$(case_label).db")  # OFastResp db path
 
-    plt_phi_itp = plot(fr_ev, phi, lw=2, xlab = "f [Hz]", ylab = L"\phi [rad]", lab="Event", palette=[cb[8];cb[11]])
-    plot!(FR, PHI, line =:dot, lw=2, lab="Interpolation")
-    plot!(xlim=(0,fcut))
+# Reference JONSWAP: fitted to the Wave1Elev1 (1st order) spectrum in BatchPostOFast.jl.
+# Used to normalise both the nonlinear and the linear CWE elevations, as the run threshold
+# and (Tₚᴸ) as the SIWEH smoothing window.
+Hₛᴸ, Tₚᴸ, γᴸ = read_sea_state(ofast_db_path, "Wave1Elev1")
+JP = (Hₛᴸ, Tₚᴸ, γᴸ, 1/fcut, Tₑ, d, g)
+skipped_ev = Tuple{Int,Int}[]   # (run_id, evID) of events skipped for not containing a complete wave
 
-    plt_sp_itp = plot(plt_mag_itp, plt_phi_itp, layout = @layout [a; b])
+# Prepared INSERT statements (built once, reused for every event)
+stmt_th = lin_elev_stmt(cwe_db, "time_histories")   # events with at least one complete wave
+stmt_skip = lin_elev_stmt(cwe_db, "skipped")        # events with < 2 zero down-crossings
 
-    # 1: Decomposed signal and its components
-    plt1 = plot(tpart, A̅00[lb:ub], lw = 2, lab = "Non-linear", palette=[cb[8];cb[11];cb[5];cb[2];cb[9]])
-    plot!(tpart, Val_LNR[lb:ub], lw = 2, label = L"\mathbf{1_{st}}")
-    plot!(tpart, sig_comps[lb:ub,2], line =:dot, lw = 2, lab = L"\mathbf{2_{nd}^{-}}")
-    plot!(tpart, sig_comps[lb:ub,3], line =:dot, lw = 2, lab = L"\mathbf{2_{nd}^{+}}")
-    plot!(tpart, sig_comps[lb:ub,4], line =:dot, lw = 2, lab = L"\mathbf{3_{rd}}")
-    plot!(title = "Decomposed signal components", xlab = "t [sec]", ylab = "η [m]")
-    # plot!(legendcolumns=3)
+for run_id ∈ 1:Nruns
+    println("Run $(run_id) of $(Nruns)")
 
-    # 2: Reconstructed signal against the original
-    plt_recon = plot(tpart, A̅00[lb:ub], lw=2, label = "Non-linear",palette=[cb[8];cb[11]])
-    plot!(tpart, sig_recon[lb:ub], line =:dash, lw=2, label = L"\sum components")
-    plot!(title = "Original vs Reconstructed Signal", xlab = "t [sec]", ylab = "η [m]")
+    # 3rd order decomposition of the run's surface elevation
+    Decpath = paths(pdir, run_id, phi_id, prb_id, flong, whichFOWT, Hₛᴶ, Tₚᴶ, Ldom)[9]
+    dec = decompose_run(Decpath, sigf, tstart, tend; tshift = false)
+    tOG, nₜ, dt = dec.tOG, dec.nₜ, dec.dt
+    A̅00, Val_LNR, sig_comps = dec.A̅00, dec.Val_LNR, dec.sig_comps
+    ωᴴ, ω̄, fₚ = dec.ωᴴ, dec.ω̄, dec.fₚ    # ωᴴ, ω̄: instantaneous & mean frequency of the 1st order elevation
 
-    # 3: Interpolated event against original event
-    plt_itp = plot(tEV[1:Lₚ], real(EV[1:Lₚ]), lw = 2, ylab = "η [m]", lab = "Interpolation",  palette=[cb[8]], legend=:topright)
-    plot!(twiny(), tpart, Aₑₑ¹, line =:dash, lw = 2, lab = L"1_{st}", palette=[cb[11]], legend=:bottomright)
-    plot!(title = "Event - Linear SE", xlab = "t [sec]") 
-    
-    # 4: Highlight event position in full signal
-    w = 5*(ub-lb)*dt
-    h = maximum(A̅00[lb:ub])
-    plt_maxev = plot(tOG, A̅00, xlab = "t [sec]", ylab = "η [m]",  label =:false, palette=[cb[8];cb[11]])
-    plot!(Shape([tOG[lb],tOG[lb],tOG[ub],tOG[ub]],[-h,h,h,-h]), color=:red, opacity=0.3, label = "Event")
-    plot!(xlim=(tOG[lb]-w, tOG[ub]+w))
+    # Critical response events of the run
+    cont = read_extremes(ofast_db_path, run_id, db_table)
+    cwe_id = cont.cwe_id    # Vector of CWE IDs
+    tᵢ = cont.t    # Vector of time instances
+    Nᵢ = length(cwe_id) 
+    println("Number of identified events: ", Nᵢ)
 
-    # 5: Selected event and event limits based on instantaneous frequency
-    rng = Int(round(10/dt))
-    if lb-rng < 1 || ub+rng > nₜ
-        rng=Int(0)
-    end
-    plt_ominst = plot(xlab="t [s]", ylab="ω [rad/s]", title="Event instantaneous frequency", palette=[cb[11];cb[8];cb[4]])
-    plot!(tOG[lb-rng:ub+rng], ωᴴ[lb-rng:ub+rng], lab=L"ω_{inst}", lw=2)
-    plot!([tᵐᵃˣ; tᵐᵃˣ],[minimum(ωᴴ[lb-rng:ub+rng]);maximum(ωᴴ[lb-rng:ub+rng])], lab="peak",ls=:dash, lw=2)
-    plot!([tOG[lb];tOG[lb]],[minimum(ωᴴ[lb-rng:ub+rng]);maximum(ωᴴ[lb-rng:ub+rng])], lab="lb",ls=:dash, lw=2)
-    plot!([tOG[ub];tOG[ub]],[minimum(ωᴴ[lb-rng:ub+rng]);maximum(ωᴴ[lb-rng:ub+rng])], lab="ub", ls=:dash, lw=2)
+    for evID ∈ cwe_id
+        # CWE Isolation & Analysis
+        ## Event limits
+        ## (coherence band 0 < ωᴴ < 2ω̄ of the 1st order elevation around the response peak)
+        lb, ub = cwe_bounds(ωᴴ, ω̄, Int(tᵢ[evID]/dt+1))
+        # Event exact duration
+        lbₑₓ, ubₑₓ = lb, ub
+        ΔTₑᵥ = tOG[ubₑₓ] - tOG[lbₑₓ]
 
-    # 6: 2nd- component spectrum
-    plt_2ndm_a = plot(xlab = "t [sec]", ylab = "η [m]", palette=[cb[5]], title=L"2_{nd}^{-}"*" component")
-    plot!(tpart, sig_comps[lb:ub,2], line =:dot, lw = 2, lab=:false)
+        # Extend event by one up- and one down-crossing prior to lb and after ub
+        while sign(Val_LNR[lb-1])-sign(Val_LNR[lb]) ≠ -2 && lb > 2
+            lb = lb - 1
+        end
+        while sign(Val_LNR[lb-1])-sign(Val_LNR[lb]) ≠ 2 && lb > 2
+            lb = lb - 1
+        end
 
-    _, mag_2nd,phi_2nd,_ = one_side_asp(sig_comps[lb:ub,2], tₑₑ)
-    plt_2ndm_b = plot(xlab = "f [Hz]", ylab = L"S(f)~[m]", lw=2, xlim=(0,fcut), palette=[cb[8];cb[11];cb[5];cb[2]])
-    plot!(fr_ev[2:end], mag_2nd[2:end], lw=2, lab=:false, xscale=:log10, xlim=(fr_ev[2],1))
-    plot!([1/T₂₋; 1/T₂₋], [1e-12; maximum(mag_2nd)], line=:dot, lw=1, lab=L"f_2^{-}")
-    plot!([1/T₂₊; 1/T₂₊], [1e-12; maximum(mag_2nd)], line=:dot, lw=1, lab=L"f_2^{-}")
+        while sign(Val_LNR[ub+1])-sign(Val_LNR[ub]) ≠ 2 && ub < (nₜ-1)
+            ub = ub + 1
+        end
+        while sign(Val_LNR[ub+1])-sign(Val_LNR[ub]) ≠ -2 && ub < (nₜ-1)
+            ub = ub + 1
+        end
 
-    plt_2ndm_c = plot(xlab = "f [Hz]", ylab = L"\phi~[rad]", palette=[cb[8]])
-    plot!(fr_ev[2:end], phi_2nd[2:end], lw=2, lab=:false, xscale=:log10)
-    plot!(xlim=(fr_ev[2],1))
+        # Window truncated by the start or end of the record: incomplete CWE
+        ftrunc = lb ≤ 2 || ub ≥ nₜ - 1
 
-    plt_2ndm = plot(plt_2ndm_a, plt_2ndm_b, plt_2ndm_c, layout = @layout [a; b c])
-    
-    display(plt1)
-    display(plt_recon)
-    display(plt_itp)
-    display(plt_maxev)
-    display(plt_ominst)
-    display(plt_sp_itp)
-    display(plt_2ndm)
+        tpart = tOG[lb:ub]; Lₚ = length(tpart)
+        tₑₑ = tOG[lb:ub] .- tOG[lb]
 
-    # Figures to save
-    iname = ("decomp_elev", "elev_compare", "XEvent", "SP_event", "om_inst", "sp_2nd-")
-    pname = (plt1, plt_recon, plt_maxev, plt_sp_itp, plt_ominst, plt_2ndm)
+        # Elevation components
+        Aₑₑ = A̅00[lb:ub]
+        Aₑₑ¹ = Val_LNR[lb:ub]
+        minus_2nd = sig_comps[lb:ub,2]
+        plus_2nd = sig_comps[lb:ub,3]
+        third = sig_comps[lb:ub,4]
 
-    for i ∈ eachindex(iname)
-        ipath = joinpath(evdir,iname[i])
-        savefig(pname[i], ipath*".png")
-        savefig(pname[i], ipath*".svg")
+        # Wave heights (fnowave flags events with < 2 zero down-crossings, nonlinear or 1st order)
+        H, tᴴ, Hₘₐₓ, _, t⁺ₘₐₓ, _, _, _, _, _, fnowave = max_wave_height(Aₑₑ, tₑₑ)
+        fnowave¹ = max_wave_height(Aₑₑ¹, tₑₑ)[11]
+        fskip = fnowave || fnowave¹ || ftrunc   # skip: no complete wave, or window truncated by the record
+        Hₛₒᵣₜ = sort(H, rev=true)                  # largest first
+        n₁₃ = max(1, round(Int, length(H)/3))      # at least one wave
+        H₁₃ = mean(Hₛₒᵣₜ[1:n₁₃])                   # average of top 1/3 of heights
+
+        # Output directory for CWEs for the selected FOWT and response type
+        evdir = joinpath(Max_dir,"EV_$(run_id)_$(evID)")
+        make_dirs(1, evdir)
+
+        Aᵐᵃˣ, idᵐᵃˣ = findmax(Aₑₑ)
+        tᵐᵃˣ = tₑₑ[idᵐᵃˣ] .+ tOG[lb]
+
+        # Spectral analysis
+        spec = spectral_analysis(Aₑₑ, tₑₑ; window=:none)
+        fr_ev = spec.freq
+        mag_ev = spec.asp
+        phi = spec.phi
+        Δf = spec.df
+        fub = Int(round(fcut/Δf))
+        q₁ = fr_ev[1:fub]./fₚ
+
+        # Store the time histories: skipped events go to their own table
+        if fskip
+            insert_stmt = stmt_skip
+        else
+            insert_stmt = stmt_th
+        end
+        add_lin_elev!(insert_stmt, run_id, evID, tₑₑ, Aₑₑ, Aₑₑ¹, minus_2nd, plus_2nd, third)
+
+        #############################################################################################
+        ## PLOTS 
+        if fplot
+            # 1: Decomposed signal and its components
+            plt1 = plot(tpart, A̅00[lb:ub], lw = 2, lab = "Non-linear", palette=[cb[8];cb[11];cb[5];cb[2];cb[9]])
+            plot!(tpart, Val_LNR[lb:ub], lw = 2, label = L"\mathbf{1_{st}}")
+            plot!(tpart, sig_comps[lb:ub,2], line =:dot, lw = 2, lab = L"\mathbf{2_{nd}^{-}}")
+            plot!(tpart, sig_comps[lb:ub,3], line =:dot, lw = 2, lab = L"\mathbf{2_{nd}^{+}}")
+            plot!(tpart, sig_comps[lb:ub,4], line =:dot, lw = 2, lab = L"\mathbf{3_{rd}}")
+            plot!(title = "Decomposed signal components", xlab = "t [sec]", ylab = "η [m]")
+            # plot!(legendcolumns=3)
+
+            # 2: Spectral analysis of wave event
+            plt_mag_itp = plot(q₁, mag_ev[1:fub], lw=2, ylab = L"Amplitude", lab="Event", palette=[cb[11];cb[8]])
+            plt_phi_itp = plot(q₁, unwrap(phi[1:fub]), lw=2, xlab = "q [-]", ylab = L"\phi [rad]", lab="Event", palette=[cb[11];cb[8]])
+            plt_sp_itp = plot(plt_mag_itp, plt_phi_itp, layout = @layout [a; b])
+        
+            # 3: Highlight event position in full signal
+            w = 5*(ub-lb)*dt
+            h = maximum(A̅00[lb:ub])
+            plt_maxev = plot(tOG, A̅00, xlab = "t [sec]", ylab = "η [m]",  label =:false, palette=[cb[8];cb[11]])
+            plot!(Shape([tOG[lb],tOG[lb],tOG[ub],tOG[ub]],[-h,h,h,-h]), color=:red, opacity=0.3, label = "Event")
+            plot!(xlim=(tOG[lb]-w, tOG[ub]+w))
+
+            # 4: Selected event and event limits based on instantaneous frequency
+            ## Base plot for the left y-axis (Surface Elevation)
+            plt_ominst = plot(tpart, A̅00[lb:ub], lw = 2, lab = L"\eta_{nln}(t)", 
+                    palette=[cb[1]], legend=:topleft, right_margin = 30Plots.px,
+                    guidefontcolor=cb[1],   # Colors the "η [m]" label
+                    tickfontcolor=cb[1])    # Colors the left y-axis numbers
+
+            plot!(title = "Critical Wave Event", xlab = "t [sec]", ylab = L"\eta~[m]")
+            ## Twin axis for the right y-axis
+            plt_twn = twinx(plt_ominst)
+            ## Add instantaneous frequency data onto the twin axis
+            plot!(plt_twn, tOG[lb:ub], ωᴴ[lb:ub], lab=L"\omega_{\mathcal{H}}", ylim=(0, 2*mean(ωᴴ[lb:ub])),
+                lw=2, ylabel="ω [rad/s]", palette=[cb[11];cb[9];cb[8];cb[4]], legend=:topright,
+                guidefontcolor=cb[11],   # Colors the "η [m]" label
+                tickfontcolor=cb[11])    # Colors the left y-axis numbers
+            # Add limits
+            plot!(plt_twn, [tᵢ[evID]; tᵢ[evID]], [0; 2*mean(ωᴴ[lb:ub])], 
+                lab="peak", ls=:dot, lw=2)
+            plot!(plt_twn, [tOG[lbₑₓ]; tOG[lbₑₓ]], [0; 2*mean(ωᴴ[lb:ub])], 
+                lab="lb", ls=:dot, lw=2)
+            plot!(plt_twn, [tOG[ubₑₓ]; tOG[ubₑₓ]], [0; 2*mean(ωᴴ[lb:ub])], 
+                lab="ub", ls=:dot, lw=2)
+            typeof(plt_twn)
+
+            # Figures to save
+            iname = ("decomp_elev", "XEvent", "SP_event", "om_inst")
+            pname = (plt1, plt_maxev, plt_sp_itp, plt_ominst)
+
+            for i ∈ pname
+                display(i)
+            end
+
+            if frec
+                for i ∈ eachindex(iname)
+                    ipath = joinpath(evdir,iname[i])
+                    savefig(pname[i], ipath*".svg")
+                end
+            end
+        end
+
+        #############################################################################################
+        # Event parameters
+        if fskip
+            if fnowave
+                println("Skipping event $(evID): no complete wave (fewer than two down-crossings)")
+            end
+            if fnowave¹
+                println("Skipping event $(evID): no complete 1st order wave (fewer than two down-crossings)")
+            end
+            if ftrunc
+                println("Skipping event $(evID): window truncated by the start or end of the record")
+            end
+            push!(skipped_ev, (run_id, evID))
+            continue
+        end
+
+        # JONSWAP-normalised energy and local steepness, with the normalising quantities
+        norm_nln, _, JS_out, _ = spectral_parameters(Aₑₑ, tₑₑ, JP; η¹ = Aₑₑ¹)
+        norm_lin, _, _, _ = spectral_parameters(Aₑₑ¹, tₑₑ, JP)
+
+        # SIWEH groupiness factor and mean energy (smoothing window: sea-state peak period)
+        GFˢ, Eˢ, Ēˢ = siweh_groupiness(Aₑₑ, tₑₑ, Tₚᴸ)
+        # Runs of waves higher than the reference Hₛᴸ
+        jₘₐₓ, _, runs = wave_runs(H, Hₛᴸ)
+        Nʰⁱ = count(>(Hₛᴸ), H)                      # number of waves with H > Hₛᴸ
+        run_stats = (Nʰⁱ, length(runs), jₘₐₓ)
+        # Store nonlinear elevation parameters in the "params_nln" table of CWEs_*.db
+        # Time lag between the crest of the maximum wave and the response peak (< 0: crest first)
+        Δtᶜʳ = tOG[lb] + t⁺ₘₐₓ - tᵢ[evID]
+        add_cwe_params!(cwe_db, "params_nln", run_id, evID, Hₘₐₓ, H₁₃, GFˢ, Ēˢ, ΔTₑᵥ, Δtᶜʳ, norm_nln, JS_out, run_stats)
+
+        # 1st order elevation: wave heights and SIWEH from Aₑₑ¹
+        H¹, _, H¹ₘₐₓ, _, t¹⁺ₘₐₓ, _ = max_wave_height(Aₑₑ¹, tₑₑ)
+        H¹ₛₒᵣₜ = sort(H¹, rev=true)                 # largest first
+        n¹₁₃ = max(1, round(Int, length(H¹)/3))     # at least one wave
+        H¹₁₃ = mean(H¹ₛₒᵣₜ[1:n¹₁₃])                 # average of top 1/3 of heights
+        GF¹ˢ, E¹ˢ, Ē¹ˢ = siweh_groupiness(Aₑₑ¹, tₑₑ, Tₚᴸ)
+        # Runs of waves higher than the reference Hₛᴸ
+        j¹ₘₐₓ, _, runs¹ = wave_runs(H¹, Hₛᴸ)
+        N¹ʰⁱ = count(>(Hₛᴸ), H¹)                    # number of waves with H¹ > Hₛᴸ
+        run_stats¹ = (N¹ʰⁱ, length(runs¹), j¹ₘₐₓ)
+        # Store 1st order elevation parameters in the "params_lin" table of CWEs_*.db
+        Δt¹ᶜʳ = tOG[lb] + t¹⁺ₘₐₓ - tᵢ[evID]          # crest of the maximum 1st order wave
+        add_cwe_params!(cwe_db, "params_lin", run_id, evID, H¹ₘₐₓ, H¹₁₃, GF¹ˢ, Ē¹ˢ, ΔTₑᵥ, Δt¹ᶜʳ, norm_lin, JS_out, run_stats¹)
     end
 end
 
-#############################################################################################
-if frec
-    # Event
-    fid_ev = joinpath(evdir,"event") # File name
-    open(fid_ev, "w")
-    writedlm(fid_ev, [tₑₑ Aₑₑ], '\t')
-
-    fid_ev = joinpath(evdir,"event_lin") # File name
-    open(fid_ev, "w")
-    writedlm(fid_ev, [tₑₑ Aₑₑ¹], '\t')
-
-    # Event 2nd- component (temporal)
-    fid_ev = joinpath(evdir,"eta_2nd-") # File name
-    open(fid_ev, "w")
-    writedlm(fid_ev, [tₑₑ sig_comps[lb:ub,2]], '\t')
-
-    fid_ev = joinpath(evdir,"SP_event") # File name
-    open(fid_ev, "w")
-    writedlm(fid_ev, [fr_ev mag_ev phi], '\t')
-
-    # 2nd- component spectrum
-    fid_ev = joinpath(evdir,"eta_2nd-_spec") # File name
-    open(fid_ev, "w")
-    writedlm(fid_ev, [fr_ev mag_2nd], '\t')
-
-    fid_ev = joinpath(evdir,"event_int") # File name
-    open(fid_ev, "w")
-    writedlm(fid_ev, [real(EV) imag(EV) angle.(EV)], '\t')
-
-    fid_ev = joinpath(evdir,"SP_event_int") # File name
-    open(fid_ev, "w")
-    writedlm(fid_ev, [FR MAG PHI], '\t')
-
-    # Event parameters
-    Hᵉₛ = 4*std(A̅00[lb:ub])
-    η̂ᵉₘₐₓ = maximum(A̅00[lb:ub])
-    Tᵉₚ =  1/FR[findmax(MAG)[2]]
-    Tᵉ₂₋ = 1/fr_ev[findmax(mag_2nd)[2]]
-
-    fid_ev = joinpath(evdir,"ev_pars") # File name
-    open(fid_ev, "w")
-    head = ["ηₘₐₓ" "Hₛ" "Tₚ" "T₂₋" "ΔTₑᵥ"]
-    row = round.([η̂ᵉₘₐₓ Hᵉₛ Tᵉₚ Tᵉ₂₋ ΔTₑᵥ]*1e3)./1e3
-    writedlm(fid_ev, [head; row], '\t')
-end
-    
+close(cwe_db)
 end

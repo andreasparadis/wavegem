@@ -139,7 +139,7 @@ function regress_gauss_fun(t,u,MinPeakVal,MinPeakDist,ϵ,Nτ,dτ,Tlb,Tub)
 
     for n ∈ 1:N
         plot!(pltCONV, Tₒₚₜ[2][:,n],xlab="i",ylab=L"T_o^i [s]",xscale=:log10,lab="To[$(n)]",lw=2,leg=:outerbottom,legendcolumns=N)
-        if Tₒₚₜ[1][n] > Tcut
+        if Tₒₚₜ[1][n] > MinPeakDist/2
             push!(Tₒ, Tₒₚₜ[1][n])
             push!(Aₒ, A[n])
             push!(tᶜₒ, tᶜ[n])

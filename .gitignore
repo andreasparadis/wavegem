@@ -1,0 +1,12 @@
+# library: track only the SQLite databases under library/SE, ignore everything else
+# (directories under SE must stay un-ignored so git can reach the .db files inside them)
+/library/*
+!/library/SE/
+/library/SE/**
+!/library/SE/**/
+!/library/SE/**/*.db
+
+# SQLite temporary files (present only while a database is open)
+*.db-journal
+*.db-wal
+*.db-shm

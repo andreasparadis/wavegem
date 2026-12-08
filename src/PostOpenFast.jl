@@ -1,16 +1,22 @@
 module PostOpenFast
 using Plots, LaTeXStrings, DelimitedFiles, Dates, LinearAlgebra
-using FFTW, DSP, Statistics, BSplineKit, StatsBase, Distributions
+using FFTW, DSP, BSplineKit
+using Statistics, StatsBase, StatsPlots, Distributions 
+using HypothesisTests, Optim, ExtremeStats, InformationMeasures
+import Polynomials: fit as pfit
 
 include("WAVEGEM.jl")
 import .WAVEGEM
 
 # Include necessary scripts for functions
+include("func/openfast.jl")
 include("func/signal_processing.jl")
 include("func/text_process.jl")
 include("func/peak_detect.jl")
 include("func/jonswap.jl")
 include("func/event_proc.jl")
+include("func/stat_process.jl")
+include("func/directories.jl")
 
 import ColorSchemes.darkrainbow
 gr(fontfamily = "Computer Modern", titlefont = (11, "New Century Schoolbook Bold"))
@@ -24,6 +30,14 @@ Wave = WAVEGEM.Wave
 full, fev = WAVEGEM.POFflags
 CET, evID = WAVEGEM.CET, WAVEGEM.evID
 T₀ₛ, T₀ₕ, T₀ₚ = WAVEGEM.FOWT[:]
+whichFOWT = WAVEGEM.whichFOWT
+
+FOWTs = ("1_OC4Semi","2_Mikes","3_OC4Semi_OG","4_IEA_UMaineSemi")
+dstr = "d" * string(Int(d)) * "m" 
+
+# FLAGS
+fplot = false   # Display plots
+fsave = false   # Save plots
 
 #############################################################################################
 # Open and read files
@@ -40,42 +54,44 @@ sefname = joinpath(Decpath,"eta_nln")      # Surface elevation from OW3D (0 phas
 # Assign Variables
 NoRows = size(cont)[2]
 
-# Nₜ = size(cont)[1]
-# dt = 0.01
-# t = zeros(Float64,Nₜ)
-# [t[i] = (i-1)*dt for i ∈ 1:Nₜ]  
-
-# Surge, Heave, Pitch, Wave1Elev, Wave1Elev1, FAIRTEN1, FAIRTEN2, AnchTen1, AnchTen2,
-# HydroFxi, HydroFzi = [cont[:,i] for i = 1:NoRows]
+t, Surge, Heave, Pitch, Wave1Elev, Wave1Elev1, FAIRTEN1, FAIRTEN2, 
+HydroFxi, HydroFzi, HydroMyi = [cont[:,i] for i = 1:11]
 
 # t, Surge, Heave, Pitch, Wave1Elev, Wave1Elev1, FAIRTEN1, FAIRTEN2, 
-# HydroFxi, HydroFzi, HydroMyi = [cont[:,i] for i = 1:NoRows]
+# HydroFxi, HydroFzi, HydroMyi, PtfmTAxt, PtfmTAzt = [cont[:,i] for i = 1:NoRows]
 
-t, Surge, Heave, Pitch, Wave1Elev, Wave1Elev1, FAIRTEN1, FAIRTEN2, 
-HydroFxi, HydroFzi, HydroMyi, PtfmTAxt, PtfmTAzt = [cont[:,i] for i = 1:NoRows]
+# aCoM = sqrt.(PtfmTAxt.^2 .+ PtfmTAzt.^2)  # CoM acceleration
 
-aCoM = sqrt.(PtfmTAxt.^2 .+ PtfmTAzt.^2)  # CoM acceleration
 Nₜ = length(t)       
 dt = t[2]-t[1]
 
+# dt = 0.01;     Nₜ = size(cont)[1];   t = zeros(Float64,Nₜ)
+# [t[i] = (i-1)*dt for i ∈ 1:Nₜ]  
+# Surge, Heave, Pitch, Wave1Elev, Wave1Elev1, FAIRTEN1, FAIRTEN2, AnchTen1, AnchTen2, HydroFxi, HydroFzi = [cont[:,i] for i = 1:NoRows]
+# t, Surge, Heave, Pitch, Wave1Elev, Wave1Elev1, FAIRTEN1, FAIRTEN2, HydroFxi, HydroFzi, HydroMyi = [cont[:,i] for i = 1:NoRows]
+
 #############################################################################################
 # Critical Event statistics & selection
-RespVar = zeros(Float64,Nₜ) # The response variable to be analysed
+TargetVar = zeros(Float64,Nₜ) # The target response variable to be analysed
 
 if CET == 1        # Fairlead tension critical event
-    RespVar[:] = FAIRTEN2[:]
+    if whichFOWT == 4
+        TargetVar[:] = FAIRTEN1[:]
+    else
+        TargetVar[:] = FAIRTEN2[:]
+    end
     case_str = "MaxFair"
     varname = "Fairlead tension"
 elseif CET == 2    # Pitch critical event
-    RespVar[:] = Pitch[:]
+    TargetVar[:] = Pitch[:]
     case_str = "MaxPitch"
     varname = "Pitch"
 elseif CET == 3    # CoM extreme displacement event 
-    RespVar[:] = disp[:]
+    TargetVar[:] = disp[:]
     case_str = "MaxCoM"
     varname = "Centre of mass"
 else                # Response to extreme wave event
-    RespVar[:] = Wave1Elev[:]
+    TargetVar[:] = Wave1Elev[:]
     case_str = "MaxWave"
     varname = "Surface elevation"
 end
@@ -85,82 +101,137 @@ if !isdir(figOF)
     mkdir(figOF)
 end
 
+# Clip initial transient when identifying response peaks
+iₜᵣ = Int(round(T₀ₛ/dt))   # Transient range
+sup_rng = clamp.(TargetVar[1:iₜᵣ], mean(TargetVar)-3*std(TargetVar), mean(TargetVar)+3*std(TargetVar)) # Transient clipped ∈ mean±3*std
+RespVar = [sup_rng; TargetVar[iₜᵣ+1:end]]  # Signal with suppressed transient
+
+#############################################################################################
+# Calculate max/min envelopes for mooring line tension response vs various variables
+plt_FD, _, _, FD_poly, _, _ = moor_tens_proc(t,Surge,Heave,Pitch,TargetVar)
+println("Quasi-static FairTen(FairDisp) relation: $FD_poly")
+AllRunPlots = [plt_FD]
+RunPlotNames = ["FairTen_Disp"]
+
 #############################################################################################
 # Response Statistics
-StatMetrics = [mean(RespVar); std(RespVar); median(RespVar); rms(RespVar); skewness(RespVar); kurtosis(RespVar)-3]
+data_stats = sample_stats(RespVar)  # [μ σ med IQR skew exkurt]
+StatMetrics = [data_stats[1:3]; rms(RespVar); data_stats[5:6]]
 RefVar = StatMetrics[4]   # Reference/normalisation variable (rms, median, mean, RespVar[1])
+# RefVar = RespVar[1]   # Reference/normalisation variable (rms, median, mean, RespVar[1])
+
 ## Find all maxima above a given threshold of the selected response time history
-RespVar_Peaks, _ = peaks_max_ext(RespVar.-RefVar,t, 0, 0, false)
+ptile = 1/100 # Percentile for peak threshold
+RespVar_Peaks, tpeaks, _ = peaks_max_ext(RespVar,t, RefVar, 0, false)
+println("Number of peaks above RMS = ", length(RespVar_Peaks))
+SampVar = RespVar_Peaks./RefVar .- 1   # Sample variable
 
-## Distribution of normalised peaks with reference to the rms value - Weibull
-SampVar = RespVar_Peaks./RefVar   # Sample
-WeibFit = fit(Weibull, SampVar);  kʷ = WeibFit.α;    λʷ = WeibFit.θ # Distribution fit
-WeibRange = range(minimum(SampVar), maximum(SampVar), 2^9);  WeibPDF = pdf.(WeibFit, WeibRange)  # Theoretical distribution
-WeibCDF = cdf.(WeibFit, WeibRange)
-ptile = 1/100;  F̅₁ₚ = λʷ * (-log(ptile))^1/kʷ;     F₁ₚ = (F̅₁ₚ+1)*RefVar
-### Plot PDF - Compare sample & fit
-hplt_F2 = histogram(SampVar, normalize=:pdf, lab=:false, palette=[cb[8]; cb[11]; cb[2]; cb[5]])
-plot!(hplt_F2, title="PDF - $varname maxima", xlab=L"\frac{F_p}{F^{rms}}-1", ylab="P(f)")
-plot!(hplt_F2, WeibRange, WeibPDF, lw=2, lab="Weibull: κ=$(round(kʷ*1e3)/1e3), λ=$(round(λʷ*1e3)/1e3)")
-plot!(hplt_F2,[mean(SampVar)+3*std(SampVar); mean(SampVar)+3*std(SampVar)], [0; maximum(WeibPDF)], ls=:dashdot, lab=L"\mu+3\sigma")
-plot!([F̅₁ₚ; F̅₁ₚ], [0; maximum(WeibPDF)], ls=:dashdot, lab="Q($(ptile*100)%)")
-plot!(twinx(),WeibRange, 1 .-WeibCDF, lw=2, ylab="Quantile", lab="Q(p)", ylim=(0,1), legendposition=:bottomright, palette=[cb[5]], ls=:dash)
-### Q-Q plot of sample & fit
-data_quantiles = sort(SampVar)
-theor_quantiles = quantile.(WeibFit, (1:length(SampVar)) / (length(SampVar) + 1))
-QQ_WeibFit = plot(xlabel="Theoretical Quantiles", ylabel="Sample Quantiles", title="Q-Q Plot - $varname maxima", palette=[cb[11]; cb[8]])
-plot!(QQ_WeibFit, theor_quantiles, data_quantiles, lab="Weibull: κ=$(round(kʷ*1e3)/1e3), λ=$(round(λʷ*1e3)/1e3)", lw=2)
-plot!(QQ_WeibFit, theor_quantiles, theor_quantiles, linestyle=:dash, label="45°")
+# Define empirical quantiles
+Q1 = quantile(SampVar, 0.25)
+Q3 = quantile(SampVar, 0.75)
+Q₉₉ = quantile(SampVar, 0.99)   # Empirical 99th percentile (normalised)
+IQR = Q3 - Q1
+out_ub = Q3 + 1.5 * IQR # Empirical outlier bound based on IQR (normalised)
 
-## Distribution of signal values normalised to the rms value (Log-Normal)
-SampVar = RespVar./RefVar # Sample
-LogNormFit = fit(LogNormal, SampVar);    μˡⁿ = LogNormFit.μ;    σˡⁿ = LogNormFit.σ   # Distribution fit
-LogNormRange = range(0, maximum(SampVar), 2^9); LogNormPDF = pdf.(LogNormFit,LogNormRange)    # Theoretical distribution
-### Plot PDF - Compare sample & fit
-hplt_LNF2 = histogram(SampVar, normalize=:pdf, lab=:false, palette=[cb[8]; cb[11]; cb[5]])
-plot!(hplt_LNF2, title="PDF - $varname response", xlab=L"\frac{F}{F_{rms}}", ylab="P(f)")
-plot!(hplt_LNF2, LogNormRange, LogNormPDF, lw=2, lab="Log-Normal: μ=$(round(μˡⁿ*1e3)/1e3), σ=$(round(σˡⁿ*1e3)/1e3)")
-## Q-Q plot
-data_quantiles = sort(SampVar)
-theor_quantiles = quantile.(LogNormFit, (1:length(SampVar)) / (length(SampVar) + 1))
-QQ_LogNorm = plot(xlabel="Theoretical Quantiles", ylabel="Sample Quantiles", title="Q-Q Plot - $varname", palette=[cb[11]; cb[8]])
-plot!(QQ_LogNorm, theor_quantiles, data_quantiles, lab="μ=$(round(μˡⁿ*1e3)/1e3), σ=$(round(σˡⁿ*1e3)/1e3)", lw=2)
-plot!(QQ_LogNorm, theor_quantiles, theor_quantiles, linestyle=:dash, lab="45°")
+plt_RMSpeaks = plot(t, RespVar)
+plot!(tpeaks, RespVar_Peaks, seriestype=:scatter, mc=:red, markersize=1)
 
+## Definition of 99th percentile from fitted distribution
+### Fit distribution of normalised peaks by the reference value 
+FitFuncs, EmpFuncs, fitted_dist, pars, samp_params, metrics, StatPlots, value_range = dist_fit(SampVar, Exponential, 2^9)
+
+# Threshold value based on fitted distribution
+F̅₁ₚ = quantile(fitted_dist, 1-ptile)
+F₁ₚ = (F̅₁ₚ+1)*RefVar
+
+plot!(StatPlots[1], title= latexstring(raw"\text{PDF - }\mathrm{f(\overline{F}^{rms})}"), xlab=L"\overline{F}^{rms}", ylab=L"f(\overline{F}^{rms})")
+plot!(StatPlots[1],[F̅₁ₚ; F̅₁ₚ], [0; maximum(FitFuncs[1])], ls=:dashdot, lab="Q($(ptile*100)%)")
+plot!(StatPlots[3], title= latexstring(raw"\text{CCDF - }\mathrm{S(\overline{F}^{rms})}"), xlab=L"\overline{F}^{rms}", ylab=L"S(\overline{F}^{rms})")
+FitPlot = plot(StatPlots[1], StatPlots[2], StatPlots[3], layout = @layout[a; b c])
+
+# Write statistics
+## Sample statistics
 StatMetrics = round.(StatMetrics.*1e3)./1e3
 fstmet = joinpath(postOFpath,case_str,"StatMetrics")
 Chead = ["μ" "σ" "med()" "rms()" "skew()" "kurt()"]
 open(fstmet, "w")
 writedlm(fstmet, [Chead;StatMetrics'], '\t')
 
+## Fitted distribution statistics
+fid = joinpath(casedir,dstr,"0",FOWTs[whichFOWT],"FpeakExpDist")
+λ = pars[1]
+Dist_stats = [λ median(fitted_dist) var(fitted_dist) F̅₁ₚ RefVar]
+chead_D = [" λ " "Med" " σ² " " F̅₁ₚ " "RefVar"]   # Column header
+RunIndex = WAVEGEM.run_id
+
+## 99th thresholds file
+f2id = joinpath(casedir,dstr,"0",FOWTs[whichFOWT],"F99th_comp")
+thres99th = [Q₉₉ out_ub F̅₁ₚ RefVar]
+chead_99th = [" Q₉₉ " " F̅ₒᵤₜ " " F̅₁ₚ " "RefVar"]   # Column header
+
+make_dirs(2, joinpath(casedir,dstr,"0"), joinpath(casedir,dstr,"0",FOWTs[whichFOWT]))
+
+# For the first run, write the header and the first line of results
+if RunIndex == 1
+    open(fid, "w") do f
+        writedlm(f, chead_D, '\t')
+        writedlm(f, round.(Dist_stats, digits=3), '\t')
+    end
+    open(f2id, "w") do f
+        writedlm(f, chead_99th, '\t')
+        writedlm(f, round.(thres99th, digits=3), '\t')
+    end
+# For subsequent runs, append the results to the file
+else
+    open(fid, "a") do f
+        writedlm(f, round.(Dist_stats, digits=3), '\t')
+    end
+    open(f2id, "a") do f
+        writedlm(f, round.(thres99th, digits=3), '\t')
+    end
+end
+
 ## Find and sort extreme maxima in the selected response time history
+### Amplitude 99th threshold
 # cstd = 5     # Standard deviation coeffcient  (default=5)
-# MinPeakVal = cstd*std(RespVar) .+ mean(RespVar)    # Amplitude threshold
-MinPeakVal = F₁ₚ    # Amplitude threshold
-cstd = round((MinPeakVal-StatMetrics[1])/StatMetrics[2]*1e3)/1e3     # Standard deviation coeffcient
+# MinPeakVal = cstd*std(RespVar) .+ mean(RespVar)  # Based on std
+# MinPeakVal = F₁ₚ  # Based on fitted distribution
+MinPeakVal = (Q₉₉+1)*RefVar # Empirical (deployed 10/09/26)
+
+cstd = round((MinPeakVal-StatMetrics[1])/StatMetrics[2], digits=3)     # Standard deviation coeffcient
+
+### Find peaks over threshold
 Aᵢ, tᵢ, i⁺, _ = peaks_max_ext(RespVar,t, MinPeakVal, 0, true)
 Nce = length(Aᵢ)        # Number of peaks above threshold
+println("Number of peaks above F₉₉ₜₕ = ", Nce)
+println("Probability of Fₚ > F₉₉ₜₕ = ", round(Nce/length(RespVar_Peaks), digits=3))
 
-# Identify corresponding wave events
-ωᴴ,_ = instant_freq(Wave1Elev,t)    # Instantaneous frequency
-## Starting point of corresponding event
-lbs = zeros(Int64,Nce)
 iᶠ = Array{Int64}(undef,0)
 Aᶠ = Array{Float64}(undef,0)
 tᶠ = Array{Float64}(undef,0)
 
-for i ∈ 1:Nce
-    ilb = i⁺[i]
-    while sign(ωᴴ[ilb]) == sign(ωᴴ[ilb-1]) && ilb > 2
-        ilb = ilb - 1
+if Nce > 0
+    # Identify corresponding wave events
+    u, θ, ωᴴ,_, ω̄,_,_,_,Nᵤₚ,_ = instant_freq(Wave1Elev1,t)    # Instantaneous frequency (1st order)
+    println("Number of wave events (re-entries of ωᴴ into the coherence band) Nᵤₚ = ", Nᵤₚ)
+
+    ## Starting point of corresponding event
+    lbs = zeros(Int64,Nce)
+
+    for i ∈ 1:Nce
+        ilb, _ = cwe_bounds(ωᴴ, ω̄, i⁺[i])
+        # Remove duplicates
+        if !(ilb ∈ lbs)
+            push!(iᶠ,i⁺[i])
+            push!(Aᶠ, Aᵢ[i])
+            push!(tᶠ, tᵢ[i])
+        end
+        lbs[i] = ilb
     end
-    # Remove duplicates
-    if !(ilb ∈ lbs)
-        push!(iᶠ,i⁺[i])
-        push!(Aᶠ, Aᵢ[i])
-        push!(tᶠ, tᵢ[i])
-    end
-    lbs[i] = ilb
+    println("Number of CWEs = ", length(tᶠ))
+    println("Probability of CWE = ", round(length(tᶠ)/Nᵤₚ, digits=3))
+else
+    println("No CWEs have been identified.")
 end
 
 ### Store time instances of maxima
@@ -193,9 +264,11 @@ writedlm(fstats, [Rhead [Chead;RespStats]], '\t')
 # Time histories
 if fev
     # Event
-    cont_ev = parse_fxw(figOF*"/outD_EV$evID", 5)
+    cont_ev = parse_fxw(joinpath(figOF,"outD_EV$evID"), 5)
     # FWG
-    cont_FWG = parse_fxw(figOF*"/outD_EV$(evID)_ReFoGWs", 5)
+    cont_FWG = parse_fxw(joinpath(figOF,"outD_EV$(evID)_ReFoGWs"), 5)
+    # DAM
+    cont_CHG = parse_fxw(joinpath(figOF,"outD_EV$(evID)_CHG"), 5)
     # # DAM
     # cont_DAM = parse_fxw_pf(figOF*"/outD_DAM", 0, 5)
     # # 2AM
@@ -223,7 +296,10 @@ lb = Int(peak[2]) - imax
 if lb < 1
     lb=1
 end
-ub = Int(lb+2*trange-1) 
+ub = Int(lb+2*trange-1)
+if ub > Nₜ
+    ub = Nₜ
+end
 tₑᵥ = t[lb:ub];     Lₑᵥ = length(tₑᵥ)
 
 #############################################################################################
@@ -234,39 +310,40 @@ if full
     for i ∈ 2:NoRows
         plti = plot(xlab = "t [s]", title = "$(heads[i])", legend=:topleft, palette=[cb[11]])
         plot!(t, cont[:,i], lw=2, lab = "Full sim")
-        display(plti)
-        savefig(joinpath(postOFpath,"$(heads[i]).svg"))
-        savefig(joinpath(postOFpath,"$(heads[i]).png"))
+        push!(AllRunPlots,plti)
+        push!(RunPlotNames,"$(heads[i])")
     end
 
     # Wave Spectra
-    FR, MAG, _ = one_side_asp(Wave1Elev, t)               # OpenFAST - spectrum of surface elevation
-    FR_1st, MAG_1st, _ = one_side_asp(Wave1Elev1, t)      # OpenFAST - spectrum of 1st order elevation
-    FR_2nd, MAG_2nd, _ = one_side_asp(Wave1Elev .- Wave1Elev1, t)   # OpenFAST - spectrum 2nd order
-    FR_OW3D, MAG_OW3D, _ = one_side_asp(ηOW3D[:,2], ηOW3D[:,1])     # Spectrum of OW3D elevation (nln)
+    nperseg = nextpow(2,5*WAVEGEM.fₛ*WAVEGEM.Tₑ) 
+    FR, MAG, _, _, _, Eof = welch_psd(Wave1Elev,t, nperseg)    # OpenFAST - spectrum of surface elevation
+    FR_1st, MAG_1st, _ = welch_psd(Wave1Elev1, t, nperseg)      # OpenFAST - spectrum of 1st order elevation
+    FR_2nd, MAG_2nd, _ = welch_psd(Wave1Elev .- Wave1Elev1, t, nperseg)   # OpenFAST - spectrum 2nd order
+    FR_OW3D, MAG_OW3D, _, _, _, Eow3d = welch_psd(ηOW3D[:,2], ηOW3D[:,1], nperseg)     # Spectrum of OW3D elevation (nln)
+    FR = collect(FR);   FR_1st = collect(FR_1st);   FR_2nd = collect(FR_2nd);   FR_OW3D = collect(FR_OW3D);
     fₚ = FR[findmax(MAG)[2]]
 
+    println("Spectral energy ratio OW3D over OpenFAST = ", round(Eow3d/Eof,digits=3))
+
     # Plot OpenFAST surface elevation spectra
-    plt = plot(xlab = L"f~[Hz]", ylab = L"S(f)~[m]", palette=[cb[11];cb[4];cb[8]]) 
-    plot!(FR, MAG, yscale=:log10, line =:dot, lab = "OpenFAST")
-    plot!(FR_1st, MAG_1st, yscale=:log10, opacity=0.8, lab = L"1^{st}~\mathrm{order}")
-    plot!(FR_2nd, MAG_2nd, yscale=:log10, opacity=0.6, lab = L"2^{nd}~\mathrm{order}")
-    plot!(xlim=(0,fcut), ylim=(1e-6,1),  minorgrid=true)
-    display(plt)
-    savefig(joinpath(postOFpath,"OFWaveSpectra.svg"))
-    savefig(joinpath(postOFpath,"OFWaveSpectra.png"))
+    plt = plot(xlab = L"q=f/f_p", ylab = L"S(f)~[m^2 s]", palette=[cb[11];cb[4];cb[8]]) 
+    plot!(FR./fₚ, MAG, yscale=:log10, lw=3, lab = "OpenFAST")
+    plot!(FR_1st./fₚ, MAG_1st, yscale=:log10, lw=2.5, opacity=0.8, lab = L"1^{st}~\mathrm{order}")
+    plot!(FR_2nd./fₚ, MAG_2nd, yscale=:log10, lw=2.5, opacity=0.6, lab = L"2^{nd}~\mathrm{order}")
+    plot!(xlim=(0,fcut/fₚ), ylim=(1e-6,1e3), minorgrid=true)
+    push!(AllRunPlots,plt)
+    push!(RunPlotNames,"OFWaveSpectra")
 
     # Comparative plots of surface elevation spectra: OpenFAST vs OW3D 
-    plt = plot(xlab = L"f~[Hz]", ylab = L"S(f)~[m]", legendcolumns=:2, palette=[cb[11];cb[4];cb[8]]) 
-    plot!(FR_OW3D, MAG_OW3D, lab = "OW3D")
-    plot!(FR, MAG, line =:dash, lw = 0.5, lab = "OpenFAST")
-    plot!(1/T₀ₛ*ones(Float64,100), maximum(MAG)*range(0,1,100), line=:dash,  lw = 2, lab = L"f_{0}^{surge}")
-    plot!(1/T₀ₕ*ones(Float64,100), maximum(MAG)*range(0,1,100), line=:dash, lw = 2, lab = L"f_{0}^{heave}")
-    plot!(1/T₀ₚ*ones(Float64,100), maximum(MAG)*range(0,1,100), line=:dash, lw = 2, lab = L"f_{0}^{heave}")
-    plot!(xlim=(0, 0.625))
-    display(plt)
-    savefig(joinpath(postOFpath,"CompWaveSpectra.svg"))
-    savefig(joinpath(postOFpath,"CompWaveSpectra.png"))
+    plt = plot(xlab = L"q=f/f_p", ylab = L"S(f)~[m^2 s]", legendcolumns=:2, palette=[cb[11];cb[8];cb[4]]) 
+    plot!(FR_OW3D./fₚ, MAG_OW3D, lw=3, lab = "OW3D")
+    plot!(FR./fₚ, MAG, line =:dot, lw = 2, lab = "OpenFAST")
+    plot!([1/T₀ₛ/fₚ; 1/T₀ₛ/fₚ], [1e-3; maximum(MAG)], line=:dash, lw=1, lab = L"f_{0}^{surge}")
+    plot!([1/T₀ₕ/fₚ; 1/T₀ₕ/fₚ], [1e-3; maximum(MAG)], line=:dash, lw=1, lab = L"f_{0}^{heave}")
+    plot!([1/T₀ₚ/fₚ; 1/T₀ₚ/fₚ], [1e-3; maximum(MAG)], line=:dash, lw=1, lab = L"f_{0}^{heave}")
+    plot!(xlim=(0, fcut/fₚ),ylim=(1e-3,1e3),yscale=:log10)
+    push!(AllRunPlots,plt)
+    push!(RunPlotNames,"CompWaveSpectra")
 end
 
 ## Comparative multi-plot of key responses to selected extreme event
@@ -282,8 +359,8 @@ plot!(tₑᵥ, Pitch[lb:ub], lw=2, ylab="[deg]", lab="Pitch")
 plot!(tₑᵥ, maximum(Pitch)*ones(Float64,Lₑᵥ), lab="max", line=:dash)
 ### Subplot 3 - Fairlead tension
 plt_evc = plot(xlab="t [s]", legend=:topleft, palette=[cb[9];cb[9]])
-plot!(tₑᵥ, FAIRTEN2[lb:ub], lw=2, ylab="[kN]", lab = "Fairlead")
-plot!(tₑᵥ, maximum(FAIRTEN2)*ones(Float64,Lₑᵥ), lab="max", line=:dash)
+plot!(tₑᵥ, RespVar[lb:ub], lw=2, ylab="[kN]", lab = "Fairlead")
+plot!(tₑᵥ, maximum(RespVar)*ones(Float64,Lₑᵥ), lab="max", line=:dash)
 ### Subplot 4 - Surface elevation and Heave response
 plt_evd = plot(xlab="t [s]", legend=:bottomleft, legendcolumns=:2, palette=[cb[1];cb[8];cb[1];cb[8]])
 plot!(tₑᵥ, Wave1Elev[lb:ub], lw=2,  lab=L"\eta")
@@ -294,25 +371,35 @@ plot!(tₑᵥ, maximum(Wave1Elev)*ones(Float64,Lₑᵥ), lab=L"max(\eta)", line=
 plot!(tₑᵥ, maximum(Heave)*ones(Float64,Lₑᵥ), lab=L"max(z)", line=:dash)
 ### Concentrated plot (1+2+3+4)
 plt_event = plot(plt_eva, plt_evb, plt_evc, plt_evd, layout = @layout [a b; c d])
-display(plt_event)
-savefig(joinpath(figOF,"EE$(evID)_resp.svg"))
-savefig(joinpath(figOF,"EE$(evID)_resp.png"))
 
-# Plot the selected response variable
+# Plot the selected response variable (with suppressed transient)
 pltRV = plot(t, RespVar, xlab="t [s]", ylab="RespVar", title=case_str, lab=:false, palette=[cb[11];cb[4];cb[8]])
 plot!([t[1],t[end]], [MinPeakVal,MinPeakVal], line=:dot, lw=2, lab=L"\mu+"*"$(cstd)std")
 plot!([0;t[end]],[rms(RespVar);rms(RespVar)], ls=:dash, lw=2, lab="rms(RespVar)")
-display(pltRV)
-# Distribution of RespVal peaks
-## Weibull fit & Log-normal fit
-plt_DistF2_1 = plot(hplt_F2, QQ_WeibFit, layout=@layout [a;b])
-display(plt_DistF2_1)
-savefig(joinpath(figOF,"Dist_FT2_max.svg"))
-savefig(joinpath(figOF,"Dist_FT2_max.png"))
-plt_DistF2_2 = plot(hplt_LNF2, QQ_LogNorm, layout=@layout [a;b])
-display(plt_DistF2_2)
-savefig(joinpath(figOF,"Dist_FT2.svg"))
-savefig(joinpath(figOF,"Dist_FT2.png"))
+
+# Display and save plots
+AllCasePlots = [plt_RMSpeaks plt_event pltRV FitPlot]
+CasePlotNames = ["RMSpeaks" "EE$(evID)_resp" "RespVar" "Frms_ExpFit"]
+
+if fplot
+    for i ∈ AllCasePlots
+        display(i)
+    end
+    for i ∈ AllRunPlots
+        display(i)
+    end
+end
+
+if fsave
+    for i ∈ 1:length(AllCasePlots)
+        savefig(AllCasePlots[i],joinpath(figOF,"$(CasePlotNames[i]).png"))
+        savefig(AllCasePlots[i],joinpath(figOF,"$(CasePlotNames[i]).svg"))
+    end
+    for i ∈ 1:length(AllRunPlots)
+        savefig(AllRunPlots[i],joinpath(postOFpath,"$(RunPlotNames[i]).png"))
+        savefig(AllRunPlots[i],joinpath(postOFpath,"$(RunPlotNames[i]).svg"))
+    end
+end
 
 #############################################################################################
 if fev
@@ -320,40 +407,29 @@ if fev
         plti = plot(xlab = "t [s]", title = "$(heads[i])", legend=:topleft, palette=[cb[11];cb[4];cb[8];cb[1]])
         plot!(tₑᵥ, cont[lb:ub,i], lw=3, lab = "Full sim")
         plot!(tₑᵥ, cont_ev[:,i], lw=2, lab = "Event")
-        plot!(tₑᵥ, cont_FWG[:,i], line=:dot, lw=2, lab = L"ReFoGWs")
+        plot!(tₑᵥ, cont_FWG[:,i], line=:dot, lw=2, lab = L"HyperGroup")
+        plot!(tₑᵥ, cont_CHG[:,i], line=:dot, lw=2, lab = L"CHG")
         # plot!(tₑᵥ, cont_SFWG[:,i], line=:dot, lw=2, lab = L"\sum g_n (t)")
         # plot!(tₑᵥ, cont_NW[:,i], line=:dot, lw=2, lab = "Focused Wave")
         display(plti)
-        # savefig(figOF*"/$(heads[i]).svg")
-        # savefig(figOF*"/$(heads[i]).png")
+        savefig(joinpath(figOF,"EV$evID","$(heads[i]).svg"))
+        savefig(joinpath(figOF,"EV$evID","$(heads[i]).png"))
     end
 
-    pltFairA = plot(xlab = "t [s]", title = "$(heads[8])", legend=:topleft, palette=[cb[11];cb[4];cb[8];cb[1]])
-    plot!(tₑᵥ, FAIRTEN2[lb:ub], lw=3, lab = "Full sim")
-    plot!(tₑᵥ, cont_FWG[:,8], lw=2, lab = L"ReFoGWs")
+    pltFairA = plot(ylab = "F [kN]", title = "Mooring line 2 tension", legend=:topleft, palette=[cb[11];cb[1]])
+    plot!(tₑᵥ, RespVar[lb:ub], lw=3, lab = "Full sim")
+    plot!(tₑᵥ, cont_ev[:,8], lw=2.5, lab = "Wave Event")
     display(pltFairA)
-    savefig(joinpath(figOF,"FairA_ev$evID.svg"));  savefig(joinpath(figOF,"FairA_ev$evID.png"))
+
+    pltFairB = plot(xlab="t [s]", ylab = "F [kN]", legend=:topleft, palette=[cb[11];cb[8];cb[4]])
+    plot!(tₑᵥ, RespVar[lb:ub], lw=3, lab = "Full sim")
+    plot!(tₑᵥ, cont_FWG[:,8], lw=1.5, lab = "HG")
+    plot!(tₑᵥ, cont_CHG[:,8], lw=2.5, lab = "CHG")
+    display(pltFairB)
+    (maximum(cont_CHG[:,8])-maximum(RespVar[lb:ub]))/maximum(RespVar[lb:ub]) * 100
+    plt_FairAB = plot(pltFairA, pltFairB, layout = @layout [a ; b ])
+
+    savefig(plt_FairAB, joinpath(figOF,"EV$evID","FairTen_comp.svg"))
+    savefig(plt_FairAB, joinpath(figOF,"EV$evID","FairTen_comp.png"))
 end
 end
-
-# Move to response statistics to examine further responses (example here is Surge response)
-# ## Surge
-# μS = mean(Surge);    σS = std(Surge)
-# Nrang = range(μS-4*σS, μS+4*σS, 2^9);  Ncurve = 1/(σS*sqrt(2π)) * exp.(-((Nrang.-μS)/(sqrt(2)*σS)).^2)
-# hplt_S = histogram(Surge, normalize=:pdf, lab=:false)
-# plot!(hplt_S, title="Probability density function of Surge", xlab=L"Surge~[m]", ylab=L"P(Surge)")
-# plot!(hplt_S, Nrang, Ncurve, lw=2, lab="Normal Fit: μ=$(round(μS*1e3)/1e3), σ=$(round(σS*1e3)/1e3)")
-# ### Q-Q plot
-# NormS = fit(Normal,Surge)
-# data_quantiles = sort(Surge)
-# theor_quantiles = quantile.(NormS, (1:length(Surge)) / (length(Surge) + 1))
-# plot(theor_quantiles, data_quantiles, xlabel="Theoretical Quantiles", ylabel="Sample Quantiles", title="Surge Q-Q Plot", lab="μ=$(round(NormS.μ*1e3)/1e3), σ=$(round(NormS.σ*1e3)/1e3)")
-# plot!(theor_quantiles, theor_quantiles, linestyle=:dash, color=:red, label="45-degree line")
-
-# # Surge low-pass filter
-# fcˡᵖ = fcut/32;     fₛˡᵖ = round(1/dt);     Ntaps = nextpow(2,fₛˡᵖ/fcˡᵖ)   # No of taps
-# Surge_Low = low_pass_filter(Surge,fcˡᵖ,fₛˡᵖ,Ntaps)
-# display(plot(t, Surge_Low, title="Surge-Low-pass filter"))
-# # frS, magS,_ = one_side_asp(Surge_Low.-mean(Surge_Low),t)
-# # plot(frS,magS)
-# # plot!(xlim=(0,4*fcˡᵖ))

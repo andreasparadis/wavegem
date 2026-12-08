@@ -121,7 +121,7 @@ A̅15 = A15[ibeg:iend] #.- mean(A15)
 
 #############################################################################################
 # 3rd order decomposition of original signal (signal 0)
-SPEC0, AMPS, ARG, sig_comps, sig_recon, L, fₚ, pltϕ = decomp_3rd(tOG, A̅00, A̅05, A̅10, A̅15)
+SPEC0, AMPS, ARG, sig_comps, sig_recon, L, fₚ, pltϕ = decomp_3rd(tOG, A̅00, A̅05, A̅10, A̅15; tshift = tshift)
 # SPEC0, AMPS, ARG, sig_comps, sig_recon, L, fₚ = decomp_3rd(tOG, A̅00, A̅05, A̅10, A̅15)
 
 FR1, Â₀₀, ϕ₀₀ = SPEC0[:,1], SPEC0[:,2], SPEC0[:,3] # Spectral info of signal 0

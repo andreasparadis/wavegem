@@ -1,6 +1,7 @@
 # Load necessary modules
 using Plots, LaTeXStrings, LinearAlgebra, DelimitedFiles
-using FFTW, DSP, Statistics, BSplineKit, StatsBase, Distributions, Copulas, Optim
+using FFTW, DSP, BSplineKit
+using Statistics, StatsBase, Distributions, Copulas, Optim, ExtremeStats
 using CurveFit: linear_fit
 using StatsPlots
 import ColorSchemes.darkrainbow
@@ -18,7 +19,7 @@ include("func/stat_process.jl")
 #############################################################################################
 # INPUT
 const ρ, g, d::Float64 = 1025.0, 9.81, 100.0  # density [kg/m³], gravity [m/s²], depth [m]
-const T₀ₛ, T₀ₚ, T₀ₕ::Float64 = 113.764, 26.253, 17.354 # FOWT eigenfrequencies (surge, pitch, heave)
+const T₀ₛ, T₀ₚ, T₀ₕ::Float64 = 102.338, 26.253, 17.354 # FOWT eigenfrequencies (surge, pitch, heave)
 
 # TO RUN ISOLATED CASE OF Hₛ,Tₚ, RESTART THE LANGUAGE SERVER (Alt+J > Alt+R), i.e. CLEAN MAIN SCOPE
 Hₛⱼ, Tₚⱼ::Float64 = 5.0, 8.0    # Significant wave height [m], Peak wave period [m]
@@ -35,7 +36,7 @@ t̅ = zeros(Float64,Nₜ)   # Initialise non-dimensional time vector
 
 # FLAGS
 wout = true     # Write output files
-wtot = false    # Write total stats - Use to store the summarised datasets from multiple cases
+wtot = true    # Write total stats - Use to store the summarised datasets from multiple cases
 
 # Auxilliary variable to check whether statistics should be concatenated
 prior_case_id = ""
@@ -46,7 +47,7 @@ end
 # PATHS
 case_id = js_case(Hₛⱼ, Tₚⱼ, 3.3, true)
 libpath = joinpath(pwd(),"library")
-stats_path = joinpath(libpath,"SE",case_id,"0")
+stats_path = joinpath(libpath,"SE",case_id,"0","V01")
 case_str = "MaxFair"
 
 # Decide if it is a multiple simulation (concatenate stats)
@@ -61,6 +62,8 @@ end
 # Read from OpenFAST simulation results
 FirstRun, NoRuns = 1, 20
 caseFairTen, Hₛᴿ, Tₚᴿ, ϵₛₛ, H̃ₛᴿ, T̃ₚᴿ, NoEv, TotNoEv, plt_CStats = read_ofast_stats(case_str,case_id,FirstRun,NoRuns)
+E̅,_ = wave_energy(H̃ₛᴿ, T̃ₚᴿ,d)
+F̅ₘ = caseFairTen ./ (E̅/1e3) 
 
 if wout && !multisim
     col_head = ["median(Hₛ) [m]"; "median(Tₚ) [s]"; "median(ϵₛₛ)"; "median(Fₘₒₒᵣ) [kN]"; "TotNoEv"]
@@ -83,22 +86,41 @@ boxplot!(box_Tp, Tₚᴿ, label=L"H^J_s="*"$(Hₛⱼ), "*L"T^J_p="*"$Tₚⱼ", l
 boxplot!(box_steep, ϵₛₛ, label=L"H^J_s="*"$(Hₛⱼ), "*L"T^J_p="*"$Tₚⱼ", legend=:outerright, legendcolumns=1)
 boxplot!(box_FairTen, caseFairTen, label=L"H^J_s="*"$(Hₛⱼ), "*L"T^J_p="*"$Tₚⱼ", legend=:outerright, legendcolumns=1)
 
+#############################################################################################
+# Fairlead tension exceedance probability
+FT_thres = 611.389 # Initial fairlead tension [kN]
+## WAVEGEM Fairlead tensions
+# RMSvals = zeros(Float64,20)    # rms from each run
+# for run_id ∈ 1:20
+#     phipath = joinpath(libpath, "SE",case_id,"$(run_id)","0")
+#     postOFpath = joinpath(phipath,"postOFAST")
+#     fstmet = joinpath(postOFpath,case_str,"StatMetrics")
+#     StatsMetrics = parse_fxw(fstmet, 1)
+#     RMSvals[run_id] = StatsMetrics[4]
+# end
+# RefVar = mean(RMSvals)
+
+#############################################################################################
 # Dimensionless fairlead tension
 # FT_thres = floor(minimum(caseFairTen))  
-FT_thres = 611.389 # Initial fairlead tension [kN]
 caseFairTen = caseFairTen./FT_thres
 
 #############################################################################################
 # Read and assign event and Gaussian Elementary Envelopes' (GEEs) parameters
 # CWE_datasets, GEE_datasets, allΔtᶜ, allΔtᶜᵣ, Tᵖ₂₋,_,_,_,_,pltGEE5,_ = read_ergees_pars(case_str,case_id, FirstRun, NoRuns, TotNoEv, t̅)
-CWE_case_dsets, GEE_case_dsets, Δt_case_dsets, other_datasets, Tᵖ₂₋,_,_,_,_,_,pltGEE5,_ = read_ergees_pars(case_str,case_id, FirstRun, NoRuns, TotNoEv, t̅)
+CWE_case_dsets, GEE_case_dsets, Δt_case_dsets, other_datasets, θ_case_datasets, Tᵖ₂₋,allcᵦ,NMSE,ScatterPlots,MeanPlots = read_ergees_pars(case_str,case_id, FirstRun, NoRuns, TotNoEv, t̅)
+
+# pdf_values, fit_dist, dist_params, samp_params, hst_plt, QQplt = dist_fit(allcᵦ, Normal, 2^9)
+# plot!(hst_plt, title="PDF - P(c)", xlab="c", ylab="P(c)")
+# FitPlot = plot(hst_plt, QQplt, layout = @layout[a; b])
+# display(FitPlot)
 
 CaseNoGEEs = size(GEE_case_dsets)[1] 
 Øⁿ = Array{Float64}(undef,0,0)
 # Initialise necessary variables if the main scope is clean
 if !@isdefined(CWE_datasets)
     global CWE_datasets,GEE_datasets,Δt_datasets,FairTen
-    CWE_datasets,GEE_datasets,Δt_datasets,FairTen = [Øⁿ[:,:] for _ = 1:4]
+    CWE_datasets,GEE_datasets,Δt_datasets,FairTen, θ_datasets = [Øⁿ[:,:] for _ = 1:5]
 end
 # Concatenate datasets in the case of combined simulations
 if multisim
@@ -106,20 +128,56 @@ if multisim
     GEE_datasets = vcat(GEE_datasets,GEE_case_dsets)
     Δt_datasets = vcat(Δt_datasets,Δt_case_dsets)
     FairTen = vcat(FairTen,caseFairTen)
+    θ_datasets = vcat(θ_datasets, θ_case_datasets)
 else
     CWE_datasets = hcat(CWE_case_dsets[:,:],caseFairTen[:])
     GEE_datasets = GEE_case_dsets[:,:]
     Δt_datasets = Δt_case_dsets[:,:]
     FairTen = caseFairTen[:]
+    θ_datasets = θ_case_datasets[:,:]
 end
 
 allAₒ, allTₒ, allTₒᵣ, allTₒₑ, alltᶜ, alltᶜᵣ, alltᶜₑ, allβ = [GEE_datasets[:,i] for i ∈ 1:8]
 allΩ, allβ̇, allΔTₑᵥ, allN = [CWE_datasets[:,i] for i ∈ 1:4]
 allΔtᶜ, allΔtᶜᵣ, allΔtᶜₑ = [Δt_datasets[:,i] for i ∈ 1:3]
+allΩth, allϕ̃ = [θ_datasets[:,i] for i ∈ 1:2]
+
+###########
+RefVar = FT_thres
+## Distribution of normalised peaks with reference to the rms value - Weibull
+SampVar = FairTen .- 1   # Sample
+
+###########
+# Generalised Extreme Value distribution fitting
+fitted_dist, ξ_fit, σ_fit, μ_fit, Pfit, Φfit, Qfit, Φemp, Qemp, hplt, QQ_Fit, xrange = GEV_fit(SampVar)
+
+## Threshold for the top 1%
+F̅₁ₚ = quantile(fitted_dist, 0.99); F₁ₚ = (F̅₁ₚ+1)*RefVar   # 100-year event
+# plot!([F̅₁ₚ; F̅₁ₚ], [0; maximum(Pfit)], ls=:dashdot, lab="Q($(ptile*100)%)")
+# plot!(twinx(),x, Qfit, lw=2, ylab="Quantile", lab="Q(p)", ylim=(0,1), legendposition=:bottomright, palette=[cb[5]], ls=:dash)
+
+plt_WAVEGEM = plot(hplt, QQ_Fit, layout=@layout [a;b])
+savefig(plt_WAVEGEM,joinpath(stats_path,"WAVEGEM_FairTen_Fit.svg"))
+
+###########
+# Exceedance probability - WAVEGEM CWEs
+plt_GEV_exceed = plot(title="Probability of exceedance - Mooring line tension", xlab=L"\overline{F}_{moor}^{i}", ylab=L"P_{exceed}", palette=[cb[11]; cb[8]])
+plot!(xrange, Qfit, yscale=:log10, ylim=(1e-3,1), lab="Q(ξ=$(round(ξ_fit*1e3)/1e3), σ=$(round(σ_fit*1e3)/1e3), μ=$(round(μ_fit*1e3)/1e3))", lw=2)
+plot!(sort(SampVar), Qemp, yscale=:log10, ylim=(1e-3,1), lab=L"\mathrm{Q_{empirical}}", lw=2)
+savefig(plt_GEV_exceed,joinpath(stats_path,"GEV_FairTen_MaxThres_Exceed_$case_id.svg"))
+
+if wout && wtot
+    fid = joinpath(libpath,"SE","TotStats","GEV_quantiles")
+    open(fid, "w")
+    writedlm(fid, [xrange Qfit], '\t')
+    fid = joinpath(libpath,"SE","TotStats","empirical_quantiles")
+    open(fid, "w")
+    writedlm(fid, [sort(SampVar) Qemp], '\t')
+end
 
 # Create box plots
 if !@isdefined(box_A)
-    global box_A, box_T, box_Tᵣ, box_Ω, box_β̇, box_ΔTₑᵥ, box_N, box_Δtᶜ, box_Δtᶜᵣ
+    global box_A, box_T, box_Tᵣ, box_Ω, box_β̇, box_ΔTₑᵥ, box_N, box_Δtᶜ, box_Δtᶜᵣ, box_NMSEu, box_NMSEs
     box_A = plot(ylabel=L"\overline{A}")
     box_T = plot(ylabel=L"\overline{T}")
     box_Tᵣ = plot(ylabel=L"\overline{T}_d")
@@ -129,6 +187,8 @@ if !@isdefined(box_A)
     box_N = plot(ylabel=L"\overline{N}")
     box_Δtᶜ = plot(ylabel=L"\overline{\Delta t}^c")
     box_Δtᶜᵣ = plot(ylabel=L"\overline{\Delta t}^c_d")
+    box_NMSEu = plot(ylabel=L"NMSE_u")
+    box_NMSEs = plot(ylabel=L"NMSE_s")
 end
 boxplot!(box_A, GEE_case_dsets[:,1], label=L"H^J_s="*"$(Hₛⱼ), "*L"T^J_p="*"$Tₚⱼ", legend=:outerright, legendcolumns=1)
 boxplot!(box_T, GEE_case_dsets[:,2], label=L"H^J_s="*"$(Hₛⱼ), "*L"T^J_p="*"$Tₚⱼ", legend=:outerright, legendcolumns=1)
@@ -139,10 +199,12 @@ boxplot!(box_ΔTₑᵥ, CWE_case_dsets[:,3], label=L"H^J_s="*"$(Hₛⱼ), "*L"T^
 boxplot!(box_N, CWE_case_dsets[:,4], label=L"H^J_s="*"$(Hₛⱼ), "*L"T^J_p="*"$Tₚⱼ", legend=:outerright, legendcolumns=1)
 boxplot!(box_Δtᶜ, Δt_case_dsets[:,1], label=L"H^J_s="*"$(Hₛⱼ), "*L"T^J_p="*"$Tₚⱼ", legend=:outerright, legendcolumns=1)
 boxplot!(box_Δtᶜᵣ, Δt_case_dsets[:,2], label=L"H^J_s="*"$(Hₛⱼ), "*L"T^J_p="*"$Tₚⱼ", legend=:outerright, legendcolumns=1)
+boxplot!(box_NMSEu, NMSE[:,1], label=L"H^J_s="*"$(Hₛⱼ), "*L"T^J_p="*"$Tₚⱼ", legend=:outerright, legendcolumns=1)
+boxplot!(box_NMSEs, NMSE[:,2], label=L"H^J_s="*"$(Hₛⱼ), "*L"T^J_p="*"$Tₚⱼ", legend=:outerright, legendcolumns=1)
 box_t = boxplot(GEE_case_dsets[:,5:7], label=[L"\overline{t^c}" L"\overline{t^c}_d" L"\overline{t^c}_{ev}"], ylab="Dimensionless time")
 
-AllBoxPlots = [box_Hs box_Tp box_steep box_FairTen box_A box_T box_Tᵣ box_Ω box_β̇ box_ΔTₑᵥ box_N box_Δtᶜ box_Δtᶜᵣ box_t]
-BoxPlotNames = ["box_Hs" "box_Tp" "box_steep" "box_Fair" "box_A" "box_T" "box_Tr" "box_Ω" "box_betadot" "box_DTev" "box_N" "box_Dtc" "box_Dtcr" "box_t"]
+AllBoxPlots = [box_Hs box_Tp box_steep box_FairTen box_A box_T box_Tᵣ box_Ω box_β̇ box_ΔTₑᵥ box_N box_Δtᶜ box_Δtᶜᵣ box_NMSEu box_NMSEs box_t]
+BoxPlotNames = ["box_Hs" "box_Tp" "box_steep" "box_Fair" "box_A" "box_T" "box_Tr" "box_Ω" "box_betadot" "box_DTev" "box_N" "box_Dtc" "box_Dtcr" "box_NMSE_u" "box_NMSE_s" "box_t"]
 
 for i ∈ AllBoxPlots
     display(i)
@@ -167,6 +229,9 @@ GEE_stats = sample_stats_multi(GEE_datasets)
 
 ### For Δt̅ᶜ datasets
 Δt_stats = sample_stats_multi(Δt_datasets)
+
+### For θ-datasets
+θ_stats = sample_stats_multi(θ_datasets)
 
 ## Summarise sample statistics & write into text file
 sample_statistics = round.(1000*[CWE_stats; GEE_stats; Δt_stats])./1000
@@ -204,35 +269,42 @@ end
 
 # FITTING STATISTICAL DISTRIBUTIONS
 ## Variable labels
-GEE_fit_vars = ("A̅","T̅","T̅ᵣ","T̅ₑ","t̅ᶜ","t̅ᶜᵣ","t̅ᶜₑ","β")
-CWE_fit_vars = ("Ω","β̇","ΔT̅ₑᵥ","N̅","max(A̅)","FairTen")
-Δt_fit_vars = ("Δtᶜ","Δtᶜᵣ","Δt̅ᶜₑ")
+# GEE_fit_vars = ("A̅","T̅","T̅ᵣ","T̅ₑ","t̅ᶜ","t̅ᶜd","t̅ᶜₑ","β")
+# CWE_fit_vars = ("Ω","β̇","ΔT̅ₑᵥ","N̅","max(A̅)","FairTen")
+# Δt_fit_vars = ("Δtᶜ","Δtᶜd","Δt̅ᶜₑ")
+GEE_fit_vars = (L"\mathbf{\overline{A}}",L"\mathbf{\overline{T}}",L"\mathbf{\overline{T}_d}",L"\mathbf{\overline{T}_{ev}}",L"\mathbf{\overline{t^c}}",L"\mathbf{\overline{t^c}_d}",L"\mathbf{\overline{t^c}_{ev}}",L"\mathbf{\beta}")
+CWE_fit_vars = (L"\mathbf{\Omega}",L"\mathbf{\dot{\beta}}",L"\mathbf{\overline{\Delta T}_{ev}}",L"\mathbf{\overline{N}}",L"\mathbf{max(\overline{A})}",L"\mathbf{\overline{F}_{moor}}")
+Δt_fit_vars = (L"\mathbf{\overline{\Delta t^c}}",L"\mathbf{\overline{\Delta t^c}_d}",L"\mathbf{\overline{\Delta t^c}_{ev}}")
+θ_fit_vars = (L"\mathbf{\Omega_{\theta}}",L"\mathbf{\tilde{\phi}}")
 ## Variable labels in LaTeX notation
-GEE_fvars_ltx = (L"\overline{A}",L"\overline{T}",L"\overline{T}_r",L"\overline{T}_e",L"\overline{t}^c",L"\overline{t}^c_r",L"\overline{t}^c_e",L"\beta")
+GEE_fvars_ltx = (L"\overline{A}",L"\overline{T}",L"\overline{T}_d",L"\overline{T}_{ev}",L"\overline{t}^c",L"\overline{t^c}_d",L"\overline{t^c}_{ev}",L"\beta")
 CWE_fvars_ltx = (L"\Omega", L"\dot{\beta}", L"\Delta\overline{T}_{ev}", L"\overline{N}", L"max(\overline{A})",L"\overline{F}_{moor}")
-Δt_fvars_ltx = (L"\Delta\overline{t}^c",L"\Delta\overline{t}^c_r",L"\Delta\overline{t}^c_e")
+Δt_fvars_ltx = (L"\overline{\Delta t^c}",L"\overline{\Delta t^c}_d",L"\overline{\Delta t^c}_{ev}")
+θ_fvars_ltx = (L"\mathbf{\Omega_{\theta}}",L"\mathbf{\tilde{\phi}}")
 ## Filenames of figures to save
 GEE_ffnames = ("A_dist","T_dist","Tr_dist","Te_dist","tc_dist","tcr_dist","tce_dist","beta_dist")
 CWE_ffnames = ("Om_dist","betadot_dist","DTev_dist","N_dist","maxA_dist","FairTen_dist")
 Δt_ffnames = ("Dtc_dist", "Dtcr_dist","Dtcre_dist")
+θ_ffnames = ("OMth","phi_th")
 
-GEE_dist_types = (Weibull, LogNormal, LogNormal, LogNormal, Cauchy, Cauchy, Normal, Cauchy)
-CWE_dist_types = (LogNormal, Normal, LogNormal, LogNormal, Weibull, LogNormal)
+GEE_dist_types = (Weibull, LogNormal, LogNormal, LogNormal, Cauchy, Cauchy, Normal, Normal)
+CWE_dist_types = (Normal, Normal, LogNormal, LogNormal, Weibull, Gamma)
 Δt_dist_types = (LogNormal, LogNormal, LogNormal)
+θ_dist_types = (Normal, Normal)
 
 IndexFitVar = 0
 NoFitVars = length(GEE_fit_vars) + length(CWE_fit_vars) + length(Δt_fit_vars)
 Nbins = 2^9
 Dist_stats = zeros(Float64,NoFitVars,8) # [Π₁ Π₂ μ σ med() modes() skew() kurt()]
 Øᵃⁿʸ = Array{Any}(undef,0)
-AllFitPlots, GEE_fit_dist, CWE_fit_dist, Δt_fit_dist = [Øᵃⁿʸ[:] for _ = 1:4]
+AllFitPlots, GEE_fit_dist, CWE_fit_dist, Δt_fit_dist, θ_fit_dist = [Øᵃⁿʸ[:] for _ = 1:5]
 DistTypes, plt_img_names = Array{String}(undef,0), Array{String}(undef,0)
 
 for i ∈ 1:length(GEE_fit_vars)
     global IndexFitVar += 1
     dataset = GEE_datasets[:,i];   dist_type = GEE_dist_types[i];
     pdf_values, fit_dist, dist_params, samp_params, hst_plt, QQplt = dist_fit(dataset, dist_type, Nbins)
-    plot!(hst_plt, title="PDF - P($(GEE_fit_vars[i]))", xlab=GEE_fvars_ltx[i], ylab="P("*GEE_fvars_ltx[i]*")")
+    plot!(hst_plt, title=L"\mathbf{PDF - P(}"*GEE_fit_vars[i]*L")", xlab=GEE_fvars_ltx[i], ylab="P("*GEE_fvars_ltx[i]*")")
     FitPlot = plot(hst_plt, QQplt, layout = @layout[a; b])
     push!(AllFitPlots, FitPlot);    push!(plt_img_names, GEE_ffnames[i])
     push!(DistTypes,string(dist_type))
@@ -245,11 +317,15 @@ for i ∈ 1:length(CWE_fit_vars)
     global IndexFitVar += 1
     dataset = CWE_datasets[:,i];   dist_type = CWE_dist_types[i];
     pdf_values, fit_dist, dist_params, samp_params, hst_plt, QQplt = dist_fit(dataset, dist_type, Nbins)
-    plot!(hst_plt, title="PDF - P($(CWE_fit_vars[i]))", xlab=CWE_fvars_ltx[i], ylab="P("*CWE_fvars_ltx[i]*")")
+    plot!(hst_plt, title=L"\mathbf{PDF - P(}"*CWE_fit_vars[i]*L")", xlab=CWE_fvars_ltx[i], ylab="P("*CWE_fvars_ltx[i]*")")
     FitPlot = plot(hst_plt, QQplt, layout = @layout[a; b])
     push!(AllFitPlots, FitPlot);    push!(plt_img_names, CWE_ffnames[i])
     push!(DistTypes,string(dist_type))
-    Dist_stats[IndexFitVar,:] = [dist_params' mean(fit_dist) std(fit_dist) median(fit_dist) modes(fit_dist) skewness(fit_dist) kurtosis(fit_dist)]
+    if dist_type == GeneralizedPareto
+         Dist_stats[IndexFitVar,:] = [dist_params' NaN NaN NaN NaN NaN]
+    else
+        Dist_stats[IndexFitVar,:] = [dist_params' mean(fit_dist) std(fit_dist) median(fit_dist) modes(fit_dist) skewness(fit_dist) kurtosis(fit_dist)]
+    end
     push!(CWE_fit_dist, fit_dist)
 end
 ΩFit, β̇_Fit, N̅_Fit_Fit, ΔTₑᵥ_Fit = [CWE_fit_dist[i] for i ∈ 1:4]
@@ -258,7 +334,7 @@ for i ∈ 1:length(Δt_fit_vars)
     global IndexFitVar += 1
     dataset = Δt_datasets[:,i];   dist_type = Δt_dist_types[i];
     pdf_values, fit_dist, dist_params, samp_params, hst_plt, QQplt = dist_fit(dataset, dist_type, Nbins)
-    plot!(hst_plt, title="PDF - P($(Δt_fit_vars[i]))", xlab=Δt_fvars_ltx[i], ylab="P("*Δt_fvars_ltx[i]*")")
+    plot!(hst_plt, title=L"\mathbf{PDF - P(}"*Δt_fit_vars[i]*L")", xlab=Δt_fvars_ltx[i], ylab="P("*Δt_fvars_ltx[i]*")")
     FitPlot = plot(hst_plt, QQplt, layout = @layout[a; b])
     push!(AllFitPlots, FitPlot);    push!(plt_img_names, Δt_ffnames[i])
     push!(DistTypes,string(dist_type))
@@ -266,6 +342,16 @@ for i ∈ 1:length(Δt_fit_vars)
     push!(Δt_fit_dist, fit_dist)
 end
 Δtᶜ_Fit, Δtᶜᵣ_Fit, Δtᶜₑ_Fit = [Δt_fit_dist[i] for i ∈ 1:3]
+
+for i ∈ 1:length(θ_fit_vars)
+    dataset = θ_datasets[:,i];   dist_type = θ_dist_types[i];
+    pdf_values, fit_dist, dist_params, samp_params, hst_plt, QQplt = dist_fit(dataset, dist_type, Nbins)
+    plot!(hst_plt, title=L"\mathbf{PDF - P(}"*θ_fit_vars[i]*L")", xlab=θ_fvars_ltx[i], ylab="P("*θ_fvars_ltx[i]*")")
+    FitPlot = plot(hst_plt, QQplt, layout = @layout[a; b])
+    push!(AllFitPlots, FitPlot);    push!(plt_img_names, θ_ffnames[i])
+    push!(θ_fit_dist, fit_dist)
+end
+ΩthFit, ϕ̃_Fit = [θ_fit_dist[i] for i ∈ 1:2]
 
 # # Student-t Fit
 # initial_params = [mean(alltᶜᵣ); std(alltᶜᵣ); 5.0]
@@ -435,7 +521,7 @@ fitβ = linear_fit(alltᶜ.*Tₚⱼ,allβ)
 
 # β̃reg = fitβ̃[1] .+ fitβ̃[2].*alltᶜ
 β̃reg = fitβ̃[2].*alltᶜ
-plot!(pltGEE5,alltᶜ,β̃reg)
+plot!(ScatterPlots[5],alltᶜ,β̃reg)
 
 #############################################################################################
 # PLOTS
@@ -445,51 +531,16 @@ for i ∈ 1:length(AllFitPlots)
     savefig(AllFitPlots[i],joinpath(stats_path,"$(plt_img_names[i]).svg"))
 end
 
-display(plt_tcbins)
-savefig(plt_tcbins, joinpath(stats_path,"tc_bins.png"))
-savefig(plt_tcbins, joinpath(stats_path,"tc_bins.svg"))
-display(plt_BinDist)
-savefig(plt_BinDist, joinpath(stats_path,"A_bin_dists.png"))
-savefig(plt_BinDist, joinpath(stats_path,"A_bin_dists.svg"))
+MeanPlotsNames = ["M_env" "M_sp1" "M_sp2" "M_sp12"]
+for i ∈ 1:length(MeanPlots)
+    display(MeanPlots[i])
+    savefig(MeanPlots[i],joinpath(stats_path,"$(MeanPlotsNames[i]).png"))
+    savefig(MeanPlots[i],joinpath(stats_path,"$(MeanPlotsNames[i]).svg"))
+end
 
-# display(pltΩ)
-# savefig(pltΩ, joinpath(stats_path,"om_tilde.png"))
-# savefig(pltΩ, joinpath(stats_path,"om_tilde.svg"))
-
-# display(pltT2)
-# savefig(pltT2, joinpath(stats_path,"T2-.png"))
-# savefig(pltT2, joinpath(stats_path,"T2-.svg"))
-
-# display(pltΔT)
-# savefig(pltΔT, joinpath(stats_path,"DTev.png"))
-# savefig(pltΔT, joinpath(stats_path,"DTev.svg"))
-
-# display(pltFair)
-# savefig(pltFair, joinpath(stats_path,"FTstats.png"))
-# savefig(pltFair, joinpath(stats_path,"FTstats.svg"))
-
-display(plt_CStats)
-savefig(plt_CStats, joinpath(stats_path,"fairten_stats.png"))
-savefig(plt_CStats, joinpath(stats_path,"fairten_stats.svg"))
-# display(pltGEE1)
-# savefig(pltGEE1, joinpath(stats_path,"EWGpars3D.png"))   
-# savefig(pltGEE1, joinpath(stats_path,"EWGpars3D.svg"))
-# display(pltGEE2)
-# savefig(pltGEE2, joinpath(stats_path,"To-Ao.png"))
-# savefig(pltGEE2, joinpath(stats_path,"To-Ao.svg"))
-
-# display(pltGEE3)
-# savefig(pltGEE3, joinpath(stats_path,"tc-To.png"))
-# savefig(pltGEE3, joinpath(stats_path,"tc-To.svg"))
-# display(pltGEE4)
-# savefig(pltGEE4, joinpath(stats_path,"tc-Ao.png"))
-# savefig(pltGEE4, joinpath(stats_path,"tc-Ao.svg"))
-display(pltGEE5)
-savefig(pltGEE5, joinpath(stats_path,"t-beta.png"))
-savefig(pltGEE5, joinpath(stats_path,"t-beta.svg"))
-# display(pltGEE6)
-# savefig(pltGEE6, joinpath(stats_path,"tc_diff.png"))
-# savefig(pltGEE6, joinpath(stats_path,"tc_diff.svg"))
+display(ScatterPlots[5])
+savefig(ScatterPlots[5], joinpath(stats_path,"t-beta.png"))
+savefig(ScatterPlots[5], joinpath(stats_path,"t-beta.svg"))
 
 display(hplt_TA)
 savefig(hplt_TA, joinpath(stats_path,"hist_To-Ao.png"))
@@ -506,22 +557,20 @@ savefig(hplt_tcT, joinpath(stats_path,"hist_tc-To.svg"))
 display(hplt_tceT)
 savefig(hplt_tceT, joinpath(stats_path,"hist_tce-To.png"))
 savefig(hplt_tceT, joinpath(stats_path,"hist_tce-To.svg"))
-display(plt_cop_TᵣA_OG)
-savefig(plt_cop_TᵣA_OG, joinpath(stats_path,"Ao-To_copula.png"))
-savefig(plt_cop_TᵣA_OG, joinpath(stats_path,"Ao-To_copula.svg"))
-display(plt_cop_tᶜᵣA_OG)
-savefig(plt_cop_tᶜᵣA_OG, joinpath(stats_path,"tc-Ao_copula.png"))
-savefig(plt_cop_tᶜᵣA_OG, joinpath(stats_path,"tc-Ao_copula.svg"))
-display(plt_cop_tᶜᵣTA_OG)
-savefig(plt_cop_tᶜᵣTA_OG, joinpath(stats_path,"var3_copula.png"))
-savefig(plt_cop_tᶜᵣTA_OG, joinpath(stats_path,"var3_copula.svg"))
+# display(plt_cop_TᵣA_OG)
+# savefig(plt_cop_TᵣA_OG, joinpath(stats_path,"Ao-To_copula.png"))
+# savefig(plt_cop_TᵣA_OG, joinpath(stats_path,"Ao-To_copula.svg"))
+# display(plt_cop_tᶜᵣA_OG)
+# savefig(plt_cop_tᶜᵣA_OG, joinpath(stats_path,"tc-Ao_copula.png"))
+# savefig(plt_cop_tᶜᵣA_OG, joinpath(stats_path,"tc-Ao_copula.svg"))
+# display(plt_cop_tᶜᵣTA_OG)
+# savefig(plt_cop_tᶜᵣTA_OG, joinpath(stats_path,"var3_copula.png"))
+# savefig(plt_cop_tᶜᵣTA_OG, joinpath(stats_path,"var3_copula.svg"))
 
-# display(pltSP2)
-# savefig(pltSP2, joinpath(stats_path,"sp_2nd-.png"))
-# savefig(pltSP2, joinpath(stats_path,"sp_2nd-.svg"))
-# display(pltPHI2)
-# savefig(pltPHI2, joinpath(stats_path,"phi_2nd-.png"))
-# savefig(pltPHI2, joinpath(stats_path,"phi_2nd-.svg"))
-# display(plt_eta2)
-# savefig(plt_eta2, joinpath(stats_path,"eta_2nd-.png"))
-# savefig(plt_eta2, joinpath(stats_path,"eta_2nd-.svg"))
+# display(pltFair)
+# savefig(pltFair, joinpath(stats_path,"FTstats.png"))
+# savefig(pltFair, joinpath(stats_path,"FTstats.svg"))
+
+# display(plt_CStats)
+# savefig(plt_CStats, joinpath(stats_path,"fairten_stats.png"))
+# savefig(plt_CStats, joinpath(stats_path,"fairten_stats.svg"))

@@ -1,3 +1,101 @@
+function spectral_analysis(x, t; window)
+    # x: vector of signal values (assumed in [m] for the denoted units)
+    # t: time vector
+    # window: :none, :hann, or :hamming
+    
+    L = length(x)
+    T = (t[end] - t[1]) / (L - 1)  # Sampling period (dt)
+    fs = 1 / T                     # Sampling frequency
+    duration = t[end] - t[1]       # Total signal duration
+
+    # 1. Generate window weights
+    w = ones(Float64, L)
+    if window == :hann
+        w = 0.5 .* (1.0 .- cos.(2π .* (0:L-1) ./ (L - 1)))
+    elseif window == :hamming
+        w = 0.54 .- 0.46 .* cos.(2π .* (0:L-1) ./ (L - 1))
+    elseif window != :none
+        error("Unknown window type. Use :none, :hann, or :hamming")
+    end
+
+    # 2. Apply windowing to mitigate spectral leakage
+    x_windowed = x .* w
+
+    # 3. Zero-pad to an efficient power of 2
+    Nfft = nextpow(2, L)
+    y = zeros(Float64, Nfft)
+    y[1:L] = x_windowed[:]
+
+    H = fft(real(y))               # Compute FFT
+
+    # --- PARSEVAL'S THEOREM VALIDATION ---
+    # Energy of the windowed signal in time domain vs frequency domain
+    time_energy_windowed = sum(x_windowed .^ 2)
+    freq_energy_windowed = sum(abs.(H) .^ 2) / Nfft
+    
+    # Calculate energy conservation ratio (Should be exactly 1.0)
+    parseval_ratio = freq_energy_windowed / (time_energy_windowed + 1e-15)
+    
+    if abs(parseval_ratio - 1.0) > 1e-1
+        @warn "Parseval's Theorem Violation! Energy is not conserved. Ratio: $parseval_ratio"
+    end
+    # -------------------------------------
+    
+    # Single-sided bounds index
+    L1 = Int(Nfft / 2) + 1
+    f1 = range(0, fs / 2, length = L1) |> collect
+    df = fs / Nfft                 # Frequency resolution step
+
+    # 4. Amplitude Spectrum [m] (Coherent Gain Correction)
+    P2_amp = abs.(H) / sum(w)
+    P1_amp = P2_amp[1:L1]
+    P1_amp[2:end-1] .*= 2   # one-sided         
+
+    # 5. One-Sided Phase Angle [rad] ∈ [-π, +π]
+    one_sided_phase = angle.(H[1:L1])
+
+    # 6. Power Spectral Density [m²/Hz] (Incoherent Gain Correction)
+    P2_psd = (abs.(H) .^ 2) / (fs * sum(w .^ 2))
+    P1_psd = P2_psd[1:L1]
+    P1_psd[2:end-1] .*= 2   # one-sided 
+
+    # 7. Amplitude Spectral Density [m/√Hz]
+    amplitude_density = sqrt.(P1_psd)
+
+    # 8. Variance Density Spectrum [m²/Hz]
+    # Directly from window-corrected energy to preserve time-domain variance
+    # P1_amp is scaled by the unpadded length L while df = fs/Nfft is the padded
+    # resolution, so L/Nfft removes the zero-padding excess (Σ vsd·df = variance)
+    variance_spectrum = 0.5 / df .* (P1_amp .^ 2) .* (L / Nfft)
+    if window != :none
+        # Map directly to the energy-preserved PSD to keep total variance
+        variance_spectrum = copy(P1_psd) 
+    end
+
+    # --- Comparative Metrics ---
+    average_power = sum(P1_psd) * df         # [m²] (=m₀ - Total variance)
+    total_energy = average_power * duration  # [m²s]
+    rms_value = sqrt(average_power)          # [m]
+    dominant_freq = f1[argmax(P1_amp)]       # [Hz]
+    spectral_centroid = sum(P1_amp .* f1) / (sum(P1_amp) + 1e-12) # [Hz]
+
+    return (
+        freq = f1,
+        asp = P1_amp,
+        phi = one_sided_phase,
+        df = df,
+        dt = T,
+        asd = amplitude_density,         
+        psd = P1_psd,
+        vsd = variance_spectrum, 
+        Etot = total_energy,
+        Pav = average_power,
+        RMS = rms_value,
+        fp = dominant_freq,
+        centroid = spectral_centroid
+    )
+end
+
 function one_side_asp(x,t)
 # Amplitude spectrum by fast Fourier transform of a timeseries
 # x: vector of signal values
@@ -29,6 +127,196 @@ function one_side_asp(x,t)
     ϕ₁ = ϕ₂[1:L1]       
 
     return f1, P1, ϕ₁, df, T, Nfft, H
+end
+
+function one_side_psd(x,t)
+# Power spectrum by fast Fourier transform of a timeseries
+# x: vector of signal values
+# t: time vector
+
+    L = length(x) # Length of the signal
+
+    T = (t[end]-t[1])/(L-1) # Sampling period of the signal
+    fs = 1/T # Sampling frequency
+
+    Nfft = nextpow(2,L)+1
+    y = zeros(Float64,Nfft)
+    y[1:L] = x[:]
+
+    H = fft(real(y)) # FFT of the signal
+    freq2 = fftfreq(Nfft,fs)  # frequency range
+    P2 = abs.(H).^2/Nfft        # two sided spectrum
+    ϕ₂ = angle.(H)
+
+    # single sided spectrum 
+    L1 = Int((Nfft-1)/2)
+    f1 = range(0,fs/2,L1)
+    f1 = collect(f1)
+    df = (f1[end]-f1[1])/(L1-1)
+
+    P1 = P2[1:L1]       # single sided spectrum 
+    P1[2:end-1] = 2*P1[2:end-1] # f > 0 
+
+    ϕ₁ = ϕ₂[1:L1]       
+
+    # Spectral energy
+    E = sum(P1*df)
+
+    return f1, P1, ϕ₁, df, T, Nfft, H, E
+end
+
+function welch_psd(x, t, nperseg; overlap=0.5)
+    # x: vector of signal values
+    # t: time vector
+    # nperseg: segment length (controls frequency resolution vs smoothness)
+    # overlap: fractional overlap between segments (0.5 = 50%)
+
+    L = length(x)
+    T = (t[end] - t[1]) / (L - 1) # Sampling period
+    fs = 1 / T                   # Sampling frequency
+
+    # Compute window and overlap lengths
+    noverlap = round(Int, nperseg * overlap)
+    win = hanning(nperseg) # Smooth Hann window to prevent leakage
+
+    # Compute Welch periodogram (returns single-sided PSD by default for real signals)
+    res = welch_pgram(x, nperseg, noverlap; fs=fs, window=win)
+
+    f1 = freq(res)          # Frequency vector (0 to fs/2)
+    P1 = power(res)         # Single-sided Power Spectral Density
+    df = step(f1)           # Frequency bin spacing
+    Nfft = nperseg          # Effective FFT length per segment
+
+    # Total spectral energy (integration under the PSD curve)
+    E = sum(P1 * df)
+
+    return f1, P1, df, T, Nfft, E
+end
+
+function frfs_2sig(x1, x2, t; window::Symbol=:hann, nperseg::Union{Int,Nothing}=nothing, overlap::Real=0.5)
+    """
+    Dual-channel Frequency Response Function (FRF) analysis.
+
+    Estimates the FRF between two synchronously-sampled time signals from
+    Welch-averaged auto- and cross-spectra, built on top of `spectral_analysis`.
+
+    Inputs
+    ------
+    x1, x2 : Vector{Float64} Output/input time signals.
+        x1 is spectrum "B", x2 is spectrum
+        "A". The FRF estimators below are deliberately x1-referenced
+        (Hx = asp(x1)/asp(x2), H1 = S_x1x2/S_x1x1, H2 = S_x2x2/S_x2x1) —
+        i.e. the reciprocal of the textbook input->output H1 = Sxy/Sxx
+        convention. This direction is intentional (matches prior usage) and
+        preserved as-is; swap x1/x2 at the call site to invert it.
+    t : Vector{Float64}
+        Common time vector for x1 and x2 (uniform sampling assumed).
+
+    Keyword args
+    ------------
+    window : Symbol
+        Window applied to each segment before FFT (:none, :hann, :hamming),
+        see `spectral_analysis`.
+    nperseg : Int or Nothing
+        Segment length for Welch-style averaging of the auto/cross spectra.
+        `nothing` (default) uses the full record as a single segment
+        (nd = 1 — see Uncertainty note below). Pass e.g.
+        `nperseg = length(x1) ÷ 8` to average over ~8 (overlapped) segments
+        and obtain a non-trivial coherence estimate.
+    overlap : Real
+        Fractional segment overlap in [0, 1) used when `nperseg` is given
+        (Welch-style sliding window, default 50%).
+
+    Uncertainty (nd)
+    -----------------
+    Coherence (`gam2`), `SN` and the error bound `er` are only statistically
+    meaningful when computed from `nd` INDEPENDENT averages (segments or
+    realizations). With a single FFT frame (nd = 1, the default here),
+    `gam2 = |GAB|^2 / (GAA .* GBB)` is identically 1 at every frequency by
+    construction — a single complex sample is trivially "coherent" with
+    itself — so `er = 1/sqrt(gam2*nd)` collapses to 1 and carries no
+    information. Pass `nperseg` to average over nd > 1 segments for a real
+    estimate; the usual normal-approximation confidence bound on gam2 is
+    only accurate for nd ≳ 10-20 independent averages.
+
+    Outputs
+    -------
+    A NamedTuple (also destructurable positionally in this field order):
+        t     : time vector (as given)
+        f1    : frequency vector [Hz]
+        Hx    : direct amplitude-ratio FRF estimator, asp(x1) ./ asp(x2)
+        A     : (Welch-averaged-segment) complex spectrum of x2
+        B     : (Welch-averaged-segment) complex spectrum of x1
+        gam2  : coherence, |GAB|^2 / (GAA .* GBB) ∈ [0, 1]
+        SN    : signal-to-noise ratio, gam2 ./ (1 .- gam2)
+        rhoAB : Pearson's correlation coefficient squared (≡ gam2 in theory;
+                returned separately for interface clarity)
+        er    : normalized random error bound, 1 ./ sqrt.(gam2 .* nd)
+        H1    : GAB ./ GAA FRF estimator
+        H2    : GBB ./ GBA FRF estimator
+        nd    : number of independent segments actually averaged
+        fs    : sampling frequency [Hz]
+    """
+
+    length(x1) == length(x2) == length(t) || error("x1, x2 and t must have equal length")
+
+    L  = length(x1)
+    fs = 1 / ((t[end] - t[1]) / (L - 1))
+
+    nseg = nperseg === nothing ? L : min(nperseg, L)
+    step = max(1, round(Int, nseg * (1 - overlap)))
+    starts = collect(1:step:(L - nseg + 1))
+    nd = length(starts)
+
+    local f1, GAA, GBB, GAB, GBA, A, B
+    for (i, s) in enumerate(starts)
+        idx = s:(s + nseg - 1)
+
+        sa1 = spectral_analysis(x1[idx], t[idx]; window=window)  # segment spectrum of x1
+        sa2 = spectral_analysis(x2[idx], t[idx]; window=window)  # segment spectrum of x2
+
+        # Continuous (unwrapped) phase before recombining into a complex spectrum
+        φ1 = unwrap(sa1.phi)
+        φ2 = unwrap(sa2.phi)
+
+        Bi = sa1.asp .* exp.(im .* φ1)   # complex spectrum of x1
+        Ai = sa2.asp .* exp.(im .* φ2)   # complex spectrum of x2
+
+        if i == 1
+            f1 = sa1.freq
+            A, B = Ai, Bi
+            GAA = abs.(Bi) .^ 2
+            GBB = abs.(Ai) .^ 2
+            GAB = conj.(Bi) .* Ai
+            GBA = conj.(Ai) .* Bi
+        else
+            GAA .+= abs.(Bi) .^ 2
+            GBB .+= abs.(Ai) .^ 2
+            GAB .+= conj.(Bi) .* Ai
+            GBA .+= conj.(Ai) .* Bi
+        end
+    end
+    GAA ./= nd
+    GBB ./= nd
+    GAB ./= nd
+    GBA ./= nd
+
+    # Coherence (meaningful only for nd > 1, see Uncertainty note above)
+    gam2 = abs.(GAB) .^ 2 ./ (GAA .* GBB)
+    er = 1.0 ./ sqrt.(gam2 .* nd)
+
+    # Pearson's correlation coefficient squared (mathematically ≡ gam2)
+    rhoAB = abs.(GAB ./ sqrt.(GAA .* GBB)) .^ 2
+
+    SN = gam2 ./ (1 .- gam2)
+
+    # FRF estimators (x1-referenced convention, see docstring)
+    Hx = sqrt.(GAA) ./ sqrt.(GBB)   # naive amplitude-ratio estimator
+    H1 = GAB ./ GAA
+    H2 = GBB ./ GBA
+
+    return (t=t, f1=f1, Hx=Hx, A=A, B=B, gam2=gam2, SN=SN, rhoAB=rhoAB, er=er,
+            H1=H1, H2=H2, nd=nd, fs=fs)
 end
 
 function full_fft_asp!(x,t)
@@ -157,12 +445,13 @@ function UpDownCross(intime, indata, cs)
     return H, T, iD
 end
 
-function decomp_3rd(t0, A0, A1, A2, A3)
+function decomp_3rd(t0, A0, A1, A2, A3; tshift = false)
+    # tshift: synchronise the phases of the realisations by time shifting (true for experimental data)
     # Obtain spectra for each realization via FFT
-    FR1, Â₀₀, ϕ₀₀, _, Tₛ, L = one_side_asp(A0, t0)
-    _, Â₀₅, ϕ₀₅, _, _, _ = one_side_asp(A1, t0)
-    _, Â₁₀, ϕ₁₀, _, _, _ = one_side_asp(A2, t0)
-    _, Â₁₅, ϕ₁₅, _, _, _ = one_side_asp(A3, t0)
+    FR1, Â₀₀, ϕ₀₀, _, Tₛ, L, _ = one_side_asp(A0, t0)
+    _, Â₀₅, ϕ₀₅, _, _, _, _ = one_side_asp(A1, t0)
+    _, Â₁₀, ϕ₁₀, _, _, _, _ = one_side_asp(A2, t0)
+    _, Â₁₅, ϕ₁₅, _, _, _, _ = one_side_asp(A3, t0)
 
     SPEC0 = [FR1 Â₀₀ ϕ₀₀]
 
@@ -241,7 +530,7 @@ function decomp_3rd(t0, A0, A1, A2, A3)
     ARGS = [ARG1 ARG4 ARG2 ARG3]
 
     # Obtain time signals of the components via inverse FFT
-    nₜ = length(tOG)
+    nₜ = length(t0)
     L2 = Int(round(L/2))-1;     pad = zeros(Float64,L2)
     lin = ifft([cc1; pad]);     lin = real(lin[1:nₜ])
     plus2 = ifft([cc2; pad]);   plus2 = real(plus2[1:nₜ])
@@ -344,4 +633,28 @@ function trapez_integral(t::Vector, ẋ::Vector, x0::Float64)
     end
 
     return x
+end
+
+function inst_freq_extra(x,t)
+    # Hilbert transform
+    𝓗 = hilbert(x)     
+    u = abs.(𝓗)             # envelope
+    θ = angle.(𝓗)   # phase angle
+    θᵤ = unwrap(θ)   # unwrapped phase angle
+
+    # Calculation of instantaneous frequency 
+    nₜ = length(t)
+    ωᴴ = zeros(Float64, nₜ)     # Instantaneous frequency
+
+    for i ∈ 2:nₜ-1
+        ωᴴ[i] = (θᵤ[i+1] - θᵤ[i-1]) / (t[i+1]-t[i-1])
+    end
+
+    # Statistics of instantaneous frequency
+    ω̅ᵢₙₛₜ = mean(ωᴴ)
+    idᵤₚ = findall(diff(sign.(ωᴴ)) .== 2) # Up-crossings of instantaneous frequency
+    Nᵤₚ = length(idᵤₚ)
+
+
+    return u, θ, ωᴴ, ω̅ᵢₙₛₜ, idᵤₚ, Nᵤₚ
 end

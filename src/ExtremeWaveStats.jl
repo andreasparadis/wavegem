@@ -28,7 +28,6 @@ Wave = WAVEGEM.Wave
 tstart = WAVEGEM.tstart; tend = WAVEGEM.tend
 frec, fplot = WAVEGEM.Dflags 
 sigf = WAVEGEM.DecSigs
-tshift = false  # True for experimental data
 
 #############################################################################################
 # Make directories
@@ -96,15 +95,17 @@ omH = zeros(Float64, nₜ)
 tom = zeros(Float64, nₜ)
 for i ∈ 2:nₜ-1
     omH[i] = (θ[i+1] - θ[i-1]) / (tOG[i+1]-tOG[i-1])
-    if omH[i] > 0 
-        tom[i] = maximum(A̅00)
-    else
-        tom[i] = 0
-    end
 end
 
-ω̅ᵢₙₛₜ = mean(omH)
-idᵤₚ = findall(diff(sign.(omH)) .== 2) # Up-crossings of instantaneous frequency
+ω̅ᵢₙₛₜ = mean(omH[2:nₜ-1])
+# Wave event limits: re-entries of omH into the coherence band 0 < omH < 2ω̄ (see in_freq_band)
+inband = [in_freq_band(omH[i], ω̅ᵢₙₛₜ, 1.0) for i in 1:nₜ]
+for i ∈ 2:nₜ-1
+    if inband[i]
+        tom[i] = maximum(A̅00)
+    end
+end
+idᵤₚ = filter(i -> !inband[i] && inband[i+1], 2:nₜ-2)
 Nᵤₚ = length(idᵤₚ)
 ΔTᵉ = diff(tOG[idᵤₚ]);          ΔTᵉ = [tOG[idᵤₚ[1]]; ΔTᵉ]
 tΔT = zeros(Float64,Nᵤₚ);       tΔT[1] = tOG[idᵤₚ[1]]/2

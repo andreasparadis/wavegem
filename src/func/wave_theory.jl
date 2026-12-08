@@ -1,26 +1,35 @@
-function dispersion(T,d)
-    g::Float64 = 9.81
-    Ø = Array{Float64}(undef,0)
-    λ = Ø[:]
+function dispersion(T, d)
+    # Linear dispersion relation ω² = g k tanh(k d), solved for k with Newton's method.
+    # Returns the wavelength λ, the history of λ over the iterations, the final relative
+    # change ϵ and the number of iterations i (same outputs as the earlier fixed-point version).
+    # Newton converges monotonically from Eckart's initial guess for any T and d.
+    g = 9.81
+    ω = 2π / T
 
-    λ₀ = g/(2*π) * T^2
-    push!(λ, λ₀) 
+    # Infinite period (ω = 0): infinitely long wave
+    if ω == 0
+        return Inf, [Inf], 0.0, 0
+    end
 
-    i = 1
+    # Eckart's approximation as initial guess
+    k = ω^2 / g / sqrt(tanh(ω^2 * d / g))
+    λ = [2π / k]
+
     ϵ = 1.0
-    while ϵ>1e-3 && i<100
-        push!(λ, λ₀ * tanh(2*π/λ[i]*d))
-        ϵ = abs((λ[i+1]-λ[i])/λ[i])
-        i = i + 1
+    i = 0
+    max_iter = 50
+    while ϵ > 1e-12 && i < max_iter
+        i += 1
+        th = tanh(k * d)
+        F = g * k * th - ω^2
+        dF = g * th + g * k * d * (1 - th^2)
+        k_next = k - F / dF
+        ϵ = abs(k_next - k) / k
+        k = k_next
+        push!(λ, 2π / k)
     end
 
-    if i == 1000
-        print("The value of λ has not converged after a 1000 iterations. The final relative error is ", ϵ, "\n")
-    end
-
-    λₑ = λ[end]
-
-    return λₑ, λ, ϵ, i
+    return λ[end], λ, ϵ, i
 end
 
 function wave_qnts(T,d)
@@ -30,13 +39,13 @@ function wave_qnts(T,d)
     
     if d > λ₀/2
         λ = λ₀
-        println("Deep water (T=$(round(T*100)/100) [s], λ=$(round(λ*100)/100) [m])")
+        # println("Deep water (T=$(round(T*100)/100) [s], λ=$(round(λ*100)/100) [m])")
     elseif d>λ₀/20 && d<=λ₀/2 
         λ,_ = dispersion(T,d)
-        println("Intermediate water (T=$(round(T*100)/100) [s], λ=$(round(λ*100)/100) [m])")
+        # println("Intermediate water (T=$(round(T*100)/100) [s], λ=$(round(λ*100)/100) [m])")
     else
         λ,_ = dispersion(T,d)
-        println("Shallow water (T=$(round(T*100)/100) [s], λ=$(round(λ*100)/100) [m])")
+        # println("Shallow water (T=$(round(T*100)/100) [s], λ=$(round(λ*100)/100) [m])")
     end
 
     κ = 2π/λ
@@ -49,20 +58,20 @@ end
 
 function rand_sea(fⱼ, Sⱼ, Tₑ, dt, Nₜ, phi_id, A_id, Ldom, d, Cr, runstr)
     Nₛ = length(fⱼ)
-
-    ω = 2π * fⱼ;    k = 1/g * ω.^2;     #υ = ω./k; υ[1]=0
-
-    sp_peak = findmax(Sⱼ);     iₚ = sp_peak[2];    fₚ = fⱼ[iₚ]
-
-    for i ∈ 1:iₚ
-        if 2π/ω[i] < Tₑ
-            λ,_ = dispersion(2π/ω[i],d)
-            k[i] = 2π/λ
-        end
-    end
-    υ = sqrt.(g./k .* tanh.(k*d)); 
-
     dfⱼ = abs(fⱼ[end]-fⱼ[1])/(Nₛ-1)
+
+    ω = 2π * fⱼ
+    k = 1/g * ω.^2
+
+    sp_peak = findmax(Sⱼ)    
+    iₚ = sp_peak[2]
+
+    for i ∈ 1:Nₛ
+        λ,_ = dispersion(2π/ω[i],d)
+        k[i] = 2π/λ
+    end
+    υ = ω./k
+    υₚ = υ[iₚ]
 
     # Spatial discretisation
     ## x-axis
@@ -92,9 +101,7 @@ function rand_sea(fⱼ, Sⱼ, Tₑ, dt, Nₜ, phi_id, A_id, Ldom, d, Cr, runstr)
     ηₓ = 𝚶⃗ₓ[:]
 
     # Wave component amplitudes
-    η̂ = sqrt.(2*Sⱼ*dfⱼ) 
-    m₀ = Hₛ^2/16
-    H₀ = sqrt(2*m₀*log(Nₛ))
+    η̂ = sqrt.(2*Sⱼ*dfⱼ)
 
     # Phase
     amp = rand(Normal(),Nₛ) + 1im*rand(Normal(),Nₛ) # Random complex vector (Normal distribution, 0 mean, 1 variance)
@@ -176,6 +183,52 @@ function wave_group(H₁,T₁,H₂,T₂,d,t,tᶜ,ϕ)
     return η, Tg, Tw
 end
 
+function NewWave(Hₘₐₓ, fⱼ, Sⱼ, fₛ, d)
+    A_target = Hₘₐₓ/2
+    df = fⱼ[2] - fⱼ[1]
+    tend = 1/df
+    ω = 2π .* fⱼ
+    
+    dt = 1/fₛ          # Time step
+    Nₜ = Int(round(tend/dt))    # No of time steps
+    t = zeros(Float64,Nₜ)   # Initialise time vector
+    [t[i] = (i-1)*dt for i ∈ 1:Nₜ] # time vector
+    t₀ = t[end] / 2
+    # println("tend=",t[end])
+    # println("Nₜ=",Nₜ)
+    λ = zeros(Float64, length(ω))
+    for i ∈ eachindex(ω)
+        λ[i],_ = dispersion(2π/ω[i],d)
+    end
+    k = 2π ./ λ   # wavenumber
+
+    # Calculate spectral variance m₀
+    m₀ = sum(Sⱼ .* df)
+
+    # Spatial Grid
+    fₚ = fⱼ[findmax(Sⱼ)[2]]
+    Tₚ = 1/fₚ
+    ωₚ = 2π * fₚ
+    kₚ = ωₚ^2 / g
+    λₚ = 2π / kₚ
+    c_p = λₚ / Tₚ # Phase speed at the spectral peak
+    x = range(0, 20*λₚ, length=Nₜ)
+    x₀ = x[end] / 2
+    χ = x .- x₀
+    τ = t .- t₀
+
+    # Vectorized NewWave Construction
+    # Time profile at x = x₀
+    η_t = (A_target / m₀) .* (cos.(-ω * τ')' * (Sⱼ .* df))
+
+    # Space profile at t = t₀
+    η_x = (A_target / m₀) .* (cos.(k * χ')' * (Sⱼ .* df))
+
+    spec = spectral_analysis(η_t, τ; window=:hann)
+
+    return η_t, τ, η_x, spec
+end
+
 function stokes_sum(H₁,T₁,H₂,T₂,d,t,tᶜ,ϕ)
     ω₁ = 2π / T₁ 
     λ₁⁰ = g/(2*π) * T₁^2
@@ -216,4 +269,666 @@ function stokes_sum(H₁,T₁,H₂,T₂,d,t,tᶜ,ϕ)
     η = η₁ .+ η₂ .+ α₁*α₂/(2*g) * (C*cos.(θ₁-θ₂) - D*cos.(θ₁+θ₂))
 
     return η, Tg, Tw
+end
+
+function wave_energy(H,T,d)
+    λ,_ = dispersion(T,d)
+    ω = 2π/T
+    κ = 2π/λ
+    υᶜ = ω/κ
+    υᵍ = υᶜ/2 * (1+2*κ*d/sinh(2*κ*d))
+    # Energy - Deep water, surface waves 
+    E̅̅ = 1/2*ρ*g * (H/2)^2
+    E̅ = E̅̅ * λ
+    # Power
+    P = E̅̅ * υᵍ
+    
+    return E̅, E̅̅, P
+end
+
+function max_wave_height(η, t)
+    # Max wave height from a surface-elevation time history.
+    # A wave is the segment between two consecutive zero down-crossings.
+    # With fewer than two down-crossings there is no complete wave: the whole record
+    # is treated as one wave and the flag `fallback` is returned as true.
+    if isempty(η)
+        throw(ArgumentError("η is empty"))
+    end
+
+    # Down-crossings: η goes from > 0 to ≤ 0 (also catches samples exactly at zero)
+    iᵈ = findall((η[1:end-1] .> 0) .& (η[2:end] .<= 0))
+
+    # Start (a) and end (b) index of each wave window
+    if length(iᵈ) ≥ 2
+        fallback = false
+        a = iᵈ[1:end-1]
+        b = iᵈ[2:end]
+    else
+        fallback = true
+        a = [firstindex(η)]
+        b = [lastindex(η)]
+    end
+
+    nw = length(a)
+    H  = zeros(Float64, nw)
+    tᴴ = zeros(Float64, nw)
+    i⁻ = zeros(Int, nw)
+    i⁺ = zeros(Int, nw)
+
+    for m in 1:nw
+        ηmin, jmin = findmin(η[a[m]:b[m]])
+        ηmax, jmax = findmax(η[a[m]:b[m]])
+        H[m]  = ηmax - ηmin
+        i⁻[m] = a[m] + jmin - 1     # global index of trough
+        i⁺[m] = a[m] + jmax - 1     # global index of crest
+        tᴴ[m] = t[i⁺[m]]
+    end
+
+    Hₘₐₓ, k = findmax(H)
+    return H, tᴴ, Hₘₐₓ, t[i⁻[k]], t[i⁺[k]], η[i⁻[k]], η[i⁺[k]], i⁻[k], i⁺[k], iᵈ, fallback
+end
+
+function Hs13(η; threshold_factor=0.05)
+    # Calculates the significant wave height of a sea-state based 
+    # on the average of the top 1/3 of wave heights, filtered for ripples.
+    
+    # 1. Find Down-crossings (positive to negative)
+    signs = sign.(η)
+    iᵈ = findall(diff(signs) .== -2) 
+    
+    M = length(iᵈ)
+    if M < 2
+        error("Not enough down-crossings found to compute sea-state statistics.")
+    end
+    
+    # 2. Allocate and extract ALL individual wave heights
+    # A wave event is defined from down-crossing m to down-crossing m+1
+    H_all = zeros(Float64, M - 1)
+    
+    for m ∈ 1:M-1
+        slice = η[iᵈ[m]:iᵈ[m+1]]
+        if !isempty(slice)
+            H_all[m] = maximum(slice) - minimum(slice)
+        end
+    end
+    
+    # 3. Filter out non-physical high-frequency ripples using local variance (4*std)
+    H_sigma = 4.0 * std(η)
+    wave_threshold = threshold_factor * H_sigma
+    H_filtered = filter(h -> h > wave_threshold, H_all)
+    
+    if isempty(H_filtered)
+        error("All waves were filtered out. Check your threshold_factor or signal variance.")
+    end
+
+    # 4. Calculate H_1/3 Significant Wave Height
+    # Sort wave heights in descending order (highest first)
+    sort!(H_filtered, rev=true)
+    
+    # Find the index marking the top 1/3 of waves
+    num_waves = length(H_filtered)
+    top_third_idx = round(Int, num_waves / 3)
+    
+    # Prevent edge case bounds errors
+    top_third_idx = max(1, top_third_idx) 
+    
+    # Average the highest 1/3
+    H_13 = mean(H_filtered[1:top_third_idx])
+    
+    return H_13, H_filtered
+end
+
+function wave_runs(H, Hᵗʰ)
+    # Lengths of runs of consecutive waves with H > Hᵗʰ
+    runs = Int[]
+    n = 0
+    for h in H
+        if h > Hᵗʰ
+            n += 1
+        else
+            if n > 0
+                push!(runs, n)
+            end
+            n = 0
+        end
+    end
+    if n > 0
+        push!(runs, n)       # run reaching the end of the record
+    end
+
+    if isempty(runs)
+        return 0, 0.0, runs
+    end
+    return maximum(runs), mean(runs), runs
+end
+
+function goda_peakedness(f, S)
+    # Goda's peakedness factor Qp = 2/m₀² ∫ f S(f)² df
+    #   f, S : variance spectrum on a uniform frequency grid
+    df = (f[end] - f[1]) / (length(f) - 1)
+    m₀ = sum(S) * df
+    return 2 / m₀^2 * sum(f .* S.^2) * df
+end
+
+function spectral_bandwidth(f, S)
+    # Longuet-Higgins spectral bandwidth ν = √(m₀m₂/m₁² − 1)
+    #   f, S : variance spectrum on a uniform frequency grid
+    df = (f[end] - f[1]) / (length(f) - 1)
+    m₀ = sum(S) * df
+    m₁ = sum(f .* S) * df
+    m₂ = sum(f.^2 .* S) * df
+    return sqrt(m₀ * m₂ / m₁^2 - 1)
+end
+
+function goda_groupiness(η, t, f, S; Hᶜ = 4*std(η))
+    # Goda's run-length groupiness of a sea state and Goda's spectral peakedness Qp.
+    #   η, t : surface elevation record of the sea state
+    #   f, S : variance spectrum on a uniform frequency grid (e.g. from `spectrum`)
+    #   Hᶜ   : threshold height (default: Hₛ = 4σ of the record)
+    # A run (j₁) is a succession of consecutive waves with H > Hᶜ.
+    # A total run (j₂) is the number of waves from the start of one run to the start of the next.
+
+    # Zero down-crossing wave heights
+    H = max_wave_height(η, t)[1]
+    Nʷ = length(H)
+
+    # Run lengths j₁ (from wave_runs) and start index of each run
+    _, _, j₁ = wave_runs(H, Hᶜ)
+    high = H .> Hᶜ
+    iˢ = Int[]
+    for i in 1:Nʷ
+        if high[i]
+            if i == 1
+                push!(iˢ, i)
+            elseif !high[i-1]
+                push!(iˢ, i)
+            end
+        end
+    end
+    j₂ = diff(iˢ)
+
+    # Run statistics (need at least two runs for a standard deviation)
+    if length(j₁) ≥ 2
+        j̅₁ = mean(j₁)
+        GF = std(j₁) / j̅₁
+    elseif length(j₁) == 1
+        j̅₁ = Float64(j₁[1])
+        GF = NaN
+    else
+        j̅₁ = 0.0
+        GF = NaN
+    end
+
+    if isempty(j₂)
+        j̅₂ = NaN
+    else
+        j̅₂ = mean(j₂)
+    end
+
+    # Benchmark for independent wave heights: geometric run-length distribution
+    # P(j₁) = pʲ⁻¹ q,  p = Prob[H > Hᶜ],  q = 1 - p
+    p = count(high) / Nʷ
+    q = 1 - p
+    j̅₁ᵢ = 1 / q            # mean run length
+    j̅₂ᵢ = 1/p + 1/q        # mean total run length
+    GFᵢ = sqrt(p)          # coefficient of variation of j₁
+
+    # Goda's peakedness factor
+    Qₚ = goda_peakedness(f, S)
+
+    return (GF = GF, j̅₁ = j̅₁, j̅₂ = j̅₂, j₁ = j₁, j₂ = j₂,
+            p = p, GFᵢ = GFᵢ, j̅₁ᵢ = j̅₁ᵢ, j̅₂ᵢ = j̅₂ᵢ,
+            Qₚ = Qₚ, Hᶜ = Hᶜ, Nʷ = Nʷ)
+end
+
+function siweh(η, t, Tₚ; window = :bartlett)
+    # Smoothed Instantaneous Wave Energy History (Funke & Mansard, 1980):
+    #   E(t) = 1/Tₚ ∫ η²(t+τ) Q(τ) dτ
+    #   window = :bartlett -> Q(τ) = 1 - |τ|/Tₚ for |τ| < Tₚ  (Funke & Mansard)
+    #   window = :rect     -> Q(τ) = 1           for |τ| ≤ Tₚ/2 (plain moving mean)
+    # Near the ends of the record the window is cut short and the weights are renormalised.
+    dt = t[2] - t[1]
+    N = length(η)
+
+    if window == :bartlett
+        n = round(Int, Tₚ / dt)
+        w = [1 - abs(k) / (n + 1) for k in -n:n]
+    elseif window == :rect
+        n = round(Int, Tₚ / (2dt))
+        w = ones(2n + 1)
+    else
+        throw(ArgumentError("window must be :bartlett or :rect (got $window)"))
+    end
+
+    η² = η.^2
+    E = zeros(Float64, N)
+    for i in 1:N
+        kₗ = max(-n, 1 - i)       # window limits clipped to the record
+        kᵤ = min(n, N - i)
+        sₑ = 0.0
+        sʷ = 0.0
+        for k in kₗ:kᵤ
+            sₑ += w[k + n + 1] * η²[i + k]
+            sʷ += w[k + n + 1]
+        end
+        E[i] = sₑ / sʷ
+    end
+
+    return E
+end
+
+function siweh_groupiness(η, t, Tₚ; window = :bartlett)
+    # SIWEH-based groupiness factor (Funke & Mansard, 1980):
+    #   GF = sqrt( Σ (E - Ē)² / Σ Ē² ) = σ(E) / Ē
+    # GF = 0 for a constant envelope; larger values mean stronger grouping.
+    E = siweh(η, t, Tₚ; window = window)
+    Ē = mean(E)
+    GF = sqrt(sum((E .- Ē).^2) / (length(E) * Ē^2))
+
+    return GF, E, Ē
+end
+
+function spectral_parameters(η::Vector{Float64}, t::Vector{Float64}, JP::Tuple; η¹::Vector{Float64} = η)
+    # Same quantities as spec_pars_NW_norm, normalised with an equivalent JONSWAP spectrum
+    #   η¹ : 1st order component of η, whose instantaneous frequency sets κₘₐₓ
+    #        (default η itself, i.e. when η is already the 1st order elevation)
+    Hₛᴿ, Tₚᴿ, γ, Tᶜᵘᵗ, Tₑ, d, g = JP
+
+    # Spectral analysis
+    spec = spectral_analysis(η, t; window=:none)
+
+    m₀ = spec.Pav      # Total variance
+    # Hₛ = 4 * std(η)  # Significant wave height
+    Hₛ = 4 * sqrt(m₀)  # Significant wave height (spectral)
+    Tₚ = 1 / spec.fp   # Peak wave period
+    Cₛ = spec.centroid # spectral centroid
+    fₚ = 1 / Tₚᴿ
+
+    # Significant wave height (1/3 definition)
+    H₁₃, _ = Hs13(η; threshold_factor=0.05)
+
+    # Energy-weighted wavenumber
+    Nₛ = length(spec.freq)
+    κⱼ = zeros(Float64,Nₛ)
+    for j ∈ 2:Nₛ
+        λⱼ,_ = dispersion(1/spec.freq[j],d)
+        κⱼ[j] = 2π/λⱼ
+    end
+    κ̅ = sum((spec.asp).^2 .* κⱼ) / sum((spec.asp).^2)
+    Pₛₚ = 1/2*ρ*g*sum(spec.vsd*spec.df)
+
+    # Maximum local envelope steepness
+    ## Hilbert transform and envelope of surface elevation
+    ## Envelope maximum from η; wavenumber from the 1st order instantaneous frequency there
+    ## (bound harmonics distort the local phase of η at steep crests and inflate its ωᴴ)
+    u, _, _, _ = inst_freq_extra(η,t)
+    uₘₐₓ, iᵤₘ = findmax(u)
+    _, _, ωᴴ¹, _ = inst_freq_extra(η¹,t)
+    ωᴴₘₐₓ = ωᴴ¹[iᵤₘ]
+    λₘₐₓ,_ = dispersion(2π/ωᴴₘₐₓ,d)
+    κₘₐₓ = 2π/λₘₐₓ   # wavenumber
+    Sₘₐₓ = κₘₐₓ*uₘₐₓ
+
+    # Equivalent JONSWAP spectrum
+    Nₛⱼ = Int(floor(1/spec.df * (1/Tᶜᵘᵗ - 1/Tₑ))+1)
+    fⱼ,Sⱼ = spectrum(Hₛᴿ,Tₚᴿ,γ,Tᶜᵘᵗ,Tₑ,Nₛⱼ)
+    aⱼ = sqrt.(2*Sⱼ.*spec.df)
+
+    # JONSWAP reference quantities
+    Eᴶ = Hₛᴿ^2 / 16                        # energy (H₁₃ definition ↔ Hₛᴿ)
+    Cₛᴶ = sum(aⱼ .* fⱼ) / sum(aⱼ)          # spectral centroid (same definition as spectral_analysis)
+    Pᴶₛₚ = 1/2*ρ*g*sum(Sⱼ*spec.df)
+
+    ## Energy-weighted wavenumber
+    κᴶ = zeros(Float64,Nₛⱼ)
+    for j ∈ 1:Nₛⱼ
+        λⱼ,_ = dispersion(1/fⱼ[j],d)
+        κᴶ[j] = 2π/λⱼ
+    end
+    κ̅ᴶ = sum(aⱼ.^2 .* κᴶ) / sum(aⱼ.^2)
+
+    ## Characteristic sea-state steepness κₚ·Hₛᴿ/2 (reference for Sₘₐₓ)
+    λₚ,_ = dispersion(Tₚᴿ,d)
+    κₚ = 2π/λₚ
+    Sᴶ = κₚ*Hₛᴿ/2
+
+    # Normalized quantities
+    H̅₁₃ = H₁₃ / Hₛᴿ
+    T̅ₚ = Tₚ / Tₚᴿ
+    ϵₛₛ = H₁₃ / Tₚ^2 * 2π / g
+    ϵₛₛⱼ = Hₛᴿ / Tₚᴿ^2 * 2π / g
+    ϵ̅ₛₛ = ϵₛₛ/ϵₛₛⱼ
+
+    # Normalized energy and steepness
+    E = H₁₃^2 / 16
+    E̅ = E / Eᴶ
+    S̅ = Sₘₐₓ / Sᴶ
+    C̅ₛ = Cₛ/Cₛᴶ
+    P̅ = Pₛₚ / Pᴶₛₚ
+
+    # Initialize the plot
+    plt_HGS = plot(title="Spectral comparison - Hs=$Hₛᴿ, Tp=$Tₚᴿ", xlab=L"q=f/f_p", ylab=L"A(f)~[m]", xlim=(0,Tₚᴿ/Tᶜᵘᵗ),
+                    palette=[cb[11]; cb[8]; cb[4]], legend=:topright)
+    # Plot the reference spectrum
+    plot!(plt_HGS, fⱼ./fₚ, aⱼ, lab="JONSWAP", lw=3)
+    plot!(plt_HGS, spec.freq./fₚ, spec.asp, lab="DHG", lw=3)
+
+    norm_out = (H̅₁₃, T̅ₚ, ϵ̅ₛₛ, E̅, S̅, C̅ₛ, P̅)
+    abs_out = (H₁₃, Tₚ, ϵₛₛ, E, Sₘₐₓ, Cₛ, Pₛₚ, κ̅)
+    JS_out = (Hₛᴿ, Tₚᴿ, ϵₛₛⱼ, Eᴶ, Sᴶ, Cₛᴶ, Pᴶₛₚ, κ̅ᴶ)
+
+    # Return the computed statistics
+    return norm_out, abs_out, JS_out, plt_HGS
+end
+
+function spec_pars_NW_norm(η::Vector{Float64}, t::Vector{Float64}, JP::Tuple; η¹::Vector{Float64} = η)
+    #   η¹ : 1st order component of η, whose instantaneous frequency sets κₘₐₓ
+    #        (default η itself, i.e. when η is already the 1st order elevation)
+    Hₛᴿ, Tₚᴿ, γ, Tᶜᵘᵗ, Tₑ, d, g = JP
+
+    # Spectral analysis
+    spec = spectral_analysis(η, t; window=:none)
+    
+    m₀ = spec.Pav      # Total variance
+    # Hₛ = 4 * std(η)  # Significant wave height
+    Hₛ = 4 * sqrt(m₀)  # Significant wave height (spectral)
+    Tₚ = 1 / spec.fp   # Peak wave period
+    Cₛ = spec.centroid # spectral centroid
+    fₚ = 1 / Tₚᴿ
+
+    # Significant wave height (1/3 definition)
+    H₁₃, _ = Hs13(η; threshold_factor=0.05)
+
+    # Energy-weighted wavenumber
+    Nₛ = length(spec.freq)
+    κⱼ = zeros(Float64,Nₛ)
+    cg = zeros(Float64,Nₛ)  # Group velocity
+    for j ∈ 2:Nₛ
+        ωⱼ = 2π*spec.freq[j]
+        λⱼ,_ = dispersion(1/spec.freq[j],d)
+        κⱼ[j] = 2π/λⱼ
+        cg[j] = ωⱼ/(2*κⱼ[j]) * (1 + (2*κⱼ[j]*d)/sinh(2*κⱼ[j]*d))
+    end
+    κ̅ = sum((spec.asp).^2 .* κⱼ) / sum((spec.asp).^2)
+    Pₛₚ = 1/2*ρ*g*sum(spec.vsd*spec.df)
+
+    # Maximum local envelope steepness
+    ## Hilbert transform and envelope of surface elevation
+    ## Envelope maximum from η; wavenumber from the 1st order instantaneous frequency there
+    ## (bound harmonics distort the local phase of η at steep crests and inflate its ωᴴ)
+    u, _, _, _ = inst_freq_extra(η,t)
+    uₘₐₓ, iᵤₘ = findmax(u)
+    _, _, ωᴴ¹, _ = inst_freq_extra(η¹,t)
+    ωᴴₘₐₓ = ωᴴ¹[iᵤₘ]
+    λₘₐₓ,_ = dispersion(2π/ωᴴₘₐₓ,d)
+    κₘₐₓ = 2π/λₘₐₓ   # wavenumber
+    Sₘₐₓ = κₘₐₓ*uₘₐₓ
+
+    # Equivalent JONSWAP spectrum
+    Nₛⱼ = Int(floor(1/spec.df * (1/Tᶜᵘᵗ - 1/Tₑ))+1)
+    fⱼ,Sⱼ = spectrum(Hₛᴿ,Tₚᴿ,γ,Tᶜᵘᵗ,Tₑ,Nₛⱼ)  
+    aⱼ = sqrt.(2*Sⱼ.*spec.df)
+    m₀ⱼ = sum(Sⱼ*spec.df)
+    m₂ⱼ = 0.043*(2π/Tₚᴿ)^2 * m₀ⱼ
+    Tz = 2π*sqrt(m₀ⱼ/m₂ⱼ)   # Up-crossing period
+
+    # Rayleigh Maximum Expected Wave Height 
+    Nwaves = 20*2^13 / Tz   # 20 sea-states of 2^13=8192 s
+    Hᵣₑₘ = Hₛᴿ * sqrt(log(Nwaves)/2) # Rayleigh distribution extreme
+
+    # NewWave
+    ηᴺᵂ, tᴺᵂ, _, NW_spec = NewWave(Hᵣₑₘ, collect(fⱼ), Sⱼ,2^3, d)
+
+    # NewWave significant wave height (1/3 definition)
+    Hᴺᵂ₁₃, _ = Hs13(ηᴺᵂ; threshold_factor=0.05)
+    Eᴺᵂ = Hᴺᵂ₁₃^2 /16
+    Cₛᴺᵂ = NW_spec.centroid
+
+    # Energy-weighted wavenumber
+    Nᴺᵂ = length(NW_spec.freq)
+    κⱼ = zeros(Float64,Nᴺᵂ)
+    cg = zeros(Float64,Nᴺᵂ)  # Group velocity
+    for j ∈ 2:Nᴺᵂ
+        ωⱼ = 2π*NW_spec.freq[j]
+        λⱼ,_ = dispersion(1/NW_spec.freq[j],d)
+        κⱼ[j] = 2π/λⱼ
+        cg[j] = ωⱼ/(2*κⱼ[j]) * (1 + (2*κⱼ[j]*d)/sinh(2*κⱼ[j]*d))
+    end
+    κ̅ᴺᵂ = sum((NW_spec.asp).^2 .* κⱼ) / sum((NW_spec.asp).^2)
+    Pᴺᵂₛₚ = 1/2*ρ*g*sum(NW_spec.vsd*NW_spec.df)
+
+    # Maximum local envelope steepness
+    ## Hilbert transform and envelope of surface elevation
+    u, _, ωᴴ, _ = inst_freq_extra(ηᴺᵂ,tᴺᵂ.+tᴺᵂ[end])
+    uᴺᵂ, iᵤₘ = findmax(u)
+    ωᴴᴺᵂ = ωᴴ[iᵤₘ]
+    λᴺᵂ,_ = dispersion(2π./ωᴴᴺᵂ,d)
+    κᴺᵂ = 2π/λᴺᵂ   # wavenumber
+    Sᴺᵂ = κᴺᵂ*uᴺᵂ
+
+    # Normalized quantities
+    H̅₁₃ = H₁₃ / Hₛᴿ
+    T̅ₚ = Tₚ / Tₚᴿ
+    ϵₛₛ = H₁₃ / Tₚ^2 * 2π / g
+    ϵₛₛⱼ = Hₛᴿ / Tₚᴿ^2 * 2π / g
+    ϵ̅ₛₛ = ϵₛₛ/ϵₛₛⱼ
+
+    # Normalized energy and steepness
+    E = H₁₃^2 / 16
+    E̅ = E / Eᴺᵂ
+    S̅ = Sₘₐₓ / Sᴺᵂ
+    C̅ₛ = Cₛ/Cₛᴺᵂ
+    P̅ = Pₛₚ / Pᴺᵂₛₚ
+
+    # Initialize the plot
+    plt_HGS = plot(title="Spectral comparison - Hs=$Hₛᴿ, Tp=$Tₚᴿ", xlab=L"q=f/f_p", ylab=L"A(f)~[m]", xlim=(0,Tₚᴿ/Tᶜᵘᵗ),
+                    palette=[cb[11]; cb[8]; cb[4]], legend=:topright)
+    # Plot the reference spectrum
+    plot!(plt_HGS, fⱼ./fₚ, aⱼ, lab="JONSWAP", lw=3)
+    plot!(plt_HGS, spec.freq./fₚ, spec.asp, lab="DHG", lw=3)
+
+    norm_out = (H̅₁₃, T̅ₚ, ϵ̅ₛₛ, E̅, S̅, C̅ₛ, P̅)
+    abs_out = (H₁₃, Tₚ, ϵₛₛ, E, Sₘₐₓ, Cₛ, Pₛₚ, κ̅)
+    NW_out = (Hₛᴿ, Tₚᴿ, ϵₛₛⱼ, Eᴺᵂ, Sᴺᵂ, Cₛᴺᵂ, Pᴺᵂₛₚ, κ̅ᴺᵂ)
+
+    # Return the computed statistics
+    return norm_out, abs_out, NW_out, plt_HGS
+end
+
+"""
+    wavenumber(ω, h, g=9.81)
+
+Solves the linear dispersion relation ω² = g * k * tanh(k * h).
+"""
+function wavenumber(ω::Real, h::Real, g::Real=9.81)
+    ω <= 0.0 && return 0.0
+    k = ω^2 / g
+    for _ in 1:10
+        f = g * k * tanh(k * h) - ω^2
+        df = g * tanh(k * h) + g * k * h * (1.0 - tanh(k * h)^2)
+        k_next = k - f / df
+        abs(k_next - k) < 1e-8 && return k_next
+        k = k_next
+    end
+    return k
+end
+
+"""
+    sharma_dean_transfer(ω1, ω2, k1, k2, h, g)
+
+Exact Sharma & Dean (1981) transfer functions for sum (+) and difference (-) frequencies.
+"""
+function sharma_dean_transfer(ω1::Real, ω2::Real, k1::Real, k2::Real, h::Real, g::Real)
+    (ω1 <= 0.0 || ω2 <= 0.0 || k1 <= 0.0 || k2 <= 0.0) && return 0.0, 0.0
+
+    coth1 = 1.0 / tanh(k1 * h)
+    coth2 = 1.0 / tanh(k2 * h)
+
+    # --- Sum Frequency (+) ---
+    ω_plus = ω1 + ω2
+    k_plus = k1 + k2
+    D_plus = g * k_plus * tanh(k_plus * h) - ω_plus^2
+
+    if abs(D_plus) < 1e-8
+        L_plus = 0.0
+    else
+        term1_plus = (ω1^2 + ω2^2) / (4g) - (ω1 * ω2) / (4g) * (coth1 * coth2 - 1.0)
+        term2_plus = (ω_plus / (4g * D_plus)) * (
+            2.0 * ω_plus * (ω1^2 * coth1 + ω2^2 * coth2) + 
+            ω1 * ω2 * (ω1 * coth1 + ω2 * coth2) * (1.0 - coth1 * coth2)
+        )
+        L_plus = term1_plus + term2_plus
+    end
+
+    # --- Difference Frequency (-) ---
+    if abs(ω1 - ω2) < 1e-8 || abs(k1 - k2) < 1e-8
+        kh = k1 * h
+        sh2kh = sinh(2.0 * kh)
+        if sh2kh > 1e-8
+            L_minus = - (k1 / (2.0 * sh2kh)) * (1.0 + (2.0 * kh) / sh2kh)
+        else
+            L_minus = -1.0 / (2.0 * h)
+        end
+    else
+        ω_minus = ω1 - ω2
+        k_minus = abs(k1 - k2)
+        D_minus = g * k_minus * tanh(k_minus * h) - ω_minus^2
+
+        if abs(D_minus) < 1e-8
+            L_minus = 0.0
+        else
+            term1_minus = (ω1^2 + ω2^2) / (4g) + (ω1 * ω2) / (4g) * (coth1 * coth2 + 1.0)
+            term2_minus = (ω_minus / (4g * D_minus)) * (
+                2.0 * ω_minus * (ω1^2 * coth1 - ω2^2 * coth2) - 
+                ω1 * ω2 * (ω1 * coth1 - ω2 * coth2) * (1.0 + coth1 * coth2)
+            )
+            L_minus = term1_minus + term2_minus
+        end
+    end
+
+    return L_plus, L_minus
+end
+
+"""
+    compute_2nd_order_surface(η_1st, t, h, g=9.81; window=:none)
+
+Computes 2nd-order wave surface elevation and physical amplitude spectra.
+"""
+function compute_2nd_order_surface(
+    η_1st::Vector{Float64}, 
+    t::Vector{Float64}, 
+    h::Real, 
+    g::Real=9.81; 
+    window::Symbol = :none
+)
+    L = length(η_1st)
+    dt = (t[end] - t[1]) / (L - 1)
+    fs = 1.0 / dt
+
+    # 1. Apply Windowing
+    w = ones(Float64, L)
+    if window == :hann
+        w = 0.5 .* (1.0 .- cos.(2π .* (0:L-1) ./ (L - 1)))
+    elseif window == :hamming
+        w = 0.54 .- 0.46 .* cos.(2π .* (0:L-1) ./ (L - 1))
+    elseif window != :none
+        error("Unknown window type. Use :none, :hann, or :hamming")
+    end
+
+    W1 = sum(w)
+    x_windowed = η_1st .* w
+
+    # 2. Compute Two-Sided Complex DFT Coefficients (C_n = H_n / W1)
+    Nfft = L
+    H = FFTW.fft(x_windowed)
+    L1 = (Nfft ÷ 2) + 1
+    f1 = range(0, fs / 2, length = L1) |> collect
+    ω = 2π .* f1
+    k = [wavenumber(w_i, h, g) for w_i in ω]
+
+    C = H[1:L1] ./ W1
+
+    # 3. Frequency Accumulation
+    # Difference-frequency array matching original grid (length L1)
+    C_diff = zeros(ComplexF64, L1)
+    
+    # Extended sum-frequency array MUST have length (N2 ÷ 2) + 1 = Nfft + 1
+    N2 = 2 * Nfft
+    L2_half = Nfft + 1
+    C_sum = zeros(ComplexF64, L2_half)
+
+    # Difference Frequency Loop (n >= m)
+    for m in 1:L1
+        for n in m:L1
+            (k[n] == 0.0 || k[m] == 0.0) && continue
+
+            k_bin = (n - m) + 1
+            if k_bin <= L1
+                _, L_minus = sharma_dean_transfer(ω[n], ω[m], k[n], k[m], h, g)
+                if n == m
+                    # DC bin (k_bin == 1): irfft does not double DC
+                    C_diff[k_bin] += abs2(C[n]) * L_minus
+                else
+                    # Interior bins: irfft doubles interior bins, supplying pair symmetry
+                    C_diff[k_bin] += C[n] * conj(C[m]) * L_minus
+                end
+            end
+        end
+    end
+
+    # Sum Frequency Loop (n >= m)
+    for m in 1:L1
+        for n in m:L1
+            (k[n] == 0.0 || k[m] == 0.0) && continue
+
+            k_bin = n + m - 1
+            if k_bin <= L2_half
+                L_plus, _ = sharma_dean_transfer(ω[n], ω[m], k[n], k[m], h, g)
+                if n == m
+                    # Diagonal terms: pre-scale by 0.5 unless DC
+                    scale = (k_bin == 1) ? 1.0 : 0.5
+                    C_sum[k_bin] += scale * (C[n]^2) * L_plus
+                else
+                    # Off-diagonal: irfft doubles interior bins, supplying pair symmetry
+                    C_sum[k_bin] += C[n] * C[m] * L_plus
+                end
+            end
+        end
+    end
+
+    # 4. Inverse FFT Reconstruction
+    η_diff = FFTW.irfft(C_diff .* Nfft, Nfft)[1:L]
+
+    η_sum_ext = FFTW.irfft(C_sum .* N2, N2)
+    η_sum = η_sum_ext[1:2:2Nfft][1:L] # Decimate back to original sampling rate
+
+    η_2nd   = η_diff .+ η_sum
+    η_total = η_1st .+ η_2nd
+
+    # 5. Extract Physical Single-Sided Output Amplitude Spectra [meters]
+    function to_onesided(C_spec::Vector{ComplexF64}, N_pts::Int)
+        A = copy(C_spec)
+        last_pos = iseven(N_pts) ? length(A) - 1 : length(A)
+        if last_pos >= 2
+            A[2:last_pos] .*= 2.0
+        end
+        return A
+    end
+
+    A_1st  = to_onesided(C, Nfft)
+    A_diff = to_onesided(C_diff, Nfft)
+    A_sum  = to_onesided(C_sum[1:L1], Nfft)
+
+    return (
+        η_total  = η_total,
+        η_1st    = η_1st,
+        η_2nd    = η_2nd,
+        η_diff   = η_diff,
+        η_sum    = η_sum,
+        amp_1st  = abs.(A_1st),
+        amp_2nd  = abs.(A_diff .+ A_sum),
+        amp_diff = abs.(A_diff),
+        amp_sum  = abs.(A_sum),
+        f        = f1
+    )
 end

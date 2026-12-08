@@ -151,7 +151,32 @@ function sect_corr(t_rng, dt, Sects)
     return rho, Ravg, sigR
 end
 
-function instant_freq(x,t)
+function in_freq_band(ωᴴ, ω̄, α)
+    # True where the instantaneous frequency lies in the coherence band |ωᴴ/ω̄ - 1| ≤ α.
+    # α = 1 gives 0 ≤ ωᴴ ≤ 2ω̄: the symmetric completion (about the mean frequency ω̄)
+    # of the former ωᴴ > 0 criterion; excursions on either side mark wave-group nodes.
+    return abs(ωᴴ/ω̄ - 1) <= α
+end
+
+function cwe_bounds(ωᴴ, ω̄, i₀; α = 1.0)
+    # Boundaries of the coherent wave train around index i₀ (e.g. a response peak):
+    # expand on both sides while ωᴴ stays inside the band |ωᴴ/ω̄ - 1| ≤ α.
+    #   ωᴴ : instantaneous frequency of the 1st order elevation
+    #   ω̄  : its record mean (≈ 2π m₁/m₀), as returned by instant_freq
+    # Returns (lb, ub): first and last index inside the band.
+    nₜ = length(ωᴴ)
+    lb = i₀
+    ub = i₀ + 1
+    while lb > 2 && in_freq_band(ωᴴ[lb-1], ω̄, α)
+        lb -= 1
+    end
+    while ub < nₜ-1 && in_freq_band(ωᴴ[ub+1], ω̄, α)
+        ub += 1
+    end
+    return lb, ub
+end
+
+function instant_freq(x,t; α = 1.0)
     # Hilbert transform
     𝓗 = hilbert(x)     
     u = abs.(𝓗)             # envelope
@@ -164,31 +189,46 @@ function instant_freq(x,t)
 
     for i ∈ 2:nₜ-1
         ωᴴ[i] = (θ[i+1] - θ[i-1]) / (t[i+1]-t[i-1])
-        if ωᴴ[i] > 0 
-            evsep[i] = maximum(x)
-        else
-            evsep[i] = 0
-        end
     end
 
     # Statistics of instantaneous frequency
-    ω̅ᵢₙₛₜ = mean(ωᴴ)
-    idᵤₚ = findall(diff(sign.(ωᴴ)) .== 2) # Up-crossings of instantaneous frequency
+    ω̅ᵢₙₛₜ = mean(ωᴴ[2:nₜ-1])    # mean frequency (end points are not computed)
+
+    # Wave event limits: re-entries of ωᴴ into the coherence band |ωᴴ/ω̄ - 1| ≤ α
+    # (α = 1: former up-crossings of ωᴴ = 0 plus down-crossings of ωᴴ = 2ω̄)
+    inband = [in_freq_band(ωᴴ[i], ω̅ᵢₙₛₜ, α) for i in 1:nₜ]
+    for i ∈ 2:nₜ-1
+        if inband[i]
+            evsep[i] = maximum(x)
+        end
+    end
+    idᵤₚ = filter(i -> !inband[i] && inband[i+1], 2:nₜ-2)   # interior only (ωᴴ[1], ωᴴ[nₜ] not computed)
     Nᵤₚ = length(idᵤₚ)
-    ΔTᵉ = diff(t[idᵤₚ]);          ΔTᵉ = [t[idᵤₚ[1]]; ΔTᵉ]
-    tΔT = zeros(Float64,Nᵤₚ);       tΔT[1] = t[idᵤₚ[1]]/2
-    for i ∈ 2:Nᵤₚ
-        tΔT[i] = (t[idᵤₚ[i-1]] + t[idᵤₚ[i]])/2
+    tΔT = zeros(Float64,Nᵤₚ)     
+    evAmax = zeros(Float64,Nᵤₚ)
+
+    if Nᵤₚ == 0
+        ΔTᵉ = t[end] - t[1]
+    elseif Nᵤₚ == 1
+        ΔTᵉ = t[idᵤₚ[1]]
+        tΔT[1] = t[idᵤₚ[1]]/2
+        evAmax[1] = maximum(x[1:idᵤₚ[1]])
+    else
+        ΔTᵉ = diff(t[idᵤₚ])          
+        ΔTᵉ = [t[idᵤₚ[1]]; ΔTᵉ]
+        tΔT[1] = t[idᵤₚ[1]]/2
+        evAmax[1] = maximum(x[1:idᵤₚ[1]])
+
+        for i ∈ 2:Nᵤₚ
+            tΔT[i] = (t[idᵤₚ[i-1]] + t[idᵤₚ[i]])/2
+            evAmax[i] = maximum(x[idᵤₚ[i-1]:idᵤₚ[i]])
+        end
     end
 
-    evAmax = zeros(Float64,Nᵤₚ)  
-    evAmax[1] = maximum(x[1:idᵤₚ[1]])
+    plt_cmplx = plot(real(𝓗), imag(𝓗), title="Analytic signal", xlab=L"\mathcal{R} \lbrace \mathcal{H} \rbrace", ylab=L"\mathcal{Im} \lbrace \mathcal{H} \rbrace")
+    # display(plt_cmplx)
 
-    for i ∈ 2:Nᵤₚ
-        evAmax[i] = maximum(x[idᵤₚ[i-1]:idᵤₚ[i]])
-    end
-
-    return ωᴴ, evsep, ω̅ᵢₙₛₜ, ΔTᵉ, tΔT, idᵤₚ, Nᵤₚ, evAmax
+    return u, θ, ωᴴ, evsep, ω̅ᵢₙₛₜ, ΔTᵉ, tΔT, idᵤₚ, Nᵤₚ, evAmax
 end
 
 function separate_duplicates(arr)
@@ -203,5 +243,38 @@ function separate_duplicates(arr)
     duplicates = [key for (key, count) in counts if count > 1]
     non_duplicates = [key for (key, count) in counts if count == 1]
 
-    return duplicates, non_duplicates
+    return duplicates, non_duplicates, counts
+end
+
+function decompose_run(Decpath, sigf, tstart, tend; tshift = false)
+    # 3rd order decomposition of a single run: same steps as the Decomposition module,
+    # without writing files or making plots (used by Events.jl to loop over runs).
+    #   Decpath     : Decomposition folder of the run (paths(...)[9])
+    #   sigf        : signal file names of the π/2 phase-shifted realisations (WAVEGEM.DecSigs)
+    #   tstart, tend: truncation limits [s] (WAVEGEM.tstart, WAVEGEM.tend)
+
+    # Reference signal and π/2 phase-shifted signals
+    A00 = readdlm(joinpath(Decpath, sigf[1]), '\t', Float64, '\n')
+    A = zeros(Float64, size(A00, 1), 3)
+    for i ∈ 1:3
+        cont = readdlm(joinpath(Decpath, sigf[i+1]), '\t', Float64, '\n')
+        A[:, i] = cont[:, 2]
+    end
+
+    # Signal truncation
+    dt = A00[2,1] - A00[1,1]                  # t step
+    ibeg = Int64(round(tstart/dt)) + 1        # lower limit
+    iend = Int64(round(tend/dt))              # upper limit
+    t00 = A00[ibeg:iend, 1] .- A00[ibeg, 1]   # Set first value as t zero
+    tOG = round.(t00*1000)/1000               # Global t vector for all components
+    A̅00 = A00[ibeg:iend, 2]
+
+    # 3rd order decomposition
+    _, _, _, sig_comps, _, _, fₚ, _ = decomp_3rd(tOG, A̅00, A[ibeg:iend, 1], A[ibeg:iend, 2], A[ibeg:iend, 3]; tshift = tshift)
+
+    # Instantaneous frequency of the 1st order component and its mean (CWE boundaries)
+    _, _, ωᴴ, _, ω̄ = instant_freq(sig_comps[:, 1], tOG)
+
+    return (tOG = tOG, nₜ = length(tOG), dt = dt, A̅00 = A̅00, Val_LNR = sig_comps[:, 1],
+            sig_comps = sig_comps, ωᴴ = ωᴴ, ω̄ = ω̄, fₚ = fₚ)
 end
