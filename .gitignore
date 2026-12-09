@@ -1,12 +1,31 @@
-# library: track only the SQLite databases under library/SE, ignore everything else
-# (directories under SE must stay un-ignored so git can reach the .db files inside them)
+# library: track only the SQLite databases and code/input files under library/SE,
+# ignore everything else
+# (directories under SE must stay un-ignored so git can reach the files inside them)
 /library/*
 !/library/SE/
 /library/SE/**
 !/library/SE/**/
 !/library/SE/**/*.db
+!/library/SE/**/*.jl
+!/library/SE/**/*.m
+!/library/SE/**/*.py
+!/library/SE/**/*.tex
+!/library/SE/**/*.inp
+!/library/SE/**/*.toml
+!/library/SE/**/*.md
 
 # SQLite temporary files (present only while a database is open)
 *.db-journal
 *.db-wal
 *.db-shm
+
+# Editor settings
+.vscode/
+
+# Documenter.jl build output
+docs/build/
+
+# Julia coverage and memory-allocation files
+*.jl.cov
+*.jl.*.cov
+*.jl.mem
