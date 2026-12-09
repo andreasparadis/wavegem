@@ -24,10 +24,7 @@ end
 # INPUTS
 # case_dir = joinpath("UCL","Waves","HS006TP1TR128","Random")  # Case directory
 case_dir = joinpath("SE","LCH","1")
-
-# evdir = "EV1"   # Event directory
-evdir = "MaxFair_1"
-# evdir = "MaxCoM"
+evdir = joinpath("MaxFair","EV7")
 
 fid_ev = "event_lin" # Event filename of 1st order elevation
 
@@ -51,7 +48,7 @@ libpath = joinpath(pwd(),"library") # Project's library folder
 Parent = joinpath(libpath,case_dir)
 Decpath = joinpath(Parent,"Decomposition")
 Eventpath = joinpath(Decpath,evdir)
-GRrespath = joinpath(Eventpath,"GR_Results")
+GRrespath = joinpath(Eventpath,"ERGEEs")
 ReEvpath = joinpath(Decpath,"ReEvent")  
 fid = joinpath(Eventpath,fid_ev) # Path to event file
 fid_pEWG = joinpath(GRrespath,"EWG_norm_pars")
@@ -234,7 +231,7 @@ plt_eta = plot(xlab=L"t~[s]", ylab=L"\eta ~[m]", palette=[cb[8];cb[11];cb[4]])
 plot!(t,η, lab = L"\eta(t)",lw=2)
 plot!(t, ηᴳ, lab = L"\eta^{\prime}_G (t)", lw=2, line=:dot)
 # plot!(xlim=(tᵢ[1]-tₑ/50,tᵢ[end]+tₑ/50))
-# plot!(xlim=(-100,100))
+plot!(xlim=(-100,100))
 
 plt_fcsd = plot(xlab=L"t~[s]", ylab=L"\eta ~[m]", palette=[cb[8];cb[11];cb[4];cb[1];cb[6]]) 
 plot!(t,η, lab = L"\eta(t)",lw=2)
@@ -296,8 +293,8 @@ if frec
     open(fid, "w")
     writedlm(fid, [t.+t₀ η], '\t')
 
-    suffix = evdir*"_resamp_FR"
-    fid = joinpath(ReEvpath,evdir,suffix*".fronts")
+    suffix = "resamp_FR.fronts"
+    fid = joinpath(ReEvpath,evdir,suffix)
     open(fid, "w")
     head0 = [suffix "" "" ""]
     head1 = ["f" "a" "angle" "phase"]
@@ -309,8 +306,8 @@ if frec
     open(fid, "w")
     writedlm(fid, [t.+t₀ ηᴳ], '\t')
 
-    suffix = evdir*"_EWGsum_FR"
-    fid = joinpath(ReEvpath,evdir,suffix*".fronts")
+    suffix = "EWGsum_FR.fronts"
+    fid = joinpath(ReEvpath,evdir,suffix)
     open(fid, "w")
     head0 = [suffix "" "" ""]
     head1 = ["f" "a" "angle" "phase"]
@@ -322,8 +319,8 @@ if frec
     open(fid, "w")
     writedlm(fid, [t.+t₀ ηfcsd], '\t')
 
-    suffix = evdir*"_FCSD_FR"
-    fid = joinpath(ReEvpath,evdir,suffix*".fronts")
+    suffix = "FCSD_FR.fronts"
+    fid = joinpath(ReEvpath,evdir,suffix)
     open(fid, "w")
     head0 = [suffix "" "" ""]
     head1 = ["f" "a" "angle" "phase"]

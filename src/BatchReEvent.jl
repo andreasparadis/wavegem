@@ -77,7 +77,7 @@ for i ∈ 1:Nc
     CaseEv = 0
 
     for run_id ∈ 1:20
-        GlobPaths = paths(pdir, run_id, phi_id, prb_id, flong, whichFOWT, Ldom, d)
+        GlobPaths = paths(pdir, run_id, phi_id, prb_id, flong, whichFOWT, Hₛ, Tₚ, Ldom)
         rundir = GlobPaths[4]
         Decpath, _, DecFigs, postOFpath, _, OFASTpath = GlobPaths[9:end]
         println(Decpath)

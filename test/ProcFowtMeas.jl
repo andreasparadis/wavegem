@@ -18,8 +18,8 @@ fcam = true
 fprb = true
 
 # Paths for accelerometer, camera and probe measurements
-fdate = "2024-10-07"
-dname = "EV1_FCSD_05"
+fdate = "2024-10-04"
+dname = "HS006TP1TR128_00"
 fname = "data_0.txt"
 
 parent = joinpath(pwd(),"library","UCL","Model")

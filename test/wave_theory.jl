@@ -8,7 +8,7 @@ function dispersion(T,d)
 
     i = 1
     ϵ = 1.0
-    while ϵ>1e-3 && i<100
+    while ϵ>1e-3 && i<1000
         push!(λ, λ₀ * tanh(2*π/λ[i]*d))
         ϵ = abs((λ[i+1]-λ[i])/λ[i])
         i = i + 1

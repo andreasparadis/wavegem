@@ -18,8 +18,8 @@ include("directories.jl")
 #############################################################################################
 # Directories
 pdir::String = "library/SE/"    # Parent directory
-cdir::String = "LCH"            # Case directory
-rdir::String = "/1"             # Run directory
+cdir::String = "LCF"            # Case directory
+rdir::String = "/8"             # Run directory
 phidir::String = "/0"           # Phase shift corresponding directory
 OW3Dprb::String = "/x1000"    # PostOW3D probe corresponding directory
 # Files
@@ -38,8 +38,8 @@ evfpath = evdpath*evfile           # Path to event file
 figOF = postOFpath*"/"          # Path to OpenFast event output folder
 
 # Flags
-full = Bool(0)  # Flag to plot and record full simulation
-fev = Bool(1)   # Flag to plot and record event simulations
+full = Bool(1)  # Flag to plot and record full simulation
+fev = Bool(0)   # Flag to plot and record event simulations
 CEid = 0        # 0: Max Fairlead tension, 1: Max Pitch, 2: Max Wave, 3: Max CoM displacement
 
 # Open and read files
@@ -48,15 +48,18 @@ cont = parse_fxw_pf(OFoutpath, 0, 5)
 heads = readdlm(postOFpath*"/dataHdr")
 
 #############################################################################################
-fcut = 0.625;   
+fcut = 0.625;   dt = 0.01
 # Semi-submersible FOWT eigenfrequencies
 T₀ₛ¹ = 250.0000;    T₀ₛ² = 35.714107  
 T₀ₕ = 17.543772;    T₀ₚ = 27.026892
 
+Nₜ = size(cont)[1]
 NoRows = size(cont)[2]
-t = cont[:,1];          Nₜ = length(t);         dt = t[2]-t[1]   
-Surge = cont[:,2];      Heave = cont[:,3];      Pitch = cont[:,4]
-Wave1Elev = cont[:,5];  Wave1Elev1 = cont[:,6]; FAIRTEN2 = cont[:,8]
+t = zeros(Float64,Nₜ)
+[t[i] = (i-1)*dt for i ∈ 1:Nₜ]        
+
+Surge, Heave, Pitch, Wave1Elev, Wave1Elev1, FAIRTEN1, FAIRTEN2, ANCHTEN1, ANCHTEN2, 
+HydroFxi, HydroFzi, HydroMyi = [cont[:,i] for i = 1:NoRows]
 
 if full
     for i ∈ 2:NoRows
@@ -68,13 +71,12 @@ if full
     end
 
     # Wave Spectra
-    ηOW3D = parse_fxw_pf(postOW3Dpath*"/eta", 0, 0)
     ηlin = parse_fxw_pf(Dpath*"/eta_lin", 0, 0)
-    ηOG = parse_fxw_pf(Dpath*"/eta0", 0, 0)
+    ηOW3D = parse_fxw_pf(Dpath*"/eta_nln", 0, 0)
 
     FRof, Mof, _ = one_side_asp(Wave1Elev, t)
     FRlin, Mlin, _ = one_side_asp(ηlin[:,2], ηlin[:,1])
-    FRog, Mog, _ = one_side_asp(ηlin[:,2], ηlin[:,1])
+    FRog, Mog, _ = one_side_asp(ηOW3D[:,2], ηOW3D[:,1])
     FR, MAG, _ = one_side_asp(Wave1Elev .- Wave1Elev1, t)
 
     fₚ = FRof[findmax(Mof)[2]]
@@ -222,7 +224,7 @@ pltFairA = plot(xlab = "t [s]", title = "$(heads[8])", legend=:topleft, palette=
 plot!(tₑᵥ, cont[lb:ub,8], lw=3, lab = "Full sim")
 plot!(tₑᵥ, cont_FWG[:,8], line=:dot, lw=2, lab = L"FWG")
 display(pltFairA)
-savefig(figOF*"/FairA.svg");  savefig(figOF*"/FairA.png")
+# savefig(figOF*"/FairA.svg");  savefig(figOF*"/FairA.png")
 
 pltFairB = plot(xlab = "t [s]", title = "$(heads[7])", legend=:topleft, palette=[cb[11];cb[4];cb[8];cb[1]])
 plot!(tₑᵥ, cont[lb:ub,8], lw=3, lab = "Full sim")
@@ -230,7 +232,7 @@ plot!(tₑᵥ, cont_DAM[:,8], line=:dot, lw=2, lab = L"DAM")
 plot!(tₑᵥ, cont_2AM[:,8], line=:dot, lw=2, lab = L"2AM")
 plot!(tₑᵥ, cont_ALT_2AM[:,8], line=:dot, lw=2, lab = L"A2AM")
 display(pltFairB)
-savefig(figOF*"/FairB.svg");  savefig(figOF*"/FairB.png")
+# savefig(figOF*"/FairB.svg");  savefig(figOF*"/FairB.png")
 
 pltFairC = plot(xlab = "t [s]", title = "$(heads[7])", legend=:topleft, palette=[cb[11];cb[4];cb[8];cb[1]])
 plot!(tₑᵥ, cont[lb:ub,8], lw=3, lab = "Full sim")
@@ -238,7 +240,7 @@ plot!(tₑᵥ, cont[lb:ub,8], lw=3, lab = "Full sim")
 plot!(tₑᵥ, cont_DWG[:,8], line=:dot, lw=2, lab = L"DWG")
 plot!(tₑᵥ, cont_NW[:,8], line=:dot, lw=2, lab = "NewWave")
 display(pltFairC)
-savefig(figOF*"/FairC.svg");  savefig(figOF*"/FairC.png")
+# savefig(figOF*"/FairC.svg");  savefig(figOF*"/FairC.png")
 
 # # Plot RAOs
 # FR = readdlm("library/SE/LAF/2/0/postOFAST/FREQ", skipstart=5, '\n');

@@ -1,4 +1,5 @@
-using Plots, LaTeXStrings, LinearAlgebra, DelimitedFiles, FFTW
+using Plots, LaTeXStrings, LinearAlgebra, DelimitedFiles
+using FFTW.AbstractFFTs,  DSP
 using Statistics, Random, Distributions
 
 include("signal_processing.jl")
@@ -6,7 +7,7 @@ include("jonswap.jl")
 include("peak_detect.jl")
 
 NG, M::Int32 = 1, 1000
-Hₛ, Tₚ, Tᵢ, Tₑ, γ, g::Float64 = 3.0, 8.0, 0.2, 100.0, 3.3, 9.81
+Hₛ, Tₚ, Tᵢ, Tₑ, γ, g::Float64 = 6.0, 12.0, 32/17, 2^5, 3.3, 9.81
 
 fⱼ,Sⱼ = spectrum(Hₛ,Tₚ,γ,Tᵢ,Tₑ, M) # Generate JONSWAP spectrum for pair (Hₛ,Tₚ) ∈ [Tᵢ,Tₑ]
 N = length(fⱼ)
@@ -33,6 +34,7 @@ distr = Rayleigh(1) # Rayleigh distribution with unit scale (i.e. Rayleigh(1))
 ϕ = π/2 * rand(Uniform(-1,1),NG)
 # n = range(0,NG-1)
 # ϕ = π/NG * n
+# ϕ = π/2
 A = rand(distr,N)
 
 for i ∈ 1:NG
@@ -46,6 +48,10 @@ for i ∈ 1:NG
 end
 
 tₘ⁺, tₘ¯, ηₘ⁺, ηₘ¯, η̇ₘ, η̈ₘ = peaks(ηₜ,t)
+
+## Hilbert transform and envelope of surface elevation
+𝓗 = hilbert(ηₜ)      
+u = abs.(𝓗)
 
 # maxima = [ηₘ⁺; ηₘ¯]
 # t_maxima = [tₘ⁺; tₘ¯]
@@ -63,4 +69,10 @@ freq, mag, _ = one_side_asp(ηₜ,t)
 display(plot(fⱼ, η̂, xlabel = L"f~[Hz]", ylabel = L"\tilde{\eta}~[]", label = L"Wave~Group", linewidth=3))
 display(plot(t, ηₜ, xlabel = L"t~[s]", ylabel = L"\eta~[]", label = L"Wave~Group", linewidth=3))
 # display(plot(x, ηₓ, xlabel = L"x~[m]", ylabel = L"\eta~[]", label = L"Wave~Group", linewidth=3))
+
+plt_env = plot(t, u, lw=2, xlab=L"t~[s]", ylab=L"[m]", lab="u(t)")
+plot!(plt_env, t, ηₜ, lw=2, lab=L"\eta(t)")
+display(plt_env)
+
 plot(freq, mag, xlabel = L"f~[Hz]", ylabel = L"Magnitude", label = "Single-sided Spectrum", linewidth=3)
+plot!(xlim=(0,1/Tᵢ))
