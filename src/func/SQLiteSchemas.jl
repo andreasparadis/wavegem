@@ -397,7 +397,9 @@ Create the tables of a critical-wave-event database, `CWEs_<case>.db`, written b
 `local_id`):
 - `time_histories`: the time vector and the nonlinear, linear, 2nd-order difference and sum,
   and 3rd-order elevations of the event, each stored as a `BLOB` of raw `Float64` values
-  (see `add_lin_elev!` and `read_lin_elev`);
+  (see `add_lin_elev!` and `read_lin_elev`). The time is relative to the extreme response
+  (t = 0 at the response peak; absolute time = `time` + `fairten_extremes.t` of the OFastResp
+  database). Databases written before 2026-12-10 store it from 0 at the window start;
 - `skipped`: the same, for events not processed further (e.g. fewer than two zero
   down-crossings);
 - `params_nln`, `params_lin`: wave parameters of the nonlinear and linear elevations: Hmax,

@@ -10,6 +10,8 @@ Paths use the pattern `library/SE/<case>/<d>/<run>/…`, where `<d>` is the dept
     were retired to `sandbox/retired_src/` (see [Retired scripts](#Retired-scripts)). The
     former `_V02` scripts dropped the suffix (`ERGEEs.jl`, `StatsERGEEs.jl`, `HyperGroup.jl`),
     but their data folders keep their names for now (`ERGEEs_V02/`, `V02/`, `TotStatsV02/`).
+    Exception: `BatchERGEEs` now writes to `CWEs/<case_str>/EV_<run>_<id>/ERGEEs/` in the case
+    summary folder, one sub-folder per module.
     Some text files are still read by the database route (e.g. `MaxFair_tinsts_1ptile` from
     `PostOpenFast.jl`, `event_lin`).
 
@@ -32,13 +34,11 @@ calibration cases, and the **validation chain** (`PostOFastValidation` → `TotS
 4. OpenFAST, outside Julia, driven by `Full.Elev` (`postOFAST/outD_`).
 5. `BatchPostOFast.jl` (`OFastResp_<case>.db`: `inp_sea_state`, `fairten_extremes`, …).
    `PostOpenFast.jl` (per run, text files: `RespStats`, `MaxFair_tinsts_1ptile`) is still
-   needed, because `BatchERGEEs`, `BatchReEvent` and `BatchDatabases` read its outputs.
+   needed, because `BatchReEvent` and `BatchDatabases` read its outputs.
 6. `Events.jl` (`CWEs_<case>.db`).
-7. `BatchERGEEs.jl`, which runs `ERGEEs.jl` for each CWE: the Gaussian regression of the
-   event envelope into Gaussian elementary envelopes (GEEs) (per-event `ERGEEs_V02/` folders).
-   `ERGEEs.jl` reads the event from `event_lin` text files; which script currently writes
-   them is not clear from `src/`, and its database read (line 72) is unfinished (see
-   [Known issues](issues.md)).
+7. `BatchERGEEs.jl`, which calls `ERGEEs.ergees_event` for each stored CWE of
+   `CWEs_<case>.db`: the Gaussian regression of the event envelope into Gaussian elementary
+   envelopes (GEEs) (`CWEs/<case_str>/EV_<run>_<id>/ERGEEs/` in the case summary folder).
 8. `BatchReEvent.jl`: takes the regression parameters and builds the reconstruction
    hyper-groups (ReFoGWs) of each event, with their reconstruction errors
    (`ReEvent_<case>.db`, `.Elev` files for OpenFAST).
@@ -90,7 +90,8 @@ with `correct` = 0, 1, 2, …
   `OFastResp_<case>.db` tables `fairten_extremes` (or the pitch/CoM/heave equivalents) and
   `inp_sea_state` (row `Wave1Elev1`).
 - **Outputs:** `<…>/<FOWT>/CWEs/CWEs_<case>.db` (`time_histories`, `skipped`, `params_nln`,
-  `params_lin`); per-event figures in `CWEs/<MaxFair|…>/EV_<run>_<ev>/`.
+  `params_lin`); per-event figures in `CWEs/<MaxFair|…>/EV_<run>_<ev>/`. The stored `time` is
+  relative to the extreme response (t = 0 at the response peak).
 - **Depends on:** `WAVEGEM.jl`; `func/{signal_processing, jonswap, peak_detect, directories, wave_theory, event_proc, text_process, SQLiteQueries}.jl`.
 - **Notes:** Events with fewer than two zero down-crossings, or whose window is cut by the
   start or end of the record, go to the `skipped` table.
@@ -127,19 +128,24 @@ with `correct` = 0, 1, 2, …
 - **Outputs:** In `postOFAST/`: `RespStats`, `MaxFair/StatMetrics`, `<case_str>_tinsts[_<n>ptile]`;
   appends to `<case>/<d>/0/<FOWT>/FpeakExpDist`; plots.
 - **Notes:** Text-file route, kept because the main route still reads its outputs:
-  `BatchERGEEs`, `BatchReEvent`, `TemporalProcess` (`MaxFair_tinsts_1ptile`) and
+  `BatchReEvent`, `TemporalProcess` (`MaxFair_tinsts_1ptile`) and
   `BatchDatabases` (`RespStats`, `FpeakExpDist`), see [Known issues](issues.md).
 
 ## Event reconstruction (ERGEEs, ReFoGWs, hyper-groups)
 
 ### `BatchERGEEs.jl`
-- **Purpose:** Loops the runs and events of a case and runs `ERGEEs.jl` for each; reports
-  the mean Runge–Kutta iteration count and how many events hit the 10⁴-iteration limit.
-- **Inputs:** Globals `cases`, `whichFOWT`, `flong`; `…/postOFAST/<FOWT>/MaxFair_tinsts_1ptile`.
-- **Outputs:** Via `ERGEEs.jl`, the `ERGEEs_V02/` folder of each event.
-- **Notes:** Sets `Main.evID`, `Main.Parent`, `Main.Decpath`, while `ERGEEs.jl` reads
-  `WAVEGEM.evID` and `GlobPaths` (its `Main.*` lines are commented out). Check that the pair
-  still works together.
+- **Purpose:** Loads `ERGEEs.jl` once and calls `ERGEEs.ergees_event` for every stored CWE of
+  the selected cases; reports the mean Runge–Kutta iteration count and how many events hit
+  the iteration limit.
+- **Inputs:** Globals `cases`, `whichFOWT`, `d`, `flong`, `Nruns`, `fsave`, `fdisp`; the ERGEEs
+  settings from `WAVEGEM.jl` (`ERGEEflags`, `ERGEEsInp`, `fcut`, `CET`).
+  Reads `<case>/<d>/0/<FOWT>/CWEs/CWEs_<case>.db` (event list per run with `query_table`,
+  1st-order elevation `lin` with `read_lin_elev`; skipped events are not in
+  `time_histories`) and, once per case, the reference sea state for the normalisation (Hm0 and
+  Tp of the `Wave1Elev1` row of `inp_sea_state` in `OFastResp_<case>.db`, `read_sea_state`).
+- **Outputs:** Via `ergees_event`, `<case>/<d>/0/<FOWT>/CWEs/<case_str>/EV_<run>_<id>/ERGEEs/`.
+- **Notes:** The database is opened once per case, with one prepared statement for all
+  events.
 
 ### `BatchReEvent.jl`
 - **Purpose:** Per case, run and event it reads the ERGEEs parameters (`ERGEEs_V02/` folders)
@@ -152,16 +158,27 @@ with `correct` = 0, 1, 2, …
 - **Outputs:** `<case>/<d>/0/<FOWT>/V02/ReEvent_<case>.db` (`recon_stats*`, `GEE_*norm_pars`,
   `event_pars`, `MaxFair_99th`, `peak_interv*`); `ReEvent_V02/` figures;
   `ExtElev/…/EV<n>/{event, ReFoGWs, ReFoGWs_P1}.Elev`.
-- **Notes:** Database replacement of the retired `ReEvent.jl` and `ReEventAlt.jl`.
+- **Notes:** Database replacement of the retired `ReEvent.jl` and `ReEventAlt.jl`. Not yet
+  switched to the new ERGEEs outputs (`CWEs/<case_str>/EV_<run>_<id>/ERGEEs/`) and to the CWEs
+  database for the event; it still reads the old run-folder `EV<n>/` data (plan, phase 3).
 
 ### `ERGEEs.jl`
-- **Purpose:** ERGEEs module (`module ERGEEs`, formerly `ERGEEs_V02.jl`): regresses the
-  envelope of one CWE onto Gaussian elementary envelopes (two passes, Runge–Kutta in
-  fictitious time), using `gausgress.jl` and the envelope and ωᴴ from `inst_freq_extra`. Exports the iteration count `Lᵢₜₑᵣ`.
-- **Inputs:** `WAVEGEM.jl` (`evID`, `GlobPaths`, `ERGEEflags`, `ERGEEsInp`); `EV<n>/{event_lin, sim_pars}`.
-- **Outputs:** `EV<n>/ERGEEs_V02/`: figures, `etaG`, `ReFoGWs`, `GEE_pars`, `GEE_norm_pars`, `G_pars`.
-- **Notes:** Prepares a `select_stmt` on a `lin_elev` table with an undefined `db`: an
-  unfinished switch to database input. It still reads `event_lin` from file.
+- **Purpose:** Module `ERGEEs` (formerly `ERGEEs_V02.jl`) with one function,
+  `ergees_event(t, η, Hₛ, Tₚ, out_dir; inp, fcut, frec, fsave, fdisp)`: regresses
+  the envelope of one CWE onto Gaussian elementary envelopes (two passes, Runge–Kutta in
+  fictitious time, `gausgress.jl`), with the envelope and ωᴴ from `inst_freq_extra`, finds
+  the phase of each focused wave group and rebuilds the event (ReFoGWs). Returns the
+  iteration counts `Lᵢₜₑᵣ`, `L²ᵢₜₑᵣ`, the envelope NMSE and the GEE parameters.
+- **Inputs:** Arguments only (no globals, files or databases): the event, Hₛ and Tₚ for the
+  normalisation, and the `WAVEGEM.jl` settings passed by the caller. `fcut` also sets
+  `Tcut = 1/fcut`, the minimum GEE width kept by `regress_gauss_fun`. The event time must be
+  relative to the extreme response, as `Events.jl` stores it (t[1] < 0 < t[end]); time from 0
+  (CWEs databases written before 2026-12-10) is refused. `tᶜ`, `etaG` and `ReFoGWs` use this axis.
+- **Outputs:** In `out_dir`: figures (with `fsave`), and with `frec` the text files `etaG`,
+  `ReFoGWs`, `GEE_pars`, `GEE_norm_pars`, `G_pars`.
+- **Notes:** One event from the REPL: include `WAVEGEM.jl`, `ERGEEs.jl` and
+  `func/SQLiteQueries.jl`, read the event with `read_lin_elev`, then call
+  `ERGEEs.ergees_event` (see `BatchERGEEs.jl` for the arguments).
 
 ### `EventRecreat.jl` and `EventCorrect.jl`
 - **Purpose:** Recreate one CWE in OW3D. `EventRecreat.jl` takes the 1st-order event as the

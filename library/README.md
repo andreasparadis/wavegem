@@ -23,6 +23,8 @@ library/
 │   │       └── 0/                   run "0" = summary folder of the case
 │   │           └── <FOWT>/          OFastResp_<label>[_<set>].db, CWEs/,
 │   │                                V02/ (ReEvent_<label>.db, P1/, P2/, P12/)
+│   │                                CWEs/: CWEs_<label>.db and <case_str>/EV_<run>_<id>/
+│   │                                (event figures; <module>/ outputs, e.g. ERGEEs/)
 │   └── TotStatsV02/P<fgee>/         databases combined over all cases
 ├── databases/                       CreateTables.sql, var_naming
 └── DHGs/<FOWT>/                     generated Design Hyper-Groups (DHG_<case>.db)

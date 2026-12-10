@@ -171,7 +171,9 @@ for run_id ∈ 1:Nruns
         else
             insert_stmt = stmt_th
         end
-        add_lin_elev!(insert_stmt, run_id, evID, tₑₑ, Aₑₑ, Aₑₑ¹, minus_2nd, plus_2nd, third)
+        # Stored time is relative to the extreme response: t = 0 at the response peak
+        # (absolute time = stored time + fairten_extremes.t)
+        add_lin_elev!(insert_stmt, run_id, evID, tOG[lb:ub] .- tᵢ[evID], Aₑₑ, Aₑₑ¹, minus_2nd, plus_2nd, third)
 
         #############################################################################################
         ## PLOTS 

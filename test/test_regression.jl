@@ -35,7 +35,7 @@ include(joinpath(FUNC, "gausgress.jl"))
         τ = collect(0:Nτ-1) .* dτ
         fun(τ, Tw) = dTdτ(τ, Tw, t, A, tᶜ, u, dt)
         Tₒₚₜ, hist, _ = redirect_stdout(devnull) do
-            RK4_nln_sys(τ, T₀, fun, 0.5, 30.0, 1e-9)
+            RK4_nln_sys(τ, T₀, fun, 0.5, 30.0, 1e-7)    # stop at |dTₙ/dτ|/Tₙ ≤ 1e-7
         end
         @test Tₒₚₜ ≈ T rtol = 1e-3
         @test hist[1, :] == T₀

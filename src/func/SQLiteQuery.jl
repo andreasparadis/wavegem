@@ -7,9 +7,12 @@
 # Generic query
 
 """
-    query_table(db_path, table; cols=nothing, cond=nothing, params=(), order=nothing)
+    query_table(db, table; cols=nothing, cond=nothing, params=(), order=nothing)
+    query_table(db_path, table; ...)
 
-Read columns from one table of an SQLite database and return `(df, all_cols)`:
+Read columns from one table of an SQLite database and return `(df, all_cols)`. `db` is an open
+`SQLite.DB`, which is left open, so a loop can open the database once and query it many
+times; with a path `db_path` the database is opened and closed for this one query.
 - `df`       : DataFrame with the requested columns (all columns if `cols === nothing`)
 - `all_cols` : Vector{String} with the names of every column in `table`
 
@@ -29,31 +32,40 @@ df, _ = query_table(db, "resp_stats"; cols=:rms, cond="RespVar = ?", params=("FA
                     order="case_id, run_id")
 ```
 """
-function query_table(db_path::AbstractString, table::AbstractString;
+function query_table(db::SQLite.DB, table::AbstractString;
                      cols=nothing, cond=nothing, params=(), order=nothing)
     # Quote an SQL identifier (table/column name): handles spaces, odd chars, embedded quotes
     qid(s) = "\"" * replace(String(s), "\"" => "\"\"") * "\""
 
+    # Every column name of the table, from its schema
+    info = DataFrame(DBInterface.execute(db, "PRAGMA table_info($(qid(table)))"))
+    isempty(info) && error("Table '$table' not found in $(db.file)")
+    all_cols = String.(info.name)
+
+    # Requested columns, checked against the schema
+    if cols === nothing
+        sel = all_cols
+    elseif cols isa Union{AbstractString,Symbol}
+        sel = [String(cols)]
+    else
+        sel = String.(collect(cols))
+    end
+    bad = setdiff(sel, all_cols)
+    isempty(bad) || error("Unknown column(s) $(bad) in '$table'. Available: $(all_cols)")
+
+    sql = "SELECT " * join(qid.(sel), ", ") * " FROM " * qid(table)
+    cond  === nothing || (sql *= " WHERE " * cond)
+    order === nothing || (sql *= " ORDER BY " * order)
+
+    df = DataFrame(DBInterface.execute(db, sql, collect(params)))
+    return df, all_cols
+end
+
+function query_table(db_path::AbstractString, table::AbstractString; kwargs...)
     isfile(db_path) || error("Database not found: $db_path")
     db = SQLite.DB(db_path)
     try
-        # Every column name of the table, from its schema
-        info = DataFrame(DBInterface.execute(db, "PRAGMA table_info($(qid(table)))"))
-        isempty(info) && error("Table '$table' not found in $db_path")
-        all_cols = String.(info.name)
-
-        # Requested columns, checked against the schema
-        sel = cols === nothing ? all_cols :
-              (cols isa Union{AbstractString,Symbol} ? [String(cols)] : String.(collect(cols)))
-        bad = setdiff(sel, all_cols)
-        isempty(bad) || error("Unknown column(s) $(bad) in '$table'. Available: $(all_cols)")
-
-        sql = "SELECT " * join(qid.(sel), ", ") * " FROM " * qid(table)
-        cond  === nothing || (sql *= " WHERE " * cond)
-        order === nothing || (sql *= " ORDER BY " * order)
-
-        df = DataFrame(DBInterface.execute(db, sql, collect(params)))
-        return df, all_cols
+        return query_table(db, table; kwargs...)
     finally
         close(db)
     end

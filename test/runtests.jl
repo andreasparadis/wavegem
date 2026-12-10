@@ -17,4 +17,5 @@ using Test
     include("test_wave_theory.jl")
     include("test_regression.jl")
     include("test_signal_processing.jl")
+    include("test_ergees.jl")
 end

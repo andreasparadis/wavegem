@@ -96,11 +96,26 @@ function spectral_analysis(x, t; window)
     )
 end
 
-function one_side_asp(x,t)
-# Amplitude spectrum by fast Fourier transform of a timeseries
-# x: vector of signal values
-# t: time vector
+"""
+    one_side_asp(x, t; norm = :signal)
 
+One-sided amplitude spectrum of the signal `x` sampled uniformly at times `t`, by FFT after
+zero-padding to Nfft = nextpow(2, L) + 1 samples (L = length of `x`).
+
+`norm` sets the amplitude scaling:
+- `:signal` (default): 2|H|/L, the amplitudes of the signal's own components (a sinusoid of
+  amplitude a on a bin reads a; Σ P1²/2 = mean square of `x` for broadband signals).
+- `:padded`: 2|H|/Nfft, the Fourier coefficients of the zero-padded record, which rebuild it
+  exactly as Σ P1 cos(2πf t + ϕ) over `t`. Use this to synthesise time series from the
+  spectrum (`decomp_3rd`, `EventRecreat.jl`, `HGRecreate.jl`).
+The DC term is not doubled in either case.
+
+Frequencies are those of FFT bins 0 … (Nfft − 3)/2, f = k·fs/Nfft, so `df` = fs/Nfft.
+
+Returns `f1, P1, ϕ₁, df, T, Nfft, H`: frequencies [Hz], amplitudes, phases [rad], frequency
+step [Hz], time step [s], FFT length and the two-sided FFT.
+"""
+function one_side_asp(x,t; norm::Symbol=:signal)
     L = length(x) # Length of the time signal
 
     T = (t[end]-t[1])/(L-1) # Sampling period of the signal
@@ -111,29 +126,51 @@ function one_side_asp(x,t)
     y[1:L] = x[:]
 
     H = fft(real(y)) # FFT of the signal
-    freq2 = fftfreq(Nfft,fs)  # frequency range
-    P2 = abs.(H)/Nfft        # two sided spectrum
+    norm ∈ (:signal, :padded) || error("norm must be :signal or :padded (got :$norm)")
+    P2 = abs.(H) / (norm == :signal ? L : Nfft)   # two sided spectrum
     ϕ₂ = angle.(H)
 
-    # single sided spectrum 
+    # single sided spectrum (bin k of the FFT is at k·fs/Nfft)
     L1 = Int((Nfft-1)/2)
-    f1 = range(0,fs/2,L1)
-    f1 = collect(f1)
-    df = (f1[end]-f1[1])/(L1-1)
+    df = fs/Nfft
+    f1 = collect(0:L1-1) .* df
 
-    P1 = P2[1:L1]       # single sided spectrum 
-    P1[2:end-1] = 2*P1[2:end-1] # f > 0 
+    P1 = P2[1:L1]       # single sided spectrum
+    P1[2:end] = 2*P1[2:end] # f > 0 (Nfft is odd: no Nyquist bin)
 
-    ϕ₁ = ϕ₂[1:L1]       
+    ϕ₁ = ϕ₂[1:L1]
 
     return f1, P1, ϕ₁, df, T, Nfft, H
 end
 
-function one_side_psd(x,t)
-# Power spectrum by fast Fourier transform of a timeseries
-# x: vector of signal values
-# t: time vector
+"""
+    peak_freq(FR, MAG)
 
+Frequency of the largest peak of the magnitude spectrum `MAG` on the uniform grid `FR`,
+refined between bins: a parabola through log `MAG` at the peak bin and its two neighbours
+(Gaussian interpolation, exact for a Gaussian-windowed harmonic). Falls back to the bin
+frequency at the ends of the grid or if a neighbour is zero.
+
+Returns the frequency in the units of `FR`.
+"""
+function peak_freq(FR, MAG)
+    k = argmax(MAG)
+    (k == 1 || k == length(MAG) || MAG[k-1] <= 0 || MAG[k+1] <= 0) && return FR[k]
+    a, b, c = log(MAG[k-1]), log(MAG[k]), log(MAG[k+1])
+    return FR[k] + 0.5*(a - c)/(a - 2b + c) * (FR[k+1] - FR[k])
+end
+
+"""
+    one_side_psd(x, t)
+
+One-sided power spectral density of `x` sampled uniformly at times `t` (periodogram, no
+window), by FFT after zero-padding to Nfft = nextpow(2, L) + 1: P = 2|H|²/(fs·L), in
+units²/Hz, with the DC term not doubled, on f = k·fs/Nfft, so that E = Σ P·df is the mean
+square of `x`.
+
+Returns `f1, P1, ϕ₁, df, T, Nfft, H, E`.
+"""
+function one_side_psd(x,t)
     L = length(x) # Length of the signal
 
     T = (t[end]-t[1])/(L-1) # Sampling period of the signal
@@ -144,18 +181,16 @@ function one_side_psd(x,t)
     y[1:L] = x[:]
 
     H = fft(real(y)) # FFT of the signal
-    freq2 = fftfreq(Nfft,fs)  # frequency range
-    P2 = abs.(H).^2/Nfft        # two sided spectrum
+    P2 = abs.(H).^2/(fs*L)        # two sided PSD
     ϕ₂ = angle.(H)
 
-    # single sided spectrum 
+    # single sided spectrum (bin k of the FFT is at k·fs/Nfft)
     L1 = Int((Nfft-1)/2)
-    f1 = range(0,fs/2,L1)
-    f1 = collect(f1)
-    df = (f1[end]-f1[1])/(L1-1)
+    df = fs/Nfft
+    f1 = collect(0:L1-1) .* df
 
-    P1 = P2[1:L1]       # single sided spectrum 
-    P1[2:end-1] = 2*P1[2:end-1] # f > 0 
+    P1 = P2[1:L1]       # single sided spectrum
+    P1[2:end] = 2*P1[2:end] # f > 0 (Nfft is odd: no Nyquist bin)
 
     ϕ₁ = ϕ₂[1:L1]       
 
@@ -467,17 +502,18 @@ end
 function decomp_3rd(t0, A0, A1, A2, A3; tshift = false)
     # tshift: synchronise the phases of the realisations by time shifting (true for experimental data)
     # Obtain spectra for each realization via FFT
-    FR1, Â₀₀, ϕ₀₀, _, Tₛ, L, _ = one_side_asp(A0, t0)
-    _, Â₀₅, ϕ₀₅, _, _, _, _ = one_side_asp(A1, t0)
-    _, Â₁₀, ϕ₁₀, _, _, _, _ = one_side_asp(A2, t0)
-    _, Â₁₅, ϕ₁₅, _, _, _, _ = one_side_asp(A3, t0)
+    # (norm = :padded: the components are rebuilt by inverse FFT below; L is Nfft here)
+    FR1, Â₀₀, ϕ₀₀, _, Tₛ, L, _ = one_side_asp(A0, t0; norm=:padded)
+    _, Â₀₅, ϕ₀₅, _, _, _, _ = one_side_asp(A1, t0; norm=:padded)
+    _, Â₁₀, ϕ₁₀, _, _, _, _ = one_side_asp(A2, t0; norm=:padded)
+    _, Â₁₅, ϕ₁₅, _, _, _, _ = one_side_asp(A3, t0; norm=:padded)
 
     SPEC0 = [FR1 Â₀₀ ϕ₀₀]
 
     # Spectral amplitudes (not scaled)
     amp00 = Â₀₀*L
-    amp10 = Â₀₅*L
-    amp05 = Â₁₀*L
+    amp05 = Â₀₅*L
+    amp10 = Â₁₀*L
     amp15 = Â₁₅*L
 
     # Spectral phase angles
@@ -550,7 +586,7 @@ function decomp_3rd(t0, A0, A1, A2, A3; tshift = false)
 
     # Obtain time signals of the components via inverse FFT
     nₜ = length(t0)
-    L2 = Int(round(L/2))-1;     pad = zeros(Float64,L2)
+    L2 = L - length(cc1);     pad = zeros(Float64,L2)   # inverse FFT of length Nfft (= L here)
     lin = ifft([cc1; pad]);     lin = real(lin[1:nₜ])
     plus2 = ifft([cc2; pad]);   plus2 = real(plus2[1:nₜ])
     third = ifft([cc3; pad]);   third = real(third[1:nₜ])

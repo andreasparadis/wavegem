@@ -40,18 +40,20 @@ end
     RK4_nln_sys(x, y0, f, ylb, yub, ϵₒ)
 
 Integrate the system dy/dx = f(x, y) from `y0` with the classical 4th-order Runge–Kutta
-scheme on the uniform grid `x`. Used as a fictitious-time steepest descent in the envelope
-regressions, so it stops early once converged.
+scheme on the uniform grid `x`, keeping y within [`ylb`, `yub`]. Used as a fictitious-time
+steepest descent in the envelope regressions, so it stops early once converged.
 
-- **Stopping:** when the largest relative change of a component in one step is below `ϵₒ`,
-  or at the end of `x`.
-- **Bounds:** after each step, a component that falls below `ylb` is set to
-  max(previous value, `ylb`), and one that exceeds `yub` to min(previous value, `yub`). The
-  relative change is computed before this correction.
+- **Stopping:** when the largest relative rate |fⱼ(x, y)/yⱼ| of a free component is at most
+  `ϵₒ`, or at the end of `x`. The rate does not depend on the step Δx, so neither does the
+  converged result.
+- **Bounds:** projected RK4, the stage states and the new state are clamped to
+  [`ylb`, `yub`]. A component at a bound whose rate points outwards is not free: it has converged to
+  the bound. It becomes free again if its rate turns inwards.
+- `ylb` must be positive if yⱼ = 0 makes f undefined (e.g. Gaussian widths).
 - Prints the iteration count every 1000 steps.
 
-Returns `y_end, Y, ϵⱼ`: the final values, the history (one row per step taken) and the last
-relative change of each component.
+Returns `y_end, Y, ϵⱼ`: the final values, the history (one row per state, the first being
+`y0`) and the relative rate of each component at `y_end` (0 for one held at a bound).
 """
 function RK4_nln_sys(x,y0,f,ylb,yub, ϵₒ)
     L = length(x)
@@ -61,28 +63,27 @@ function RK4_nln_sys(x,y0,f,ylb,yub, ϵₒ)
     y[1,:] = y0
 
     w = [1/6; 1/3; 1/3; 1/6]
+    ylb, yub = float(ylb), float(yub)   # e.g. π: Float64(π) < π, so the bound test would fail
+    bnd(v) = clamp.(v, ylb, yub)
 
-    ϵ = 1
     ϵⱼ = ones(Float64, W)
     i = 1
-    while ϵ>ϵₒ && i<L
-        k₁ = Δx * f(x[i], y[i,:])
-        k₂ = Δx * f(x[i]+Δx/2, y[i,:].+k₁/2)
-        k₃ = Δx * f(x[i]+Δx/2, y[i,:].+k₂/2)
-        k₄ = Δx * f(x[i+1], y[i,:].+k₃)
-
-        y[i+1,:] = y[i,:] + w[1]*k₁ + w[2]*k₂ + w[3]*k₃ + w[4]*k₄
-
+    while true
+        # Rate at the current state: convergence check, then k₁ of the step
+        r = f(x[i], y[i,:])
         for j ∈ 1:W
-            ϵⱼ[j] = abs((y[i+1,j]-y[i,j])/y[i,j])
-           if y[i+1,j] < ylb
-            y[i+1,j] = max(y[i,j],ylb)
-           elseif y[i+1,j] > yub
-            y[i+1,j] = min(y[i,j],yub)
-           end 
+            held = (y[i,j] <= ylb && r[j] < 0) || (y[i,j] >= yub && r[j] > 0)
+            ϵⱼ[j] = (held || r[j] == 0) ? 0.0 : abs(r[j]/y[i,j])
         end
+        (maximum(ϵⱼ) <= ϵₒ || i == L) && break
 
-        ϵ = maximum(ϵⱼ)
+        k₁ = Δx * r
+        k₂ = Δx * f(x[i]+Δx/2, bnd(y[i,:].+k₁/2))
+        k₃ = Δx * f(x[i]+Δx/2, bnd(y[i,:].+k₂/2))
+        k₄ = Δx * f(x[i+1], bnd(y[i,:].+k₃))
+
+        y[i+1,:] = bnd(y[i,:] + w[1]*k₁ + w[2]*k₂ + w[3]*k₃ + w[4]*k₄)
+
         i = i + 1
         if mod(i,1000) == 0
             println("Iteration: $i")
@@ -226,12 +227,12 @@ end
 """
     RK4_1V(x, y0, f, ylb, yub, ϵₒ)
 
-Scalar version of [`RK4_nln_sys`](@ref): integrates dy/dx = f(x, y) from `y0` with RK4
-until the relative change in one step is below `ϵₒ` or `x` ends, keeping y within
-[`ylb`, `yub`] in the same way. Unlike the system version, the relative change is computed
-after the bound correction. Prints the value every 1000 steps.
+Scalar version of [`RK4_nln_sys`](@ref), with the same stopping rule and bounds: integrates
+dy/dx = f(x, y) from `y0` with projected RK4 within [`ylb`, `yub`] until the relative rate
+|f(x, y)/y| is at most `ϵₒ` (0 when y is held at a bound by an outward rate) or `x` ends.
+Prints the value every 1000 steps.
 
-Returns `y_end, Y, ϵ`: the final value, the history and the last relative change.
+Returns `y_end, Y, ϵ`: the final value, the history and the relative rate at `y_end`.
 """
 function RK4_1V(x, y0, f, ylb, yub, ϵₒ)
     L = length(x)
@@ -240,27 +241,26 @@ function RK4_1V(x, y0, f, ylb, yub, ϵₒ)
     y[1] = y0
 
     w = [1/6; 1/3; 1/3; 1/6]
+    ylb, yub = float(ylb), float(yub)   # e.g. π: Float64(π) < π, so the bound test would fail
+    bnd(v) = clamp(v, ylb, yub)
 
-    ϵ = 1.0
     ϵⱼ = 1.0
     i = 1
 
-    while ϵ > ϵₒ && i < L
-        k₁ = Δx * f(x[i], y[i])
-        k₂ = Δx * f(x[i] + Δx/2, y[i] + k₁/2)
-        k₃ = Δx * f(x[i] + Δx/2, y[i] + k₂/2)
-        k₄ = Δx * f(x[i+1], y[i] + k₃)
+    while true
+        # Rate at the current state: convergence check, then k₁ of the step
+        r = f(x[i], y[i])
+        held = (y[i] <= ylb && r < 0) || (y[i] >= yub && r > 0)
+        ϵⱼ = (held || r == 0) ? 0.0 : abs(r / y[i])
+        (ϵⱼ <= ϵₒ || i == L) && break
 
-        y[i+1] = y[i] + w[1]*k₁ + w[2]*k₂ + w[3]*k₃ + w[4]*k₄
+        k₁ = Δx * r
+        k₂ = Δx * f(x[i] + Δx/2, bnd(y[i] + k₁/2))
+        k₃ = Δx * f(x[i] + Δx/2, bnd(y[i] + k₂/2))
+        k₄ = Δx * f(x[i+1], bnd(y[i] + k₃))
 
-        if y[i+1] < ylb
-            y[i+1] = max(y[i],ylb)
-        elseif y[i+1] > yub
-            y[i+1] = min(y[i],yub)
-        end
+        y[i+1] = bnd(y[i] + w[1]*k₁ + w[2]*k₂ + w[3]*k₃ + w[4]*k₄)
 
-        ϵⱼ = abs((y[i+1] - y[i]) / y[i])
-        ϵ = ϵⱼ
         i += 1
 
         if mod(i, 1000) == 0

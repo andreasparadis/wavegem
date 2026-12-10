@@ -8,6 +8,7 @@ module WAVEGEM
 # Include Files Containing Necessary Functions
 include("func/directories.jl")
 include("func/calc_globals.jl")
+include("func/jonswap.jl")
 
 #############################################################################################
 # Declaration of Global Variables
@@ -29,12 +30,7 @@ flong = true # Long simulation? Set true or false
 fcoff = true # Fixed cut-off frequency? False means fcut(fₚ)
 
 if d == 200
-    γ = exp(5.75-1.15*Tₚ/sqrt(Hₛ))
-    if γ < 1
-        γ = 1
-    elseif γ > 5
-        γ = 5 
-    end
+    γ = DNV_gamma(Hₛ,Tₚ)
 end
 
 #############################################################################################
@@ -84,10 +80,8 @@ POFflags = (true,false)     # 1: Full simulation?, 2: Partial (event) simulation
 ## ----------------------------------------------------------------------------------------##
 
 ##--------------------------------------- ERGEEs ------------------------------------------##
-ERGEEflags = (true, false)  # 1: Record run?, 2: Truncate signal?
+ERGEEflags = true    # Record results (text files)?
 
-# Trunc.: false ≡ 1st to last upcross., true ≡ Specific upcross. prior and after highest peak
-pNuc = 4;   aNuc = 2    # Relevant only for true
 # Envelope low-pass filter
 fcˡᵖ = 0.5*fcut # Cut-off frequency
 # Envelope peak detection
@@ -98,7 +92,7 @@ MinPeakDist = 4*Tᵢ
 RK_ϵ = 1e-4        # Accuracy
 RK_Nτ = Int(1e4)   # Max iterations
 RK_dτ = 1e-1       # Step of fictitious time
-RK_Tlb = 0*Tᵢ    # Constraint - Lower bound 
+RK_Tlb = 0.1*Tᵢ    # Constraint - Lower bound 
 RK_Tub = 1*Tₑ # Constraint - Higher bound
 
 ERGEEsInp = (fcˡᵖ, std_fac, MinPeakDist, RK_ϵ, RK_Nτ, RK_dτ, RK_Tlb, RK_Tub)

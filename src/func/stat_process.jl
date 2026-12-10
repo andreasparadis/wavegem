@@ -1417,7 +1417,7 @@ function fourier_interp_jpd(x₁, x₂, x₁_Fit, dist_type, lab_x₁, lab_x₂,
     plot!(plt_Π₁, x₁_range, g₁, lw=2, lab=latexstring(raw"\Pi_1 (",lab_x₁,")")*" Gaussian")
 
     ### 3A: Fourier regression 
-    FR_Π₁, MAG_Π₁, ϕ_Π₁, _ = one_side_asp(Π₁ᴮ.-g₁, x₁_range)
+    FR_Π₁, MAG_Π₁, ϕ_Π₁, _ = one_side_asp(Π₁ᴮ.-g₁, x₁_range; norm=:padded)   # rebuilt as a Fourier series
     Π₁⁰ = MAG_Π₁[1] 
     i_sort = sortperm(MAG_Π₁[2:end], rev=true) .+ 1
     MAG_Π₁_sort = MAG_Π₁[i_sort]
@@ -1465,7 +1465,7 @@ function fourier_interp_jpd(x₁, x₂, x₁_Fit, dist_type, lab_x₁, lab_x₂,
     plot!(plt_Π₂, x₁_range, g₂, lw=2, lab=latexstring(raw"\Pi_2 (",lab_x₁,")")*" Gaussian")
 
     ### 3B: Fourier regression 
-    FR_Π₂, MAG_Π₂, ϕ_Π₂, _ = one_side_asp(Π₂ᴮ.-g₂, x₁_range)
+    FR_Π₂, MAG_Π₂, ϕ_Π₂, _ = one_side_asp(Π₂ᴮ.-g₂, x₁_range; norm=:padded)   # rebuilt as a Fourier series
     Π₂⁰ = MAG_Π₂[1]
     i_sort = sortperm(MAG_Π₂[2:end], rev=true) .+ 1
     MAG_Π₂_sort = MAG_Π₂[i_sort]

@@ -183,7 +183,7 @@ end
 #############################################################################################
 # Definition of target spectrum
 ## Spectral analysis
-FREQ0, Â0, ARG0, df, _, Nfft, _ = one_side_asp(ηˡⁱⁿ, t) 
+FREQ0, Â0, ARG0, df, _, Nfft, _ = one_side_asp(ηˡⁱⁿ, t; norm=:padded)   # synthesised below as Σ a cos(ωt+ϕ)
 ARG0 = unwrap(ARG0)
 ## Frequency limits
 iₑ, icut = Int(round(f⁻/df)+1), Int(round(f⁺/df)) 
@@ -221,7 +221,7 @@ for m ∈ 1:Nₛ
     ηₜ[:] += aₜ[m] * csθₜ
 end
 
-FR, At, ARGt, dft, _, NFt, _ = one_side_asp(ηₜ, t)
+FR, At, ARGt, dft, _, NFt, _ = one_side_asp(ηₜ, t; norm=:padded)
 aₜ = At[iₑ:icut]
 ϕₜ = unwrap(ARGt[iₑ:icut]) 
 

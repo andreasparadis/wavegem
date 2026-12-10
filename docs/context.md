@@ -19,17 +19,20 @@ probabilistic DHG generation.
 - `Revise` is a dependency; prefer `includet` when iterating on helper files.
 
 ## Main pipeline (database route)
-`BatchPostOFast` → `Events` → `BatchERGEEs` (runs `ERGEEs` per CWE: Gaussian regression of
-the event envelope into GEEs) → `BatchReEvent` (takes the regression parameters and builds the
+`BatchPostOFast` → `Events` → `BatchERGEEs` (calls the function `ERGEEs.ergees_event` per
+stored CWE of `CWEs_<case>.db`: Gaussian regression of the event envelope into GEEs) → `BatchReEvent` (takes the regression parameters and builds the
 reconstruction hyper-groups, ReFoGWs) → `CleanDatasets` → `StatsERGEEs` → `HyperGroup` (joint
 distributions and surrogate models; coefficients currently hard-coded in `DHGen_IO.jl`) →
 `DHGenerator` → `PostOFastCalibration`. OW3D and OpenFAST run outside Julia before and between
 these. DHG post-processing has a **calibration chain** (`PostOFastCalibration` →
 `PostDHGsCalibration`, FOWT 1 on the calibration cases) and a **validation chain**
 (`PostOFastValidation` → `PostDHGsValidation`, other FOWTs, depths and sea states).
-`PostOpenFast` (V01, per run) is still needed: the batch scripts read its text outputs.
+`PostOpenFast` (V01, per run) is still needed: `BatchReEvent` and `BatchDatabases` read its
+text outputs. Stages are being turned into functions that the batch scripts call (plan,
+phase 5; `ERGEEs` is done): pass data and settings as arguments, not globals.
 Each stage has one script; the old V01 versions are in `sandbox/retired_src/`. Data folders
-keep their versioned names (`ERGEEs_V02/`, `V02/`, `TotStatsV02/`) until phase 4 of the plan.
+keep their versioned names (`ERGEEs_V02/`, `V02/`, `TotStatsV02/`) until phase 4 of the plan,
+except the new per-event outputs (see Data layout).
 Check `docs/src/scripts.md` before editing a script outside the chain.
 
 ## Pitfalls
@@ -39,7 +42,9 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   `src/func` functions, some of which have drifted. Check which file a script includes before
   editing a helper.
 - **Hidden globals.** Many helpers read globals of the calling script (`g`, `d`, `Ldom`, `Hₛᴿ`,
-  `JP`, `cb`, `enrg_2nd`, …), so a helper's behaviour can depend on script state.
+  `JP`, `cb`, `enrg_2nd`, …), so a helper's behaviour can depend on script state. Moving code
+  into a function exposes them as `UndefVarError`s: turn them into arguments (as done for
+  `Tcut` in `regress_gauss_fun`).
 - **Database layer.** `src/func/SQLiteQueries.jl` only includes `SQLiteSchemas.jl`
   (`init_*_db`), `SQLitePopulate.jl` (writers) and `SQLiteQuery.jl` (readers); add new functions
   to those. Tables keyed by an auto-increment `id` (combined `CleanDsets.db`, `Fmoor_quants`)
@@ -62,7 +67,8 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 - Folder hierarchy: `library/SE/<case>/d<depth>m/<run>/<phi_id>/{postOW3D,postOFAST/<FOWT>}`
   and `<run>/Decomposition/`. Run `0` is the case summary folder:
   `<case>/d100m/0/<FOWT>/` holds `OFastResp_*.db`, `CWEs/` and `V02/` (`ReEvent_*.db`,
-  `P1`, `P2`, `P12`). Combined databases: `library/SE/TotStatsV02/P<fgee>/`.
+  `P1`, `P2`, `P12`). Per-event outputs: `CWEs/<case_str>/EV_<run_id>_<local_id>/<module>/`
+  (`ERGEEs/` so far), keyed like the CWEs database; the old run-folder `EV<n>/` numbering differs. Combined databases: `library/SE/TotStatsV02/P<fgee>/`.
   The pipeline uses runs 1–20. See `library/README.md` (layout, case names, OW3D files,
   acronyms).
 - Case codes come from `js_case` (`src/func/directories.jl`): `L` (long run), a letter for Tₚ

@@ -14,12 +14,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   (d100m, d200m) and `case_F₉₉ₜₕ` has no Mikes entry (3 groups for FOWTs 1, 3, 4). Values are
   right only for `whichFOWT = 1`: for 2 it takes the d200m cases and the OC4_OG thresholds; for
   3 or 4 `cases[whichFOWT]` fails with a `BoundsError`. `PostOFastValidation.jl` indexes by a separate `depth`. *(2026-12-10)*
-- **`src/ERGEEs.jl:37` and `:72`** (was `ERGEEs_V02.jl`) · Two problems, so the script probably does not run
-  as is: (1) it reads `evID` and the paths from `WAVEGEM` (the `Main.*` line for batch use
-  is commented out), so `BatchERGEEs.jl`, which sets `global evID` before each `include`,
-  would process the same event every time; (2) line 72 prepares
-  `SQLite.Stmt(db, … lin_elev …)`, but neither `SQLite` nor `db` is defined in the module.
-  *(2026-12-10)*
 - **`src/func/signal_processing.jl:649` — `time_integration`** · Simpson's rule never sets
   `x[2]` or `x[end]` (they stay 0), so every even-index value is offset by the missing
   `x[2]`. Not called in `src/`; `trapez_integral` is correct. *(2026-12-10)*
@@ -64,14 +58,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   every rerun appends another copy (reproduced: 3 rows → 6). `CleanDatasets.jl` (with `wtot`)
   and `StatsERGEEs.jl` do not clear the tables first, so rerunning them duplicates the
   pooled data and the quantiles. *(2026-12-10)*
-- **`src/func/SQLiteQuery.jl:459` — `read_lin_elev`**, **`src/ERGEEs.jl:72`** · **On the main route.** `ERGEEs.jl:72` prepares
-  `SELECT time, elev FROM lin_elev …` on a `db` that is never defined, inside a module that does
-  not import `SQLite`, so it stops there with an `UndefVarError`; the statement is not used
-  afterwards (the event is still read from the `event_lin` text file). It looks like an unfinished
-  move to `CWEs_<case>.db`. The query also does not match the current schema: there is no
-  `lin_elev` table or `elev` column (`Events.jl` writes `time`, `nln`, `lin`, … to
-  `time_histories`), so `read_lin_elev` needs e.g. `SELECT time, lin AS elev FROM
-  time_histories …`. *(2026-12-10)*
 - **`src/func/wave_theory.jl:315` — `stokes_sum`** vs **`:218` — `wave_group`** · Phases use
   `t + tᶜ` in `stokes_sum` but `t − tᶜ` in `wave_group`, so `tᶜ` shifts them in opposite
   directions. *(2026-12-10)*
@@ -97,10 +83,9 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 - **`src/func/fugees.jl:36` — `dGdL`**, **`src/func/gausgress.jl:25` — `dGdT`** · Return
   **minus** ∂gₙ/∂Tₙ, although the names suggest the derivative itself; the sign is what makes
   `dLdτ`/`dTdτ` a descent direction, so it is correct but easy to misread. *(2026-12-10)*
-- **`src/func/gausgress.jl:226`** vs **`src/func/fugees.jl:189`** · The Gaussian regression
-  passes `dτ` as the integration weight of `dTdτ` in `gausgress.jl` but the time step `dt`
-  in `fugees.jl`; this rescales the descent rate. `fugees.jl` takes `dt` from a global, not
-  from its arguments. *(2026-12-10)*
+- **`src/func/fugees.jl:189`** · The Gaussian regression takes the integration weight `dt`
+  of `dTdτ` from a global, not from its arguments (`gausgress.jl` now computes it from `t`).
+  *(2026-12-10)*
 - **`recon` (`fugees.jl:122`, `gausgress.jl:114`), `recon_cos` (`cosgress.jl:129`)** ·
   `prop = 2` uses a global depth `d`, and any other `prop` the globals `ω₁`, `ω₂`, `d`,
   which no script in `src/` defines any more (the retired V01 `ReEvent.jl` and `HyperGroup.jl`
@@ -146,6 +131,25 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   2 stream function, 3 JONSWAP, 4 PM, 5 wave file, 6 wavemaker) does not match OceanWave3D for
   IncWaveType = 2: the OW3D logs of the SE runs show id 2 means "incident wave read from file",
   so it prints "Stream Function" for every SE input. *(2026-12-10)*
+
+- **`src/BatchReEvent.jl:472`** · Writes `mag`, not `mag₁ₚ`, to `ReFoGWs_P1_FR.fronts`. The
+  zeros column there has length `nextpow(2,Nₜ)/2`, which matches the spectrum only while
+  `one_side_asp` returns (Nfft − 1)/2 bins. *(2026-12-10)*
+- **`src/DHGFunctions.jl:578` — `one_side_asp`** · Own copy (used by `DHGenerator.jl`): even
+  Nfft, correct frequency axis, amplitudes divided by Nfft (low by L/Nfft for true component
+  amplitudes; see `one_side_asp` in `signal_processing.jl`, which now takes `norm`).
+  *(2026-12-10)*
+- **`recon` (prop 0) and `dϕdτ` in `gausgress.jl`, `fugees.jl`, `cosgress.jl`** · Pass
+  `0.5/df·MAG²` (an |H|² shape) to `fcsd_wg`, where ERGEEs passes the magnitude spectrum M(f);
+  the two build different wave groups. None is on the current ERGEEs path. *(2026-12-10)*
+- **`src/func/stat_process.jl:1420`, `:1468` — `fourier_interp_jpd`** · Applies the phase as
+  −ϕ and references it to x = 0 rather than `x₁_range[1]`. No caller. *(2026-12-10)*
+- **`src/func/gausgress.jl:52` — `fcsd_wg` docstring** · Calls the amplitudes NewWave-type
+  and the input a spectrum `Sⱼ`; ERGEEs passes the magnitude spectrum M(f) on purpose (the
+  FWG then keeps the GEE width), which the docstring should say. *(2026-12-10)*
+- **`src/func/runge_kutta.jl:106` — `RK4_nln_sys_mod1`** · Keeps the old bound handling and
+  per-step stopping rule fixed in `RK4_nln_sys` (see the decision log). Not called in `src/`.
+  *(2026-12-10)*
 
 ## Unused arguments and values
 
@@ -193,15 +197,15 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 
 ## Portability and data flow
 
-- **Main route depends on `src/PostOpenFast.jl` text outputs** · `BatchERGEEs.jl:33` and
-  `BatchReEvent.jl:90` read `postOFAST/MaxFair_tinsts_1ptile`, and `BatchDatabases.jl:57,75`
+- **Main route depends on `src/PostOpenFast.jl` text outputs** · `BatchReEvent.jl:90` reads
+  `postOFAST/MaxFair_tinsts_1ptile` (`BatchERGEEs.jl` no longer does), and `BatchDatabases.jl:57,75`
   reads `FpeakExpDist` (from `V01/`) and `RespStats` to fill `resp_stats`, which
   `CleanDatasets.jl:91` reads (`read_fairten2_rms`). All are written only by the V01
   per-run `PostOpenFast.jl`, so the route cannot be rebuilt from `BatchPostOFast.jl` alone.
   `BatchPostOFast.jl` already stores the extremes in `fairten_extremes`. *(2026-12-10)*
 - **`src/IdentEvent.jl:31`, `:100`** · Absolute paths `/home/andreasp/WAVEGEM/…` instead of
   `pwd()`; fails on another machine. *(2026-12-10)*
-- **`event_lin` files** · Read by `ERGEEs.jl`, `BatchReEvent.jl`,
+- **`event_lin` files** · Read by `BatchReEvent.jl`,
   `TemporalProcess.jl` and others, but no script in `src/` writes them any more. *(2026-12-10)*
 - **`Decomposition/eta0`–`eta3`** · The step that writes them from the OceanWave3D output is
   not in `src/`. *(2026-12-10)*

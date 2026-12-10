@@ -147,6 +147,18 @@ mktempdir() do dir
         @test_throws KeyError read_lin_elev(sel, 1, 8)
         @test_throws DimensionMismatch add_lin_elev!(stmt, 1, 9, t, t[1:2], t, t, t, t)
 
+        # query_table on an open connection (left open) and on a path: event list of a run,
+        # as in BatchERGEEs.jl
+        add_lin_elev!(stmt, 1, 3, t, t, t, t, t, t)
+        add_lin_elev!(stmt, 2, 1, t, t, t, t, t, t)
+        evs, cols = query_table(db, "time_histories"; cols="local_id", cond="run_id = ?",
+                                params=(1,), order="local_id")
+        @test evs.local_id == [3, 7]
+        @test cols == ["run_id", "local_id", "time", "nln", "lin", "minus_2nd", "plus_2nd", "third"]
+        @test isopen(db)
+        @test_throws ErrorException query_table(db, "time_histories"; cols="elev")   # unknown column
+        @test_throws ErrorException query_table(db, "lin_elev")                     # unknown table
+
         norm_out = (0, 0, 0, 1.23456, 0.98765, 0, 0)
         JS_out = (5.0, 8.0, 0, 1.5, 0.2, 0, 0, 0)
         add_cwe_params!(db, "params_lin", 1, 7, 10.12345, 6.0, 1.1, 2.2, 30.0, -1.0, norm_out, JS_out, (5, 2, 3))
@@ -154,12 +166,8 @@ mktempdir() do dir
         close(db)
         r = query(p, "SELECT Hmax, E_nrm, Smax_nrm, N_high FROM params_lin")
         @test (r.Hmax[1], r.E_nrm[1], r.Smax_nrm[1], r.N_high[1]) == (10.123, 1.235, 0.988, 5)  # rounded to 3 digits
-
-        # Known issue: ERGEEs.jl and read_lin_elev expect a `lin_elev` table with an `elev`
-        # column, which the CWEs schema does not have
-        db = SQLite.DB(p)
-        @test_broken (SQLite.Stmt(db, "SELECT time, elev FROM lin_elev WHERE run_id = ? AND local_id = ?"); true)
-        close(db)
+        df, _ = query_table(p, "time_histories"; cols=["run_id", "local_id"], order="run_id, local_id")
+        @test (df.run_id, df.local_id) == ([1, 1, 2], [3, 7, 1])
     end
 
     @testset "CleanData: per case and combined" begin

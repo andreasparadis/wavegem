@@ -177,8 +177,7 @@ function dCSdϕ(ϕ, τ, dτ, t, η, A, tᶜ, T)
     gₙ = gauss_envelope(t, 1, tᶜ, T)
     ηᶜ = gₙ.*η
     FR, MAG, ang, df,_ = one_side_asp(ηᶜ,t)
-    FRₚ = FR[findmax(MAG)[2]]
-    ω̃ₙ = 2π*FRₚ 
+    ω̃ₙ = 2π*peak_freq(FR, MAG)     # Interpolated peak (as in ERGEEs)
     ηᶜₙ = exp.(-1im * ω̃ₙ * t)
     gₙ = gauss_envelope(t, A, tᶜ, T)
     FR, MAG, ang, df,_ = one_side_asp(real(gₙ.*ηᶜₙ),t)
@@ -206,12 +205,16 @@ function dCSdϕ(ϕ, τ, dτ, t, η, A, tᶜ, T)
     return dCSdϕ
 end
 
-function regress_gauss_fun(t,u,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ)
+function regress_gauss_fun(t,u,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ; Tcut)
     # Regression of a curve using a sum of Gaussian functions: G=∑gₙ, gₙ=aₙ exp(-((t-tᶜₙ)/Tₙ)²)
     # Required inputs:
-    #   u=u(t), t: vectors of independent and dependent variables 
+    #   u=u(t), t: vectors of independent and dependent variables
     #   MinPeakVal, MinPeakDist: thresholds for peak detection
     #   ϵ,Nτ,dτ,Tlb,Tub: Runge-Kutta solution parameters = accuracy, max. No of iterations, step of fictitious time, constraints for T
+    #   Tcut (keyword): only Gaussians with optimal width Tₙ > Tcut [s] are kept (ERGEEs: Tcut = 1/fcut)
+    #   Convergence: stops when every free width has |dTₙ/dτ|/Tₙ ≤ ϵ (see RK4_nln_sys)
+    Tlb > 0 || error("Tlb must be positive: a Gaussian of zero width is undefined (got Tlb = $Tlb).")
+    dt = (t[end]-t[1])/(length(t)-1)    # Time step of the envelope (integration weight)
 
     # Initialise parameter vectors
     Ø = Array{Float64}(undef,0)
@@ -223,7 +226,7 @@ function regress_gauss_fun(t,u,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ)
     τ = zeros(Float64,Nτ)
     [τ[i] = (i-1)*dτ for i ∈ 2:Nτ]
     println("τₑ = ", τ[end])
-    fun(τ,T) = dTdτ(τ,T, t, A, tᶜ,u, dτ)
+    fun(τ,T) = dTdτ(τ,T, t, A, tᶜ,u, dt)
 
     # Solve optimization problem
     Tₒₚₜ = RK4_nln_sys(τ,T,fun,Tlb,Tub,ϵ)

@@ -69,12 +69,37 @@ Main route: `BatchPostOFast` → `Events` → `BatchERGEEs` (+ `ERGEEs`) → `Ba
 `CleanDatasets` → `StatsERGEEs` → `HyperGroup` → `DHGenerator` → `PostOFastCalibration`. Order:
 
 1. **ERGEEs: event input and batch use** (`docs/issues.md`, first and `read_lin_elev` entries).
-   - Read the linear event from `CWEs_<case>.db` (`time_histories.lin`) instead of `event_lin`
-     text files; fix the query (`SELECT time, lin AS elev FROM time_histories …`) or change
-     `read_lin_elev` to take the column; open the database inside the module.
-   - Take `evID` and the paths from the batch caller, not from `WAVEGEM` (otherwise every
-     batch iteration processes the same event).
-   - Same change in `BatchReEvent` if it also reads `event_lin`.
+   - [x] `ERGEEs.jl` is now a function, `ERGEEs.ergees_event(t, η, Hₛ, Tₚ, out_dir; …)`, with no
+     globals (brought forward from phase 5, item 1). `BatchERGEEs.jl` loads it once, opens
+     `CWEs_<case>.db` once per case, takes each run's event list from `time_histories` with
+     `query_table` (skipped events excluded; `MaxFair_tinsts_1ptile` no longer read) and the
+     1st-order elevation with `read_lin_elev` (`SELECT time, lin AS elev …`). Outputs go to
+     `<case>/<d>/0/<FOWT>/CWEs/<case_str>/EV_<run>_<id>/ERGEEs/`. `regress_gauss_fun` takes
+     `Tcut` as a keyword (it read a hidden global). Checked: on LEH run 1, events 1 and 2, the
+     five result files are byte-identical to the old code's (with only the event read
+     changed) and `Lᵢₜₑᵣ` is the same; `test/test_ergees.jl` added. *(2026-12-10)*
+   - [ ] `BatchReEvent`: read the event from `CWEs_<case>.db` (not `event_lin`), loop over the
+     events of `time_histories` (not `MaxFair_tinsts_1ptile`), read the ERGEEs results from
+     `CWEs/<case_str>/EV_<run>_<id>/ERGEEs/`, and write its own per-event output to
+     `EV_<run>_<id>/ReEvent/`. Until then, BatchReEvent reads the old run-folder `EV<n>/` data,
+     so run the new `BatchERGEEs` and `BatchReEvent` together, after this step.
+     Pin: drop BatchReEvent's after-the-fact time alignment (`BatchReEvent.jl:157-174`: `tₘ⁺`,
+     `tᴴ`, `t₀`, `tᶜₛ`, `tᵢ .- t₀`, which snapped to the zero-crossing wave nearest the response
+     peak): the stored event time is now zero at the response peak (next bullet).
+   - [x] Event time zero at the extreme response, not at the highest crest: `Events.jl` stores
+     `time` relative to the response peak and ERGEEs uses it as stored (and refuses time from 0).
+     Checked: with the old time shifted to the old origin, ERGEEs reproduces the previous results
+     exactly. *(2026-12-10)*
+   - [ ] **Rerun `Events.jl` for every case** (the `CWEs_*.db` files, 7 of them tracked in git,
+     still store time from 0; `BatchERGEEs` refuses them until then).
+   - [ ] Pin: compute the GEE peak intervals (`peak_intervals`, `peak_interv_1p`,
+     `peak_interv_2p`) in `BatchERGEEs`, not `BatchReEvent`. ERGEEs should return the pass of
+     each GEE; `BatchReEvent.jl:218-259` now guesses it by re-detecting peaks on another
+     filtered envelope and matching within 0.125·Tₚ, then assumes the 1st-pass GEEs come
+     first. The intervals themselves do not depend on the time shifts. Open: where to store
+     them, keyed by (run_id, local_id): tables in `CWEs_<case>.db` with the other ERGEEs
+     outputs (GEE parameters with a `pass` column, `G_pars`; one writer per database), or
+     `ReEvent_<case>.db` with its schema moved off `glb_evID`. *(2026-12-10)*
 2. **Record the pipeline baseline** (once item 1 runs). Pick one calibration case (e.g. `LAE`,
    d100m, FOWT 1; one or two runs). First copy its current outputs outside `library/` (case
    databases, its rows in the combined `TotStatsV02` databases, a few `ERGEEs_V02/` and
@@ -83,9 +108,8 @@ Main route: `BatchPostOFast` → `Events` → `BatchERGEEs` (+ `ERGEEs`) → `Ba
    values within a tolerance). Every later fix and phase 4 is checked against this baseline.
 3. **Remove the dependency on `PostOpenFast.jl` text outputs** (`docs/issues.md`, "Main route
    depends on `src/PostOpenFast.jl` text outputs").
-   - `BatchERGEEs` and `BatchReEvent`: take the event times from `fairten_extremes` in
-     `OFastResp_<case>.db` (written by `BatchPostOFast`) instead of
-     `postOFAST/MaxFair_tinsts_1ptile`.
+   - `BatchReEvent`: take the events from `CWEs_<case>.db` (`time_histories`), as
+     `BatchERGEEs` now does, instead of `postOFAST/MaxFair_tinsts_1ptile` (covered by item 1).
    - `resp_stats` (read by `CleanDatasets` through `read_fairten2_rms`) and `peak_exp_dist`:
      have `BatchPostOFast` compute and store them, instead of `BatchDatabases` copying them from
      `RespStats` and `V01/FpeakExpDist`.
@@ -120,7 +144,11 @@ checked separately.
 
 ```text
 library/SE/<case>/d<depth>m/<run>/...                  per-run data: unchanged
-library/SE/<case>/d<depth>m/<run>/Decomposition/events/EV<n>/{ERGEEs, ReEvent}/   (was *_V02)
+library/SE/<case>/d<depth>m/0/<FOWT>/CWEs/<case_str>/EV_<run>_<id>/{ERGEEs, ReEvent, …}/
+                                                        per-event outputs, one sub-folder per
+                                                        module (ERGEEs since 2026-12-10;
+                                                        was <run>/Decomposition/<case_str>/
+                                                        EV<n>/*_V02)
 library/SE/<case>/d<depth>m/0/<FOWT>/                  OFastResp_*.db, CWEs/, ReEvent_*.db,
                                                         stats/P1, P2, P12   (was V02/)
 library/SE/Stats/calibration/P<fgee>/                      CleanDsets.db, ERGEEsStats.db, HyperGroup/
@@ -157,7 +185,8 @@ baseline.
 
 Later refactors, after phase 4. To be detailed when started.
 
-1. **Reconcile single-pass and batch scripts.** Several stages have a single-run or
+1. **Reconcile single-pass and batch scripts.** (Started: `ERGEEs` became a function called
+   by `BatchERGEEs` in phase 3, item 1.) Several stages have a single-run or
    single-event script and a batch script that loops over cases, runs and events, usually the
    more up to date of the two (e.g. `PostOpenFast` / `BatchPostOFast`, `ERGEEs` /
    `BatchERGEEs`, `Decomposition` / `Events`). Turn the single-pass scripts into functions
@@ -171,6 +200,19 @@ Later refactors, after phase 4. To be detailed when started.
 3. **Group `src/` scripts in sub-directories by work branch** (e.g. main route, validation,
    OW3D re-simulation, experimental data, exploratory). Update the relative `include` lines,
    `docs/src/scripts.md` and `docs/context.md`.
+4. **Helper files as modules, then a package.**
+   - Wrap each `src/func/*.jl` collection in a module (e.g. `module SignalProcessing`) with
+     its own `using` lines and an `export` list. Same-name functions (`gauss_fun`, `recon`,
+     `fcsd_wg`, … in `fugees.jl`, `gausgress.jl`, `cosgress.jl`, `DHGFunctions.jl`) then no
+     longer overwrite each other, and helpers that read a caller's globals fail with
+     `UndefVarError` instead of using whatever the script defined. Fix those by passing
+     arguments, as done for `Tcut` in `regress_gauss_fun`.
+   - Then make the repository a package (`Project.toml` exists): `src/WAVEGEM.jl` becomes the
+     package entry with the helper modules and stage functions (e.g. `ERGEEs`) as
+     submodules, so scripts `using WAVEGEM` and everything loads and compiles once (and is
+     precompiled between sessions), instead of each script and module `include`-ing its own
+     copy. Needs first: moving the global settings now in `WAVEGEM.jl` to a separate
+     settings file or to arguments.
 
 ## Open decisions (yours)
 

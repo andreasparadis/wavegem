@@ -27,6 +27,13 @@ code. Review and correct as needed.
   refitting. Uses the fitted Hm0 and γ (not nominal γ = 3.3), one reference per case (all 20 runs
   joined). The same Hₛᴸ is the threshold for wave runs and Tₚᴸ is the SIWEH window.
   *(2026-12-09; `read_sea_state` in `SQLiteQuery.jl`, `Events.jl`)*
+  **The GEE parameters are normalised by the same reference** (Hm0 and Tp of `Wave1Elev1`), not
+  by the per-run `sim_pars` of `Decomposition.jl` (4·std of the run's nonlinear elevation and
+  the peak of that run's spectrum). — Consistent with the CWE parameters, one reference per
+  case. Only the normalised outputs change (`GEE_norm_pars`, `G_pars`; checked on LEH run 1:
+  `GEE_pars` identical, t̅ and T̅ ×0.969, A̅ ×1.013, Ω ×1.032), and with them, once rerun, the
+  statistics and the coefficients hard-coded in `DHGen_IO.jl`.
+  *(2026-12-10; `BatchERGEEs.jl`)*
 - **κₘₐₓ (local steepness) uses the 1st-order ωᴴ** at the envelope maximum. — The nonlinear ωᴴ
   is inflated at crests and κ ∝ ω², which gave `Smax_nrm` up to ~9. Applies in
   `spectral_parameters` (keyword `η¹`) and `spec_pars_NW_norm`. *(2026-12-09)*
@@ -58,6 +65,26 @@ code. Review and correct as needed.
 
 ## Data handling and edge cases
 
+- **The time of a stored CWE is relative to the extreme response: t = 0 at the response peak.**
+  `Events.jl` stores `tOG[lb:ub] .- tᵢ[evID]` in `time_histories.time` (absolute time =
+  `time` + `fairten_extremes.t`); its own calculations still use the window time from 0. ERGEEs
+  uses the time as stored, so the GEE centre times `tᶜ`, `etaG` and `ReFoGWs` are on this axis.
+  — ERGEEs used to put t = 0 at the event's highest crest, and `BatchReEvent` corrected that
+  afterwards by snapping to the zero-crossing wave nearest the response peak; the response
+  instant itself is the physically relevant origin and needs no correction. ERGEEs refuses time
+  that does not satisfy t[1] < 0 < t[end], so databases from before this change (time from 0)
+  fail instead of being misread; they must be regenerated with `Events.jl`.
+  *(2026-12-10; `Events.jl`, `ERGEEs.jl`)*
+- **Per-event outputs live in the case summary folder, one sub-folder per module:**
+  `<case>/d<depth>m/0/<FOWT>/CWEs/<case_str>/EV_<run_id>_<local_id>/<module>/` (first `ERGEEs/`).
+  — The old per-run folders `<run>/Decomposition/<case_str>/EV<n>/` were numbered by
+  `MaxFair_tinsts_1ptile`, which differs from the `local_id` of the CWEs database for some
+  events; the new name carries the database key, sits next to `CWEs_<case>.db` and the
+  `Events.jl` figures, and shows which module wrote what. Old folders are left untouched.
+  *(2026-12-10)*
+- **Batch scripts take the list of events from `time_histories` of `CWEs_<case>.db`**, not from
+  `MaxFair_tinsts_1ptile`. — Skipped events are not in that table, so they are excluded
+  automatically. *(2026-12-10; `BatchERGEEs.jl`)*
 - **Events are skipped (stored in the `skipped` table, not `time_histories`/`params_*`) when:**
   (a) there are fewer than two zero down-crossings (`fnowave`: not a complete wave), or
   (b) the CWE window reaches the start or end of the record (`ftrunc`). Folders and plots are
@@ -74,6 +101,11 @@ code. Review and correct as needed.
 
 ## Database
 
+- **`query_table` also takes an open `SQLite.DB`** (left open), besides a path (opened and
+  closed per call). — Loops over runs and events open the database once. Measured on a CWEs
+  database: 0.23 ms per query with a path against 0.05 ms with an open connection and a prepared
+  statement. Prepared statements (`read_lin_elev`) stay where a query repeats per event.
+  *(2026-12-10)*
 - **SQLite, one DB per purpose and case** (`CWEs_*.db`, `OFastResp_<case>.db`, ...). Column
   names are ASCII (see `library/databases/var_naming`); code uses Unicode names.
 - **Table names in SQL are interpolated only from an allowlist**, since prepared statements
@@ -96,9 +128,69 @@ code. Review and correct as needed.
   `DHGFunctions.jl` uses the same Newton scheme)*
 - **Welch PSD variance-spectrum scaling accounts for zero padding** (`L/Nfft` factor).
   *(2026-12-09; `spectral_analysis` in `signal_processing.jl`)*
+- **The fictitious-time descent (`RK4_nln_sys`, `RK4_1V`) is projected RK4 that stops on the
+  relative rate |fⱼ(y)/yⱼ| ≤ ϵ.** Stage and new states are clamped to [lb, ub]; a component
+  at a bound with an outward rate counts as converged. Bounds are converted to Float64 (the
+  phase bound `π` otherwise never tests as reached). — Before, a component crossing a bound
+  was put back to its previous value while its relative change, computed before that, stayed
+  above ϵ: the regression ran to `Nτ` (run 1 ev 8 of LEH: 10,000 iterations, now 194). The
+  stopping test was the change per step, which scales with dτ, so a smaller step stopped
+  further from the optimum. `regress_gauss_fun` now weights the gradient by the time step of
+  `t`, not by `dτ` (it was 0.8× the gradient of E = ½∫(G − u)² dt). `RK_ϵ` stays 1e-4, now
+  ≈ 12× stricter than before; `RK_Tlb` must be positive (`0.1·Tᵢ`; a held width is below
+  `Tcut` and dropped). Checked on 19 LEH events: same number of GEEs and NMSE; widths change
+  by 0.2–5.6 % (the old solver stopped short; with ϵ = 1e-3 the change is 0.04–1.1 %), phases
+  by < 0.025 rad (0.07 rad where a 2nd-pass peak moved); time +12 %.
+  *(2026-12-10; `runge_kutta.jl`, `gausgress.jl`, `WAVEGEM.jl`)*
+- **The FWG carrier frequency ω̃ₙ is the interpolated spectral peak (`peak_freq`)**, in both
+  `ERGEEs.jl` and `dCSdϕ`: a parabola through log M at the peak bin and its neighbours, exact
+  for a Gaussian-windowed harmonic. — The FFT bin alone quantised ω̃ₙ (and the stored Ω) to
+  fs/Nfft, ≈ 4 % at 0.1 Hz. *(2026-12-10; `signal_processing.jl`)*
+- **`one_side_asp` returns true component amplitudes (2|H|/L) by default; `norm = :padded`
+  gives 2|H|/Nfft for synthesis.** Frequencies are those of the FFT bins, k·fs/Nfft, with
+  `df` = fs/Nfft; all positive bins are doubled (odd Nfft has no Nyquist bin). `one_side_psd`
+  is now a periodogram PSD, 2|H|²/(fs·L). — The amplitudes were divided by the padded length,
+  so they and Σ M²/2 were low by L/Nfft (0.5–1, varying with L), and the frequencies were high
+  by Nfft/(Nfft − 3). Both scalings are legitimate for different uses: true amplitudes for
+  spectra, energies and written outputs; the padded-record coefficients to rebuild a signal as
+  Σ a cos(2πft + ϕ). The synthesis callers pass `norm = :padded` (`decomp_3rd`,
+  `EventRecreat.jl`, `HGRecreate.jl`, `fourier_interp_jpd`), so their results are unchanged
+  apart from the axis; checked: `decomp_3rd` on LEH run 1 changes by ≤ 1.5·10⁻⁵ m (the last
+  bin, now doubled), phases identical, so decompositions need not be rerun. Outputs that now
+  carry true amplitudes (up to 2× larger): `BatchReEvent.jl` `*_FR.fronts`, `DecompCustom.jl`
+  `SP_event*`, `HyperGroup.jl` `Eᴳ` ((Nfft/L)²), and the spectrum plots. Scale-free uses
+  (ERGEEs, `fcsd_wg`, peak picking) are unaffected.
+  *(2026-12-10; `signal_processing.jl`)*
+- **`decomp_3rd`: two bugs fixed; the existing decompositions and OpenFAST inputs were made
+  with both.** (1) The components were rebuilt by an inverse FFT of length Nfft − 2 instead of
+  Nfft, which compressed their time axis: on LEH run 1 the result is the right waves, with
+  unchanged amplitudes (std ratio 1.0000), running ahead by ≈ 0.03 s per 1000 s (0.20 s at
+  6500 s); aligned, the residual is ≤ 0.06 m, unaligned up to 0.9 m on steep waves. The four
+  components summed to η only to 1.03 m (rms 0.17 m); now to 2·10⁻⁵ m. (2) `amp05`/`amp10`
+  were swapped (each realisation got the other's magnitude): no time shift, a shape change of
+  the linear component of 0.03 m rms (1.5 %), max 0.24 m; the nonlinear components change much
+  more (std 2nd+ 0.164 → 0.178 m, 3rd 0.086 → 0.043 m). — The OpenFAST input `Full.Elev`
+  (written by `Decomposition.jl`) is reproduced to 10⁻⁵ m by the old code on a record one
+  sample shorter than today's `tend` gives, so the OpenFAST runs were driven by the old linear
+  component: a statistically correct linear sea state of the case, slightly ahead of the OW3D
+  field and 1.5 % off in shape; their responses and CWEs are consistent with that input. A
+  test now checks that `decomp_3rd` recovers known components (the old code fails it with
+  errors up to 0.06 m). Consequences for `Events.jl`, `Decomposition.jl` and the OpenFAST runs
+  are still to be decided. *(2026-12-10; `signal_processing.jl`)*
+- **`G_pars` no longer has `T̅z`** (mean interval between envelope up-crossings of the
+  threshold `std_fac·σ`). — Unused downstream (readers take columns 1–4); with `std_fac = 0`
+  it carried little meaning, and its crossing pairing could fail with a `BoundsError`.
+  *(2026-12-10; `ERGEEs.jl`)*
 
 ## Repository and workflow
 
+- **Pipeline stages become functions called by the batch scripts**, starting with
+  `ERGEEs.ergees_event` (`ERGEEs.jl`) and `BatchERGEEs.jl`. The function takes the data and
+  settings as arguments and reads no globals, files or databases; the settings stay in
+  `WAVEGEM.jl` and are passed in by the caller. — `include`-ing a module once per event re-ran
+  all its includes and setup, and the module read `evID` from `WAVEGEM`, so a batch processed
+  one event repeatedly. Hidden globals of helpers are turned into arguments on the way
+  (`regress_gauss_fun` now takes `Tcut`). *(2026-12-10; plan phase 3 item 1 and phase 5 item 1)*
 - **One definitive script per stage; the `_V02` suffix is dropped from script names.**
   `ERGEEs_V02.jl` → `ERGEEs.jl` (`module ERGEEs`), `StatsERGEEs_V02.jl` → `StatsERGEEs.jl`,
   `HyperGroup_V02.jl` → `HyperGroup.jl`. The V01 versions and other unused scripts (`ReEvent`,
@@ -130,5 +222,5 @@ code. Review and correct as needed.
   database tables (`CREATE TABLE` statements). — The code is scripts with globals and heavy
   dependencies; loading it would run them, and most functions have no docstrings. Nothing
   generated is written into the repository. *(2026-12-10; `docs/`)*
-- **Code style:** plain `if ... end` blocks, no ternary `cond ? a : b`; Unicode identifiers for
-  physical quantities.
+- **Code style:** Unicode identifiers for physical quantities. Ternaries `cond ? a : b` are
+  allowed (relaxed on 2026-12-10; plain `if ... end` blocks were preferred before).
