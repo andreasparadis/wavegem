@@ -1,9 +1,31 @@
 # SQLiteSchemas.jl
 # Table schemas: init_*_db functions that create the tables of each database.
-# Split verbatim from SQLiteQueries.jl. Expects `using SQLite, DataFrames` in the calling script.
+# Split from the former single-file SQLiteQueries.jl (now an include shim). Expects `using SQLite, DataFrames` in the calling script.
 
 #############################################################################################
 # ReEvent_* database
+"""
+    init_reevent_db(db_path)
+
+Create the tables of an event-reconstruction database, `ReEvent_Hs<H>_Tp<T>.db`, written by
+`BatchReEvent.jl` (one row per critical wave event `glb_evID`, or per event and Gaussian
+elementary envelope `n`):
+- `recon_stats`, `recon_stats_1p`: reconstruction errors (NMSE, correlation, cosine
+  similarity) of the envelope, time series and spectrum, for all GEEs and for the 1st pass only;
+- `GEE_norm_pars`, `GEE_1p_norm_pars`, `GEE_2p_norm_pars`: normalised GEE parameters (centre,
+  width, amplitude, carrier frequency, phase), for all GEEs and for the 1st and 2nd passes;
+- `event_pars`: normalised event parameters (duration, number of GEEs, sea state);
+- `MaxFair_99th`: the response peak of each event and its run's sea state;
+- `peak_intervals`, `peak_interv_1p`, `peak_interv_2p`: intervals between successive GEE
+  centres.
+
+The 1st pass holds the GEEs at the maxima of the low-pass-filtered envelope, the 2nd pass the
+rest.
+
+Creates the file if needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing
+tables and their rows are kept, and a changed schema is not applied to an existing file:
+delete it and regenerate. The full column lists are on the Database tables page. Closes the connection and returns `nothing`.
+"""
 function init_reevent_db(db_path::String)
     # ReEvent.db schema
     db = SQLite.DB(db_path)
@@ -186,6 +208,29 @@ end
 
 #############################################################################################
 # OFastResp_* database
+"""
+    init_ofastresp_db(db_path)
+
+Create the tables of an OpenFAST-response database, `OFastResp_Hs<H>_Tp<T>[_<set>].db`, one
+per case, FOWT and input set (`_ReFoGWs`, `_NCDHGs`, …). Written by `BatchPostOFast.jl`,
+`BatchDatabases.jl` and `PostOpenFastSimple.jl`; read by `Events.jl`, `StatsERGEEs_V02.jl`
+and `CleanDatasets.jl`.
+- `inp_sea_state`: sea-state features per elevation source (nominal JONSWAP and the
+  OpenFAST elevations): Hₛ, Hₘ₀, H₁₃, Tₚ, γ, steepness, energy, Qp, ν. Holds the reference
+  sea state used for normalisation (see `read_sea_state`);
+- `thres_peaks_dist`, `ext_resp_stats`: the response threshold, its peak distribution fit
+  and the critical-event statistics, per critical event type (`CET`);
+- `fairten_extremes`: time and value of the extreme fairlead tension of each CWE;
+- `resp_stats`, `proc_stats`, `peak_exp_dist`: statistics of the response time series per
+  run, per case, and the exponential fit to the response peaks;
+- `dhg_nln_resp`, `dhg_lin_resp`: normalised response and wave parameters of each input wave
+  train (DHG, ReFoGW) for the nonlinear and 1st-order elevations, with the reference values.
+
+Creates the file if needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing
+tables and their rows are kept, and a changed schema is not applied to an existing file:
+delete it and regenerate. The full column lists are on the Database tables page. Does not close the connection (see the known issues); returns the result of the last
+`CREATE TABLE`.
+"""
 function init_ofastresp_db(db_path::String)
     db = SQLite.DB(db_path)
 
@@ -199,7 +244,9 @@ function init_ofastresp_db(db_path::String)
         Tp REAL,
         gamma REAL,
         eps_ss REAL,
-        Esp REAL
+        Esp REAL,
+        Qp REAL,
+        nu REAL
     )
     """)
 
@@ -341,7 +388,148 @@ function init_ofastresp_db(db_path::String)
 end
 
 #############################################################################################
+# Per case Critical Wave Events database: CWEs_*.db
+"""
+    init_cwes_db(db_path)
+
+Create the tables of a critical-wave-event database, `CWEs_<case>.db`, written by
+`Events.jl` (one row per event, keyed by `run_id` and the event number within the run
+`local_id`):
+- `time_histories`: the time vector and the nonlinear, linear, 2nd-order difference and sum,
+  and 3rd-order elevations of the event, each stored as a `BLOB` of raw `Float64` values
+  (see `add_lin_elev!` and `read_lin_elev`);
+- `skipped`: the same, for events not processed further (e.g. fewer than two zero
+  down-crossings);
+- `params_nln`, `params_lin`: wave parameters of the nonlinear and linear elevations: Hmax,
+  H₁₃, SIWEH groupiness and energy, event duration, crest-to-response lag, normalised energy
+  and steepness, the reference sea state, and the wave-run counts.
+
+Creates the file if needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing
+tables and their rows are kept, and a changed schema is not applied to an existing file:
+delete it and regenerate. The full column lists are on the Database tables page. Closes the connection and returns `nothing`.
+"""
+function init_cwes_db(db_path::String)
+    db = SQLite.DB(db_path)
+
+    # Create "time_histories" table
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS time_histories (
+        run_id INTEGER NOT NULL,
+        local_id INTEGER NOT NULL,
+        time BLOB NOT NULL,
+        nln BLOB NOT NULL,
+        lin BLOB NOT NULL,
+        minus_2nd BLOB NOT NULL,
+        plus_2nd BLOB NOT NULL,
+        third BLOB NOT NULL,
+        PRIMARY KEY (run_id, local_id)
+    )
+    """)
+
+    # Create "skipped" table
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS skipped (
+        run_id INTEGER NOT NULL,
+        local_id INTEGER NOT NULL,
+        time BLOB NOT NULL,
+        nln BLOB NOT NULL,
+        lin BLOB NOT NULL,
+        minus_2nd BLOB NOT NULL,
+        plus_2nd BLOB NOT NULL,
+        third BLOB NOT NULL,
+        PRIMARY KEY (run_id, local_id)
+    )
+    """)
+
+    # Create "params_nln" table: nonlinear elevation (one row per stored, non-skipped event)
+    #   Hmax     : maximum zero down-crossing wave height [m]
+    #   H13      : mean of the highest 1/3 of the event's wave heights [m]
+    #   GF_siweh : SIWEH-based groupiness factor (Funke & Mansard) [-]
+    #   E_siweh  : mean SIWEH energy, ≈ variance of η [m²]
+    #   dT_ev    : exact event duration ΔTₑᵥ [s]
+    #   dt_crest : crest time of the maximum wave minus response peak time [s] (< 0: crest precedes the peak)
+    # JONSWAP-normalised quantities (from spectral_parameters, cf. dhg_nln_resp/dhg_lin_resp):
+    #   E_nrm    : E / E_JS, with E = H₁₃²/16 (H₁₃ from Hs13) [-]
+    #   Smax_nrm : Sₘₐₓ / Smax_JS, Sₘₐₓ = max local envelope steepness κₘₐₓ·uₘₐₓ [-]
+    #   Hs_ref   : JONSWAP significant wave height Hₛᴿ [m]
+    #   Tp_ref   : JONSWAP peak period Tₚᴿ [s]
+    #   E_JS     : JONSWAP reference energy Hₛᴿ²/16 [m²]
+    #   Smax_JS  : JONSWAP reference steepness κₚ·Hₛᴿ/2 [-]
+    # Reference JONSWAP (both tables): fitted to the Wave1Elev1 (1st order) spectrum,
+    # read from inp_sea_state of OFastResp_*.db (Hs_ref = Hm0, Tp_ref = Tp, γ = gamma)
+    # Runs of high waves (Goda), threshold Hs_ref:
+    #   N_high   : number of waves with H > Hs_ref [-]
+    #   N_runs   : number of runs of consecutive waves with H > Hs_ref [-] (mean run length = N_high/N_runs)
+    #   j_max    : length of the longest run [-]
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS params_nln (
+        run_id INTEGER NOT NULL,
+        local_id INTEGER NOT NULL,
+        Hmax REAL NOT NULL,
+        H13 REAL NOT NULL,
+        GF_siweh REAL NOT NULL,
+        E_siweh REAL NOT NULL,
+        dT_ev REAL NOT NULL,
+        dt_crest REAL NOT NULL,
+        E_nrm REAL NOT NULL,
+        Smax_nrm REAL NOT NULL,
+        Hs_ref REAL NOT NULL,
+        Tp_ref REAL NOT NULL,
+        E_JS REAL NOT NULL,
+        Smax_JS REAL NOT NULL,
+        N_high INTEGER NOT NULL,
+        N_runs INTEGER NOT NULL,
+        j_max INTEGER NOT NULL,
+        PRIMARY KEY (run_id, local_id)
+    )
+    """)
+
+    # Create "params_lin" table: same columns for the linear (1st order) elevation
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS params_lin (
+        run_id INTEGER NOT NULL,
+        local_id INTEGER NOT NULL,
+        Hmax REAL NOT NULL,
+        H13 REAL NOT NULL,
+        GF_siweh REAL NOT NULL,
+        E_siweh REAL NOT NULL,
+        dT_ev REAL NOT NULL,
+        dt_crest REAL NOT NULL,
+        E_nrm REAL NOT NULL,
+        Smax_nrm REAL NOT NULL,
+        Hs_ref REAL NOT NULL,
+        Tp_ref REAL NOT NULL,
+        E_JS REAL NOT NULL,
+        Smax_JS REAL NOT NULL,
+        N_high INTEGER NOT NULL,
+        N_runs INTEGER NOT NULL,
+        j_max INTEGER NOT NULL,
+        PRIMARY KEY (run_id, local_id)
+    )
+    """)
+
+    close(db)
+
+    return nothing
+end
+
+#############################################################################################
 # CleanData_* database
+"""
+    init_clean_db(db_path)
+
+Create the tables of a per-case cleaned-data database, `CleanDsets_<case>.db` (in
+`V02/P<fgee>/`), written by `CleanDatasets.jl` and read by `StatsERGEEs_V02.jl`:
+- `samples`: summary statistics (mean, std, median, IQR, skewness, kurtosis) per variable;
+- `GEE_clean`: cleaned GEE parameters, one row per GEE (`glb_n`);
+- `CWE_clean`: cleaned event parameters, one row per event (`glb_evID`);
+- `Dt_clean`: cleaned intervals between GEE centres, per event and interval;
+- `Fmoor_clean`: normalised mooring-line response per event.
+
+Creates the file if needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing
+tables and their rows are kept, and a changed schema is not applied to an existing file:
+delete it and regenerate. The full column lists are on the Database tables page. Closes the connection and returns `nothing`.
+"""
 function init_clean_db(db_path::String)
     db = SQLite.DB(db_path)
 
@@ -407,6 +595,19 @@ end
 
 #############################################################################################
 # CleanData: combines CleanData_* databases from all cases
+"""
+    init_allclean_db(db_path)
+
+Create the tables of the combined cleaned-data database, `CleanDsets.db` (in
+`TotStatsV02/P<fgee>/`), which pools the per-case databases of [`init_clean_db`](@ref): the
+same five tables, but rows are numbered by an auto-increment `id` instead of the per-case
+event and GEE ids (and `Dt_clean` drops the event id). Written by `CleanDatasets.jl`
+(`combine_clean_dbs`).
+
+Creates the file if needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing
+tables and their rows are kept, and a changed schema is not applied to an existing file:
+delete it and regenerate. The full column lists are on the Database tables page. Closes the connection and returns `nothing`.
+"""
 function init_allclean_db(db_path::String)
     db = SQLite.DB(db_path)
 
@@ -474,6 +675,21 @@ end
 
 #############################################################################################
 # ERGEEsStats_* database
+"""
+    init_ergees_stats_db(db_path)
+
+Create the tables of a fitted-distribution database, per case (`ERGEEsStats_<case>.db`) or
+combined (`ERGEEsStats.db`), written by `StatsERGEEs_V02.jl`:
+- `distributions`: the distribution fitted to each variable, its two parameters, moments and
+  goodness of fit (NMSE, AIC, BIC, KS);
+- `GEV_Distros`: GEV fits (ξ, σ, μ, 99th percentile) with goodness of fit;
+- `TDist`: Student-t fits (μ, σ, ν) with goodness of fit;
+- `Fmoor_quants`: theoretical and empirical quantiles of the normalised mooring response.
+
+Creates the file if needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing
+tables and their rows are kept, and a changed schema is not applied to an existing file:
+delete it and regenerate. The full column lists are on the Database tables page. Closes the connection and returns `nothing`.
+"""
 function init_ergees_stats_db(db_path::String)
     db = SQLite.DB(db_path)
 
@@ -542,6 +758,25 @@ end
 
 #############################################################################################
 # DHGs_post database
+"""
+    init_dhgs_post_db(db_path)
+
+Create the tables of the post-processing summary over all cases, `DHGs_post.db` (or
+`NCDHGs_post.db`, `ReFoGWs_post.db`, …, in `TotStatsV02/P<fgee>/`), written by
+`PostOpenFastSimple.jl`. One row per case (`case_no`, `case_id`):
+- `GEV_DHGs_Fi_norm`, `GEV_long_Fi_norm`: GEV fits of the normalised response to the input
+  wave trains and to the long simulations, with quantiles and goodness of fit;
+- `E1_power_law`: power-law fit between normalised energy and response, with its
+  99th-percentile thresholds and false positive/negative counts;
+- `breaking`: counts of breaking by the steepness and vertical-acceleration criteria;
+- `long_stats`: sea state and response 99th percentile of the long simulations;
+- `NewWave`: the reference NewWave (Rayleigh expected maximum height, its normalised height,
+  steepness and response).
+
+Creates the file if needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing
+tables and their rows are kept, and a changed schema is not applied to an existing file:
+delete it and regenerate. The full column lists are on the Database tables page. Closes the connection and returns `nothing`.
+"""
 function init_dhgs_post_db(db_path::String)
     db = SQLite.DB(db_path)
     # Create "GEV_DHGs_Fi_norm" table

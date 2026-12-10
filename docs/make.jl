@@ -48,12 +48,10 @@ const HELPERS = [
     ("src/func/text_process.jl", "Reading and writing text files: fixed-width outputs, OceanWave3D input files."),
     ("src/func/directories.jl", "Library paths (`paths`), folder creation, case naming and file gathering."),
     ("src/func/calc_globals.jl", "Time limits derived from the global sea-state settings."),
-    ("src/func/SQLiteQueries.jl", "**The database module in use** (included by the scripts): schemas (`init_*_db`), insert (`add_*`) and read (`read_*`) functions for every database."),
-    ("src/func/SQLiteSchemas.jl", "Schemas split out of `SQLiteQueries.jl`. **Not included by any script at present**; may lag behind `SQLiteQueries.jl`."),
-    ("src/func/SQLitePopulate.jl", "Insert functions split out of `SQLiteQueries.jl`, plus a generic `insert_rows`. **Not included by any script at present.**"),
-    ("src/func/SQLiteQuery.jl", "Read functions split out of `SQLiteQueries.jl`, plus a generic `query_table`. **Not included by any script at present.**"),
+    ("src/func/SQLiteSchemas.jl", "Database schemas: the `init_*_db` functions that create the tables of each database. Loaded by the scripts through `include(\"func/SQLiteQueries.jl\")`, which includes the three SQLite files."),
+    ("src/func/SQLitePopulate.jl", "Functions that write rows into the database tables (`add_*`), plus a generic `insert_rows`. Loaded through `SQLiteQueries.jl`."),
+    ("src/func/SQLiteQuery.jl", "Functions that read the databases (`read_*`), plus a generic `query_table`. Loaded through `SQLiteQueries.jl`."),
     ("src/DHGFunctions.jl", "Functions of the Design Hyper-Group generator (`DHGenerator.jl`)."),
-    ("src/DWGenerator.jl", "Function definitions at the top of the design-wave generator script."),
 ]
 
 api_pages = Pair{String,String}[]
@@ -89,7 +87,7 @@ end
 # ------------------------------------------------------------------------------------------
 # 3. Database tables
 open(joinpath(STAGE, "database.md"), "w") do io
-    write_db_page(io, ROOT, ["src/func/SQLiteQueries.jl", "src/DHGFunctions.jl", "src/DWGenerator.jl"])
+    write_db_page(io, ROOT, ["src/func/SQLiteSchemas.jl", "src/func/SQLitePopulate.jl", "src/func/SQLiteQuery.jl", "src/DHGFunctions.jl"])
 end
 
 # ------------------------------------------------------------------------------------------

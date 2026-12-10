@@ -1,6 +1,6 @@
 # SQLiteQuery.jl
 # Functions that read data from the databases.
-# Split verbatim from SQLiteQueries.jl, plus the generic query_table.
+# Split from the former single-file SQLiteQueries.jl (now an include shim), plus the generic query_table.
 # Expects `using SQLite, DataFrames` in the calling script.
 
 #############################################################################################
@@ -61,6 +61,14 @@ end
 
 #############################################################################################
 # ReEvent_* database
+"""
+    read_gee_norm_pars(db_path, tab_name)
+
+Read the normalised GEE parameters from `tab_name` (`GEE_norm_pars`, `GEE_1p_norm_pars` or
+`GEE_2p_norm_pars`) of a ReEvent database, ordered by event and GEE number.
+
+Returns 9 column vectors: `t_c, t_c_r, t_c_e, T, T_r, T_e, A, Om_n, phi_n`.
+"""
 function read_gee_norm_pars(db_path::String, tab_name::String)
     db = SQLite.DB(db_path)
 
@@ -86,6 +94,14 @@ function read_gee_norm_pars(db_path::String, tab_name::String)
     )
 end
 
+"""
+    read_max_fair_99th(db_path)
+
+Read the response peaks of the events from `MaxFair_99th` of a ReEvent database, ordered by
+run and event.
+
+Returns 5 column vectors: `Hs_run, Tp_run, eps_ss, t, F`.
+"""
 function read_max_fair_99th(db_path::String)
     db = SQLite.DB(db_path)
 
@@ -106,6 +122,15 @@ function read_max_fair_99th(db_path::String)
     )
 end
 
+"""
+    read_event_pars(db_path)
+
+Read the normalised event parameters from `event_pars` of a ReEvent database, ordered by run
+and event.
+
+Returns 9 column vectors: `DelT_norm, N_gee_norm, N_gee_1p_norm, Om, phi_tld, maxA, Hs_norm,
+Tp_norm, T2m_norm`.
+"""
 function read_event_pars(db_path::String)
     db = SQLite.DB(db_path)
 
@@ -131,6 +156,14 @@ function read_event_pars(db_path::String)
     )
 end
 
+"""
+    read_recon_stats(db_path, tab_name)
+
+Read the reconstruction errors from `tab_name` (`recon_stats` or `recon_stats_1p`) of a
+ReEvent database, ordered by event.
+
+Returns 7 column vectors: `u_NMSE, t_NMSE, t_CCR, t_CS, s_NMSE, s_CCR, s_CS`.
+"""
 function read_recon_stats(db_path::String, tab_name::String)
     db = SQLite.DB(db_path)
 
@@ -154,6 +187,14 @@ function read_recon_stats(db_path::String, tab_name::String)
     )
 end
 
+"""
+    read_peak_intervals(db_path, tab_name)
+
+Read the intervals between successive GEE centres from `tab_name` (`peak_intervals`,
+`peak_interv_1p` or `peak_interv_2p`) of a ReEvent database, ordered by event and interval.
+
+Returns 4 column vectors: `glb_evID, Delta_t_c, Delta_t_c_r, Delta_t_c_e`.
+"""
 function read_peak_intervals(db_path::String, tab_name::String)
     db = SQLite.DB(db_path)
 
@@ -173,6 +214,16 @@ function read_peak_intervals(db_path::String, tab_name::String)
     )
 end
 
+"""
+    read_reeventdb_stats(db_path)
+
+Counts from a ReEvent database.
+
+Returns `num_runs, num_events, total_gees, total_gees_1p, total_gees_2p, events_per_run,
+gees_per_event, gees_1p_per_event, gees_2p_per_event`: the numbers of runs and events, the
+total numbers of GEEs (all, 1st pass, 2nd pass), and the vectors of events per run and of
+GEEs per event (ordered by run and by event).
+"""
 function read_reeventdb_stats(db_path::String)
     db = SQLite.DB(db_path)
 
@@ -253,6 +304,17 @@ function read_reeventdb_stats(db_path::String)
     )
 end
 
+"""
+    calculate_ratios(db_path)
+
+For the 1st-pass GEEs of each event in a ReEvent database, the ratios of consecutive widths
+T_r and amplitudes A, paired with the interval Δt̅ᶜᵣ between them
+(`peak_interv_1p`, `GEE_1p_norm_pars`). Events without matching GEEs, or whose GEE count is
+not the interval count + 1, are skipped with a warning.
+
+Returns a matrix with one row per interval: `[glb_evID, Delta_t_c_r, T_r ratio, A ratio]`
+(n+1 over n).
+"""
 function calculate_ratios(db_path::String)
     db = SQLite.DB(db_path)
 
@@ -325,6 +387,14 @@ function calculate_ratios(db_path::String)
     return result_matrix
 end
 
+"""
+    read_tcr_dom(db_path)
+
+Read the relative centre time `t_c_r` of the first 1st-pass GEE (`n = 1`, the dominant one)
+of every event from `GEE_1p_norm_pars` of a ReEvent database.
+
+Returns a `Vector{Float64}`. Does not close the connection (see the known issues).
+"""
 function read_tcr_dom(db_path::String)
     db = SQLite.DB(db_path)
 
@@ -341,6 +411,16 @@ function read_tcr_dom(db_path::String)
     return tcr_values
 end
 
+"""
+    extract_preceding_intervals(db_path)
+
+For each event in a ReEvent database with at least two 1st-pass GEEs, the interval in
+`t_c_r` between the dominant GEE (`n = 1`) and the GEE immediately before it in time; events
+where the dominant GEE comes first are skipped. Intervals above 5 are reported with a
+warning.
+
+Returns a `Vector{Float64}`; empty, with a warning, if the file does not exist.
+"""
 function extract_preceding_intervals(db_path::String)
     if !isfile(db_path)
         @warn "Database file not found: $db_path"
@@ -406,6 +486,63 @@ end
 
 #############################################################################################
 # OFastResp_* database
+"""
+    read_sea_state(db_path, source)
+
+Read the sea state of one elevation source (e.g. `"lin"`, `"JONSWAP"`) from
+`inp_sea_state` of an OFastResp database: the reference used to normalise the events.
+
+Returns `Hm0, Tp, gamma` (γ fitted, except for source `"JONSWAP"`). Throws an error unless
+exactly one row matches.
+"""
+function read_sea_state(db_path::String, source::String)
+    # Read the sea-state features of one elevation source from the "inp_sea_state" table
+    # (written by BatchPostOFast.jl). Returns the spectral significant wave height Hm0,
+    # the peak period Tp and the JONSWAP γ (fitted, except for source "JONSWAP").
+    db = SQLite.DB(db_path)
+    df = DBInterface.execute(db, "SELECT Hm0, Tp, gamma FROM inp_sea_state WHERE source = ?", (source,)) |> DataFrame
+    SQLite.close(db)
+    if nrow(df) != 1
+        error("No unique '$source' row in inp_sea_state of $db_path")
+    end
+    return df.Hm0[1], df.Tp[1], df.gamma[1]
+end
+
+"""
+    read_extremes(db_path, run, table)
+
+Read all columns of `table` (e.g. `fairten_extremes` of an OFastResp database) for one run,
+ordered by `cwe_id`. The table name is inserted into the SQL directly, so pass only names
+defined in the code. Prints the database file name (a leftover `@show`).
+
+Returns a `DataFrame`.
+"""
+function read_extremes(db_path::AbstractString, run::Integer, table::AbstractString)
+    db = SQLite.DB(db_path)
+    @show db.file
+    run = Int64(run)
+    try
+        data = DBInterface.execute(db, """
+            SELECT *
+            FROM $table
+            WHERE run_id = ?
+            ORDER BY cwe_id
+        """, (run,)) |> DataFrame
+
+        return data
+    finally
+        SQLite.close(db)
+    end
+end
+
+"""
+    read_fairten2_rms(db_path)
+
+Read the RMS of the fairlead tension `FAIRTEN2` of every run from `resp_stats` of an
+OFastResp database, ordered by case and run.
+
+Returns a vector.
+"""
 function read_fairten2_rms(db_path::String)
     db = SQLite.DB(db_path)
 
@@ -424,7 +561,37 @@ function read_fairten2_rms(db_path::String)
 end
 
 #############################################################################################
+# Per case Critical Wave Events database: CWEs_*.db
+"""
+    read_lin_elev(stmt, run_id, local_id)
+
+Read one event's time history with the prepared statement `stmt`, which must select the
+columns `time` and `elev` (BLOBs of `Float64`, as written by `add_lin_elev!`) for a
+`(run_id, local_id)`. Throws a `KeyError` if there is no such event.
+
+Returns `t, elev`. The current CWEs schema has no `elev` column; select e.g.
+`lin AS elev` from `time_histories` (see the known issues).
+"""
+function read_lin_elev(stmt::SQLite.Stmt, run_id::Integer, local_id::Integer)
+    df = DBInterface.execute(stmt, (Int64(run_id), Int64(local_id))) |> DataFrame
+    isempty(df) && throw(KeyError((run_id, local_id)))
+
+    t = copy(reinterpret(Float64, df.time[1]))
+    elev = copy(reinterpret(Float64, df.elev[1]))
+    return t, elev
+end
+
+#############################################################################################
 # CleanData: combines CleanData_* databases from all cases
+"""
+    read_clean_dbs(case_db_path)
+
+Read the cleaned data of one case from `CleanDsets_<case>.db`.
+
+Returns `gee, cwe, dt, Fi_norm`: matrices with the columns
+`[A, T, Td, Te, tc, tcr, tce, Om_n, phi_n]`, `[Om, phi_tld, DTev, N, max_A]` and
+`[Dtc, Dtcd, Dtce]`, and the vector of normalised mooring responses.
+"""
 function read_clean_dbs(case_db_path::String)
     case_db = SQLite.DB(case_db_path)
 
@@ -453,6 +620,12 @@ function read_clean_dbs(case_db_path::String)
     return Matrix(gee_data), Matrix(cwe_data), Matrix(dt_data), fmoor_data.Fi_norm
 end
 
+"""
+    read_combined_clean_db(db_path)
+
+[`read_clean_dbs`](@ref) for the combined database `CleanDsets.db` (all cases pooled): same
+columns and return values.
+"""
 function read_combined_clean_db(db_path::String)
     db = SQLite.DB(db_path)
 
@@ -488,6 +661,15 @@ end
 
 #############################################################################################
 # ERGEEsStats_* database
+"""
+    read_distributions(db_path)
+
+Read the fitted distributions from `distributions` of an ERGEEsStats database.
+
+Returns a `Dict` from variable name to a named tuple
+`(distribution, par1, par2, mean, var_sqrt, median, mode, skew, kurt)`, with missing values
+as NaN. The goodness-of-fit columns are not read.
+"""
 function read_distributions(db_path::String)
     db = SQLite.DB(db_path)
 
@@ -522,6 +704,14 @@ function read_distributions(db_path::String)
     return dist_dict
 end
 
+"""
+    read_GEV_distros(db_path)
+
+Read the GEV fits from `GEV_Distros` of an ERGEEsStats database.
+
+Returns `varname, pars`: the variable name of the **first** row only, and a matrix with one
+row `[xi, sigma, mu]` per stored fit. Meant for a table with a single fit.
+"""
 function read_GEV_distros(db_path::String)
     db = SQLite.DB(db_path)
 
@@ -543,6 +733,13 @@ function read_GEV_distros(db_path::String)
     return varname, Matrix(result)
 end
 
+"""
+    read_TDist(db_path)
+
+Read the Student-t fits from `TDist` of an ERGEEsStats database.
+
+Returns a `Dict` from variable name to `(mu, sigma, v)`.
+"""
 function read_TDist(db_path::String)
     db = SQLite.DB(db_path)
 
@@ -564,6 +761,14 @@ function read_TDist(db_path::String)
     return tdist_dict
 end
 
+"""
+    read_fmoor_quants(db_path)
+
+Read the quantiles of the normalised mooring response from `Fmoor_quants` of an ERGEEsStats
+database, in insertion order, dropping the NULL padding of each column.
+
+Returns `Fi_norm_th, Qth, Fi_norm_emp, Qemp`.
+"""
 function read_fmoor_quants(db_path::String)
     db = SQLite.DB(db_path)
 
@@ -585,6 +790,16 @@ end
 
 #############################################################################################
 # DHG parameters (gees table)
+"""
+    read_dhg_pars(db_path)
+
+Read the GEE parameters of a set of generated DHGs from the `gees` table of a DHG database
+(`DHG_<case>.db`, written by `DHGenerator.jl`), ordered by DHG (`run_id`) and GEE.
+
+Returns a named tuple `(N, M, tcr, A, Tr, Omn, phin, Dtcr)`: N GEEs per DHG (counted for the
+first DHG, assumed equal for all), M DHGs, the parameter vectors of all GEEs, and the
+intervals between successive centres after sorting each DHG's `tcr`.
+"""
 function read_dhg_pars(db_path::String)
     db = SQLite.DB(db_path)
     

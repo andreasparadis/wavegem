@@ -49,6 +49,22 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 - **`src/func/openfast.jl:169` — `extreme_event_process`** · Writes to `enrg_2nd`, which is
   not an argument (a global of the calling script), and reads the globals `Hₛᴿ` and `JP`.
   *(2026-12-10)*
+- **`src/func/SQLiteSchemas.jl:234` — `init_ofastresp_db`** · Never closes its connection,
+  unlike the other `init_*_db` functions; it returns the last `CREATE TABLE` query object and
+  leaves the file open until garbage collection. Can conflict with the pre-commit check for
+  open databases or with a writer opened straight after. *(2026-12-10)*
+- **`src/func/SQLitePopulate.jl:747` — `combine_clean_dbs`**, **`src/func/SQLitePopulate.jl:848` —
+  `add_gev_quantiles`** · Their tables (combined `CleanDsets.db`, `Fmoor_quants`) number rows
+  with an auto-increment id, so `INSERT OR IGNORE`/`OR REPLACE` never matches an existing row:
+  every rerun appends another copy (reproduced: 3 rows → 6). `CleanDatasets.jl` (with `wtot`)
+  and `StatsERGEEs_V02.jl` do not clear the tables first, so rerunning them duplicates the
+  pooled data and the quantiles. *(2026-12-10)*
+- **`src/func/SQLiteQuery.jl:459` — `read_lin_elev`**, **`src/ERGEEs_V02.jl:72`** · Read columns `time, elev`
+  from a table `lin_elev`, which the current CWEs schema does not have (it stores `time`,
+  `nln`, `lin`, … in `time_histories`). `ERGEEs_V02.jl` fails on that query against a database
+  made by `Events.jl`. Works with `SELECT time, lin AS elev FROM time_histories …`.
+  *(2026-12-10)*
+
 ## Inconsistencies
 
 - **`src/func/wave_theory.jl:315` — `stokes_sum`** vs **`:218` — `wave_group`** · Phases use
@@ -87,7 +103,7 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   which only some scripts define (e.g. `ReEvent.jl`, `HyperGroup.jl`). `recon_cos`'s comment
   says "Gaussian EWG envelope" but the envelope is a cosine lobe. *(2026-12-10)*
 - **`fcsd_wg`, `recon`, `gauss_fun`, `dTdτ`** · Defined with the same names in several of
-  `fugees.jl`, `gausgress.jl`, `cosgress.jl` (and `DHGFunctions.jl`, `DWGenerator.jl`), with
+  `fugees.jl`, `gausgress.jl`, `cosgress.jl` (and `DHGFunctions.jl`), with
   different return values; whichever file a script includes last wins. *(2026-12-10)*
 
 - **`src/func/text_process.jl:137`, `:323`, `:409` — `read_ow3d_inp`, `write_ow3d_inp`,
@@ -109,6 +125,21 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   `spectral_analysis`, `one_side_asp`, `max_wave_height`, `joint_pdf_hmap`,
   `spec_pars_NW_norm` have drifted. Fixes made in one place do not reach the other.
   *(2026-12-10)*
+
+- **`src/func/SQLitePopulate.jl`** · Messages and comments out of step with the code: `add_gee_clean`'s assert
+  lists the columns as (tc, tcr, tce, T, Td, Te, A, …) but they are inserted as
+  (A, T, Td, Te, tc, tcr, tce, …), the order `CleanDatasets.jl` passes; `add_ev_pars`'s
+  comment lists 8 values, the insert takes 9 (`N_gee_1p_norm`); `add_thres_peaks_dist`'s error
+  names `rms_peaks_distr`; `add_lin_elev!` checks only that `nln` matches the time length.
+  *(2026-12-10)*
+
+- **`src/func/SQLiteQuery.jl:398` — `read_tcr_dom`** · Never closes its connection (as
+  `init_ofastresp_db`). **`src/func/SQLiteQuery.jl:520` — `read_extremes`** · Leftover
+  `@show db.file` prints on every call. *(2026-12-10)*
+- **`src/func/SQLiteQuery.jl:715` — `read_GEV_distros`** · Returns the variable name of the
+  first row only, but the parameters of every row (reproduced with two fits); correct only
+  while `GEV_Distros` holds one fit. **`src/func/SQLiteQuery.jl:803` — `read_dhg_pars`** · Takes the
+  number of GEEs per DHG from the first DHG and assumes it is the same for all. *(2026-12-10)*
 
 ## Unused arguments and values
 
@@ -137,8 +168,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 
 ## Unused or legacy code
 
-- **`src/func/SQLiteSchemas.jl`, `SQLitePopulate.jl`, `SQLiteQuery.jl`** · Split copies of
-  `SQLiteQueries.jl`, not included by any script; may lag behind it. *(2026-12-10)*
 - **`src/func/event_proc.jl:257` — `separate_duplicates`** · Not called anywhere in `src/`.
   *(2026-12-10)*
 - **`src/func/jonswap.jl:121` — `height_scatter`** · Not called anywhere in `src/`.
@@ -154,6 +183,9 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   in `src/`. `mean_spectra` also uses the old folder layout (no depth folder), the globals
   `libpath`, `case_str`, `Tcut`, `Øˢ`, and a hard-coded dt = 0.125 s. *(2026-12-10)*
 
+- **`src/func/SQLitePopulate.jl:30` — `insert_rows`**, **`src/func/SQLiteQuery.jl:32` — `query_table`** · Generic writer and
+  reader added with the split; not used by any script yet. *(2026-12-10)*
+
 ## Portability and data flow
 
 - **`src/IdentEvent.jl:31`, `:100`** · Absolute paths `/home/andreasp/WAVEGEM/…` instead of
@@ -165,3 +197,7 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 - **`src/DHGen_IO.jl`** · Fitted distribution parameters are a hard-coded transcription of
   `StatsERGEEs_V02.jl` output; they must be updated by hand if the statistics change.
   *(2026-12-10)*
+
+- **`src/CleanDatasets.jl:49`, `:304`** · Builds the case path as `<libpath>/<case>/0`,
+  without the depth and FOWT folders of the current layout (`library/SE/LAE/0` does not
+  exist), like `clear_case_databases`. *(2026-12-10)*

@@ -1,6 +1,6 @@
 # SQLitePopulate.jl
 # Functions that write rows into the database tables.
-# Split verbatim from SQLiteQueries.jl, plus the generic insert_rows.
+# Split from the former single-file SQLiteQueries.jl (now an include shim), plus the generic insert_rows.
 # Expects `using SQLite, DataFrames` in the calling script.
 
 #############################################################################################
@@ -83,6 +83,14 @@ end
 
 #############################################################################################
 # ReEvent_* database
+"""
+    add_recon_stats(db_path, tab_name, run_id, evID, glb_evID, stats)
+
+Write the reconstruction errors of one event to `tab_name` (`recon_stats` or `recon_stats_1p`)
+of a ReEvent database. `stats = [u_NMSE, t_NMSE, t_CCR, t_CS, s_NMSE, s_CCR, s_CS]`: NMSE of
+the envelope, and NMSE, correlation and cosine similarity of the time series and the
+spectrum. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_recon_stats(db_path::String, tab_name::String, run_id::Int, evID::Int, glb_evID::Int, stats::Vector{Float64})
     db = SQLite.DB(db_path)
     # stats = [u_NMSE, t_NMSE, t_CCR, t_CS, s_NMSE, s_CCR, s_CS]
@@ -93,6 +101,13 @@ function add_recon_stats(db_path::String, tab_name::String, run_id::Int, evID::I
     close(db)
 end
 
+"""
+    add_gee_norm_pars(db_path, tab_name, run_id, evID, glb_evID, pars_gees)
+
+Write the normalised GEE parameters of one event to `tab_name` (`GEE_norm_pars`,
+`GEE_1p_norm_pars` or `GEE_2p_norm_pars`): one row per row of `pars_gees`, numbered
+n = 1, 2, …; columns `[t_c, t_c_r, t_c_e, T, T_r, T_e, A, Om_n, phi_n]`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_gee_norm_pars(db_path::String, tab_name::String, run_id::Int, evID::Int, glb_evID::Int, pars_gees::Matrix{Float64})
     db = SQLite.DB(db_path)
     # pars_gees is a matrix where each row represents a Gaussian envelope
@@ -118,6 +133,13 @@ function add_gee_norm_pars(db_path::String, tab_name::String, run_id::Int, evID:
     close(db)
 end
 
+"""
+    add_ev_pars(db_path, run_id, evID, glb_evID, pars_event)
+
+Write the normalised parameters of one event to `event_pars`.
+`pars_event = [DelT_norm, N_gee_norm, N_gee_1p_norm, Om, phi_tld, maxA, Hs_norm, Tp_norm,
+T2m_norm]` (9 values; the comment in the code lists 8). Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_ev_pars(db_path::String, run_id::Int, evID::Int, glb_evID::Int, pars_event::Vector{Float64})
     db = SQLite.DB(db_path)
     # pars_event = [DelT_norm, N_gee, Om, phi_tld, maxA, Hs_norm, Tp_norm, T2m_norm]
@@ -128,6 +150,13 @@ function add_ev_pars(db_path::String, run_id::Int, evID::Int, glb_evID::Int, par
     close(db)
 end
 
+"""
+    add_maxfair_99th(db_path, run_id, evID, glb_evID, pars_max_fair)
+
+Write the response peak of one event to `MaxFair_99th`:
+`pars_max_fair = [Hs_run, Tp_run, eps_ss, t, F]`, the run's sea state and steepness, and the
+time and value of the peak. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_maxfair_99th(db_path::String, run_id::Int, evID::Int, glb_evID::Int, pars_max_fair::Vector{Float64})
     db = SQLite.DB(db_path)
     # pars_max_fair = [Hs_run, Tp_run, eps_ss, t, F]
@@ -138,6 +167,14 @@ function add_maxfair_99th(db_path::String, run_id::Int, evID::Int, glb_evID::Int
     close(db)
 end
 
+"""
+    add_peak_intervals(db_path, tab_name, run_id, evID, glb_evID, pars_intervals)
+
+Write the intervals between successive GEE centres of one event to `tab_name`
+(`peak_intervals`, `peak_interv_1p` or `peak_interv_2p`): one row per row of
+`pars_intervals` (N_gee − 1 rows), numbered n = 1, 2, …; columns
+`[Delta_t_c, Delta_t_c_r, Delta_t_c_e]`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_peak_intervals(db_path::String, tab_name::String, run_id::Int, evID::Int, glb_evID::Int, pars_intervals::Matrix{Float64})
     db = SQLite.DB(db_path)
     # pars_intervals is a matrix with N_gee-1 rows and 3 columns: [Δt̅ᶜ, Δt̅ᶜᵣ, Δt̅ᶜₑ]
@@ -158,6 +195,14 @@ end
 
 #############################################################################################
 # OFastResp_* database
+"""
+    add_inp_sea_state(db_path, elev_src, Hₛᴿ, Hₘ₀, H₁₃, Tₚ, γ, Tₚᴿ, γ_fit, ϵₛₛ, Eₛₚ, Qₚ, ν)
+
+Write the sea-state features of four elevation sources to `inp_sea_state`, one row each,
+keyed by `elev_src[i]`. The first source is the nominal JONSWAP and gets `Tₚ`, `γ`; the other
+three get the fitted `Tₚᴿ`, `γ_fit`. The vector arguments hold one value per source.
+Written in one transaction; returns `nothing`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_inp_sea_state(
     db_path::String,
     elev_src::Tuple,
@@ -169,7 +214,9 @@ function add_inp_sea_state(
     Tₚᴿ::Real,
     γ_fit::Real,
     ϵₛₛ::AbstractVector{<:Real},
-    Eₛₚ::AbstractVector{<:Real}
+    Eₛₚ::AbstractVector{<:Real},
+    Qₚ::AbstractVector{<:Real},
+    ν::AbstractVector{<:Real}
 )
 
     db = SQLite.DB(db_path)
@@ -181,9 +228,9 @@ function add_inp_sea_state(
             db,
             """
             INSERT OR REPLACE INTO inp_sea_state
-                (source, Hs, Hm0, H13, Tp, gamma, eps_ss, Esp)
+                (source, Hs, Hm0, H13, Tp, gamma, eps_ss, Esp, Qp, nu)
             VALUES
-                (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
             """
         )
 
@@ -200,6 +247,8 @@ function add_inp_sea_state(
                         gamma_col[i],
                         ϵₛₛ[i],
                         Eₛₚ[i],
+                        Qₚ[i],
+                        ν[i],
                     )
                 )
             end
@@ -211,6 +260,14 @@ function add_inp_sea_state(
     return nothing
 end
 
+"""
+    add_thres_peaks_dist(db_path, values)
+
+Write one row to `thres_peaks_dist`: `values` is a 13-element tuple
+`(CET, source, Q99th_thr, Qout_thr, Q2_thr, var_thr, threshold, init_ref, par1, par2, par3,
+NMSE, AIC)`, the response thresholds and the fit of the peak distribution for one critical
+event type and source. Throws an `ArgumentError` for another length. Returns `nothing`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_thres_peaks_dist(db_path::String, values::Tuple)
     db = SQLite.DB(db_path)
 
@@ -235,6 +292,14 @@ function add_thres_peaks_dist(db_path::String, values::Tuple)
     return nothing
 end
 
+"""
+    add_fairten_extremes(db, run_id, tᶠ, Aᶠ)
+
+Write the extreme fairlead tensions of one run to `fairten_extremes`: times `tᶠ` and values
+`Aᶠ`, numbered `cwe_id` = 1, 2, … in order. Takes an **open** connection `db` and leaves it
+open; all rows go in one transaction. Does nothing for empty input; throws a
+`DimensionMismatch` if the lengths differ. Rows with the same (run_id, cwe_id) are replaced.
+"""
 function add_fairten_extremes(
     db::SQLite.DB,
     run_id::Integer,
@@ -270,6 +335,12 @@ function add_fairten_extremes(
     return nothing
 end
 
+"""
+    add_ext_resp_stats(db_path, CET, stats)
+
+Write the extreme-response statistics of the critical event type `CET` to `ext_resp_stats`:
+`stats = (Nr, Lr, Np_thr, Np_99th, Ncwe, r0, P99th, Ccwe, rcwe)`. Returns `nothing`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_ext_resp_stats(db_path::String, CET::String, stats::NTuple{9, Real})
     db = SQLite.DB(db_path)
 
@@ -283,6 +354,13 @@ function add_ext_resp_stats(db_path::String, CET::String, stats::NTuple{9, Real}
     return nothing
 end
 
+"""
+    add_respstats(db_path, case, run, data)
+
+Write the statistics of the response variables of one run to `resp_stats`.
+`data = (variables, stats)`: one row per variable, `stats` holding the columns
+`[mean, std, median, rms, skew, kurt, maxval]`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_respstats(db_path::String, case::String, run::Int, data::Tuple{Vector{String}, Matrix{Float64}})
     db = SQLite.DB(db_path)
     Var, stats_matrix = data
@@ -303,6 +381,13 @@ function add_respstats(db_path::String, case::String, run::Int, data::Tuple{Vect
     close(db)
 end
 
+"""
+    add_proc_stats(db_path, data)
+
+Write one case's summary to `proc_stats`:
+`data = (case_id, Hs_50th, Tp_50th, eps_ss_50th, F1p_50th, TotNoEv)`, the medians of the sea
+state, steepness and response, and the total number of events. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_proc_stats(db_path::String, data::Tuple{String, Float64, Float64, Float64, Float64, Int})
     db = SQLite.DB(db_path)
     SQLite.DBInterface.execute(db, """
@@ -312,6 +397,12 @@ function add_proc_stats(db_path::String, data::Tuple{String, Float64, Float64, F
     close(db)
 end
 
+"""
+    add_peak_exp_dist(db_path, case_id, run_id, stats)
+
+Write the exponential fit to the response peaks of one run to `peak_exp_dist`:
+`stats = [lambda, median, var, F1p_norm, RefVar]` (asserted to have 5 values). Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_peak_exp_dist(db_path::String, case_id::String, run_id::Int, stats::Vector{Float64})
     # Check that stats has the correct length (5 elements: lambda, median, var, F1p_norm, RefVar)
     @assert length(stats) == 5 "stats must have 5 elements: [lambda, median, var, F1p_norm, RefVar]"
@@ -330,6 +421,18 @@ function add_peak_exp_dist(db_path::String, case_id::String, run_id::Int, stats:
     close(db)
 end
 
+"""
+    add_dhg_resp(db_path, tab_name, case_id, dhg_stats, ref_vars)
+
+Write the normalised response and wave parameters of a set of input wave trains to
+`tab_name` (`dhg_nln_resp` or `dhg_lin_resp`; any other name throws an error).
+
+- `dhg_stats = (Fi_nrm, Hmax_nrm, H13_nrm, Tp_nrm, ess_nrm, E_nrm, Smax_nrm, Cs_nrm)`: vectors
+  with one value per wave train; row i gets `dhg_id = i`.
+- `ref_vars = (Fi_ref, Hs_ref, Tp_ref, E_NW, Smax_NW, Cs_NW)`: scalars repeated on every row.
+
+All rows go in one transaction. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_dhg_resp(db_path::String, tab_name::String, case_id::String, dhg_stats::Tuple, ref_vars::Tuple)
     # 1. Table name safety check
     allowed_tables = ("dhg_nln_resp", "dhg_lin_resp")
@@ -381,7 +484,127 @@ function add_dhg_resp(db_path::String, tab_name::String, case_id::String, dhg_st
 end
 
 #############################################################################################
+# Per case Critical Wave Events database: CWEs_*.db
+"""
+    add_cwe_params!(db, table, run_id, local_id, Hmax, H13, GF_siweh, E_siweh, dT_ev, dt_crest,
+                    norm_out, JS_out, run_stats; digits = 3)
+
+Write the wave parameters of one event to `table` (`params_nln` or `params_lin`; any other
+name throws an error) of a CWEs database, through the **open** connection `db`.
+
+From `norm_out` and `JS_out` (as returned by `spectral_parameters`) it stores the normalised
+energy and steepness, and the reference Hₛ, Tₚ, energy and steepness; `run_stats =
+(N_high, N_runs, j_max)` are the wave-run counts. Real values are rounded to `digits`
+decimals. Rows with the same (run_id, local_id) are replaced. Returns `nothing`.
+"""
+function add_cwe_params!(db::SQLite.DB,
+    table::String,
+    run_id::Integer,
+    local_id::Integer,
+    Hmax::Real,
+    H13::Real,
+    GF_siweh::Real,
+    E_siweh::Real,
+    dT_ev::Real,
+    dt_crest::Real,
+    norm_out::Tuple,
+    JS_out::Tuple,
+    run_stats::Tuple;
+    digits::Integer = 3,
+    )
+    # Insert (or replace) one event's row in the "params_*" table of CWEs_*.db
+    # All stored values are rounded to `digits` decimal places.
+    # norm_out, JS_out : as returned by spectral_parameters
+    #   norm_out = (H̅₁₃, T̅ₚ, ϵ̅ₛₛ, E̅, S̅, C̅ₛ, P̅)
+    #   JS_out   = (Hₛᴿ, Tₚᴿ, ϵₛₛⱼ, Eᴶ, Sᴶ, Cₛᴶ, Pᴶₛₚ, κ̅ᴶ)
+    # run_stats = (N_high, N_runs, j_max) : runs of waves above the threshold Hs_ref (wave_runs)
+
+    # Table name safety check (the name is interpolated into the SQL)
+    allowed_tables = ("params_nln", "params_lin")
+    if !(table in allowed_tables)
+        error("Invalid table name: '$table'. Must be one of $allowed_tables.")
+    end
+
+    E_nrm, Smax_nrm = norm_out[4], norm_out[5]
+    Hs_ref, Tp_ref, E_JS, Smax_JS = JS_out[1], JS_out[2], JS_out[4], JS_out[5]
+
+    vals = round.(Float64.((Hmax, H13, GF_siweh, E_siweh, dT_ev, dt_crest,
+                            E_nrm, Smax_nrm, Hs_ref, Tp_ref, E_JS, Smax_JS)); digits = digits)
+    N_high, N_runs, j_max = Int64(run_stats[1]), Int64(run_stats[2]), Int64(run_stats[3])
+
+    DBInterface.execute(db, """
+        INSERT OR REPLACE INTO $table (run_id, local_id, Hmax, H13, GF_siweh, E_siweh, dT_ev, dt_crest,
+                                       E_nrm, Smax_nrm, Hs_ref, Tp_ref, E_JS, Smax_JS,
+                                       N_high, N_runs, j_max)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (Int64(run_id), Int64(local_id), vals..., N_high, N_runs, j_max))
+
+    return nothing
+end
+
+"""
+    lin_elev_stmt(db, table)
+
+Prepared `INSERT OR REPLACE` statement for a time-history table of a CWEs database
+(`time_histories` or `skipped`), to pass to [`add_lin_elev!`](@ref). The table name is
+inserted into the SQL directly, so pass only names defined in the code.
+"""
+function lin_elev_stmt(db::SQLite.DB, table::String)
+    # Prepared INSERT for a time-history table of CWEs_*.db ("time_histories" or "skipped").
+    # The table name is interpolated into the SQL (placeholders cannot bind identifiers),
+    # so only pass table names defined in the code.
+    return SQLite.Stmt(db, """
+        INSERT OR REPLACE INTO $(table) (run_id, local_id, time, nln, lin, minus_2nd, plus_2nd, third)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    """)
+end
+
+"""
+    add_lin_elev!(stmt, run_id, local_id, t_vec, nln, lin, minus_2nd, plus_2nd, third)
+
+Write the time histories of one event with the prepared statement `stmt` from
+[`lin_elev_stmt`](@ref): time, nonlinear, linear, 2nd-order difference and sum, and
+3rd-order elevations, each stored as a `BLOB` of raw `Float64` bytes (read back with
+`read_lin_elev`). Only `t_vec` and `nln` are checked to have the same length. Returns
+`nothing`.
+"""
+function add_lin_elev!(stmt::SQLite.Stmt,
+    run_id::Integer, 
+    local_id::Integer, 
+    t_vec::AbstractVector{<:Real}, 
+    nln::AbstractVector{<:Real},
+    lin::AbstractVector{<:Real},
+    minus_2nd::AbstractVector{<:Real},
+    plus_2nd::AbstractVector{<:Real},
+    third::AbstractVector{<:Real},
+    )
+    # Overloads accepting a prepared SQLite.Stmt
+
+    length(t_vec) == length(nln) || throw(
+        DimensionMismatch(
+            "Event ($run_id, $local_id): time (length $(length(t_vec))) and elev (length $(length(nln))) must match.",
+        ),
+    )
+
+    t_blob = Vector{UInt8}(reinterpret(UInt8, collect(Float64, t_vec)))
+    nln_blob = Vector{UInt8}(reinterpret(UInt8, collect(Float64, nln)))
+    lin_blob = Vector{UInt8}(reinterpret(UInt8, collect(Float64, lin)))
+    minus_2nd_blob = Vector{UInt8}(reinterpret(UInt8, collect(Float64, minus_2nd)))
+    plus_2nd_blob = Vector{UInt8}(reinterpret(UInt8, collect(Float64, plus_2nd)))
+    third_blob = Vector{UInt8}(reinterpret(UInt8, collect(Float64, third)))
+
+    DBInterface.execute(stmt, (Int64(run_id), Int64(local_id), t_blob, nln_blob, lin_blob, minus_2nd_blob, plus_2nd_blob, third_blob))
+    return nothing
+end
+
+#############################################################################################
 # CleanData_* database
+"""
+    add_samples(db_path, data)
+
+Write summary statistics to `samples`: `data = (variables, stats)`, one row per variable,
+`stats` holding the columns `[mean, std, median, IQR, skew, kurt]`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_samples(db_path::String, data::Tuple{Vector{String}, Matrix{Float64}})
     db = SQLite.DB(db_path)
     variables, stats_matrix = data
@@ -402,6 +625,13 @@ function add_samples(db_path::String, data::Tuple{Vector{String}, Matrix{Float64
     close(db)
 end
 
+"""
+    add_gee_clean(db_path, data)
+
+Write the cleaned GEE parameters to `GEE_clean`: `data = (glb_n, stats)`, one row per GEE,
+`stats` with 9 columns in the order `[A, T, Td, Te, tc, tcr, tce, Om_n, phi_n]` (the order
+of the insert; the assert message lists them in another order). Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_gee_clean(db_path::String, data::Tuple{Vector{Int}, Matrix{Float64}})
     db = SQLite.DB(db_path)
     glb_num, stats_matrix = data
@@ -425,6 +655,12 @@ function add_gee_clean(db_path::String, data::Tuple{Vector{Int}, Matrix{Float64}
     close(db)
 end
 
+"""
+    add_cwe_clean(db_path, data)
+
+Write the cleaned event parameters to `CWE_clean`: `data = (glb_evIDs, stats)`, one row per
+event, `stats` with 5 columns `[Om, phi_tld, DTev, N, max_A]`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_cwe_clean(db_path::String, data::Tuple{Vector{Int}, Matrix{Float64}})
     db = SQLite.DB(db_path)
     glb_evIDs, stats_matrix = data
@@ -443,6 +679,13 @@ function add_cwe_clean(db_path::String, data::Tuple{Vector{Int}, Matrix{Float64}
     close(db)
 end
 
+"""
+    add_dt_clean(db_path, data)
+
+Write the cleaned intervals between GEE centres to `Dt_clean`: `data = (evIDs, dt)`, `dt`
+with 3 columns `[Dtc, Dtcd, Dtce]`. The interval number `id` restarts at 1 for each event,
+so rows of the same event must be consecutive. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_dt_clean(db_path::String, data::Tuple{Vector{Int}, Matrix{Float64}})
     db = SQLite.DB(db_path)
     evIDs, dt_vals = data
@@ -468,6 +711,12 @@ function add_dt_clean(db_path::String, data::Tuple{Vector{Int}, Matrix{Float64}}
     close(db)
 end
 
+"""
+    add_fmoor_clean(db_path, data)
+
+Write the cleaned normalised mooring responses to `Fmoor_clean`:
+`data = (evIDs, Fi_norm)`, one row per event. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_fmoor_clean(db_path::String, data::Tuple{Vector{Int}, Vector{Float64}})
     db = SQLite.DB(db_path)
     evIDs, fair = data
@@ -486,6 +735,15 @@ end
 
 #############################################################################################
 # CleanData: combines CleanData_* databases from all cases
+"""
+    combine_clean_dbs(case_db_path, combined_db_path)
+
+Append the cleaned data of one per-case database (`CleanDsets_<case>.db`) to the combined
+database (`CleanDsets.db`, created by `init_allclean_db`): the rows of `GEE_clean`,
+`CWE_clean`, `Dt_clean` and `Fmoor_clean`, without their ids. The combined tables number rows
+with an auto-increment id, so `INSERT OR IGNORE` never skips anything: **running it twice for
+a case adds the rows twice** (see the known issues). `samples` is not copied.
+"""
 function combine_clean_dbs(case_db_path::String, combined_db_path::String) 
     combined_db = SQLite.DB(combined_db_path)
     # Process each case database
@@ -549,6 +807,12 @@ end
 
 #############################################################################################
 # ERGEEsStats_* database
+"""
+    add_gev_distr(db_path, data)
+
+Write a GEV fit to `GEV_Distros`:
+`data = (variable, xi, sigma, mu, p99th, NMSE, AIC, BIC, KS_stat)`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_gev_distr(db_path::String, data::Tuple{String, Float64, Float64, Float64, Float64, Float64, Float64, Float64, Float64})
     db = SQLite.DB(db_path)
     SQLite.DBInterface.execute(db, """
@@ -558,6 +822,12 @@ function add_gev_distr(db_path::String, data::Tuple{String, Float64, Float64, Fl
     close(db)
 end
 
+"""
+    add_TDist(db_path, data)
+
+Write a Student-t fit to `TDist`: `data = (variable, mu, sigma, v, NMSE, AIC, BIC, KS_stat)`.
+Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_TDist(db_path::String, data::Tuple{String, Float64, Float64, Float64, Float64, Float64, Float64, Float64})
     db = SQLite.DB(db_path)
     SQLite.DBInterface.execute(db, """
@@ -567,6 +837,14 @@ function add_TDist(db_path::String, data::Tuple{String, Float64, Float64, Float6
     close(db)
 end
 
+"""
+    add_gev_quantiles(db_path, data)
+
+Write theoretical and empirical quantiles of the normalised mooring response to
+`Fmoor_quants`: `data = (Fi_norm_th, Qth, Fi_norm_emp, Qemp)`. Shorter vectors are padded with
+NaN, stored as NULL. Rows get an auto-increment id, so **calling it again appends a second
+copy** rather than replacing (see the known issues). Opens and closes the connection.
+"""
 function add_gev_quantiles(db_path::String, data::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}})
     db = SQLite.DB(db_path)
     Fi_norm_th, Qth, Fi_norm_emp, Qemp = data
@@ -591,6 +869,13 @@ function add_gev_quantiles(db_path::String, data::Tuple{Vector{Float64}, Vector{
     close(db)
 end
 
+"""
+    add_distributions(db_path, data)
+
+Write fitted distributions to `distributions`: `data = (variables, distributions, stats)`,
+one row per variable, `stats` holding the columns `[par1, par2, mean, var_sqrt, median, mode,
+skew, kurt, NMSE, AIC, BIC, KS_stat]`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_distributions(db_path::String, data::Tuple{Vector{String}, Vector{String}, Matrix{Float64}})
     db = SQLite.DB(db_path)
     variables, distributions, stats_matrix = data
@@ -612,6 +897,13 @@ end
 
 #############################################################################################
 # DHGs_post database
+"""
+    add_GEV_pars(db_path, table_name, case_info, gev_data)
+
+Write one case's GEV fit of the normalised response to `table_name` (`GEV_DHGs_Fi_norm` or
+`GEV_long_Fi_norm`; any other name throws an error). `case_info = (case_no, case_id)`,
+`gev_data = ((xi, sigma, mu), (Q2, Q1st, Q99th), (NMSE, AIC, BIC, KS_stat))`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_GEV_pars(
     db_path::String, 
     table_name::String, 
@@ -648,6 +940,15 @@ function add_GEV_pars(
     end
 end
 
+"""
+    add_E1_power_law(db_path, case_info, a, b, E1_norm_99th, Fi_norm_99th, gt_E1_99th,
+                     false_pos, false_neg, gt_F99th_long)
+
+Write one case's power-law fit between normalised energy and response to `E1_power_law`:
+coefficients `a`, `b`, the 99th-percentile thresholds, the count above the energy threshold,
+false positives and negatives, and the count above the long-simulation 99th percentile.
+`case_info = (case_no, case_id)`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_E1_power_law(
     db_path::String,
     case_info::Tuple{<:Integer, String},
@@ -684,6 +985,12 @@ function add_E1_power_law(
     end
 end
 
+"""
+    add_breaking(db_path, case_info, SB_Smax, PB_Smax, SB_wdot, PB_wdot)
+
+Write one case's breaking counts to `breaking`, by the steepness (`Smax`) and
+vertical-acceleration (`wdot`) criteria. `case_info = (case_no, case_id)`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_breaking(
     db_path::String,
     case_info::Tuple{<:Integer, String},
@@ -715,6 +1022,13 @@ function add_breaking(
     end
 end
 
+"""
+    add_NewWave(db_path, case_info, Hrem, Nwaves, Hmax_norm, H13_norm, Smax, Fi_norm)
+
+Write one case's reference NewWave to `NewWave`: the Rayleigh expected maximum height
+`Hrem`, the number of waves it assumes, the normalised heights, steepness and response.
+`case_info = (case_no, case_id)`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_NewWave(
     db_path::String,
     case_info::Tuple{<:Integer, String},
@@ -749,6 +1063,13 @@ function add_NewWave(
     end
 end
 
+"""
+    add_long_stats(db_path, case_info, Hs, Tp, ess, Fi_norm_99th, Fi_ref)
+
+Write one case's long-simulation statistics to `long_stats`: sea state, steepness, the 99th
+percentile of the normalised response and the reference response. `case_info =
+(case_no, case_id)`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+"""
 function add_long_stats(
     db_path::String,
     case_info::Tuple{<:Integer, String},

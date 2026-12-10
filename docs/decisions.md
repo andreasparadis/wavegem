@@ -26,7 +26,7 @@ code. Review and correct as needed.
   elevations. — More physically consistent than the nominal or per-run spectrum and avoids
   refitting. Uses the fitted Hm0 and γ (not nominal γ = 3.3), one reference per case (all 20 runs
   joined). The same Hₛᴸ is the threshold for wave runs and Tₚᴸ is the SIWEH window.
-  *(2026-12-09; `read_sea_state` in `SQLiteQueries.jl`, `Events.jl`)*
+  *(2026-12-09; `read_sea_state` in `SQLiteQuery.jl`, `Events.jl`)*
 - **κₘₐₓ (local steepness) uses the 1st-order ωᴴ** at the envelope maximum. — The nonlinear ωᴴ
   is inflated at crests and κ ∝ ω², which gave `Smax_nrm` up to ~9. Applies in
   `spectral_parameters` (keyword `η¹`) and `spec_pars_NW_norm`. *(2026-12-09)*
@@ -47,6 +47,14 @@ code. Review and correct as needed.
   — Helps separate wave-driven from resonance-driven extremes. On its own a small lag is
   ambiguous; read it with Hmax/Hs, `j_max`, `GF_siweh`. A SIWEH-maximum lag was suggested as a
   better resonance marker (not implemented). *(2026-12-09)*
+- **The DHG parameter model in `DHGenerator.jl` replaces the earlier design-wave model of
+  `DWGenerator.jl`, which was deleted.** — Nothing included it and its helper functions were
+  older copies of those in `DHGFunctions.jl`. Its only unique content was the earlier model
+  (input case Hₛ = 7 m, Tₚ = 12 s): intervals Δtᶜᵣ ~ LogNormal(−0.666, 0.414),
+  Ω ~ LogNormal(0.078, 0.088), phase rate β̇ ~ Normal(−50.005, 9.945), A̅ given t̅ᶜᵣ Weibull with
+  hard-coded interpolants, and T̅ᵣ given A̅ LogNormal with μ and σ cubic in A̅ (current model:
+  Weibull, Gamma, InverseGaussian; see `DHGen_IO.jl`). The full file is in commit `0553b1c`:
+  `git show 0553b1c:src/DWGenerator.jl`. *(2026-12-10)*
 
 ## Data handling and edge cases
 
@@ -70,15 +78,22 @@ code. Review and correct as needed.
   names are ASCII (see `library/databases/var_naming`); code uses Unicode names.
 - **Table names in SQL are interpolated only from an allowlist**, since prepared statements
   cannot bind table names. One prepared INSERT per table, created outside the loops.
-  *(2026-12-09; `SQLiteQueries.jl`)*
+  *(2026-12-09; `SQLitePopulate.jl`)*
 - **Schema changes are not migrated: delete the database and regenerate it.**
+- **The database code is split into `SQLiteSchemas.jl` (`init_*_db`), `SQLitePopulate.jl`
+  (writers) and `SQLiteQuery.jl` (readers); `SQLiteQueries.jl` only includes the three.** — The
+  scripts keep their `include("func/SQLiteQueries.jl")` line. Before the switch the split files
+  were synced (7 missing functions added, 2 updated for the Qp/ν columns) and checked: all 58
+  functions byte-identical, and every `init_*_db` creates the same schema as before. Add new
+  database functions to the split files, not to `SQLiteQueries.jl`. The pre-split file is in
+  commit `d947eb1`. *(2026-12-10)*
 
 ## Numerics
 
 - **`dispersion` solves ω² = gk·tanh(kd) by Newton's method from Eckart's approximation.** —
   The old fixed-point iteration failed to converge for long periods and gave NaN for T = Inf.
-  T = Inf now returns λ = Inf. *(2026-12-09; `wave_theory.jl`; the copies in
-  `DHGFunctions.jl` and `DWGenerator.jl` use the same Newton scheme)*
+  T = Inf now returns λ = Inf. *(2026-12-09; `wave_theory.jl`; the copy in
+  `DHGFunctions.jl` uses the same Newton scheme)*
 - **Welch PSD variance-spectrum scaling accounts for zero padding** (`L/Nfft` factor).
   *(2026-12-09; `spectral_analysis` in `signal_processing.jl`)*
 

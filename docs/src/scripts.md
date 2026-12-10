@@ -8,7 +8,7 @@ Paths use the pattern `library/SE/<case>/<d>/<run>/…`, where `<d>` is the dept
 !!! note "Two generations of scripts"
     Files ending in `_V02`, and the `Batch*` scripts, read and write SQLite databases. Their
     older counterparts (`ERGEEs.jl`, `ReEvent.jl`, `StatsERGEEs.jl`, `HyperGroup.jl`,
-    `PostOpenFast.jl`, `DWGenerator.jl`) pass plain-text files between stages. Some text files
+    `PostOpenFast.jl`) pass plain-text files between stages. Some text files
     are still read by the database route (e.g. `MaxFair_tinsts_1ptile`, `event_lin`).
 
 ## Typical run order
@@ -37,7 +37,7 @@ As far as the code shows it; the data passed from one step to the next is in par
 15. `PostDHGs.jl` or `PostDHGsSimple.jl` (validation figures).
 
 Outside the main chain: the V01 text-file route (`StatsERGEEs.jl`, `HyperGroup.jl`,
-`ReEvent*.jl`, `ERGEEs.jl`, `DWGenerator.jl`), the experimental-data scripts, and the OW3D
+`ReEvent*.jl`, `ERGEEs.jl`), the experimental-data scripts, and the OW3D
 re-simulation loop (`EventRecreat` → `EventCorrect`, `HGRecreate` → `HGCorrect`), run by hand
 with `correct` = 0, 1, 2, …
 
@@ -258,11 +258,6 @@ with `correct` = 0, 1, 2, …
   Gaussian envelopes, joint-pdf heat maps and database helpers. See the
   [function reference](api/DHGFunctions.md).
 - **Notes:** Has its own copies of `dispersion` and the JONSWAP functions.
-
-### `DWGenerator.jl`
-- **Purpose:** Earlier stand-alone design-wave generator with its own copies of the functions
-  and hard-coded fits; builds one hyper-group for `Hₛⱼ, Tₚⱼ`.
-- **Notes:** Legacy; replaced by `DHGenerator.jl`.
 
 ### `PostOpenFastSimple.jl`
 - **Purpose:** Module that post-processes OpenFAST responses to a set of wave trains:
