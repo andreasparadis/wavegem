@@ -1,0 +1,541 @@
+## init_reevent_db
+CREATE TABLE GEE_1p_norm_pars (
+    run_id INTEGER,
+    evID INTEGER,
+    glb_evID INTEGER,
+    n INTEGER,
+    t_c REAL,
+    t_c_r REAL,
+    t_c_e REAL,
+    T REAL,
+    T_r REAL,
+    T_e REAL,
+    A REAL,
+    Om_n REAL,
+    phi_n REAL,
+    PRIMARY KEY (glb_evID, n)
+)
+CREATE TABLE GEE_2p_norm_pars (
+    run_id INTEGER,
+    evID INTEGER,
+    glb_evID INTEGER,
+    n INTEGER,
+    t_c REAL,
+    t_c_r REAL,
+    t_c_e REAL,
+    T REAL,
+    T_r REAL,
+    T_e REAL,
+    A REAL,
+    Om_n REAL,
+    phi_n REAL,
+    PRIMARY KEY (glb_evID, n)
+)
+CREATE TABLE GEE_norm_pars (
+    run_id INTEGER,
+    evID INTEGER,
+    glb_evID INTEGER,
+    n INTEGER,
+    t_c REAL,
+    t_c_r REAL,
+    t_c_e REAL,
+    T REAL,
+    T_r REAL,
+    T_e REAL,
+    A REAL,
+    Om_n REAL,
+    phi_n REAL,
+    PRIMARY KEY (glb_evID, n)
+)
+CREATE TABLE MaxFair_99th (
+    run_id INTEGER,
+    evID INTEGER,
+    glb_evID INTEGER PRIMARY KEY,
+    Hs_run REAL,
+    Tp_run REAL,
+    eps_ss REAL,
+    t REAL,
+    F REAL
+)
+CREATE TABLE event_pars (
+    run_id INTEGER,
+    evID INTEGER,
+    glb_evID INTEGER PRIMARY KEY,
+    DelT_norm REAL,
+    N_gee_norm REAL,
+    N_gee_1p_norm REAL,
+    Om REAL,
+    phi_tld REAL,
+    maxA REAL,
+    Hs_norm REAL,
+    Tp_norm REAL,
+    T2m_norm REAL
+)
+CREATE TABLE peak_interv_1p (
+    run_id INTEGER,
+    evID INTEGER,
+    glb_evID INTEGER,
+    n INTEGER,
+    Delta_t_c REAL,
+    Delta_t_c_r REAL,
+    Delta_t_c_e REAL,
+    PRIMARY KEY (glb_evID, n)
+)
+CREATE TABLE peak_interv_2p (
+    run_id INTEGER,
+    evID INTEGER,
+    glb_evID INTEGER,
+    n INTEGER,
+    Delta_t_c REAL,
+    Delta_t_c_r REAL,
+    Delta_t_c_e REAL,
+    PRIMARY KEY (glb_evID, n)
+)
+CREATE TABLE peak_intervals (
+    run_id INTEGER,
+    evID INTEGER,
+    glb_evID INTEGER,
+    n INTEGER,
+    Delta_t_c REAL,
+    Delta_t_c_r REAL,
+    Delta_t_c_e REAL,
+    PRIMARY KEY (glb_evID, n)
+)
+CREATE TABLE recon_stats (
+    run_id INTEGER,
+    evID INTEGER,
+    glb_evID INTEGER PRIMARY KEY,
+    u_NMSE REAL,
+    t_NMSE REAL,
+    t_CCR REAL,
+    t_CS REAL,
+    s_NMSE REAL,
+    s_CCR REAL,
+    s_CS REAL
+)
+CREATE TABLE recon_stats_1p (
+    run_id INTEGER,
+    evID INTEGER,
+    glb_evID INTEGER PRIMARY KEY,
+    u_NMSE REAL,
+    t_NMSE REAL,
+    t_CCR REAL,
+    t_CS REAL,
+    s_NMSE REAL,
+    s_CCR REAL,
+    s_CS REAL
+)
+missing
+missing
+missing
+missing
+missing
+missing
+## init_ofastresp_db
+CREATE TABLE dhg_lin_resp (
+    case_id TEXT,
+    dhg_id INTEGER,
+    Fi_nrm REAL,
+    Hmax_nrm REAL,
+    H13_nrm REAL,
+    Tp_nrm REAL,
+    ess_nrm REAL,
+    E_nrm REAL,
+    Smax_nrm REAL,
+    Cs_nrm REAL,
+    Fi_ref REAL,
+    Hs_ref REAL,
+    Tp_ref REAL,
+    E_NW REAL,
+    Smax_NW REAL,
+    Cs_NW REAL,
+    PRIMARY KEY (case_id, dhg_id)
+)
+CREATE TABLE dhg_nln_resp (
+    case_id TEXT,
+    dhg_id INTEGER,
+    Fi_nrm REAL,
+    Hmax_nrm REAL,
+    H13_nrm REAL,
+    Tp_nrm REAL,
+    ess_nrm REAL,
+    E_nrm REAL,
+    Smax_nrm REAL,
+    Cs_nrm REAL,
+    Fi_ref REAL,
+    Hs_ref REAL,
+    Tp_ref REAL,
+    E_NW REAL,
+    Smax_NW REAL,
+    Cs_NW REAL,
+    PRIMARY KEY (case_id, dhg_id)
+)
+CREATE TABLE ext_resp_stats (
+    CET TEXT PRIMARY KEY,
+    Nr INTEGER,
+    Lr REAL,
+    Np_thr INTEGER,
+    Np_99th INTEGER,
+    Ncwe INTEGER,
+    r0 REAL,
+    P99th REAL,
+    Ccwe REAL,
+    rcwe REAL
+)
+CREATE TABLE fairten_extremes (
+    run_id INTEGER NOT NULL,
+    cwe_id INTEGER NOT NULL,
+    t REAL,
+    F REAL,
+    PRIMARY KEY (run_id, cwe_id)
+)
+CREATE TABLE inp_sea_state (
+    source TEXT PRIMARY KEY,
+    Hs REAL,
+    Hm0 REAL,
+    H13 REAL,
+    Tp REAL,
+    gamma REAL,
+    eps_ss REAL,
+    Esp REAL,
+    Qp REAL,
+    nu REAL
+)
+CREATE TABLE peak_exp_dist (
+    case_id TEXT,
+    run_id INTEGER,
+    lambda REAL,
+    median REAL,
+    var REAL,
+    F1p_norm REAL,
+    RefVar REAL,
+    PRIMARY KEY (case_id, run_id)
+)
+CREATE TABLE proc_stats (
+    case_id TEXT PRIMARY KEY,
+    Hs_50th REAL,
+    Tp_50th REAL,
+    eps_ss_50th REAL,
+    F1p_50th REAL,
+    TotNoEv INTEGER
+)
+CREATE TABLE resp_stats (
+    case_id TEXT,
+    run_id INTEGER,
+    RespVar TEXT,
+    mean REAL,
+    std REAL,
+    median REAL,
+    rms REAL,
+    skew REAL,
+    kurt REAL,
+    maxval REAL,
+    PRIMARY KEY (case_id, run_id, RespVar)
+)
+missing
+missing
+missing
+missing
+missing
+missing
+missing
+missing
+missing
+CREATE TABLE thres_peaks_dist (
+    CET TEXT,
+    source TEXT,
+    Q99th_thr REAL,
+    Qout_thr REAL,
+    Q2_thr REAL,
+    var_thr REAL,
+    threshold REAL,
+    init_ref REAL,
+    par1 REAL,
+    par2 REAL,
+    par3 REAL,
+    NMSE REAL,
+    AIC REAL,
+    PRIMARY KEY (CET, source)
+)
+## init_cwes_db
+CREATE TABLE params_lin (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    Hmax REAL NOT NULL,
+    H13 REAL NOT NULL,
+    GF_siweh REAL NOT NULL,
+    E_siweh REAL NOT NULL,
+    dT_ev REAL NOT NULL,
+    dt_crest REAL NOT NULL,
+    E_nrm REAL NOT NULL,
+    Smax_nrm REAL NOT NULL,
+    Hs_ref REAL NOT NULL,
+    Tp_ref REAL NOT NULL,
+    E_JS REAL NOT NULL,
+    Smax_JS REAL NOT NULL,
+    N_high INTEGER NOT NULL,
+    N_runs INTEGER NOT NULL,
+    j_max INTEGER NOT NULL,
+    PRIMARY KEY (run_id, local_id)
+)
+CREATE TABLE params_nln (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    Hmax REAL NOT NULL,
+    H13 REAL NOT NULL,
+    GF_siweh REAL NOT NULL,
+    E_siweh REAL NOT NULL,
+    dT_ev REAL NOT NULL,
+    dt_crest REAL NOT NULL,
+    E_nrm REAL NOT NULL,
+    Smax_nrm REAL NOT NULL,
+    Hs_ref REAL NOT NULL,
+    Tp_ref REAL NOT NULL,
+    E_JS REAL NOT NULL,
+    Smax_JS REAL NOT NULL,
+    N_high INTEGER NOT NULL,
+    N_runs INTEGER NOT NULL,
+    j_max INTEGER NOT NULL,
+    PRIMARY KEY (run_id, local_id)
+)
+CREATE TABLE skipped (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    time BLOB NOT NULL,
+    nln BLOB NOT NULL,
+    lin BLOB NOT NULL,
+    minus_2nd BLOB NOT NULL,
+    plus_2nd BLOB NOT NULL,
+    third BLOB NOT NULL,
+    PRIMARY KEY (run_id, local_id)
+)
+missing
+missing
+missing
+missing
+CREATE TABLE time_histories (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    time BLOB NOT NULL,
+    nln BLOB NOT NULL,
+    lin BLOB NOT NULL,
+    minus_2nd BLOB NOT NULL,
+    plus_2nd BLOB NOT NULL,
+    third BLOB NOT NULL,
+    PRIMARY KEY (run_id, local_id)
+)
+## init_clean_db
+CREATE TABLE CWE_clean (
+    glb_evID INTEGER PRIMARY KEY,
+    Om REAL,
+    phi_tld REAL,
+    DTev REAL,
+    N REAL,
+    max_A REAL
+)
+CREATE TABLE Dt_clean (
+    glb_evID INTEGER,
+    id INTEGER,
+    Dtc REAL,
+    Dtcd REAL,
+    Dtce REAL,
+    PRIMARY KEY (glb_evID, id)
+)
+CREATE TABLE Fmoor_clean (
+    glb_evID INTEGER PRIMARY KEY,
+    Fi_norm REAL
+)
+CREATE TABLE GEE_clean (
+    glb_n INTEGER PRIMARY KEY,
+    A REAL,
+    T REAL,
+    Td REAL,
+    Te REAL,
+    tc REAL,
+    tcr REAL,
+    tce REAL,
+    Om_n REAL,
+    phi_n REAL
+)
+CREATE TABLE samples (
+    variable TEXT PRIMARY KEY,
+    mean REAL,
+    std REAL,
+    median REAL,
+    IQR REAL,
+    skew REAL,
+    kurt REAL
+)
+missing
+missing
+## init_allclean_db
+CREATE TABLE CWE_clean (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    Om REAL,
+    phi_tld REAL,
+    DTev REAL,
+    N REAL,
+    max_A REAL
+)
+CREATE TABLE Dt_clean (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    Dtc REAL,
+    Dtcd REAL,
+    Dtce REAL
+)
+CREATE TABLE Fmoor_clean (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    Fi_norm REAL
+)
+CREATE TABLE GEE_clean (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    A REAL,
+    T REAL,
+    Td REAL,
+    Te REAL,
+    tc REAL,
+    tcr REAL,
+    tce REAL,
+    Om_n REAL,
+    phi_n REAL
+)
+CREATE TABLE samples (
+    variable TEXT PRIMARY KEY,
+    mean REAL,
+    std REAL,
+    median REAL,
+    IQR REAL,
+    skew REAL,
+    kurt REAL
+)
+missing
+CREATE TABLE sqlite_sequence(name,seq)
+## init_ergees_stats_db
+CREATE TABLE Fmoor_quants (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    Fi_norm_th REAL,
+    Qth REAL,
+    Fi_norm_emp REAL,
+    Qemp REAL
+)
+CREATE TABLE GEV_Distros (
+    variable TEXT PRIMARY KEY,
+    xi REAL,
+    sigma REAL,
+    mu REAL,
+    p99th REAL,
+    NMSE REAL,
+    AIC REAL,
+    BIC REAL,
+    KS_stat REAL
+)
+CREATE TABLE TDist (
+    variable TEXT PRIMARY KEY,
+    mu REAL,
+    sigma REAL,
+    v REAL,
+    NMSE REAL,
+    AIC REAL,
+    BIC REAL,
+    KS_stat REAL
+)
+CREATE TABLE distributions (
+    variable TEXT PRIMARY KEY,
+    distribution TEXT,
+    par1 REAL,
+    par2 REAL,
+    mean REAL,
+    var_sqrt REAL,
+    median REAL,
+    mode REAL,
+    skew REAL,
+    kurt REAL,
+    NMSE REAL,
+    AIC REAL,
+    BIC REAL,
+    KS_stat REAL
+)
+missing
+missing
+missing
+CREATE TABLE sqlite_sequence(name,seq)
+## init_dhgs_post_db
+CREATE TABLE E1_power_law (
+    case_no INTEGER,    
+    case_id TEXT,
+    a REAL,
+    b REAL,
+    E1_norm_99th REAL,
+    Fi_norm_99th REAL,
+    gt_E1_99th INTEGER,
+    false_pos INTEGER,
+    false_neg INTEGER,
+    gt_F99th_long INTEGER,
+    PRIMARY KEY (case_no, case_id)
+)
+CREATE TABLE GEV_DHGs_Fi_norm (
+    case_no INTEGER,    
+    case_id TEXT,
+    xi REAL,
+    sigma REAL,
+    mu REAL,
+    Q2 REAL,
+    Q1st REAL,
+    Q99th REAL,
+    NMSE REAL,
+    AIC REAL,
+    BIC REAL,
+    KS_stat REAL,
+    PRIMARY KEY (case_no, case_id)
+)
+CREATE TABLE GEV_long_Fi_norm (
+    case_no INTEGER,    
+    case_id TEXT,
+    xi REAL,
+    sigma REAL,
+    mu REAL,
+    Q2 REAL,
+    Q1st REAL,
+    Q99th REAL,
+    NMSE REAL,
+    AIC REAL,
+    BIC REAL,
+    KS_stat REAL,
+    PRIMARY KEY (case_no, case_id)
+)
+CREATE TABLE NewWave (
+    case_no INTEGER,    
+    case_id TEXT,
+    Hrem REAL,
+    Nwaves INTEGER,
+    Hmax_norm REAL,
+    H13_norm REAL,
+    Smax REAL,
+    Fi_norm REAL,
+    PRIMARY KEY (case_no, case_id)
+)
+CREATE TABLE breaking (
+    case_no INTEGER,    
+    case_id TEXT,
+    SB_Smax INTEGER,
+    PB_Smax INTEGER,
+    SB_wdot INTEGER,
+    PB_wdot INTEGER,
+    PRIMARY KEY (case_no, case_id)
+)
+CREATE TABLE long_stats (
+    case_no INTEGER,    
+    case_id TEXT,
+    Hs REAL,
+    Tp REAL,
+    ess REAL,
+    Fi_norm_99th REAL,
+    Fi_ref REAL,
+    PRIMARY KEY (case_no, case_id)
+)
+missing
+missing
+missing
+missing
+missing
+missing

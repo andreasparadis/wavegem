@@ -308,8 +308,9 @@ end
 """
     write_ow3d_inp(path, wavein, Ldom, dx, Nz, tₑ, Nₜ, max_kd, λ⁺)
 
-Write `OceanWave3D.inp` in `path` for a JONSWAP sea state (wave type 2) driven by the wave
-file `wavein`, and return its 23 lines as tuples.
+Write `OceanWave3D.inp` in `path` for linear irregular waves (`IncWaveType = 2`) whose incident
+wave is read from the file `wavein` (wave type id 2; the JONSWAP Hₛ and Tₚ on that line are for
+reference), and return its 23 lines as tuples.
 
 The sea-state and domain parameters (ρ, g, Ldom, d, Hₛ, Tₚ) are taken from
 `WAVEGEM.GlobInp0`, so the `Ldom` argument is overridden. Settings written:
@@ -318,7 +319,7 @@ The sea-state and domain parameters (ρ, g, Ldom, d, Hₛ, Tₚ) are taken from
   at the last time step;
 - relaxation zones of length λ⁺/2 (λ⁺ rounded to 10 m): wave generation at the start of the
   domain, absorption at the end;
-- linear model, Savitzky–Golay filtering, no pressure damping, Cartesian coordinates.
+- fully nonlinear model (`LinearONOFF = 1`), Savitzky–Golay filtering, no pressure damping, Cartesian coordinates.
 """
 function write_ow3d_inp(path, wavein, Ldom, dx, Nz, tₑ, Nₜ, max_kd, λ⁺)
     ρ, g, Ldom, d, Hₛ, Tₚ, γ, fcut = WAVEGEM.GlobInp0

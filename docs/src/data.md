@@ -54,8 +54,8 @@ letter for Hₛ (A = 1 m, B = 2 m, … L = 12 m). Non-integer values give names 
 | LEH | 8 | 12 |
 
 Further cases (e.g. `LGJ`: Hₛ = 10 m, Tₚ = 14 s; `LIL`: Hₛ = 12 m, Tₚ = 16 s) also have 200 m depth
-runs (`d200m`). The older notation in `library/FF_notation` (see [Library notes](library_notes.md)) uses
-different letter tables; `js_case` is the one the code follows.
+runs (`d200m`). `library/README.md` (see [Library notes](library_notes.md)) describes the same rule, the
+folder levels and the OW3D files.
 
 ## Databases
 

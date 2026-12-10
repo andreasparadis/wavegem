@@ -1,0 +1,226 @@
+# Database layer: src/func/SQLiteQueries.jl (SQLiteSchemas, SQLitePopulate, SQLiteQuery).
+module TestDatabase
+
+using Test, SQLite, DataFrames
+
+include(joinpath(@__DIR__, "..", "src", "func", "SQLiteQueries.jl"))
+
+const INITS = [init_reevent_db, init_ofastresp_db, init_cwes_db, init_clean_db,
+               init_allclean_db, init_ergees_stats_db, init_dhgs_post_db]
+const SNAPSHOT = joinpath(@__DIR__, "data", "schemas.txt")
+
+# Create a fresh database with `init` in `dir` and return its path
+function fresh(dir, init)
+    p = joinpath(dir, string(nameof(init)) * ".db")
+    isfile(p) && rm(p)
+    r = init(p)
+    r isa SQLite.DB && close(r)
+    return p
+end
+
+query(p, sql) = (db = SQLite.DB(p); df = DBInterface.execute(db, sql) |> DataFrame; close(db); df)
+nrows(p, table) = query(p, "SELECT COUNT(*) AS n FROM $table").n[1]
+
+function schema_text(dir)
+    io = IOBuffer()
+    for init in INITS
+        p = fresh(dir, init)
+        println(io, "## ", nameof(init))
+        for row in eachrow(query(p, "SELECT name, sql FROM sqlite_master ORDER BY name"))
+            println(io, row.sql)
+        end
+    end
+    return String(take!(io))
+end
+
+@testset "database" begin
+mktempdir() do dir
+
+    @testset "schemas match the snapshot" begin
+        current = schema_text(dir)
+        if get(ENV, "WAVEGEM_UPDATE_SNAPSHOTS", "0") == "1" || !isfile(SNAPSHOT)
+            mkpath(dirname(SNAPSHOT))
+            write(SNAPSHOT, current)
+            @info "Schema snapshot written to $SNAPSHOT"
+        end
+        @test current == read(SNAPSHOT, String)
+    end
+
+    @testset "init_*_db keeps existing rows" begin
+        p = fresh(dir, init_ergees_stats_db)
+        add_TDist(p, ("Om", 1.0, 0.5, 3.0, 0.0, 0.0, 0.0, 0.0))
+        init_ergees_stats_db(p)
+        @test nrows(p, "TDist") == 1
+    end
+
+    @testset "ReEvent: writers and readers" begin
+        p = fresh(dir, init_reevent_db)
+        # Event 1: three 1st-pass GEEs; the dominant one (n = 1) is in the middle in time.
+        # Columns: t_c, t_c_r, t_c_e, T, T_r, T_e, A, Om_n, phi_n
+        G1 = [0.0 0.0 0 2 2.0 0 1.0 1 0;
+              -1.0 -1.0 0 1 1.0 0 0.5 1 0;
+              2.0 2.0 0 4 4.0 0 0.25 1 0]
+        G2 = [0.0 0.0 0 1 1.0 0 1.0 1 0]
+        add_gee_norm_pars(p, "GEE_1p_norm_pars", 1, 1, 1, G1)
+        add_gee_norm_pars(p, "GEE_1p_norm_pars", 1, 2, 2, G2)
+        add_gee_norm_pars(p, "GEE_norm_pars", 1, 1, 1, G1)
+        add_gee_norm_pars(p, "GEE_2p_norm_pars", 1, 1, 1, G2)
+        add_peak_intervals(p, "peak_interv_1p", 1, 1, 1, [1.0 1.0 0; 2.0 2.0 0])
+        for e in 1:2
+            add_ev_pars(p, 1, e, e, collect(1.0:9) .+ e)
+            add_maxfair_99th(p, 1, e, e, [5.0, 8.0, 0.05, 10.0 * e, 100.0 * e])
+            add_recon_stats(p, "recon_stats", 1, e, e, fill(0.1 * e, 7))
+        end
+
+        t_c, = read_gee_norm_pars(p, "GEE_1p_norm_pars")
+        @test t_c == [0.0, -1.0, 2.0, 0.0]          # ordered by event, then GEE number
+        @test read_event_pars(p)[1] == [2.0, 3.0]
+        @test read_max_fair_99th(p)[5] == [100.0, 200.0]
+        @test read_recon_stats(p, "recon_stats")[1] == [0.1, 0.2]
+        @test read_peak_intervals(p, "peak_interv_1p")[2] == [1.0, 2.0]
+
+        stats = read_reeventdb_stats(p)
+        @test stats[1:5] == (1, 2, 3, 4, 1)          # runs, events, GEEs (all, 1p, 2p)
+        @test stats[6] == [2]                        # events per run
+        @test stats[8] == [3, 1]                     # 1st-pass GEEs per event
+
+        # Ratios of consecutive widths and amplitudes (next over previous), per interval
+        R = calculate_ratios(p)
+        @test size(R) == (2, 4)
+        @test R[:, 3] ≈ [0.5, 4.0]
+        @test R[:, 4] ≈ [0.5, 0.5]
+        # Interval between the dominant GEE and the one just before it in time
+        @test extract_preceding_intervals(p) == [1.0]
+        @test extract_preceding_intervals(joinpath(dir, "missing.db")) == Float64[]
+        @test read_tcr_dom(p) == [0.0, 0.0]
+
+        # Writing the same keys again replaces rows
+        add_recon_stats(p, "recon_stats", 1, 1, 1, fill(0.9, 7))
+        @test nrows(p, "recon_stats") == 2
+    end
+
+    @testset "OFastResp: writers and readers" begin
+        p = fresh(dir, init_ofastresp_db)
+        src = ("JONSWAP", "nln", "W1E", "lin")
+        add_inp_sea_state(p, src, fill(5.0, 4), [5.0, 5.1, 5.05, 4.8], fill(4.9, 4),
+                          8.0, 3.3, 8.1, 3.0, fill(0.05, 4), fill(1.56, 4),
+                          [3.3, 2.1, 2.2, 2.0], [0.40, 0.45, 0.44, 0.43])
+        @test read_sea_state(p, "lin") == (4.8, 8.1, 3.0)        # fitted Tp and γ
+        @test read_sea_state(p, "JONSWAP") == (5.0, 8.0, 3.3)    # nominal Tp and γ
+        @test_throws ErrorException read_sea_state(p, "none")
+        @test query(p, "SELECT Qp, nu FROM inp_sea_state WHERE source = 'nln'") |> Matrix == [2.1 0.45]
+
+        db = SQLite.DB(p)
+        add_fairten_extremes(db, 3, [10.0, 20.0], [1.5, 2.5])
+        add_fairten_extremes(db, 3, [10.0, 20.0], [1.5, 2.6])   # same keys: replaced
+        @test add_fairten_extremes(db, 4, Float64[], Float64[]) === nothing
+        @test_throws DimensionMismatch add_fairten_extremes(db, 5, [1.0], [1.0, 2.0])
+        close(db)
+        ext = read_extremes(p, 3, "fairten_extremes")
+        @test ext.cwe_id == [1, 2] && ext.F == [1.5, 2.6]
+
+        add_dhg_resp(p, "dhg_nln_resp", "LAE", ntuple(_ -> [1.0, 2.0, 3.0], 8), (1.0, 2, 3, 4, 5, 6))
+        r = query(p, "SELECT dhg_id, Fi_nrm, Cs_NW FROM dhg_nln_resp ORDER BY dhg_id")
+        @test r.dhg_id == [1, 2, 3] && r.Fi_nrm == [1.0, 2.0, 3.0] && all(r.Cs_NW .== 6.0)
+        @test_throws ErrorException add_dhg_resp(p, "other", "LAE", ntuple(_ -> [1.0], 8), ntuple(_ -> 1.0, 6))
+
+        @test_throws ArgumentError add_thres_peaks_dist(p, ("1", "nln", 1.0))
+
+        add_respstats(p, "LAE", 1, (["FAIRTEN2", "Surge"], [1.0 2 3 4 5 6 7; 9 9 9 9 9 9 9]))
+        add_respstats(p, "LAE", 2, (["FAIRTEN2"], [1.0 2 3 7 5 6 7]))
+        @test read_fairten2_rms(p) == [4.0, 7.0]
+
+        # Known issue: init_ofastresp_db does not close its connection (returns a query)
+        @test_broken init_ofastresp_db(joinpath(dir, "open.db")) === nothing
+    end
+
+    @testset "CWEs: time histories and parameters" begin
+        p = fresh(dir, init_cwes_db)
+        db = SQLite.DB(p)
+        t = collect(0:0.5:2.0)
+        stmt = lin_elev_stmt(db, "time_histories")
+        add_lin_elev!(stmt, 1, 7, t, sin.(t), 2 .* t, t, t, t)
+        # Time histories are stored as raw Float64 bytes and read back exactly
+        sel = SQLite.Stmt(db, "SELECT time, lin AS elev FROM time_histories WHERE run_id = ? AND local_id = ?")
+        tt, e = read_lin_elev(sel, 1, 7)
+        @test tt == t && e == 2 .* t
+        @test_throws KeyError read_lin_elev(sel, 1, 8)
+        @test_throws DimensionMismatch add_lin_elev!(stmt, 1, 9, t, t[1:2], t, t, t, t)
+
+        norm_out = (0, 0, 0, 1.23456, 0.98765, 0, 0)
+        JS_out = (5.0, 8.0, 0, 1.5, 0.2, 0, 0, 0)
+        add_cwe_params!(db, "params_lin", 1, 7, 10.12345, 6.0, 1.1, 2.2, 30.0, -1.0, norm_out, JS_out, (5, 2, 3))
+        @test_throws ErrorException add_cwe_params!(db, "other", 1, 7, 1, 1, 1, 1, 1, 1, norm_out, JS_out, (1, 1, 1))
+        close(db)
+        r = query(p, "SELECT Hmax, E_nrm, Smax_nrm, N_high FROM params_lin")
+        @test (r.Hmax[1], r.E_nrm[1], r.Smax_nrm[1], r.N_high[1]) == (10.123, 1.235, 0.988, 5)  # rounded to 3 digits
+
+        # Known issue: ERGEEs_V02 and read_lin_elev expect a `lin_elev` table with an `elev`
+        # column, which the CWEs schema does not have
+        db = SQLite.DB(p)
+        @test_broken (SQLite.Stmt(db, "SELECT time, elev FROM lin_elev WHERE run_id = ? AND local_id = ?"); true)
+        close(db)
+    end
+
+    @testset "CleanData: per case and combined" begin
+        c = fresh(dir, init_clean_db)
+        add_gee_clean(c, ([1, 2], [1.0 2 3 4 5 6 7 8 9; 11 12 13 14 15 16 17 18 19]))
+        add_cwe_clean(c, ([10, 11], [1.0 2 3 4 5; 6 7 8 9 10]))
+        add_dt_clean(c, ([10, 10, 11], [1.0 2 3; 4 5 6; 7 8 9]))
+        add_fmoor_clean(c, ([10, 11], [0.5, 0.7]))
+        add_samples(c, (["A"], [1.0 2 3 4 5 6]))
+        @test query(c, "SELECT glb_evID, id FROM Dt_clean ORDER BY glb_evID, id") |> Matrix == [10 1; 10 2; 11 1]
+        # GEE columns are stored in the order A, T, Td, Te, tc, tcr, tce, Om_n, phi_n
+        gee, cwe, dt, F = read_clean_dbs(c)
+        @test gee[1, :] == 1.0:9.0 && size(cwe) == (2, 5) && size(dt) == (3, 3) && F == [0.5, 0.7]
+
+        a = fresh(dir, init_allclean_db)
+        combine_clean_dbs(c, a)
+        all_gee, all_cwe, all_dt, all_F = read_combined_clean_db(a)
+        @test all_gee == gee && all_cwe == cwe && all_dt == dt && all_F == F
+
+        # Known issue: combining again appends a second copy
+        combine_clean_dbs(c, a)
+        @test_broken nrows(a, "Fmoor_clean") == 2
+    end
+
+    @testset "ERGEEsStats: fits and quantiles" begin
+        p = fresh(dir, init_ergees_stats_db)
+        add_distributions(p, (["A", "T"], ["Weibull", "Gamma"], [1.0 2 NaN 0 0 0 0 0 0 0 0 0; 3 4 0 0 0 0 0 0 0 0 0 0]))
+        d = read_distributions(p)
+        @test d["A"].distribution == "Weibull" && d["A"].par2 == 2.0 && isnan(d["A"].mean)  # NULL → NaN
+        add_TDist(p, ("Om", 1.0, 0.5, 3.0, 0.0, 0.0, 0.0, 0.0))
+        @test read_TDist(p) == Dict("Om" => (1.0, 0.5, 3.0))
+        add_gev_distr(p, ("Fi_norm", 0.1, 0.2, 0.3, 0.4, 0.0, 0.0, 0.0, 0.0))
+        name, pars = read_GEV_distros(p)
+        @test name == "Fi_norm" && pars == [0.1 0.2 0.3]
+        # Shorter vectors are padded with NULL and the padding dropped on reading
+        add_gev_quantiles(p, ([1.0, 2.0], [0.5, 0.1], [1.0], [0.4]))
+        @test read_fmoor_quants(p) == ([1.0, 2.0], [0.5, 0.1], [1.0], [0.4])
+
+        # Known issue: a second call appends instead of replacing
+        add_gev_quantiles(p, ([1.0, 2.0], [0.5, 0.1], [1.0], [0.4]))
+        @test_broken nrows(p, "Fmoor_quants") == 2
+        # Known issue: with two fits, the name is the first row's but the parameters are all rows'
+        add_gev_distr(p, ("Other", 9.0, 9.0, 9.0, 0.4, 0.0, 0.0, 0.0, 0.0))
+        name, pars = read_GEV_distros(p)
+        @test_broken length(name) == size(pars, 1)
+    end
+
+    @testset "DHGs_post: per-case rows" begin
+        p = fresh(dir, init_dhgs_post_db)
+        add_GEV_pars(p, "GEV_DHGs_Fi_norm", (1, "LAE"), ((0.1, 0.2, 0.3), (1.0, 2.0, 3.0), (0.0, 1.0, 2.0, 0.1)))
+        add_GEV_pars(p, "GEV_DHGs_Fi_norm", (1, "LAE"), ((0.5, 0.2, 0.3), (1.0, 2.0, 3.0), (0.0, 1.0, 2.0, 0.1)))
+        @test query(p, "SELECT xi FROM GEV_DHGs_Fi_norm").xi == [0.5]       # replaced
+        @test_throws ErrorException add_GEV_pars(p, "other", (1, "LAE"), ((0.1, 0.2, 0.3), (1.0, 2.0, 3.0), (0.0, 1.0, 2.0, 0.1)))
+        add_E1_power_law(p, (1, "LAE"), 1.0, 2.0, 3.0, 4.0, 5, 6, 7, 8)
+        add_breaking(p, (1, "LAE"), 1, 2, 3, 4)
+        add_NewWave(p, (1, "LAE"), 10.0, 1000, 1.0, 0.5, 0.2, 0.9)
+        add_long_stats(p, (1, "LAE"), 5.0, 8.0, 0.05, 1.2, 1000.0)
+        @test all(nrows(p, t) == 1 for t in ("E1_power_law", "breaking", "NewWave", "long_stats"))
+    end
+
+end
+end
+
+end # module

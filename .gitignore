@@ -1,7 +1,8 @@
-# library: track only the SQLite databases and code/input files under library/SE,
-# ignore everything else
+# library: track only library/README.md and the SQLite databases and code/input files under
+# library/SE; ignore everything else
 # (directories under SE must stay un-ignored so git can reach the files inside them)
 /library/*
+!/library/README.md
 !/library/SE/
 /library/SE/**
 !/library/SE/**/
@@ -18,6 +19,9 @@
 *.db-journal
 *.db-wal
 *.db-shm
+
+# Exploratory scripts (formerly in test/), kept locally only
+/sandbox/
 
 # Editor settings
 .vscode/

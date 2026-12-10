@@ -51,8 +51,18 @@ functions up to date while you edit it.
 
 ## Tests
 
-`test/` holds **standalone exploratory scripts**, not a test suite: there is no `runtests.jl`
-and no CI. Check a change by running the script that uses it.
+Run the test suite from the repository root:
+
+```bash
+julia --project=. test/runtests.jl
+```
+
+It takes about 30 s and needs no simulation data: it uses synthetic input and temporary
+databases. It covers the database layer (all schemas, writers and readers), case names, time
+limits, the JONSWAP spectrum, dispersion, focused groups and NewWave, the Gaussian envelope
+regression and the differentiation and integration helpers. Known bugs listed in
+`docs/issues.md` are marked `@test_broken`. The former exploratory scripts are kept locally
+in `sandbox/`, which git ignores.
 
 ## Conventions
 

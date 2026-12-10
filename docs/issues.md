@@ -59,14 +59,14 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   every rerun appends another copy (reproduced: 3 rows → 6). `CleanDatasets.jl` (with `wtot`)
   and `StatsERGEEs_V02.jl` do not clear the tables first, so rerunning them duplicates the
   pooled data and the quantiles. *(2026-12-10)*
-- **`src/func/SQLiteQuery.jl:459` — `read_lin_elev`**, **`src/ERGEEs_V02.jl:72`** · Read columns `time, elev`
-  from a table `lin_elev`, which the current CWEs schema does not have (it stores `time`,
-  `nln`, `lin`, … in `time_histories`). `ERGEEs_V02.jl` fails on that query against a database
-  made by `Events.jl`. Works with `SELECT time, lin AS elev FROM time_histories …`.
-  *(2026-12-10)*
-
-## Inconsistencies
-
+- **`src/func/SQLiteQuery.jl:459` — `read_lin_elev`**, **`src/ERGEEs_V02.jl:72`** · **On the main route.** `ERGEEs_V02.jl:72` prepares
+  `SELECT time, elev FROM lin_elev …` on a `db` that is never defined, inside a module that does
+  not import `SQLite`, so it stops there with an `UndefVarError`; the statement is not used
+  afterwards (the event is still read from the `event_lin` text file). It looks like an unfinished
+  move to `CWEs_<case>.db`. The query also does not match the current schema: there is no
+  `lin_elev` table or `elev` column (`Events.jl` writes `time`, `nln`, `lin`, … to
+  `time_histories`), so `read_lin_elev` needs e.g. `SELECT time, lin AS elev FROM
+  time_histories …`. *(2026-12-10)*
 - **`src/func/wave_theory.jl:315` — `stokes_sum`** vs **`:218` — `wave_group`** · Phases use
   `t + tᶜ` in `stokes_sum` but `t − tᶜ` in `wave_group`, so `tᶜ` shifts them in opposite
   directions. *(2026-12-10)*
@@ -111,9 +111,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   and writing is done separately by `readdlm`/`writedlm`). `write_ow3d_inp` overrides its
   `Ldom` argument with `WAVEGEM.GlobInp0`; `write_ow3d_inp_alt` takes Hₛ, Tₚ, d, g, ρ from
   script globals. *(2026-12-10)*
-- **`library/FF_notation`** · Its case-letter tables (e.g. 2nd letter `E` = Tₚ 8 s, γ 5) do not
-  match `js_case` (`src/func/directories.jl:153`), which the code uses: 2nd letter Tₚ from
-  A = 8 s, 3rd letter Hₛ from A = 1 m. *(2026-12-10)*
 
 - **`src/DHGFunctions.jl:644` — `spec_pars_NW_norm`** · Uses the global palette `cb`. In the plot
   legend the NewWave energy `E` is absolute while the DHG values are normalised.
@@ -140,6 +137,11 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   first row only, but the parameters of every row (reproduced with two fits); correct only
   while `GEV_Distros` holds one fit. **`src/func/SQLiteQuery.jl:803` — `read_dhg_pars`** · Takes the
   number of GEEs per DHG from the first DHG and assumes it is the same for all. *(2026-12-10)*
+
+- **`src/func/text_process.jl:137` — `read_ow3d_inp`** · Its wave-type table (1 wave theory,
+  2 stream function, 3 JONSWAP, 4 PM, 5 wave file, 6 wavemaker) does not match OceanWave3D for
+  IncWaveType = 2: the OW3D logs of the SE runs show id 2 means "incident wave read from file",
+  so it prints "Stream Function" for every SE input. *(2026-12-10)*
 
 ## Unused arguments and values
 
@@ -201,3 +203,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 - **`src/CleanDatasets.jl:49`, `:304`** · Builds the case path as `<libpath>/<case>/0`,
   without the depth and FOWT folders of the current layout (`library/SE/LAE/0` does not
   exist), like `clear_case_databases`. *(2026-12-10)*
+- **`~/OW3D_Out/WAVEGEM/ReadKinematics.m`** · The step that turns the OW3D kinematics into
+  `postOW3D/<probe>/` files and `Decomposition/eta0`–`eta3` lives outside the repository, so it
+  is not versioned. *(2026-12-10)*

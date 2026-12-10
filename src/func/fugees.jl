@@ -28,7 +28,7 @@ end
     dGdL(t, a, tᶜ, T)
 
 For each Gaussian envelope gₙ = aₙ exp(−((t − tᶜₙ)/Tₙ)²), the vector
-−2 (t − tᶜₙ)²/Tₙ³ · gₙ(t), which is **minus** ∂gₙ/∂Tₙ. With this sign, `DTdGdL` gives the
+−2 (t − tᶜₙ)²/Tₙ³ · gₙ(t), which is **minus** ∂gₙ/∂Tₙ. With this sign, `dLdτ` gives the
 steepest-descent rate of the widths directly.
 
 Returns a vector of N vectors (one per envelope), each of the length of `t`.

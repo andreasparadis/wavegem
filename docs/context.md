@@ -18,17 +18,52 @@ probabilistic DHG generation.
   `signal_processing.jl`, `stat_process.jl`, `event_proc.jl`, `openfast.jl`, `SQLite*.jl`.
 - `Revise` is a dependency; prefer `includet` when iterating on helper files.
 
+## Main pipeline (database route)
+`BatchPostOFast` → `Events` → `BatchERGEEs` (runs `ERGEEs_V02` per CWE: Gaussian regression of
+the event envelope into GEEs) → `BatchReEvent` (takes the regression parameters and builds the
+reconstruction hyper-groups, ReFoGWs) → `CleanDatasets` → `StatsERGEEs_V02` → `DHGenerator`
+→ `PostOpenFastSimple`. OW3D and OpenFAST run outside Julia before and between these.
+Scripts outside this chain (V01 text-file route: `ERGEEs`, `ReEvent*`, `StatsERGEEs`,
+`HyperGroup`, `PostOpenFast`, …) are legacy: check `docs/src/scripts.md` before editing one.
+
+## Pitfalls
+- **Same function names, different files.** `fcsd_wg`, `recon`, `gauss_fun`, `dTdτ`, … are
+  defined in several of `fugees.jl`, `gausgress.jl`, `cosgress.jl` and `DHGFunctions.jl`, with
+  different return values; the file included last wins. `DHGFunctions.jl` also holds copies of
+  `src/func` functions, some of which have drifted. Check which file a script includes before
+  editing a helper.
+- **Hidden globals.** Many helpers read globals of the calling script (`g`, `d`, `Ldom`, `Hₛᴿ`,
+  `JP`, `cb`, `enrg_2nd`, …), so a helper's behaviour can depend on script state.
+- **Database layer.** `src/func/SQLiteQueries.jl` only includes `SQLiteSchemas.jl`
+  (`init_*_db`), `SQLitePopulate.jl` (writers) and `SQLiteQuery.jl` (readers); add new functions
+  to those. Tables keyed by an auto-increment `id` (combined `CleanDsets.db`, `Fmoor_quants`)
+  append duplicates on every rerun.
+- **Old folder layout.** Some scripts and helpers still build `<case>/0/…` paths without the
+  depth and FOWT folders (see `docs/issues.md`).
+
 ## Tests
-- `test/` holds **standalone exploratory scripts**, not a test suite (there is no `runtests.jl`
-  and no CI). Don't assume `] test` works. Verify changes by running the relevant script.
+- `test/` is the test suite: `julia --project=. test/runtests.jl` from the repo root (about
+  30 s, no simulation data needed; there is no `Pkg.test` setup and no CI). One file per area
+  (`test_database.jl`, `test_wave_theory.jl`, `test_regression.jl`,
+  `test_signal_processing.jl`), each loading its helpers into its own module.
+- Known bugs from `docs/issues.md` are `@test_broken`; when a fix makes one pass, the suite
+  reports "Unexpected Pass": turn it into `@test`. Add a test for each fixed issue.
+- `test/data/schemas.txt` is a snapshot of all database schemas; after an intended schema
+  change regenerate it with `WAVEGEM_UPDATE_SNAPSHOTS=1` and review the diff.
+- The old exploratory scripts are in `sandbox/` (git-ignored, local only).
 
 ## Data layout (`library/`)
-- Folder hierarchy: `library/<pdir>/<case>/<run_id>/<phi_id>/{postOW3D,postOFAST}` plus
-  `<run_id>/Decomposition/{Figures,events/<evid>}`. See `library/directory_tree`.
-- Case codes (e.g. `LAF`): naming explained in `library/FF_notation`.
+- Folder hierarchy: `library/SE/<case>/d<depth>m/<run>/<phi_id>/{postOW3D,postOFAST/<FOWT>}`
+  and `<run>/Decomposition/`. Run `0` is the case summary folder:
+  `<case>/d100m/0/<FOWT>/` holds `OFastResp_*.db`, `CWEs/` and `V02/` (`ReEvent_*.db`,
+  `P1`, `P2`, `P12`). Combined databases: `library/SE/TotStatsV02/P<fgee>/`.
+  The pipeline uses runs 1–20. See `library/README.md` (layout, case names, OW3D files,
+  acronyms).
+- Case codes come from `js_case` (`src/func/directories.jl`): `L` (long run), a letter for Tₚ
+  (A = 8 s … I = 16 s) and one for Hₛ (A = 1 m … L = 12 m), e.g. `LEG` = Tₚ 12 s, Hₛ 7 m.
+  γ is not in the name. Training cases: LAE, LAF, LCF, LCG, LCH, LEG, LEH.
 - `phi_id` 0–3 = phase shifts (0 = original/random, then successive π/2 shifts);
   `prb_id` selects the OW3D probe position.
-- Acronyms (ERGEEs, ReFoGWs, CWE, …): `library/acronyms`.
 - SQLite databases: schema/docs in `library/databases/` (`CreateTables.sql`,
   `var_naming` maps math symbols ↔ ASCII column names). Helpers in `src/func/SQLite*.jl`.
 - **Git tracks only `library/SE/**` code/input files and `*.db`**; everything else in
@@ -46,15 +81,31 @@ probabilistic DHG generation.
 ## Known issues
 - Bugs and loose ends are logged in `docs/issues.md` (file:line, function, what is wrong,
   effect, date found). When you notice one while working on something else, add it there
-  instead of fixing it unasked. Remove an entry once it is fixed.
+  instead of fixing it unasked. Read it on demand, not at session start.
+- When fixing an entry, remove it in the same change; if the fix changes methodology, add a
+  `docs/decisions.md` entry.
+
+## Checking a change without the full data
+- Run `test/runtests.jl` first. For code it does not cover, load the helper file with the
+  packages it uses and the globals it reads (see the test files), and call it on synthetic input. For database code, create temporary `.db` files (outside `library/`) with
+  the `init_*_db` functions and round-trip rows through the writers and readers; compare
+  schemas with `sqlite_master` when a schema may have changed.
+- Some source files use CRLF line endings (e.g. `signal_processing.jl`, `jonswap.jl`,
+  `DHGFunctions.jl`); keep them when editing.
 
 ## Documentation
 - Documenter.jl site: `julia --project=docs docs/make.jl` from the repo root, output in
   `docs/build/` (git-ignored). Hand-written pages are in `docs/src/`; the function reference and
   database tables are generated from the source by `docs/generate.jl`, which parses the code
   without loading it. Describe a function with a docstring or a comment directly above it.
+  In docstrings avoid "] (" (Markdown reads it as a link) and use [`name`](@ref) only for
+  functions in the same file.
   When adding, renaming or retiring a script, update `docs/src/scripts.md`.
 
 ## Decision log
 - Architectural and methodological decisions (and why) are recorded in `docs/decisions.md`.
   Read it before changing a pipeline stage; add an entry when a new decision is made.
+
+## Current plan
+- `docs/plan.md`: the agreed order of work (tidy `test/`, definitive script versions, main-route
+  fixes, versionless role-based data layout). Read it when starting work and tick items off.

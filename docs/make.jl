@@ -12,7 +12,7 @@
 #     "Known issues" pages;
 #   - the function reference and the database tables are generated from the source files
 #     by docs/generate.jl (the code is parsed, not loaded, so no project packages are needed);
-#   - the library notes (library/directory_tree, FF_notation, acronyms) are included if present.
+#   - the library notes: library/README.md, plus library/databases/var_naming if present.
 # Only docs/build/ is written, and it is git-ignored.
 
 using Documenter
@@ -91,17 +91,19 @@ open(joinpath(STAGE, "database.md"), "w") do io
 end
 
 # ------------------------------------------------------------------------------------------
-# 4. Library notes (local files; library/ is not in git, so they may be missing)
+# 4. Library notes: library/README.md (tracked) and the database variable naming (local)
 open(joinpath(STAGE, "library_notes.md"), "w") do io
-    println(io, "# Library notes\n")
-    println(io, "The plain-text notes kept in `library/`, included verbatim at build time.\n")
-    for (f, title) in [("directory_tree", "Directory tree"), ("FF_notation", "File and folder notation"),
-                       ("acronyms", "Acronyms"), ("databases/var_naming", "Database variable naming"),
-                       ("OCW3D_output_filenames.txt", "OceanWave3D output files")]
-        p = joinpath(ROOT, "library", f)
-        if isfile(p)
-            println(io, "## ", title, "\n\n*`library/", f, "`*\n\n```text\n", rstrip(read(p, String)), "\n```\n")
-        end
+    readme = joinpath(ROOT, "library", "README.md")
+    if isfile(readme)
+        text = read(readme, String)
+        # Use the page title of the site; keep the rest of the file as it is
+        println(io, replace(text, r"^# .*\n" => "# Library notes\n\n*From `library/README.md`.*\n"; count = 1))
+    else
+        println(io, "# Library notes\n\n`library/README.md` not found.\n")
+    end
+    p = joinpath(ROOT, "library", "databases", "var_naming")
+    if isfile(p)
+        println(io, "\n## Database variable naming\n\n*`library/databases/var_naming`*\n\n```text\n", rstrip(read(p, String)), "\n```\n")
     end
 end
 

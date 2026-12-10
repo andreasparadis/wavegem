@@ -14,19 +14,27 @@ Paths use the pattern `library/SE/<case>/<d>/<run>/…`, where `<d>` is the dept
 ## Typical run order
 
 As far as the code shows it; the data passed from one step to the next is in parentheses.
+The main database route is `BatchPostOFast` → `Events` → `BatchERGEEs` → `BatchReEvent` →
+`CleanDatasets` → `StatsERGEEs_V02` → `DHGenerator` → `PostOpenFastSimple`.
 
 1. Set the globals in `WAVEGEM.jl`, then run `SeaState.jl` per run and phase shift
    (OW3D input files).
-2. OceanWave3D, outside Julia (`Decomposition/eta0`–`eta3`; the step that writes these from the
-   OW3D output is not in `src/`).
+2. OceanWave3D, outside Julia, then `ReadKinematics.m` (Octave/MATLAB, kept in
+   `~/OW3D_Out/WAVEGEM/`, not in the repository), which writes `postOW3D/<probe>/` and
+   `Decomposition/eta0`–`eta3` (see `library/README.md`).
 3. `Decomposition.jl` per run (`eta_nln`, `eta_lin`, `sim_pars`, `Full.Elev`).
 4. OpenFAST, outside Julia, driven by `Full.Elev` (`postOFAST/outD_`).
 5. `BatchPostOFast.jl` (`OFastResp_<case>.db`: `inp_sea_state`, `fairten_extremes`, …).
    `PostOpenFast.jl` is the older per-run, text-file route (`RespStats`, `MaxFair_tinsts_1ptile`).
 6. `Events.jl` (`CWEs_<case>.db`).
-7. `BatchERGEEs.jl` with `ERGEEs_V02.jl` (per-event `ERGEEs_V02/` folders). These read
-   `event_lin` files; which script currently writes them is not clear from `src/`.
-8. `BatchReEvent.jl` (`ReEvent_<case>.db`).
+7. `BatchERGEEs.jl`, which runs `ERGEEs_V02.jl` for each CWE: the Gaussian regression of the
+   event envelope into Gaussian elementary envelopes (GEEs) (per-event `ERGEEs_V02/` folders).
+   `ERGEEs_V02.jl` reads the event from `event_lin` text files; which script currently writes
+   them is not clear from `src/`, and its database read (line 72) is unfinished (see
+   [Known issues](issues.md)).
+8. `BatchReEvent.jl`: takes the regression parameters and builds the reconstruction
+   hyper-groups (ReFoGWs) of each event, with their reconstruction errors
+   (`ReEvent_<case>.db`, `.Elev` files for OpenFAST).
 9. `BatchDatabases.jl`: one-off migration that fills the remaining `OFastResp` tables.
 10. `CleanDatasets.jl` (`CleanDsets_<case>.db`, `TotStatsV02/P<fgee>/CleanDsets.db`).
 11. `StatsERGEEs_V02.jl` (`ERGEEsStats.db`).
