@@ -65,8 +65,74 @@ such as `ERGEEs_V02/` are left for phase 4, so the scripts keep finding their da
 
 ## Phase 3: fix the issues on the main route
 
-Main route: `BatchPostOFast` → `Events` → `BatchERGEEs` (+ `ERGEEs`) → `BatchReEvent` →
-`CleanDatasets` → `StatsERGEEs` → `HyperGroup` → `DHGenerator` → `PostOFastCalibration`. Order:
+Main route: `Decomposition` → `ofpipe full` (OpenFAST, `~/OpenFAST_Simulations/ofpipe`) →
+`BatchPostOFast` → `Events` → `BatchERGEEs` (+ `ERGEEs`) → `BatchReEvent` → `CleanDatasets` →
+`StatsERGEEs` → `HyperGroup` → `DHGenerator` → `PostOFastCalibration`.
+
+**0. Redo the decomposition and the OpenFAST runs** *(decided 2026-12-10)*. The two
+`decomp_3rd` bugs (`decisions.md`, Numerics) were in the linear elevation given to OpenFAST
+(`Full.Elev`), so the OpenFAST full-sea-state runs, the thresholds and extremes of
+`BatchPostOFast` and everything after them are redone. Scope: the 7 calibration cases, FOWT 1,
+d100m, 20 runs each (about 3 h per case on 10 slots, 21 h in all). Open: FOWT 2 (same d100m
+`Full.Elev` files) and FOWTs 3, 4 at d200m used decompositions made with the same bugs.
+
+- [ ] **A. Freeze what shapes the OpenFAST input**, before any run. Settled 2026-12-11:
+  - OpenFAST gets the linear (1st-order) elevation only: it treats the file as 1st order and
+    adds its own 2nd-order waves, so a nonlinear input would add energy and not be physical.
+  - `ofpipe full … --gamma 3.3` for the calibration cases (the old runs' γ; DNV is the default).
+  - Truncation: `tstart` follows the slowest wave (`round(Ldom/2/υ⁻)`, from fcut: the same for
+    all calibration cases, from fₚ for validation cases); `tend` is fixed in `WAVEGEM.jl`; the
+    sample at `tend` is kept. Note: the OW3D record (`eta0`) has 65535 samples, t = 0 …
+    8191.75 s, so today's `tend = tₑ − 1/fₛ` = 8191.875 s lies one step past its end (and
+    `iend = round(tend/dt)` happens to land on the last sample). Set `tend` to a time the
+    record has, find `iend` from the time column, and stop if `tend` is past the record.
+  - `issues.md` swept for the decomposition path (2026-12-10): only `ReadKinematics.m`, which
+    writes `eta0`–`eta3` outside the repository.
+- [ ] **B. Archive the old outputs** to `library/archive/`, mirroring the `library/SE` tree
+  (git-ignored by `/library/*`), so the current paths hold only new results and no reader can
+  pick up an old file. Brings forward part of phase 4d. Script `src/ArchiveOutputs.jl`
+  (2026-12-11): dry run by default, `run` asks for confirmation and appends each move to a
+  manifest (`library/archive/manifest_<date-time>.tsv`), `reverse <manifest>` moves back; it
+  only renames and stops if a destination exists or is on another file system. Scope (FOWT 1,
+  the 7 calibration cases, d100m, runs 1–20; 1721 moves in the dry run): `0/1_OC4Semi/`,
+  `<run>/0/postOFAST/1_OC4Semi/`, everything in `<run>/Decomposition/` except `eta0`–`eta3`,
+  `TotStatsV02/`, `TotStats/1_OC4Semi/`; under `~/OpenFAST_Simulations` (to its `archive/`):
+  `out/1_OC4Semi/<case>/{0, runs}`, `ExtElev/<case>/d100m/OC4Semi/`,
+  `ExtElev/<case>/d100m/<run>/{Full.Elev, OC4Semi/}`. Untouched: runs above 20 (and LEH
+  101–104), `Mikes/`, `NewWave.Elev`, `out/1_OC4Semi/SE/`. Git restores only the 82 tracked
+  databases in scope; the manifest and reverse mode cover the rest. Moving the archive to
+  another disk (symlink) only after the rerun: rsync, verify, then delete and link.
+- [ ] **C. Decomposition writes a database.** One function decomposes a run (`decompose_run`,
+  `event_proc.jl:272`, already repeats `Decomposition.jl` without files or plots); a batch script
+  loops over cases and runs and writes `Decomp_<case>.db` and `ExtElev/<case>/<d>/<run>/Full.Elev`
+  from the same arrays. `Decomp_*.db` are kept out of git (≈60 MB per case, rebuilt from
+  `eta0`–`eta3`). Tables (2026-12-11, details in the reply to confirm):
+  - `elev_decomp` (run_id): time, nln, lin, minus_2nd, plus_2nd, third;
+  - `comp_pars` (run_id, component): Hs = 4σ, Tp = 1/f at the spectral peak, Hmax
+    (`max_wave_height`), om_inst, Nw (waves), Nwe (wave events), E (spectral energy), mean,
+    std, rms, skew, kurt; replaces `sim_pars` and `SeaStateMetrics` (ηmax, Nqp, Nqe dropped);
+  - `spectra` (run_id): f, amplitude and phase of each component;
+  - `provenance` (run_id): tstart, tend, n, dt, Tᵢ, Tₑ, gamma (nominal), gamma_fit (JONSWAP fit
+    to the linear spectrum), git commit, date.
+  Plots stay optional. Drops the `stacktrace` check of the caller (`Decomposition.jl:121-141`),
+  the unclosed `open` calls and the `Tₚ`/`Tₑ` defined only when plotting (`sim_pars` fails with
+  plots off). Text readers to switch: `BatchPostOFast` (`eta_nln`), `BatchReEvent` (`eta_nln`,
+  `eta_lin`); off the route `TemporalProcess`, `SpecCorrect`, `SpCrtFcsd`, `DecompCustom`,
+  `PostOpenFast`.
+- [ ] **D. Pilot**: one run of one case. New decomposition → `Full.Elev` →
+  `ofpipe full <case> --wt 1 --runs <r> --gamma 3.3` → compare with the archived run:
+  `Wave1Elev1` against `Full.Elev`, the fairlead tension, the peaks above the old threshold.
+- [ ] **E. Full rerun**: `ofpipe full` for the 7 cases.
+- [ ] **F. `BatchPostOFast`**: thresholds and extremes from the new runs; nonlinear η from
+  `Decomp_<case>.db`; check per run that `Wave1Elev1` equals the stored linear elevation
+  (OpenFAST reads the samples in row order from t = 0) and stop if not.
+- [ ] **G. `Events.jl`** reads the linear elevation and the components from `Decomp_<case>.db`
+  instead of calling `decompose_run`; rebuild the `CWEs_*.db` files.
+- [ ] **H.** Continue with item 1 (`BatchERGEEs`, `BatchReEvent`). The baseline of item 2 is
+  recorded after this rerun: the old outputs rest on the old inputs. FOWT 2 and d200m
+  (FOWTs 3, 4) are rerun later.
+
+Then, in order:
 
 1. **ERGEEs: event input and batch use** (`docs/issues.md`, first and `read_lin_elev` entries).
    - [x] `ERGEEs.jl` is now a function, `ERGEEs.ergees_event(t, η, Hₛ, Tₚ, out_dir; …)`, with no
@@ -90,8 +156,8 @@ Main route: `BatchPostOFast` → `Events` → `BatchERGEEs` (+ `ERGEEs`) → `Ba
      `time` relative to the response peak and ERGEEs uses it as stored (and refuses time from 0).
      Checked: with the old time shifted to the old origin, ERGEEs reproduces the previous results
      exactly. *(2026-12-10)*
-   - [ ] **Rerun `Events.jl` for every case** (the `CWEs_*.db` files, 7 of them tracked in git,
-     still store time from 0; `BatchERGEEs` refuses them until then).
+   - [x] Rerun `Events.jl` for every case (the 7 `CWEs_*.db` files now store time from the
+     response peak). *(2026-12-10)* They are rebuilt again in item 0, step G.
    - [ ] Pin: compute the GEE peak intervals (`peak_intervals`, `peak_interv_1p`,
      `peak_interv_2p`) in `BatchERGEEs`, not `BatchReEvent`. ERGEEs should return the pass of
      each GEE; `BatchReEvent.jl:218-259` now guesses it by re-detecting peaks on another
@@ -124,9 +190,8 @@ Main route: `BatchPostOFast` → `Events` → `BatchERGEEs` (+ `ERGEEs`) → `Ba
    `read_tcr_dom` (`CleanDatasets`).
 6. **Hidden global**: `extreme_event_process` writes `enrg_2nd` (`PostOFastCalibration`); pass it
    in.
-7. **Regression scaling** (methodology, decide before changing): `gausgress.jl` weights the
-   descent rate with `dτ`, `fugees.jl` with `dt`; `dGdT` returns −∂g/∂T. Check that the
-   regression in `ERGEEs` is what you intend and record it in `decisions.md`.
+7. [x] **Regression scaling**: `gausgress.jl` now weights the descent rate with `dt`, as
+   `fugees.jl` does (`decisions.md`, Numerics). *(2026-12-10)*
 8. **Smaller**: `derivatives` end points (used via `DHGenerator` and `PostOFastCalibration`,
    for maximum vertical acceleration; low impact); `value_range_logspace` bounds (comment says
    symmetric, code is −4σ/+3σ: decide which is meant); `gmm_cluster` comment;

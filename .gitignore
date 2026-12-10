@@ -14,6 +14,8 @@
 !/library/SE/**/*.inp
 !/library/SE/**/*.toml
 !/library/SE/**/*.md
+# Decomposition databases: large (≈60 MB per case), rebuilt from Decomposition/eta0–eta3
+/library/SE/**/Decomp_*.db
 
 # SQLite temporary files (present only while a database is open)
 *.db-journal
