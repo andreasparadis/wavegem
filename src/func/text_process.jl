@@ -121,6 +121,19 @@ function parse_fixed_width(fid, w_new)
     return Parsed_content
 end
 
+"""
+    read_ow3d_inp(fid)
+
+Read an OceanWave3D input file, `library/<fid>` relative to the working directory, and print
+a readable summary of its settings (initial conditions, domain and resolution, time
+stepping, linear or nonlinear mode, free-surface pressure, generation and absorption zones,
+damping, coordinates and wave type).
+
+Returns `Lx, Nx, Nz, Tₚ, Hₛ, γ, d, max_kd, g, ρw`: domain length [m], number of points in
+x and z, the wave parameters, the maximum kd, gravity and water density. For a wavemaker
+input (`IncWaveType = 3`) the wave parameters are fixed values set in the code
+(Tₚ = 8 s, Hₛ = 3 m, d = 100 m, γ = 3.3, max kd = 157).
+"""
 function read_ow3d_inp(fid)
     open("library/"*fid, "r")
     cont = readdlm("library/"*fid, '\n')
@@ -292,6 +305,21 @@ function read_ow3d_inp(fid)
     return Lx, Nx, Nz, Tₚ, Hₛ, γ, d, max_kd, g, ρw
 end
 
+"""
+    write_ow3d_inp(path, wavein, Ldom, dx, Nz, tₑ, Nₜ, max_kd, λ⁺)
+
+Write `OceanWave3D.inp` in `path` for a JONSWAP sea state (wave type 2) driven by the wave
+file `wavein`, and return its 23 lines as tuples.
+
+The sea-state and domain parameters (ρ, g, Ldom, d, Hₛ, Tₚ) are taken from
+`WAVEGEM.GlobInp0`, so the `Ldom` argument is overridden. Settings written:
+- grid: Ldom/dx + 1 points in x and `Nz` in z; `Nₜ` time steps of tₑ/Nₜ;
+- output: time series at x = 0, 5 %, 35 % and 50 % of the domain, and the whole free surface
+  at the last time step;
+- relaxation zones of length λ⁺/2 (λ⁺ rounded to 10 m): wave generation at the start of the
+  domain, absorption at the end;
+- linear model, Savitzky–Golay filtering, no pressure damping, Cartesian coordinates.
+"""
 function write_ow3d_inp(path, wavein, Ldom, dx, Nz, tₑ, Nₜ, max_kd, λ⁺)
     ρ, g, Ldom, d, Hₛ, Tₚ, γ, fcut = WAVEGEM.GlobInp0
     
@@ -370,6 +398,14 @@ function write_ow3d_inp(path, wavein, Ldom, dx, Nz, tₑ, Nₜ, max_kd, λ⁺)
     return OutTpl
 end
 
+"""
+    write_ow3d_inp_alt(path, wavein, Ldom, dx, Nz, tₑ, Nₜ, max_kd, λ⁺, ibeg, fid)
+
+Variant of [`write_ow3d_inp`](@ref) that writes to the file name `fid` and uses its `Ldom`
+argument. Differences: the time-series probes are at x = 0, 100, 500 and 1000 m, and the whole
+free surface is written at time step `ibeg` instead of the last one. Hₛ, Tₚ, d, g and ρ
+come from globals of the calling script.
+"""
 function write_ow3d_inp_alt(path, wavein, Ldom, dx, Nz, tₑ, Nₜ, max_kd, λ⁺, ibeg, fid)
     open(joinpath(path,fid), "w")
     

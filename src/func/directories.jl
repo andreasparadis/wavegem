@@ -139,6 +139,17 @@ function make_dirs(levels, folders...)
     return nothing
 end
 
+"""
+    js_case(Hₛ, Tₚ, γ, flag)
+
+Case identifier of a JONSWAP sea state, used as its folder name in `library/`.
+
+For integer Hₛ from 1 to 12 m and integer Tₚ from 8 to 16 s the code has three letters:
+an optional `L` (long simulation, when `flag` is true), then Tₚ (A = 8 s, B = 9 s, …) and
+Hₛ (A = 1 m, B = 2 m, …). For example `js_case(5, 8, 3.3, true)` is `"LAE"` and
+`js_case(7, 12, 3.3, true)` is `"LEG"`. Other values give `"JS_<100·Hₛ>m_<100·Tₚ>s"`,
+e.g. `"JS_125m_850s"`, with a message. `γ` does not enter the name.
+"""
 function js_case(Hₛ, Tₚ, γ, flag)
     is_std_Hs = iszero(rem(Hₛ, 1)) && 1 <= Hₛ <= 12
     is_std_Tp = iszero(rem(Tₚ, 1)) && 8 <= Tₚ <= 16
@@ -163,6 +174,17 @@ function js_case(Hₛ, Tₚ, γ, flag)
     end
 end
 
+"""
+    clear_case_databases(libpath, fgee, cases)
+
+**Permanently delete** the `.db` files of the statistics stage for the given cases, so they
+can be regenerated. For each row (Hₛ, Tₚ) of `cases` it removes every `.db` file in
+`<libpath>/<case>/0/V02/P<fgee>/` and in `<libpath>/TotStatsV02/P<fgee>/`. Other files and
+sub-folders are kept.
+
+The case path has no depth or FOWT folder, unlike the current layout
+(`<case>/d100m/0/<FOWT>/V02/P<fgee>`); see the known issues.
+"""
 function clear_case_databases(libpath::String, fgee::Int, cases::Matrix{Float64})
 
     for i in 1:size(cases, 1)

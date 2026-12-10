@@ -144,6 +144,28 @@ function resp_envelopes(x, y, n_bins)
     return bin_centers, max_envelope, min_envelope
 end
 
+"""
+    extreme_event_process(HG_fcount, res_path, fname_prefix, fname_suffix, whichFOWT, Fᵢʳᵉᶠ,
+                          spec_nln, spec_lin, max_heights, tensions, break_crit)
+
+Process the OpenFAST outputs of a set of wave trains (e.g. DHGs), files
+`<res_path>/<fname_prefix><i><fname_suffix>` for i = 1 … `HG_fcount`, and fill the given
+arrays row by row:
+- `tensions[i, :]`: time and value of the peak fairlead tension (FAIRTEN2, or FAIRTEN1 for
+  `whichFOWT = 4`) and its normalised value Fₘₐₓ/Fᵢʳᵉᶠ − 1;
+- `max_heights[i, :]`: time of the highest wave, and the highest wave of the nonlinear
+  (`Wave1Elev`) and 1st-order (`Wave1Elev1`) elevations divided by Hₛᴿ;
+- `spec_nln[i]`, `spec_lin[i]`: normalised spectral parameters (`spec_pars_NW_norm`,
+  against the reference NewWave) of the two elevations;
+- `break_crit[i, :]`: maximum vertical acceleration and maximum local envelope steepness of
+  the two elevations (breaking indicators);
+- `enrg_2nd[i, :]`: energy of the 2nd-order difference- and sum-frequency parts, relative to
+  the 1st-order energy (split at the 1st-order peak frequency).
+
+Uses the globals `Hₛᴿ`, `JP` and `enrg_2nd` (the last is filled but not passed in).
+
+Returns `max_heights, tensions, spec_nln, spec_lin, break_crit, enrg_2nd`.
+"""
 function extreme_event_process(HG_fcount, res_path, fname_prefix, fname_suffix, whichFOWT, Fᵢʳᵉᶠ, spec_nln, spec_lin, max_heights, tensions, break_crit)
     for i ∈ 1:HG_fcount
         # Open and read files

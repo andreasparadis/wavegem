@@ -5,6 +5,11 @@ function elem_wg(t, a, tᶜ, T, n)
     return g
 end
 
+"""
+    cgaussian(t, a, tᶜ, T)
+
+A single Gaussian envelope a exp(−((t − tᶜ)/T)²) on the time vector `t`.
+"""
 function cgaussian(t, a, tᶜ, T)
     g = a * exp.(-((t.-tᶜ)/T).^2)
 
@@ -19,6 +24,15 @@ function gauss_fun(t, a, tᶜ, T)
     return G
 end
 
+"""
+    dGdL(t, a, tᶜ, T)
+
+For each Gaussian envelope gₙ = aₙ exp(−((t − tᶜₙ)/Tₙ)²), the vector
+−2 (t − tᶜₙ)²/Tₙ³ · gₙ(t), which is **minus** ∂gₙ/∂Tₙ. With this sign, `DTdGdL` gives the
+steepest-descent rate of the widths directly.
+
+Returns a vector of N vectors (one per envelope), each of the length of `t`.
+"""
 function dGdL(t, a, tᶜ, T)
     N = length(tᶜ)
     dGdL = [-2 * (t.-tᶜ[n]).^2 / T[n].^3 .* elem_wg(t, a, tᶜ, T, n) for n ∈ 1:N]
@@ -26,6 +40,18 @@ function dGdL(t, a, tᶜ, T)
     return dGdL
 end
 
+"""
+    dLdτ(τ, T, t, A, tᶜ, u, dt)
+
+Rate of change of the widths `T` of the Gaussian envelopes in fictitious time τ for the
+steepest-descent fit of their sum G to the envelope `u(t)`:
+dTₙ/dτ = −∂E/∂Tₙ = ∫ (G − u)(−∂gₙ/∂Tₙ) dt, with E = ½ ∫ (G − u)² dt.
+
+Amplitudes `A` and centres `tᶜ` are held fixed; `dt` is the time step of `t` (`τ` is not
+used, it is there for the Runge–Kutta interface). Integrated with [`RK4_nln_sys`](@ref).
+
+Returns a vector of N rates.
+"""
 function dLdτ(τ,T, t, A, tᶜ,u, dt)
     N = length(tᶜ)
     Gder = dGdL(t, A, tᶜ, T)
@@ -34,6 +60,16 @@ function dLdτ(τ,T, t, A, tᶜ,u, dt)
     return dLdτ
 end 
 
+"""
+    fcsd_wg(fⱼ, Sⱼ, t, Aₒ, tᶜ, ξ)
+
+Linear focused wave group of crest amplitude `Aₒ` [m], focused at time `tᶜ` [s], built from
+the spectrum `Sⱼ` on the uniform frequency grid `fⱼ` [Hz], with NewWave-type amplitudes
+η̂ₙ = Aₒ Sₙ Δf / m₀ and the common phase `ξ` [rad]:
+η(t) = Σ η̂ₙ cos(−ωₙ (t − tᶜ) + ξ).
+
+Returns η(t) on `t`.
+"""
 function fcsd_wg(fⱼ, Sⱼ, t, Aₒ, tᶜ, ξ)
     Nₛ = length(fⱼ)
     M = length(t)
@@ -62,6 +98,27 @@ function fcsd_wg(fⱼ, Sⱼ, t, Aₒ, tᶜ, ξ)
     return ηg
 end
 
+"""
+    recon(prop, A̅ₒ, t̅ᶜ, T̅ₒ, β̃, Hₛ, Tₚ, Ω, t)
+
+Rebuild one elementary wave group from its normalised ERGEEs parameters: an Gaussian envelope ([`cgaussian`](@ref))
+gₙ with amplitude `A̅ₒ`·`Hₛ`, centre `t̅ᶜ`·`Tₚ` and width `T̅ₒ`·`Tₚ`, carrying a wave of
+angular frequency `Ω`·ωₚ (ωₚ = 2π/`Tₚ`).
+
+`prop` selects how the group is formed:
+- `0`: focused wave group (FWG): [`fcsd_wg`](@ref) built from the amplitude spectrum of the
+  modulated carrier, with phase `β̃`;
+- `1`: direct amplitude modulation (DAM): gₙ · exp(−iΩωₚt) (complex);
+- `2`: double amplitude modulation (2AM): gₙ times `wave_group` of the periods `Tₚ` and
+  2π/(Ωωₚ); uses the global depth `d`;
+- other: alternative 2AM, centred at `t̅ᶜ`·`Tₚ`; uses the globals `ω₁`, `ω₂` and `d`.
+
+Values with |ηₙ| < 10⁻⁶ are set to 0.
+
+Returns `gₙ, ηᶜ, ηₙ, FR, MAG`: the envelope, the carrier, the wave group, and the one-sided
+amplitude spectrum (frequencies [Hz], amplitudes [m]) of the modulated carrier (`prop = 0`)
+or of the wave group (other `prop`).
+"""
 function recon(prop, A̅ₒ, t̅ᶜ, T̅ₒ, β̃, Hₛ, Tₚ, Ω, t)
     ωₚ = 2π/Tₚ
     # Gaussian EWG envelope

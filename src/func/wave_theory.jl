@@ -32,6 +32,18 @@ function dispersion(T, d)
     return λ[end], λ, ϵ, i
 end
 
+"""
+    wave_qnts(T, d)
+
+Linear wave quantities of a regular wave of period `T` [s] in water depth `d` [m].
+
+The wavelength is the deep-water value λ₀ = gT²/2π when `d > λ₀/2`, otherwise the solution
+of the dispersion relation ([`dispersion`](@ref)).
+
+Returns a `Wave` struct (defined in `WAVEGEM.jl`) with fields `f` [Hz], `T` [s],
+`ω` [rad/s], `λ` [m], `κ` [rad/m] and the phase speed `υᶜ` [m/s].
+Uses the global `g`.
+"""
 function wave_qnts(T,d)
     f = 1/T
     ω = 2π/T
@@ -56,6 +68,37 @@ function wave_qnts(T,d)
     return wave
 end
 
+"""
+    rand_sea(fⱼ, Sⱼ, Tₑ, dt, Nₜ, phi_id, A_id, Ldom, d, Cr, runstr)
+
+Linear random sea state from a variance spectrum: surface elevation and kinematics at
+x = 0 over time, and the elevation along the domain at t = 0.
+
+The component amplitudes are η̂ = √(2 Sⱼ Δf), scaled by amplitude coefficients chosen with
+`A_id`. Wavenumbers come from [`dispersion`](@ref) in depth `d`. The grid spacing dx is set
+from the Courant number `Cr` and the phase speed at the spectral peak (dz = 2dx).
+
+# Arguments
+- `fⱼ`, `Sⱼ`: frequencies [Hz] and variance spectrum [m²/Hz], on a uniform grid.
+- `Tₑ`: return period [s]; not used in the calculation.
+- `dt`, `Nₜ`: time step [s] and number of time steps.
+- `phi_id`: 0 draws random phases (angle of a complex normal vector); 1, 2, 3 read the phases
+  of phase case `phi_id − 1` from `<runstr>/<phi_id − 1>/phi` and add π/2.
+- `A_id`: amplitude coefficients: 0 ones, 1 normal, 2 Rayleigh (unit scale), other |Re(amp)|.
+- `Ldom`, `d`: domain length and water depth [m].
+- `Cr`: target Courant number (the value actually used follows from the rounded dx).
+- `runstr`: run directory, used only when `phi_id ≠ 0`.
+
+# Returns
+`η̂, t, dt, ηₜ, u, u̇, ẇ, Φ, ηₜᵈ, ϕ, x, dx, Nₓ, ηₓ, z, dz, Nz, U`: component amplitudes;
+time vector (`Float32`) and step; at x = 0 the elevation `ηₜ`, horizontal velocity `u`,
+horizontal and vertical accelerations `u̇`, `ẇ`, velocity potential `Φ`, the elevation with
+each component weighted by exp(−k d) `ηₜᵈ`; the phases `ϕ`; the x grid, its step and size;
+the elevation along x at t = 0 `ηₓ`; the z grid, its step and size; and the
+horizontal velocity using the depth-mean of each component, `U`.
+
+Uses the globals `g` and the packages `Distributions` and `Random`.
+"""
 function rand_sea(fⱼ, Sⱼ, Tₑ, dt, Nₜ, phi_id, A_id, Ldom, d, Cr, runstr)
     Nₛ = length(fⱼ)
     dfⱼ = abs(fⱼ[end]-fⱼ[1])/(Nₛ-1)
@@ -159,6 +202,19 @@ function rand_sea(fⱼ, Sⱼ, Tₑ, dt, Nₜ, phi_id, A_id, Ldom, d, Cr, runstr)
     return η̂, t, dt, ηₜ, u, u̇, ẇ, Φ, ηₜᵈ, ϕ, x, dx, Nₓ, ηₓ, z, dz, Nz, U
 end
 
+"""
+    wave_group(H₁, T₁, H₂, T₂, d, t, tᶜ, ϕ)
+
+Linear bichromatic wave group written as a modulated carrier:
+η(t) = (H₁ + H₂)/2 · cos(2π(t − tᶜ)/T_g + ϕ) · cos(2π(t − tᶜ)/T_w + ϕ),
+with carrier period T_w = 4π/(ω₁ + ω₂) and group period T_g = 4π/(ω₁ − ω₂).
+
+This equals the sum of the two components only when H₁ = H₂. `T₁ < T₂` gives a positive
+T_g. The depth `d` is used only for the wavelengths, which do not enter η. `tᶜ` [s] is the
+time of the group focus and `ϕ` [rad] a phase offset applied to both factors.
+
+Returns `η, Tg, Tw`.
+"""
 function wave_group(H₁,T₁,H₂,T₂,d,t,tᶜ,ϕ)
     ω₁ = 2π / T₁ 
     λ₁⁰ = g/(2*π) * T₁^2
@@ -183,6 +239,21 @@ function wave_group(H₁,T₁,H₂,T₂,d,t,tᶜ,ϕ)
     return η, Tg, Tw
 end
 
+"""
+    NewWave(Hₘₐₓ, fⱼ, Sⱼ, fₛ, d)
+
+Linear NewWave (the expected shape of a large crest): a focused wave whose profile is the
+autocorrelation of the spectrum `Sⱼ` on `fⱼ` [Hz], scaled to a crest amplitude `Hₘₐₓ/2` [m].
+
+The record length is 1/Δf, sampled at `fₛ` [Hz], with the focus in the middle. The time
+profile is taken at the focus point and the space profile at the focus time, over
+20 peak wavelengths (the peak wavelength uses the deep-water wavenumber; the component
+wavenumbers use [`dispersion`](@ref) in depth `d`).
+
+Returns `η_t, τ, η_x, spec`: the time profile, the time relative to the focus τ = t − t₀,
+the space profile (on a grid that is not returned) and the output of
+`spectral_analysis(η_t, τ; window = :hann)`. Uses the global `g`.
+"""
 function NewWave(Hₘₐₓ, fⱼ, Sⱼ, fₛ, d)
     A_target = Hₘₐₓ/2
     df = fⱼ[2] - fⱼ[1]
@@ -229,6 +300,18 @@ function NewWave(Hₘₐₓ, fⱼ, Sⱼ, fₛ, d)
     return η_t, τ, η_x, spec
 end
 
+"""
+    stokes_sum(H₁, T₁, H₂, T₂, d, t, tᶜ, ϕ)
+
+Second-order bichromatic wave in depth `d` [m]: two linear components of heights `H₁`, `H₂`
+and periods `T₁`, `T₂`, each with its second (Stokes) harmonic, plus the sum- and
+difference-frequency interaction terms (coefficients `C` and `D`).
+
+The phases are θᵢ = −ωᵢ(t + tᶜ) + ϕ. Note the sign of `tᶜ` differs from [`wave_group`](@ref).
+
+Returns `η, Tg, Tw`, with the group and carrier periods defined as in [`wave_group`](@ref).
+Uses the global `g`.
+"""
 function stokes_sum(H₁,T₁,H₂,T₂,d,t,tᶜ,ϕ)
     ω₁ = 2π / T₁ 
     λ₁⁰ = g/(2*π) * T₁^2
@@ -271,6 +354,19 @@ function stokes_sum(H₁,T₁,H₂,T₂,d,t,tᶜ,ϕ)
     return η, Tg, Tw
 end
 
+"""
+    wave_energy(H, T, d)
+
+Linear wave energy and energy flux of a regular wave of height `H` [m] and period `T` [s]
+in depth `d` [m].
+
+Returns `E̅, E̅̅, P`:
+- `E̅`: energy per unit crest width over one wavelength, E̅̅·λ [J/m];
+- `E̅̅`: mean energy per unit surface area, ρg(H/2)²/2 [J/m²];
+- `P`: energy flux per unit crest width, E̅̅·c_g [W/m], with the finite-depth group velocity.
+
+Uses the globals `ρ` and `g`.
+"""
 function wave_energy(H,T,d)
     λ,_ = dispersion(T,d)
     ω = 2π/T

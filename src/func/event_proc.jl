@@ -119,6 +119,20 @@ function ev_identify_itp!(x, t, PeakVal, PeakPos, PeakId, t_range, NP, shift, re
     return tₑᵥⁱ, ev_int, tₑᵥ, events, rng, Tₛᵉᵛ, PeakId, PeakPos, PeakVal, NoPeaks
 end
 
+"""
+    sect_corr(t_rng, dt, Sects)
+
+Compare a set of time-aligned pulses (e.g. extreme wave events) with the largest one.
+
+`Sects` holds one pulse per column, all of the same length with t = 0 in the middle row.
+Each column is cut to a window of about ±`t_rng`/2 [s] around the middle (`dt` is the time
+step [s]). The reference pulse A is the column holding the largest value in that window;
+every other column B is compared with it.
+
+Returns `rho, Ravg, sigR`, each a 1 × (N − 1) row (one entry per other pulse): the Pearson
+correlation coefficient of A with B, and the mean and standard deviation of the difference
+A − B. Needs at least two pulses.
+"""
 function sect_corr(t_rng, dt, Sects)
     id_rng = round(Int, (t_rng/2) / dt + 1)  # +- in terms of time intervals
     ID0 = div(size(Sects, 1), 2)  # Index of t=0 (middle of vector)
@@ -231,6 +245,15 @@ function instant_freq(x,t; α = 1.0)
     return u, θ, ωᴴ, evsep, ω̅ᵢₙₛₜ, ΔTᵉ, tΔT, idᵤₚ, Nᵤₚ, evAmax
 end
 
+"""
+    separate_duplicates(arr)
+
+Split the values of `arr` (converted to `Float64`) into those that occur more than once and
+those that occur exactly once.
+
+Returns `duplicates, non_duplicates, counts`: two vectors of distinct values, in no
+particular order, and a `Dict{Float64, Int}` with the number of occurrences of each value.
+"""
 function separate_duplicates(arr)
     counts = Dict{Float64, Int}()
 

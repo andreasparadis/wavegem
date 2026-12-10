@@ -1,0 +1,167 @@
+# Known issues
+
+Bugs and loose ends noticed while reviewing or documenting the code. **Nothing here has been
+fixed**; each entry is a pointer to check. Line numbers are as of the date given and will
+drift.
+
+When one is fixed, delete it (or move it to the decision log if the fix involved a choice).
+Format: **file:line — `function`** · what is wrong · effect. *(date found)*
+
+## Likely bugs: wrong results or errors
+
+- **`src/ERGEEs_V02.jl:37` and `:72`** · Two problems, so the script probably does not run
+  as is: (1) it reads `evID` and the paths from `WAVEGEM` (the `Main.*` line for batch use
+  is commented out), so `BatchERGEEs.jl`, which sets `global evID` before each `include`,
+  would process the same event every time; (2) line 72 prepares
+  `SQLite.Stmt(db, … lin_elev …)`, but neither `SQLite` nor `db` is defined in the module.
+  *(2026-12-10)*
+- **`src/func/signal_processing.jl:649` — `time_integration`** · Simpson's rule never sets
+  `x[2]` or `x[end]` (they stay 0), so every even-index value is offset by the missing
+  `x[2]`. Not called in `src/`; `trapez_integral` is correct. *(2026-12-10)*
+- **`src/func/signal_processing.jl:613` — `derivatives`** · `ẋ[end]` and `ẍ[1]` are never
+  computed and stay 0 (only `ẋ[1]` and `ẍ[end]` are extrapolated). *(2026-12-10)*
+- **`src/func/signal_processing.jl:445` — `UpDownCross`** · Removes the mean from
+  `indata[:, 1]` in place, so the caller's array changes; a `cs` other than 0 or 1 fails with
+  `UndefVarError` (`iD`). *(2026-12-10)*
+
+- **`src/func/stat_process.jl:2340` — `fourier_regression`** · The conjugate coefficients
+  are written to the last `top_N` positions of the spectrum instead of the mirror positions
+  N + 2 − k of the selected bins, and "skip DC" assumes bin 1 is the largest; `sortperm` over
+  the full spectrum can also pick both members of a conjugate pair. The reconstruction is
+  wrong in general. Not called in `src/`; `fourier_approx` does this correctly.
+  *(2026-12-10)*
+- **`src/func/stat_process.jl:1335` — `fourier_approx`** · The mean is taken as `abs(H[1])/L`,
+  so a negative mean comes out positive; frequencies use `T_total = t[end] − t[1]`
+  = (L − 1)Δt instead of LΔt, so they are too high by L/(L − 1). *(2026-12-10)*
+- **`src/func/gausgress.jl:114` — `recon`** with `prop = 0` · `fcsd_wg` in this file returns
+  `(η, η̂)`, and the whole tuple is assigned to `ηₙ`; the clean-up loop then fails with a
+  `MethodError` (reproduced). The `fugees.jl` version, whose `fcsd_wg` returns η only, works;
+  `cosgress.jl` destructures correctly. *(2026-12-10)*
+- **`src/func/cosgress.jl:62` — `dTdτ`** · `dCdT` returns a length(t) × N matrix, but it is
+  indexed as `Cder[n]`, which is a single element, not column n (reproduced): the gradient of
+  the cosine-envelope regression is wrong. It also weights the sum by `dτ`, not the time
+  step. Used by `ERCEEs.jl`. *(2026-12-10)*
+- **`src/func/directories.jl:188` — `clear_case_databases`** · Builds the case path as
+  `<libpath>/<case>/0/V02/P<fgee>`, without the depth and FOWT folders of the current layout
+  (`<case>/d100m/0/<FOWT>/V02/P<fgee>`; checked: `library/SE/LAE/0` does not exist). So it only
+  deletes the combined `.db` files in `TotStatsV02/P<fgee>` and leaves the per-case ones.
+  Its only call, in `CleanDatasets.jl:294`, is commented out. *(2026-12-10)*
+- **`src/func/openfast.jl:169` — `extreme_event_process`** · Writes to `enrg_2nd`, which is
+  not an argument (a global of the calling script), and reads the globals `Hₛᴿ` and `JP`.
+  *(2026-12-10)*
+## Inconsistencies
+
+- **`src/func/wave_theory.jl:315` — `stokes_sum`** vs **`:218` — `wave_group`** · Phases use
+  `t + tᶜ` in `stokes_sum` but `t − tᶜ` in `wave_group`, so `tᶜ` shifts them in opposite
+  directions. *(2026-12-10)*
+- **`src/func/wave_theory.jl:218` — `wave_group`** · Amplitude `(H₁ + H₂)/2` on the product
+  form equals the sum of the two components only when H₁ = H₂. *(2026-12-10)*
+- **`src/func/signal_processing.jl:671` — `trapez_integral`** · Inline comment says
+  "Simpson's rule"; the scheme is trapezoidal. *(2026-12-10)*
+- **`src/PostDHGsSimple.jl`** vs **`src/PostDHGs.jl`** · The first reads `TotStats/`, the
+  second `TotStatsV02/`. Check which is intended. *(2026-12-10)*
+
+- **`src/func/stat_process.jl:605` — `gmm_cluster`** · Comment says "exact intersection",
+  but `x_crit = (μ₂σ₁ + μ₁σ₂)/(σ₁ + σ₂)` is the point equally many σ from both means; it
+  ignores the component weights and is the pdf intersection only when σ₁ = σ₂ and the
+  weights are equal. *(2026-12-10)*
+- **`src/func/stat_process.jl:209` — `value_range_logspace`** · Comment says "symmetric
+  bounds", but the range is exp(μ − 4σ) to exp(μ + 3σ). *(2026-12-10)*
+- **`src/func/stat_process.jl:2185` — `poly_from_maxima`**, **`:2283` —
+  `fit_quadratic_polynomial`** · More conditions than coefficients, so `A \ B` is a
+  least-squares fit and the stated conditions hold only approximately; `poly_from_maxima`
+  also fixes the second derivative at the maxima to −1. *(2026-12-10)*
+
+- **`src/func/cosgress.jl:37` — `dCdT`** · Ignores the cut-off of `cos_envelope`
+  (zero outside |t − tᶜ| ≤ T/4), so the derivative is non-zero where the envelope is zero.
+  *(2026-12-10)*
+- **`src/func/fugees.jl:36` — `dGdL`**, **`src/func/gausgress.jl:25` — `dGdT`** · Return
+  **minus** ∂gₙ/∂Tₙ, although the names suggest the derivative itself; the sign is what makes
+  `dLdτ`/`dTdτ` a descent direction, so it is correct but easy to misread. *(2026-12-10)*
+- **`src/func/gausgress.jl:226`** vs **`src/func/fugees.jl:189`** · The Gaussian regression
+  passes `dτ` as the integration weight of `dTdτ` in `gausgress.jl` but the time step `dt`
+  in `fugees.jl`; this rescales the descent rate. `fugees.jl` takes `dt` from a global, not
+  from its arguments. *(2026-12-10)*
+- **`recon` (`fugees.jl:122`, `gausgress.jl:114`), `recon_cos` (`cosgress.jl:129`)** ·
+  `prop = 2` uses a global depth `d`, and any other `prop` the globals `ω₁`, `ω₂`, `d`,
+  which only some scripts define (e.g. `ReEvent.jl`, `HyperGroup.jl`). `recon_cos`'s comment
+  says "Gaussian EWG envelope" but the envelope is a cosine lobe. *(2026-12-10)*
+- **`fcsd_wg`, `recon`, `gauss_fun`, `dTdτ`** · Defined with the same names in several of
+  `fugees.jl`, `gausgress.jl`, `cosgress.jl` (and `DHGFunctions.jl`, `DWGenerator.jl`), with
+  different return values; whichever file a script includes last wins. *(2026-12-10)*
+
+- **`src/func/text_process.jl:137`, `:323`, `:409` — `read_ow3d_inp`, `write_ow3d_inp`,
+  `write_ow3d_inp_alt`** · Each calls `open(...)` without closing the handle (the reading
+  and writing is done separately by `readdlm`/`writedlm`). `write_ow3d_inp` overrides its
+  `Ldom` argument with `WAVEGEM.GlobInp0`; `write_ow3d_inp_alt` takes Hₛ, Tₚ, d, g, ρ from
+  script globals. *(2026-12-10)*
+- **`library/FF_notation`** · Its case-letter tables (e.g. 2nd letter `E` = Tₚ 8 s, γ 5) do not
+  match `js_case` (`src/func/directories.jl:153`), which the code uses: 2nd letter Tₚ from
+  A = 8 s, 3rd letter Hₛ from A = 1 m. *(2026-12-10)*
+
+- **`src/DHGFunctions.jl:644` — `spec_pars_NW_norm`** · Uses the global palette `cb`. In the plot
+  legend the NewWave energy `E` is absolute while the DHG values are normalised.
+  The `src/func/wave_theory.jl` version has a different signature and outputs (see its
+  docstring), so the two cannot be swapped. *(2026-12-10)*
+- **`src/DHGFunctions.jl`** · Copies of `src/func` functions: `dispersion`, `wave_qnts`,
+  `NewWave`, `Hs13`, `inst_freq_extra`, `derivatives`, `gauss_envelope`, `gauss_fun`,
+  `DNV_gamma` are code-identical; `fcsd_wg` differs only in a variable name;
+  `spectral_analysis`, `one_side_asp`, `max_wave_height`, `joint_pdf_hmap`,
+  `spec_pars_NW_norm` have drifted. Fixes made in one place do not reach the other.
+  *(2026-12-10)*
+
+## Unused arguments and values
+
+- **`src/func/wave_theory.jl:102` — `rand_sea`** · Argument `Tₑ` is not used. *(2026-12-10)*
+- **`src/func/wave_theory.jl:257` — `NewWave`** · Computes the space profile `η_x` but does
+  not return its x-grid. *(2026-12-10)*
+- **`src/func/event_proc.jl:145` — `sect_corr`** · `fmf` is computed and not used.
+  *(2026-12-10)*
+- **`src/func/jonswap.jl:19` — `spectrum`** · Computes α, the fetch/wind quantities
+  (x̃, U₁₉, U₁₀, x), the spectral moments and T₁, Tz, which are used only in commented-out
+  prints. The names `ωᵢ = 2π/Tₑ` and `ωₑ = 2π/Tᵢ` are swapped relative to `fᵢ`, `fₑ` (also
+  unused). *(2026-12-10)*
+
+- **`src/func/stat_process.jl:1100` — `compare_jpmds`** · Keyword `ϵ` is not used.
+  *(2026-12-10)*
+- **`src/func/stat_process.jl:1550` — `read_reevent_db`** · Arguments `case_str` and `case_id`
+  are not used. *(2026-12-10)*
+- **`src/func/stat_process.jl:2365` — `string_to_distribution`** · `par2` is silently ignored
+  for `Exponential` and `Rayleigh`. *(2026-12-10)*
+
+- **`src/func/directories.jl:153` — `js_case`** · Argument `γ` is not used. *(2026-12-10)*
+
+- **`src/DHGFunctions.jl:197` — `jonswap`** · Computes values it never uses: α, x̃, U₁₉, U₁₀, x,
+  m₋₁ … m₃, T1, Tz (and `ωᵢ`/`ωₑ`, whose names are swapped). Its local `g = 9.81` shadows the
+  global. *(2026-12-10)*
+
+## Unused or legacy code
+
+- **`src/func/SQLiteSchemas.jl`, `SQLitePopulate.jl`, `SQLiteQuery.jl`** · Split copies of
+  `SQLiteQueries.jl`, not included by any script; may lag behind it. *(2026-12-10)*
+- **`src/func/event_proc.jl:257` — `separate_duplicates`** · Not called anywhere in `src/`.
+  *(2026-12-10)*
+- **`src/func/jonswap.jl:121` — `height_scatter`** · Not called anywhere in `src/`.
+  *(2026-12-10)*
+- **`src/Comparisons.jl`** · Contains only `include("SeaState.jl")`. *(2026-12-10)*
+- **`src/TemporalProcess.jl:112`** · Run loop fixed to `run_id ∈ 5:5` and event loop to
+  `evID ∈ 1:1`: an investigation left in progress? *(2026-12-10)*
+- **`src/DecompFOWT.jl`** vs **`src/ExpFOWTEvents.jl`** · Overlapping purpose; unclear which
+  is current. *(2026-12-10)*
+
+- **`src/func/stat_process.jl:1619` — `mean_spectra`**, **`:2185` — `poly_from_maxima`**,
+  **`:2283` — `fit_quadratic_polynomial`**, **`:2340` — `fourier_regression`** · Not called
+  in `src/`. `mean_spectra` also uses the old folder layout (no depth folder), the globals
+  `libpath`, `case_str`, `Tcut`, `Øˢ`, and a hard-coded dt = 0.125 s. *(2026-12-10)*
+
+## Portability and data flow
+
+- **`src/IdentEvent.jl:31`, `:100`** · Absolute paths `/home/andreasp/WAVEGEM/…` instead of
+  `pwd()`; fails on another machine. *(2026-12-10)*
+- **`event_lin` files** · Read by `ERGEEs*.jl`, `ReEvent*.jl`, `BatchReEvent.jl`,
+  `TemporalProcess.jl` and others, but no script in `src/` writes them any more. *(2026-12-10)*
+- **`Decomposition/eta0`–`eta3`** · The step that writes them from the OceanWave3D output is
+  not in `src/`. *(2026-12-10)*
+- **`src/DHGen_IO.jl`** · Fitted distribution parameters are a hard-coded transcription of
+  `StatsERGEEs_V02.jl` output; they must be updated by hand if the statistics change.
+  *(2026-12-10)*

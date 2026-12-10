@@ -1,3 +1,18 @@
+"""
+    time_lims(flong, fcoff, Tₑ, Tₚ)
+
+Frequency and time limits of a simulation, derived from the global settings.
+
+- Cut-off frequency: `fcut = 1/Tₑ + 1/2` [Hz] when `fcoff` is true (fixed cut-off), otherwise
+  `fcut = 5/Tₚ` (five times the peak frequency).
+- The shortest period Tᵢ = 1/fcut, its deep-water wavelength λ⁻ = gTᵢ²/2π and phase speed
+  υ⁻ = λ⁻/Tᵢ (the slowest wave in the spectrum).
+- Duration tₑ: 2¹³ = 8192 s for a long simulation (`flong`, the power of 2 closest to 3 h),
+  otherwise the next power of 2 above 2·Ldom/υ⁻, the time for the slowest wave to cross the
+  domain twice.
+
+Returns `Tᵢ, λ⁻, υ⁻, tₑ, fcut`. Uses the globals `g` and `Ldom`.
+"""
 function time_lims(flong, fcoff, Tₑ, Tₚ)
     fₚ = 1/Tₚ
     fcut = 5 * fₚ

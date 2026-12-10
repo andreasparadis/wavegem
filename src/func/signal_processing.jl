@@ -193,70 +193,57 @@ function welch_psd(x, t, nperseg; overlap=0.5)
     return f1, P1, df, T, Nfft, E
 end
 
+"""
+    frfs_2sig(x1, x2, t; window = :hann, nperseg = nothing, overlap = 0.5)
+
+Dual-channel Frequency Response Function (FRF) analysis.
+
+Estimates the FRF between two synchronously sampled time signals from Welch-averaged auto-
+and cross-spectra, built on top of `spectral_analysis`.
+
+# Arguments
+- `x1`, `x2`: output and input time signals (`Vector{Float64}`). `x1` is spectrum "B" and
+  `x2` is spectrum "A". The FRF estimators are deliberately `x1`-referenced
+  (Hx = asp(x1)/asp(x2), H1 = S_x1x2/S_x1x1, H2 = S_x2x2/S_x2x1), i.e. the reciprocal of the
+  textbook input→output convention H1 = Sxy/Sxx. This direction is intentional (it matches
+  earlier usage); swap `x1` and `x2` at the call site to invert it.
+- `t`: common time vector of `x1` and `x2` (uniform sampling assumed).
+
+# Keyword arguments
+- `window`: window applied to each segment before the FFT (`:none`, `:hann`, `:hamming`);
+  see `spectral_analysis`.
+- `nperseg`: segment length for Welch-style averaging of the auto- and cross-spectra.
+  `nothing` (default) uses the whole record as one segment (nd = 1, see below). Pass e.g.
+  `nperseg = length(x1) ÷ 8` to average over about 8 overlapping segments and obtain a
+  meaningful coherence estimate.
+- `overlap`: fractional segment overlap in [0, 1), used when `nperseg` is given
+  (default 50%).
+
+# Uncertainty (nd)
+The coherence `gam2`, `SN` and the error bound `er` are only statistically meaningful when
+computed from `nd` independent averages (segments or realisations). With a single FFT frame
+(nd = 1, the default), `gam2 = |GAB|² / (GAA·GBB)` is identically 1 at every frequency by
+construction, so `er = 1/√(gam2·nd)` collapses to 1 and carries no information. Pass
+`nperseg` to average over nd > 1 segments; the usual normal-approximation confidence bound
+on `gam2` is only accurate for nd ≳ 10–20 independent averages.
+
+# Returns
+A `NamedTuple`, also destructurable positionally in this field order:
+- `t`: time vector, as given;
+- `f1`: frequency vector [Hz];
+- `Hx`: direct amplitude-ratio FRF estimator, asp(x1) ./ asp(x2);
+- `A`, `B`: complex spectra of `x2` and `x1` (Welch-averaged segments);
+- `gam2`: coherence |GAB|² / (GAA·GBB), in [0, 1];
+- `SN`: signal-to-noise ratio, gam2 ./ (1 .- gam2);
+- `rhoAB`: squared Pearson correlation coefficient (equal to `gam2` in theory, returned
+  separately for clarity);
+- `er`: normalised random error bound, 1 ./ √(gam2 .* nd);
+- `H1`: GAB ./ GAA FRF estimator;
+- `H2`: GBB ./ GBA FRF estimator;
+- `nd`: number of independent segments actually averaged;
+- `fs`: sampling frequency [Hz].
+"""
 function frfs_2sig(x1, x2, t; window::Symbol=:hann, nperseg::Union{Int,Nothing}=nothing, overlap::Real=0.5)
-    """
-    Dual-channel Frequency Response Function (FRF) analysis.
-
-    Estimates the FRF between two synchronously-sampled time signals from
-    Welch-averaged auto- and cross-spectra, built on top of `spectral_analysis`.
-
-    Inputs
-    ------
-    x1, x2 : Vector{Float64} Output/input time signals.
-        x1 is spectrum "B", x2 is spectrum
-        "A". The FRF estimators below are deliberately x1-referenced
-        (Hx = asp(x1)/asp(x2), H1 = S_x1x2/S_x1x1, H2 = S_x2x2/S_x2x1) —
-        i.e. the reciprocal of the textbook input->output H1 = Sxy/Sxx
-        convention. This direction is intentional (matches prior usage) and
-        preserved as-is; swap x1/x2 at the call site to invert it.
-    t : Vector{Float64}
-        Common time vector for x1 and x2 (uniform sampling assumed).
-
-    Keyword args
-    ------------
-    window : Symbol
-        Window applied to each segment before FFT (:none, :hann, :hamming),
-        see `spectral_analysis`.
-    nperseg : Int or Nothing
-        Segment length for Welch-style averaging of the auto/cross spectra.
-        `nothing` (default) uses the full record as a single segment
-        (nd = 1 — see Uncertainty note below). Pass e.g.
-        `nperseg = length(x1) ÷ 8` to average over ~8 (overlapped) segments
-        and obtain a non-trivial coherence estimate.
-    overlap : Real
-        Fractional segment overlap in [0, 1) used when `nperseg` is given
-        (Welch-style sliding window, default 50%).
-
-    Uncertainty (nd)
-    -----------------
-    Coherence (`gam2`), `SN` and the error bound `er` are only statistically
-    meaningful when computed from `nd` INDEPENDENT averages (segments or
-    realizations). With a single FFT frame (nd = 1, the default here),
-    `gam2 = |GAB|^2 / (GAA .* GBB)` is identically 1 at every frequency by
-    construction — a single complex sample is trivially "coherent" with
-    itself — so `er = 1/sqrt(gam2*nd)` collapses to 1 and carries no
-    information. Pass `nperseg` to average over nd > 1 segments for a real
-    estimate; the usual normal-approximation confidence bound on gam2 is
-    only accurate for nd ≳ 10-20 independent averages.
-
-    Outputs
-    -------
-    A NamedTuple (also destructurable positionally in this field order):
-        t     : time vector (as given)
-        f1    : frequency vector [Hz]
-        Hx    : direct amplitude-ratio FRF estimator, asp(x1) ./ asp(x2)
-        A     : (Welch-averaged-segment) complex spectrum of x2
-        B     : (Welch-averaged-segment) complex spectrum of x1
-        gam2  : coherence, |GAB|^2 / (GAA .* GBB) ∈ [0, 1]
-        SN    : signal-to-noise ratio, gam2 ./ (1 .- gam2)
-        rhoAB : Pearson's correlation coefficient squared (≡ gam2 in theory;
-                returned separately for interface clarity)
-        er    : normalized random error bound, 1 ./ sqrt.(gam2 .* nd)
-        H1    : GAB ./ GAA FRF estimator
-        H2    : GBB ./ GBA FRF estimator
-        nd    : number of independent segments actually averaged
-        fs    : sampling frequency [Hz]
-    """
 
     length(x1) == length(x2) == length(t) || error("x1, x2 and t must have equal length")
 
@@ -351,6 +338,15 @@ function full_fft_asp!(x,t)
     return H, freq1, P1, ϕ₁, freq2, P2, ϕ₂, x, t, T, L
 end
 
+"""
+    fix_odd!(t, x, L, T)
+
+Make a signal's length even for the FFT. If the length `L` is odd, one sample is appended:
+time `t[end] + T` (`T` is the time step [s]) and value `2x[end] − x[end−1]` (linear
+extrapolation), and a warning is printed. Assumes a constant time step.
+
+Modifies `t` and `x` in place. Returns `t, x, L` with the new length.
+"""
 function fix_odd!(t,x,L,T)
     if mod(L,2)==1
         curr_time = Dates.format(now(), "HH:MM:SS")
@@ -370,6 +366,15 @@ function fix_odd!(t,x,L,T)
     return t, x, L
 end
 
+"""
+    phase_shift(arg)
+
+Number of whole turns that brings the angle `arg` [rad] closest to zero.
+
+Returns the integer N for which |arg + 2πN| is smallest, so that `arg + 2πN` lies in about
+[−π, π]. Used by `decomp_3rd` to align the phases of the four phase-shifted signals at the
+spectral peak.
+"""
 function phase_shift(arg)
     N=0
 
@@ -423,6 +428,20 @@ function time_shift!(FR, ARG, fₚ, iₚ)
     return ARG
 end
 
+"""
+    UpDownCross(intime, indata, cs)
+
+Zero-crossing wave heights and periods of a signal.
+
+The first column of `indata` has its mean removed **in place** (the caller's array is
+changed), then waves are delimited by consecutive zero up-crossings (`cs = 0`) or zero
+down-crossings (`cs = 1`); any other `cs` is an error. A crossing is detected where the sign
+changes from −1 to +1 (or back), so samples exactly at zero are not counted as crossings.
+
+Returns `H, T, iD`: the height of each wave (maximum − minimum between two crossings), its
+period (time between the crossings, from the first column of `intime`) and the crossing
+indices.
+"""
 function UpDownCross(intime, indata, cs)
     indata[:, 1] .-= mean(indata[:, 1])
 
@@ -543,6 +562,15 @@ function decomp_3rd(t0, A0, A1, A2, A3; tshift = false)
     return SPEC0, AMPS, ARGS, sig_comps, sig_recon, L, fₚ, plt_phi
 end
 
+"""
+    low_pass_filter(x, fcut, fsamp, Ntaps)
+
+Zero-phase low-pass filter: an FIR filter with cut-off `fcut` [Hz], designed with a Hann
+window of `Ntaps` taps for a signal sampled at `fsamp` [Hz], applied forwards and backwards
+with `filtfilt` (DSP.jl), so the output has no phase shift.
+
+Returns the filtered signal.
+"""
 function low_pass_filter(x,fcut,fsamp,Ntaps)
     responsetype = Lowpass(fcut; fs=fsamp)
     designmethod = FIRWindow(hanning(Ntaps; zerophase=false))
@@ -607,6 +635,17 @@ function derivatives(x,t)
     return ẋ, ẍ
 end
 
+"""
+    time_integration(t, ẋ, x0)
+
+Integrate the rate `ẋ` over the uniform time vector `t` with Simpson's rule, starting from
+`x[1] = x0`: x[i+1] = x[i−1] + Δt/3 · (ẋ[i−1] + 4ẋ[i] + ẋ[i+1]).
+
+Known limitations: `x[2]` and `x[end]` are not computed and stay 0, so every value at an
+even index is offset by the missing `x[2]`. [`trapez_integral`](@ref) has neither problem.
+
+Returns the vector `x`.
+"""
 function time_integration(t::Vector, ẋ::Vector, x0::Float64)
     n = length(t)
     dt = (t[end] - t[1])/(n-1)
@@ -621,6 +660,14 @@ function time_integration(t::Vector, ẋ::Vector, x0::Float64)
     return x
 end
 
+"""
+    trapez_integral(t, ẋ, x0)
+
+Integrate the rate `ẋ` over the uniform time vector `t` with the trapezoidal rule, starting
+from `x[1] = x0`: x[i+1] = x[i] + Δt · (ẋ[i] + ẋ[i+1])/2.
+
+Returns the vector `x`.
+"""
 function trapez_integral(t::Vector, ẋ::Vector, x0::Float64)
     n = length(t)
     dt = (t[end] - t[1])/(n-1)

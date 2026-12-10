@@ -36,6 +36,23 @@ function RK4(x,y0,f, scheme)
     return y
 end
 
+"""
+    RK4_nln_sys(x, y0, f, ylb, yub, ϵₒ)
+
+Integrate the system dy/dx = f(x, y) from `y0` with the classical 4th-order Runge–Kutta
+scheme on the uniform grid `x`. Used as a fictitious-time steepest descent in the envelope
+regressions, so it stops early once converged.
+
+- **Stopping:** when the largest relative change of a component in one step is below `ϵₒ`,
+  or at the end of `x`.
+- **Bounds:** after each step, a component that falls below `ylb` is set to
+  max(previous value, `ylb`), and one that exceeds `yub` to min(previous value, `yub`). The
+  relative change is computed before this correction.
+- Prints the iteration count every 1000 steps.
+
+Returns `y_end, Y, ϵⱼ`: the final values, the history (one row per step taken) and the last
+relative change of each component.
+"""
 function RK4_nln_sys(x,y0,f,ylb,yub, ϵₒ)
     L = length(x)
     W = length(y0)
@@ -77,6 +94,15 @@ function RK4_nln_sys(x,y0,f,ylb,yub, ϵₒ)
     return Y[end,:], Y, ϵⱼ
 end
 
+"""
+    RK4_nln_sys_mod1(x, y0, f, ylb, yub, ϵₒ, A, tᶜ, u, t)
+
+[`RK4_nln_sys`](@ref) with progress output for the Gaussian envelope regression: every 1000
+steps it also prints the normalised mean square error of `gauss_fun(t, A, tᶜ, y)` against
+the envelope `u`. `A`, `tᶜ`, `u` and `t` are used only for that print.
+
+Returns `y_end, Y, ϵⱼ`, as `RK4_nln_sys`.
+"""
 function RK4_nln_sys_mod1(x,y0,f,ylb,yub, ϵₒ, A, tᶜ,u,t)
 
     L = length(x)
@@ -197,6 +223,16 @@ end
 #     return Y[end, :], Y, ϵⱼ
 # end
 
+"""
+    RK4_1V(x, y0, f, ylb, yub, ϵₒ)
+
+Scalar version of [`RK4_nln_sys`](@ref): integrates dy/dx = f(x, y) from `y0` with RK4
+until the relative change in one step is below `ϵₒ` or `x` ends, keeping y within
+[`ylb`, `yub`] in the same way. Unlike the system version, the relative change is computed
+after the bound correction. Prints the value every 1000 steps.
+
+Returns `y_end, Y, ϵ`: the final value, the history and the last relative change.
+"""
 function RK4_1V(x, y0, f, ylb, yub, ϵₒ)
     L = length(x)
     Δx = (x[end] - x[1]) / (L - 1)

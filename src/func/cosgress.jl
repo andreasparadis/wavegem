@@ -1,3 +1,9 @@
+"""
+    cos_envelope(t, A, tᶜ, T)
+
+A single cosine-lobe envelope: A |cos(2π (t − tᶜ)/T)| for |t − tᶜ| ≤ T/4, and 0 elsewhere,
+i.e. one positive half-cosine of duration T/2 centred at `tᶜ`.
+"""
 function cos_envelope(t, A, tᶜ, T)
     θ = 2π / T * (t .- tᶜ)
     c = A * abs.(cos.(θ))
@@ -9,12 +15,25 @@ function cos_envelope(t, A, tᶜ, T)
     return c
 end
 
+"""
+    sum_cos_fun(t, A, tᶜ, T)
+
+Sum of the cosine-lobe envelopes ([`cos_envelope`](@ref)) with amplitudes `A`, centres `tᶜ`
+and periods `T` (one entry per envelope).
+"""
 function sum_cos_fun(t, A, tᶜ, T)
     N = length(tᶜ)
     C = sum(cos_envelope(t, A[n], tᶜ[n], T[n]) for n in 1:N)
     return C
 end
 
+"""
+    dCdT(t, A, tᶜ, T)
+
+∂cₙ/∂Tₙ of each cosine-lobe envelope, as the columns of a length(t) × N matrix:
+Aₙ sign(cos θ) sin θ · 2π (t − tᶜₙ)/Tₙ², with θ = 2π (t − tᶜₙ)/Tₙ. The cut-off outside
+|t − tᶜₙ| ≤ Tₙ/4 is not applied, so the values there are not zero.
+"""
 function dCdT(t, A, tᶜ, T)
     N = length(tᶜ)
     dCdT = zeros(Float64, length(t), N)
@@ -27,6 +46,19 @@ function dCdT(t, A, tᶜ, T)
     return dCdT
 end
 
+"""
+    dTdτ(τ, T, t, A, tᶜ, u, dτ)
+
+Intended as the steepest-descent rate of the periods `T` of the cosine-lobe envelopes in
+fictitious time τ, for fitting their sum to the envelope `u(t)` (the cosine counterpart of
+`dTdτ` in `gausgress.jl`): −Σₜ (C − u) ∂cₙ/∂Tₙ · `dτ`.
+
+Note: `dCdT` returns a matrix but is indexed here as `Cder[n]`, which picks a single
+element, not column n; the result is therefore not the intended gradient (see the known
+issues). The sum is also weighted by `dτ` instead of the time step.
+
+Returns a vector of N rates.
+"""
 function dTdτ(τ, T, t, A, tᶜ, u, dτ)
     N = length(tᶜ)
     Cder = dCdT(t, A, tᶜ, T)
@@ -35,6 +67,16 @@ function dTdτ(τ, T, t, A, tᶜ, u, dτ)
     return dTdτ
 end
 
+"""
+    fcsd_wg(fⱼ, Sⱼ, t, Aₒ, tᶜ, ξ)
+
+Linear focused wave group of crest amplitude `Aₒ` [m], focused at time `tᶜ` [s], built from
+the spectrum `Sⱼ` on the uniform frequency grid `fⱼ` [Hz], with NewWave-type amplitudes
+η̂ₙ = Aₒ Sₙ Δf / m₀ and the common phase `ξ` [rad]:
+η(t) = Σ η̂ₙ cos(−ωₙ (t − tᶜ) + ξ).
+
+Returns `η, η̂`: η(t) on `t` and the component amplitudes.
+"""
 function fcsd_wg(fⱼ, Sⱼ, t, Aₒ, tᶜ, ξ)
     Nₛ = length(fⱼ)
     M = length(t)
@@ -63,6 +105,27 @@ function fcsd_wg(fⱼ, Sⱼ, t, Aₒ, tᶜ, ξ)
     return η, η̂
 end
 
+"""
+    recon_cos(prop, A̅ₒ, t̅ᶜ, T̅ₒ, β̃, Hₛ, Tₚ, Ω, t)
+
+Rebuild one elementary wave group from its normalised ERGEEs parameters: an cosine-lobe envelope ([`cos_envelope`](@ref))
+gₙ with amplitude `A̅ₒ`·`Hₛ`, centre `t̅ᶜ`·`Tₚ` and width `T̅ₒ`·`Tₚ`, carrying a wave of
+angular frequency `Ω`·ωₚ (ωₚ = 2π/`Tₚ`).
+
+`prop` selects how the group is formed:
+- `0`: focused wave group (FWG): [`fcsd_wg`](@ref) built from the amplitude spectrum of the
+  modulated carrier, with phase `β̃`;
+- `1`: direct amplitude modulation (DAM): gₙ · exp(−iΩωₚt) (complex);
+- `2`: double amplitude modulation (2AM): gₙ times `wave_group` of the periods `Tₚ` and
+  2π/(Ωωₚ); uses the global depth `d`;
+- other: alternative 2AM, centred at `t̅ᶜ`·`Tₚ`; uses the globals `ω₁`, `ω₂` and `d`.
+
+Values with |ηₙ| < 10⁻⁶ are set to 0.
+
+Returns `gₙ, ηᶜ, ηₙ, FR, MAG`: the envelope, the carrier, the wave group, and the one-sided
+amplitude spectrum (frequencies [Hz], amplitudes [m]) of the modulated carrier (`prop = 0`)
+or of the wave group (other `prop`).
+"""
 function recon_cos(prop, A̅ₒ, t̅ᶜ, T̅ₒ, β̃, Hₛ, Tₚ, Ω, t)
     ωₚ = 2π/Tₚ
     # Gaussian EWG envelope

@@ -1,3 +1,13 @@
+"""
+    sample_stats(dataset)
+
+Summary statistics of one sample.
+
+Returns a 1 × 6 matrix `[mean std median IQR skewness kurtosis]`. The IQR is Q3 − Q1 with
+the quartiles taken as the medians of the lower and upper halves of the sorted data (the
+median itself is excluded when the length is odd). The kurtosis is the excess kurtosis
+(`StatsBase.kurtosis`). See [`sample_stats_multi`](@ref) for several variables at once.
+"""
 function sample_stats(dataset)
     NoSamp = length(dataset)  # Number of samples in dataset
     stats = zeros(Float64, 1, 6)    # [μ σ med() IQR skew() kurt()]
@@ -23,6 +33,14 @@ function sample_stats(dataset)
     return stats
 end
 
+"""
+    sample_stats_multi(datasets)
+
+[`sample_stats`](@ref) for each column of `datasets` (one variable per column, same number
+of samples).
+
+Returns an N_vars × 6 matrix with rows `[mean std median IQR skewness kurtosis]`.
+"""
 function sample_stats_multi(datasets)
     NoSamp = size(datasets)[1]  # Number of samples in each dataset
     NoVars = size(datasets)[2]  # Total number of variables
@@ -88,6 +106,18 @@ function remove_outliers_iqr(data::Vector{Float64})
     return data[inlier_indices], inlier_indices
 end
 
+"""
+    distr_fit_metrics(data, dist)
+
+Goodness-of-fit measures of a fitted distribution `dist` for the sample `data`.
+
+Returns a `Dict` with:
+- `"AIC"`, `"BIC"`: information criteria, with k = number of parameters of `dist`;
+- `"KS_Stat"`, `"KS_p_value"`: approximate one-sample Kolmogorov–Smirnov test;
+- `"RMSE"`, `"NMSE"`: error between the sorted data and the theoretical quantiles at the
+  plotting positions i/(n + 1) (a Q–Q comparison); NMSE = MSE / var(data);
+- `"Log_Likelihood"`.
+"""
 function distr_fit_metrics(data::Vector{Float64}, dist::Distribution)
     n = length(data)
     
@@ -146,6 +176,19 @@ function generate_param_label(dist_type, params)
     return "$dist_type : $(formatter(par_rnd))"
 end
 
+"""
+    value_range_logspace(dist_type, dataset, x̅, s, bins)
+
+Range of `bins` x-values on which to evaluate a fitted distribution of type `dist_type`
+(e.g. for plotting its pdf over a histogram).
+
+- `Normal`: x̅ ± 4s (sample mean `x̅`, standard deviation `s`);
+- `Uniform`: from the minimum to the maximum of `dataset`;
+- `Beta`: [0, 1];
+- any other type: from exp(μ − 4σ) to exp(μ + 3σ), where μ and σ are the mean and standard
+  deviation of log(x) over the positive values of `dataset` (the grid itself is linear).
+  `x̅` and `s` are not used in this case.
+"""
 function value_range_logspace(dist_type, dataset, x̅, s, bins)
     dist_ranges = Dict(
         # Exceptions, stay in linear space
@@ -490,6 +533,27 @@ function student_fit(SampVar, initial_params, lower_bounds, upper_bounds)
     return fitted_params, fitted_dist, plt_hist, QQplt, CCDFplt, metrics
 end
 
+"""
+    gmm_cluster(dataset, data_lab, option)
+
+Split a one-dimensional sample into a low and a high regime with a two-component Gaussian
+mixture model (`GaussianMixtures.GMM`, k-means initialisation). Component 1 is always the
+one with the lower mean. Prints a summary, labelled with `data_lab`.
+
+Each sample is assigned to the component with the larger posterior probability. The
+boundary `x_crit = (μ₂σ₁ + μ₁σ₂)/(σ₁ + σ₂)` is the point equally many standard deviations
+from both means.
+
+`option` sets how ambiguous samples near the boundary are handled:
+- `0`: a buffer from `x_crit − σ₁/2` to `x_crit + σ₂/2`. The exclusive sets leave the buffer
+  out; the shared sets include it in both regimes.
+- otherwise: a sample belongs to a regime only if its posterior probability is ≥ 0.95; the
+  shared sets equal the exclusive ones.
+
+Returns `SR₁, SR₂, ER₁, ER₂, R₁, R₂, R₁_stats, R₂_stats, x_crit`: the shared (`SR`),
+exclusive (`ER`) and hard-assignment (`R`) subsets of the low (1) and high (2) regimes,
+the `(μ, σ, weight)` of each component, and the boundary.
+"""
 function gmm_cluster(dataset, data_lab, option)
     data_matrix = reshape(dataset, length(dataset), 1)
 
@@ -791,6 +855,13 @@ function copula3d_fit_eval(CopType,X₁,X₂,X₃,f₁,f₂,f₃,res,grid_size)
     return joint_pdf, copula_fit, plt_cop_xy, plt_cop_OG_xy, plt_cop_xz, plt_cop_OG_xz, plt_cop_yz, plt_cop_OG_yz
 end
 
+"""
+    negative_log_likelihood(params, data)
+
+Negative log-likelihood of `data` under a location–scale Student-t distribution with
+`params = (μ, σ, ν)`. Returns `Inf` when σ ≤ 0 or ν ≤ 0, so it can be minimised directly
+(as in the Student-t fit of this file).
+"""
 function negative_log_likelihood(params, data)
     μ, σ, ν = params
     if σ <= 0 || ν <= 0
@@ -879,6 +950,17 @@ function copula_3D_histograms(joint_pdf,N)
     return hist_x1x2, hist_x1x3, hist_x2x3, x₁_samp, x₂_samp, x₃_samp
 end
 
+"""
+    distance_corr(x, y)
+
+Distance correlation dCor(x, y) of two equally long samples (Székely et al., 2007): 0 when
+x and y are independent, 1 for a linear relation, and sensitive to non-linear dependence,
+unlike the Pearson coefficient.
+
+Uses the double-centred distance matrices without storing them (O(n) memory, O(n²) time),
+with the V-statistic normalisation 1/n². Returns 0.0 when either sample has zero distance
+variance.
+"""
 function distance_corr(x::Vector{Float64}, y::Vector{Float64})
     n = length(x)
     @assert n == length(y) "Vectors must be of equal length"
@@ -1000,6 +1082,21 @@ function joint_pdf_hmap(x₁, x₂, fbin)
     return hmap_x1x2, probabs, e₁, e₂, Wᴴ
 end
 
+"""
+    compare_jpmds(P, Q; ϵ = 1e-12)
+
+Compare two joint probability matrices of the same size (e.g. 2-D histograms of measured and
+generated data). Both are first normalised to sum to 1. Prints the results.
+
+Returns a named tuple:
+- `KL_Divergence`: D_KL(P ‖ Q) over the cells where both are > 0, each renormalised there;
+- `NRMSE`: RMS difference over all cells, divided by the range of P;
+- `Hellinger`: Hellinger distance over all cells, in [0, 1];
+- `Log_MSE_Tails`: mean squared difference of log₁₀ P and log₁₀ Q over the shared cells,
+  which weights the low-probability tails.
+
+`ϵ` is not used.
+"""
 function compare_jpmds(P::AbstractMatrix{<:Real}, Q::AbstractMatrix{<:Real}; ϵ=1e-12)
     @assert size(P) == size(Q) "Matrix dimensions must match: size(P) = $(size(P)), size(Q) = $(size(Q))"
     
@@ -1225,6 +1322,16 @@ function poly_interp_jpd(x₁, x₂, x₁_Fit, dist_type, lab_x₁, lab_x₂, Π
     return Π₁_poly, Π₂_poly, Π₁ᴾ_coefs, Π₂ᴾ_coefs, FuncPlots
 end
 
+"""
+    fourier_approx(x, t, N_terms)
+
+Approximate the signal `x(t)` by its mean value plus its `N_terms` largest Fourier
+components, each written as m cos(2πf t + ϕ) with the phase referred to the actual start
+time `t[1]` and wrapped to (−π, π].
+
+Returns `x_rec, dc_val, f_top, m_top, p_top`: the reconstruction on `t`, the mean value, and
+the frequencies [Hz], amplitudes and phases [rad] of the retained components (largest first).
+"""
 function fourier_approx(x::AbstractVector{T}, t::AbstractVector{T}, N_terms::Int) where T<:Real
     L = length(x)
     T_total = t[end] - t[1]
@@ -1421,6 +1528,25 @@ function fourier_interp_jpd(x₁, x₂, x₁_Fit, dist_type, lab_x₁, lab_x₂,
     return Π₁_pars, Π₂_pars, FuncPlots
 end
 
+"""
+    read_reevent_db(db_path, case_str, case_id, flag)
+
+Read the event reconstruction results of one case from its `ReEvent` database and draw
+scatter plots of the main pairs of variables.
+
+`flag` selects the pass of the envelope regression: 1 the first pass (`GEE_1p_norm_pars`,
+`recon_stats_1p`, `peak_interv_1p`), 2 the second pass (`GEE_2p_norm_pars`, `peak_interv_2p`),
+any other value both passes together (`GEE_norm_pars`, `peak_intervals`). The number of
+elementary envelopes N̅ is chosen to match. `case_str` and `case_id` are not used.
+
+Returns `CWE_datasets, GEE_datasets, Δt_datasets, recon_stats, Δt_evID, ScatterPlots`:
+- `CWE_datasets`: columns `[Ω ϕ̃ ΔT̅ₑᵥ N̅ maxA̅]`, one row per event;
+- `GEE_datasets`: columns `[A̅ T̅ T̅ᵣ T̅ₑ t̅ᶜ t̅ᶜᵣ t̅ᶜₑ Ωₙ ϕₙ]`, one row per elementary envelope;
+- `Δt_datasets`: columns `[Δt̅ᶜ Δt̅ᶜᵣ Δt̅ᶜₑ]` (intervals between envelope peaks);
+- `recon_stats`: columns `[NMSEᵤ NMSEₜ CCRₜ CSₜ NMSEₛ CSₛ]`;
+- `Δt_evID`: event id of each interval;
+- `ScatterPlots`: six scatter plots.
+"""
 function read_reevent_db(db_path, case_str, case_id, flag::Int)
     tab_GEE, tab_rstats, tab_interv = "GEE_norm_pars", "recon_stats", "peak_intervals"
     if flag == 1
@@ -1475,6 +1601,21 @@ function read_reevent_db(db_path, case_str, case_id, flag::Int)
     return CWE_datasets, GEE_datasets, Δt_datasets, recon_stats, Δt_evID, ScatterPlots
 end
 
+"""
+    mean_spectra(db_path, case_id, t̅)
+
+Average amplitude and phase spectra of the 1st-order (`event_lin`) and 2nd-order
+difference-frequency (`eta_2nd-`) elevations of all events of a case, normalised by the
+peak amplitude of the case's JONSWAP spectrum, and the mean 1st-order event rebuilt from
+them on the normalised time `t̅`.
+
+Reads the number of runs and events from the `ReEvent` database at `db_path`, and the event
+files from `library/SE/<case_id>/<run>/Decomposition/<case_str>/EV<n>/` (the older folder
+layout, without the depth folder). Relies on the globals `libpath`, `case_str`, `Tcut` and
+`Øˢ`, and assumes dt = 0.125 s.
+
+Returns `MeanPlots`, a vector of plots.
+"""
 function mean_spectra(db_path, case_id, t̅)
     Nᴿ, _, _, RunNoEv, _ = read_reeventdb_stats(db_path)
     Hₛᴿ, Tₚᴿ, _ = read_max_fair_99th(db_path)
@@ -2031,6 +2172,16 @@ function tc_Atc_dist()
     plot!(plt_cop_tᶜAtc_OG, xlabel=L"\overline{t}^c", ylabel=L"\frac{\overline{A}_o}{\overline{t}_c}")
 end
 
+"""
+    poly_from_maxima(x_coords, y_coords, zero_crossings)
+
+Coefficients (constant term first) of a polynomial of degree 2n + 1, for n maxima, that
+passes through each point (`x_coords[i]`, `y_coords[i]`) with zero slope and a second
+derivative of −1 there, and is zero at the two `zero_crossings`.
+
+The 3n + 2 conditions outnumber the 2n + 2 coefficients, so `A \\ B` returns the
+least-squares solution: the conditions are met only approximately.
+"""
 function poly_from_maxima(x_coords::Vector{Float64}, y_coords::Vector{Float64}, zero_crossings::Vector{Float64})
     n = length(x_coords)
     @assert length(y_coords) == n "The number of x-coordinates and y-coordinates must be the same."
@@ -2120,6 +2271,15 @@ function quadratic_with_minimum(P1,P2)
     return coefficients, x_min_calculated, y_min
 end
 
+"""
+    fit_quadratic_polynomial(X, Y)
+
+Coefficients `[a, b, c]` of a parabola a x² + b x + c that is zero at `X[1]` and `X[3]`,
+equals `Y[2]` at `X[2]` and has zero slope there. `Y[1]` and `Y[3]` are not used.
+
+Four conditions for three coefficients: the result is the least-squares solution, exact
+only when `X[2]` is midway between `X[1]` and `X[3]`.
+"""
 function fit_quadratic_polynomial(X, Y)
     x1, x2, x3 = X
     y1, y2, y3 = Y
@@ -2148,6 +2308,14 @@ function fit_quadratic_polynomial(X, Y)
     return coefficients
 end
 
+"""
+    moving_average(x, window)
+
+Moving average of `x` over `window` consecutive samples (no padding).
+
+Returns `result, position`: the n − window + 1 averages, and the index in `x` of the centre
+of each window (rounded down for an even window).
+"""
 function moving_average(x::Vector, window::Int)
     n = length(x)
     result = Vector{Float64}(undef, n - window + 1)
@@ -2159,6 +2327,16 @@ function moving_average(x::Vector, window::Int)
     return result, position
 end
 
+"""
+    fourier_regression(t, x, top_N)
+
+Intended to rebuild `x(t)` from its mean and its `top_N` largest Fourier components.
+
+Returns `real.(ifft(…)), freqs, x_reconstructed`: the reconstruction, the FFT frequencies
+[Hz] and the retained complex spectrum. See the known issues: the conjugate components are
+not placed at the mirror frequencies, so the reconstruction is not correct in general.
+[`fourier_approx`](@ref) does the same job correctly for real signals.
+"""
 function fourier_regression(t, x, top_N)
     X = fft(x)
     freqs = fftfreq(length(t), 1/(t[2] - t[1]))
@@ -2176,6 +2354,14 @@ function fourier_regression(t, x, top_N)
     return real.(ifft(x_reconstructed)), freqs, x_reconstructed
 end
 
+"""
+    string_to_distribution(dist_name, par1, par2)
+
+Build a `Distributions.jl` distribution from its name and parameters, e.g. as stored in the
+databases. Supported names: `Normal`, `Uniform`, `Gamma`, `Beta`, `Weibull`, `LogNormal`,
+`InverseGaussian` (two parameters) and `Exponential`, `Rayleigh` (one parameter: `par2` is
+ignored). Any other name is an error.
+"""
 function string_to_distribution(dist_name::String, par1::Float64, par2::Float64)
     if dist_name == "Normal"           return Normal(par1, par2)
     elseif dist_name == "Uniform"      return Uniform(par1, par2)

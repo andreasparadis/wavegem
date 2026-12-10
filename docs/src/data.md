@@ -1,0 +1,76 @@
+# Data layout
+
+All simulation data, results and databases live under `library/`. Only part of it is in git:
+the code and input files and the `*.db` databases under `library/SE/`. Everything else
+(simulation output, figures) is too large and stays local.
+
+## Folder hierarchy
+
+```text
+library/<pdir>/<case>/<run_id>/<phi_id>/postOW3D/<probe>/     OceanWave3D elevations
+library/<pdir>/<case>/<run_id>/<phi_id>/postOFAST/            OpenFAST outputs
+library/<pdir>/<case>/<run_id>/Decomposition/                 decomposed elevations (eta0–3, eta_nln, eta_lin)
+library/<pdir>/<case>/<run_id>/Decomposition/events/<evid>/   one folder per critical wave event
+```
+
+In the current cases a depth folder sits between case and run, and per-case summaries are
+kept in run `0`, e.g.:
+
+```text
+library/SE/LAE/d100m/<run>/0/postOFAST/1_OC4Semi/MaxFair/
+library/SE/LAE/d100m/0/1_OC4Semi/OFastResp_Hs5_Tp8.db
+```
+
+[`paths`](api/directories.md) builds these paths from the global identifiers.
+
+## Parent folders (`pdir`)
+
+| Folder | Contents |
+|---|---|
+| `SE` | Surface elevation from a Julia random sea state (JONSWAP realisation), the main data set |
+| `WM` | Wavemaker signal input |
+| `JS` | JONSWAP input to OceanWave3D |
+| `rand_seas`, `linear` | Random and linear seas |
+| `DHGs` | Design Hyper-Groups, per FOWT model (`1_OC4Semi`, `2_Mikes`, `3_OC4Semi_OG`, `4_IEA_UMaineSemi`) |
+| `HyperGroups` | Hyper-group runs |
+| `UCL`, `DS_Strath` | Experimental data sets |
+| `databases` | Database documentation: `CreateTables.sql`, flowchart, `var_naming` |
+
+## Case names
+
+A case is one sea state (Hₛ, Tₚ, γ), named by `js_case` (in `src/func/directories.jl`):
+`L` for a long (3-hour) simulation, then a letter for Tₚ (A = 8 s, B = 9 s, … I = 16 s) and a
+letter for Hₛ (A = 1 m, B = 2 m, … L = 12 m). Non-integer values give names like
+`JS_125m_850s`. The seven main cases are:
+
+| Case | Hₛ [m] | Tₚ [s] |
+|---|---|---|
+| LAE | 5 | 8 |
+| LAF | 6 | 8 |
+| LCF | 6 | 10 |
+| LCG | 7 | 10 |
+| LCH | 8 | 10 |
+| LEG | 7 | 12 |
+| LEH | 8 | 12 |
+
+Further cases (e.g. `LGJ`: Hₛ = 10 m, Tₚ = 14 s; `LIL`: Hₛ = 12 m, Tₚ = 16 s) also have 200 m depth
+runs (`d200m`). The older notation in `library/FF_notation` (see [Library notes](library_notes.md)) uses
+different letter tables; `js_case` is the one the code follows.
+
+## Databases
+
+Paths below are relative to `library/SE/<case>/d100m/0/<FOWT>/` (the per-case summary folder)
+unless they start with `library/`.
+
+| Database | Where | Contents |
+|---|---|---|
+| `OFastResp_Hs<H>_Tp<T>.db` | case folder | Sea-state features (`inp_sea_state`), response statistics, extreme fairlead tensions, DHG responses. Variants `_ReFoGWs`, `_NCDHGs`, `_E15` hold other input sets |
+| `CWEs_<case>.db` | written by `Events.jl` | Critical wave events: time histories, skipped events, parameters of the nonlinear and linear elevations (`params_nln`, `params_lin`) |
+| `ReEvent_Hs<H>_Tp<T>.db` | `V02/` | Event reconstruction (ERGEEs) parameters and errors |
+| `CleanDsets_*.db` | `V02/P1`, `P2`, `P12` | Cleaned data sets for the statistics (per pass) |
+| `ERGEEsStats_*.db` | `V02/P1`, `P2` | Fitted distributions |
+| `HG_Resp*.db` | `library/SE/<case>/d100m/<run>/0/postOFAST/<FOWT>/MaxFair/` | Hyper-group responses per run |
+| `CleanDsets.db`, `ERGEEsStats.db`, `DHGs_post.db`, … | `library/SE/TotStats*/` | Combined over all cases |
+| `DHG_Hs<H>_Tp<T>.db` | `library/DHGs/<FOWT>/` | Generated Design Hyper-Groups |
+
+The columns of every table are on the [Database tables](database.md) page.

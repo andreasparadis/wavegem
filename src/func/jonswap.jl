@@ -1,3 +1,21 @@
+"""
+    spectrum(Hₛ, Tₚ, γ, Tᵢ, Tₑ, N)
+
+JONSWAP variance spectrum (DNV-RP-C205 form, parameterised by Hₛ and Tₚ) on `N` equally
+spaced frequencies from 1/`Tₑ` to 1/`Tᵢ` [Hz].
+
+The spectrum is rescaled so that its discrete variance on this grid is exactly m₀ = Hₛ²/16,
+which compensates for the energy cut off outside [1/Tₑ, 1/Tᵢ]. [`jonswap_grid`](@ref)
+applies the same scaling on a given grid.
+
+# Arguments
+- `Hₛ`, `Tₚ`, `γ`: significant wave height [m], peak period [s], peak enhancement factor.
+- `Tᵢ`: shortest period [s], i.e. the cut-off. A value ≤ 0 is replaced by 0.4 s, with a warning.
+- `Tₑ`: longest period [s], i.e. the return period of the record.
+- `N`: number of frequencies.
+
+Returns `f, S`: frequencies [Hz] and spectral density [m²/Hz].
+"""
 function spectrum(Hₛ,Tₚ,γ,Tᵢ,Tₑ,N)
     g::Float64 = 9.81
     S = zeros(Float64,N)
@@ -91,6 +109,15 @@ function DNV_gamma(Hₛ,Tₚ)
     return γ
 end
 
+"""
+    height_scatter(Tᵢ, Tₑ, N)
+
+`N` peak periods equally spaced from `Tᵢ` to `Tₑ` [s], each paired with the significant wave
+height [m] of the empirical relation Hₛ = 0.101 Tₚ^1.67. The source of the relation is not
+given in the code.
+
+Returns `Tₚ, Hₛ`.
+"""
 function height_scatter(Tᵢ,Tₑ,N)
     Tₚ = range(Tᵢ,Tₑ,N)
     Hₛ = 0.101*Tₚ.^1.67

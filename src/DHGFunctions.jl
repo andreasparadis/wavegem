@@ -143,6 +143,18 @@ function dispersion(T, d)
     return λ[end], λ, ϵ, i
 end
 
+"""
+    wave_qnts(T, d)
+
+Linear wave quantities of a regular wave of period `T` [s] in water depth `d` [m].
+
+The wavelength is the deep-water value λ₀ = gT²/2π when `d > λ₀/2`, otherwise the solution
+of the dispersion relation ([`dispersion`](@ref)).
+
+Returns a `Wave` struct (defined at the end of this file) with fields `f` [Hz], `T` [s],
+`ω` [rad/s], `λ` [m], `κ` [rad/m] and the phase speed `υᶜ` [m/s].
+Uses the global `g`. Same code as `wave_qnts` in `src/func/wave_theory.jl`.
+"""
 function wave_qnts(T,d)
     f = 1/T
     ω = 2π/T
@@ -167,6 +179,21 @@ function wave_qnts(T,d)
     return wave
 end
 
+"""
+    jonswap(Hₛ, Tₚ, γ, Tᵢ, Tₑ, N)
+
+JONSWAP variance density spectrum of significant wave height `Hₛ` [m], peak period `Tₚ` [s]
+and peak enhancement factor `γ`, on `N` equally spaced frequencies from 1/`Tₑ` to 1/`Tᵢ` [Hz].
+
+Uses the DNV-RP-C205 form with the normalisation for arbitrary γ (Yamaguchi fit):
+S(f) = C(γ) Hₛ² fₚ⁴ f⁻⁵ exp(−1.25 (fₚ/f)⁴) γʳ, with σ = 0.07 below and 0.09 above fₚ.
+The spectrum is then rescaled so that its sum over the grid times Δf equals Hₛ²/16 exactly,
+which compensates for the truncation at 1/`Tₑ` and 1/`Tᵢ`.
+
+A non-positive `Tᵢ` is replaced by 0.4 s, with a warning. Gravity is fixed at 9.81 m/s².
+
+Returns `f, S`: the frequencies (a range) [Hz] and the spectrum [m²/Hz].
+"""
 function jonswap(Hₛ,Tₚ,γ,Tᵢ,Tₑ,N)
     g::Float64 = 9.81
     S = zeros(Float64,N)
@@ -243,6 +270,17 @@ function DNV_gamma(Hₛ,Tₚ)
     return γ
 end
 
+"""
+    fcsd_wg(fⱼ, Sⱼ, t, Aₒ, tᶜ, ξ)
+
+Linear focused wave group of crest amplitude `Aₒ` [m], focused at time `tᶜ` [s], built from
+the spectrum `Sⱼ` on the uniform frequency grid `fⱼ` [Hz], with NewWave-type amplitudes
+η̂ₙ = Aₒ Sₙ Δf / m₀ and the common phase `ξ` [rad]:
+η(t) = Σ η̂ₙ cos(−ωₙ (t − tᶜ) + ξ).
+
+Returns `ηᶠʷᵍ, η̂`: η(t) on `t` and the component amplitudes. Same code as `fcsd_wg` in
+`src/func/gausgress.jl`.
+"""
 function fcsd_wg(fⱼ, Sⱼ, t, Aₒ, tᶜ, ξ)
     Nₛ = length(fⱼ)
     M = length(t)
@@ -265,6 +303,22 @@ function fcsd_wg(fⱼ, Sⱼ, t, Aₒ, tᶜ, ξ)
     return ηᶠʷᵍ, η̂
 end
 
+"""
+    NewWave(Hₘₐₓ, fⱼ, Sⱼ, fₛ, d)
+
+Linear NewWave (the expected shape of a large crest): a focused wave whose profile is the
+autocorrelation of the spectrum `Sⱼ` on `fⱼ` [Hz], scaled to a crest amplitude `Hₘₐₓ/2` [m].
+
+The record length is 1/Δf, sampled at `fₛ` [Hz], with the focus in the middle. The time
+profile is taken at the focus point and the space profile at the focus time, over
+20 peak wavelengths (the peak wavelength uses the deep-water wavenumber; the component
+wavenumbers use [`dispersion`](@ref) in depth `d`).
+
+Returns `η_t, τ, η_x, spec`: the time profile, the time relative to the focus τ = t − t₀,
+the space profile (on a grid that is not returned) and the output of
+[`spectral_analysis`](@ref)`(η_t, τ; window = :hann)`. Uses the global `g`. Same code as
+`NewWave` in `src/func/wave_theory.jl`.
+"""
 function NewWave(Hₘₐₓ, fⱼ, Sⱼ, fₛ, d)
     A_target = Hₘₐₓ/2
     df = fⱼ[2] - fⱼ[1]
@@ -552,6 +606,41 @@ function one_side_asp(x,t)
     return f1, P1, ϕ₁, df, T, Nfft, H
 end
 
+"""
+    spec_pars_NW_norm(spec, η, t, JP)
+
+Wave and spectral parameters of the surface elevation `η(t)` (e.g. a DHG), normalised by
+those of a reference NewWave of the target sea state.
+
+`spec` is the output of [`spectral_analysis`](@ref) for `η`, and
+`JP = (Hₛᴿ, Tₚᴿ, γ, Tᶜᵘᵗ, Tₑ, d, g)` the reference JONSWAP parameters, cut-off and
+longest periods, depth and gravity.
+
+Quantities of `η`:
+- H₁₃ ([`Hs13`](@ref), ripples below 5 % ignored), the peak period Tₚ and the spectral
+  centroid Cₛ;
+- the energy-weighted wavenumber κ̅ (weights: squared amplitude spectrum);
+- the maximum local envelope steepness Sₘₐₓ = κ u at the envelope maximum, with κ from the
+  instantaneous frequency there ([`inst_freq_extra`](@ref));
+- the steepness ϵₛₛ = 2π H₁₃ / (g Tₚ²) and the energy E = H₁₃²/16.
+
+Reference: a [`NewWave`](@ref) of the JONSWAP spectrum ([`jonswap`](@ref)) on the frequency
+step of `spec`, with height equal to the Rayleigh expected maximum
+Hₛᴿ √(ln N / 2), N being the number of waves in 20 records of 2¹³ s (sampled at 8 Hz). Its
+H₁₃, energy, envelope steepness and centroid are computed the same way.
+
+Returns `norm_out, abs_out, NW_out, NW_spec, plt_HGS`:
+- `norm_out = (H̅₁₃, T̅ₚ, ϵ̅ₛₛ, E̅, S̅, C̅ₛ)`: H₁₃/Hₛᴿ, Tₚ/Tₚᴿ, ϵₛₛ relative to the JONSWAP
+  steepness, and E, Sₘₐₓ and Cₛ relative to the NewWave;
+- `abs_out = (H₁₃, Tₚ, ϵₛₛ, E, Sₘₐₓ, Cₛ, κ̅)`;
+- `NW_out = (Hₛᴿ, Tₚᴿ, ϵₛₛⱼ, Eᴺᵂ, Sᴺᵂ, Cₛᴺᵂ, κ̅ᴺᵂ)`;
+- `NW_spec`: the NewWave spectrum; `plt_HGS`: a plot of both amplitude spectra.
+
+Uses the global colour palette `cb`. Differs from `spec_pars_NW_norm` in
+`src/func/wave_theory.jl`: that version computes `spec` itself, takes the instantaneous
+frequency from an optional 1st-order elevation, also returns the spectral power ratio, and
+uses `spectrum` instead of `jonswap`.
+"""
 function spec_pars_NW_norm(spec::NamedTuple, η::Vector{Float64}, t::Vector{Float64}, JP::Tuple)
     Hₛᴿ, Tₚᴿ, γ, Tᶜᵘᵗ, Tₑ, d, g = JP
     
@@ -660,6 +749,11 @@ function spec_pars_NW_norm(spec::NamedTuple, η::Vector{Float64}, t::Vector{Floa
     return norm_out, abs_out, NW_out, NW_spec, plt_HGS
 end
 
+"""
+    gauss_envelope(t, a, tᶜ, T)
+
+A single Gaussian envelope a exp(−((t − tᶜ)/T)²) on the time vector `t`.
+"""
 function gauss_envelope(t, a, tᶜ, T)
     g = a * exp.(-((t.-tᶜ)/T).^2)
 
