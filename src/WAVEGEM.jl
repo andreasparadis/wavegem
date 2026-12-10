@@ -12,7 +12,7 @@ include("func/calc_globals.jl")
 #############################################################################################
 # Declaration of Global Variables
 ## Significant wave height [m], Peak period [s], peakedness [-]
-Hₛ, Tₚ, γ::Float64 = 8.0, 10.0, 3.3  # JONSWAP parameters
+Hₛ, Tₚ, γ::Float64 = 8.0, 12.0, 3.3  # JONSWAP parameters
 fₛ, Tₑ::Float64 = 2^3, 2^5           # Sampling frequency and return period 
 # fₛ, Tₑ::Float64 = 10, 25           # Sampling frequency and return period (old simulations)
 const ρ, g::Float64 = 1025.0, 9.81  # Sea water density [kg/m³], Accel. of gravity [m/s²]

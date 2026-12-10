@@ -1,4 +1,4 @@
-module PostOpenFastSimple
+module PostOFastCalibration
 using Plots, PGFPlotsX, LaTeXStrings, DelimitedFiles, Dates, LinearAlgebra
 using FFTW, DSP, Statistics, BSplineKit, StatsBase, Distributions, StatsPlots
 using HypothesisTests, Optim, ExtremeStats

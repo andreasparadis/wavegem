@@ -60,7 +60,7 @@ LEG
 - γ is not part of the name: the existing cases use γ = 3.3, new cases the DNV γ (see
   `docs/decisions.md`).
 - Non-integer Hₛ or Tₚ give `JS_<100·Hₛ>m_<100·Tₚ>s`, e.g. `JS_125m_850s`.
-- Training cases: LAE, LAF, LCF, LCG, LCH, LEG, LEH.
+- Calibration cases: LAE, LAF, LCF, LCG, LCH, LEG, LEH.
 - Superseded notation: the 2nd letter once encoded a Tₚ and γ pair (A: 8 s/3.3, B: 9 s/3.3,
   C: 10 s/3.3, D: 8 s/2, E: 8 s/5). Folders in use follow the table above.
 

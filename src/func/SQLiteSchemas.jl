@@ -213,7 +213,7 @@ end
 
 Create the tables of an OpenFAST-response database, `OFastResp_Hs<H>_Tp<T>[_<set>].db`, one
 per case, FOWT and input set (`_ReFoGWs`, `_NCDHGs`, …). Written by `BatchPostOFast.jl`,
-`BatchDatabases.jl` and `PostOpenFastSimple.jl`; read by `Events.jl`, `StatsERGEEs_V02.jl`
+`BatchDatabases.jl` and `PostOFastCalibration.jl`; read by `Events.jl`, `StatsERGEEs.jl`
 and `CleanDatasets.jl`.
 - `inp_sea_state`: sea-state features per elevation source (nominal JONSWAP and the
   OpenFAST elevations): Hₛ, Hₘ₀, H₁₃, Tₚ, γ, steepness, energy, Qp, ν. Holds the reference
@@ -519,7 +519,7 @@ end
     init_clean_db(db_path)
 
 Create the tables of a per-case cleaned-data database, `CleanDsets_<case>.db` (in
-`V02/P<fgee>/`), written by `CleanDatasets.jl` and read by `StatsERGEEs_V02.jl`:
+`V02/P<fgee>/`), written by `CleanDatasets.jl` and read by `StatsERGEEs.jl`:
 - `samples`: summary statistics (mean, std, median, IQR, skewness, kurtosis) per variable;
 - `GEE_clean`: cleaned GEE parameters, one row per GEE (`glb_n`);
 - `CWE_clean`: cleaned event parameters, one row per event (`glb_evID`);
@@ -679,7 +679,7 @@ end
     init_ergees_stats_db(db_path)
 
 Create the tables of a fitted-distribution database, per case (`ERGEEsStats_<case>.db`) or
-combined (`ERGEEsStats.db`), written by `StatsERGEEs_V02.jl`:
+combined (`ERGEEsStats.db`), written by `StatsERGEEs.jl`:
 - `distributions`: the distribution fitted to each variable, its two parameters, moments and
   goodness of fit (NMSE, AIC, BIC, KS);
 - `GEV_Distros`: GEV fits (ξ, σ, μ, 99th percentile) with goodness of fit;
@@ -763,7 +763,7 @@ end
 
 Create the tables of the post-processing summary over all cases, `DHGs_post.db` (or
 `NCDHGs_post.db`, `ReFoGWs_post.db`, …, in `TotStatsV02/P<fgee>/`), written by
-`PostOpenFastSimple.jl`. One row per case (`case_no`, `case_id`):
+`PostOFastCalibration.jl`. One row per case (`case_no`, `case_id`):
 - `GEV_DHGs_Fi_norm`, `GEV_long_Fi_norm`: GEV fits of the normalised response to the input
   wave trains and to the long simulations, with quantiles and goodness of fit;
 - `E1_power_law`: power-law fit between normalised energy and response, with its

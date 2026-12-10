@@ -5,17 +5,23 @@ Every top-level script in `src/`, grouped by stage. Scripts are run with
 Paths use the pattern `library/SE/<case>/<d>/<run>/…`, where `<d>` is the depth folder
 (`d100m`, `d200m`) and `<FOWT>` the model folder (e.g. `1_OC4Semi`).
 
-!!! note "Two generations of scripts"
-    Files ending in `_V02`, and the `Batch*` scripts, read and write SQLite databases. Their
-    older counterparts (`ERGEEs.jl`, `ReEvent.jl`, `StatsERGEEs.jl`, `HyperGroup.jl`,
-    `PostOpenFast.jl`) pass plain-text files between stages. Some text files
-    are still read by the database route (e.g. `MaxFair_tinsts_1ptile`, `event_lin`).
+!!! note "One version of each script"
+    Since 2026-12-10 each stage has one definitive script; the older text-file (V01) versions
+    were retired to `sandbox/retired_src/` (see [Retired scripts](#Retired-scripts)). The
+    former `_V02` scripts dropped the suffix (`ERGEEs.jl`, `StatsERGEEs.jl`, `HyperGroup.jl`),
+    but their data folders keep their names for now (`ERGEEs_V02/`, `V02/`, `TotStatsV02/`).
+    Some text files are still read by the database route (e.g. `MaxFair_tinsts_1ptile` from
+    `PostOpenFast.jl`, `event_lin`).
 
 ## Typical run order
 
 As far as the code shows it; the data passed from one step to the next is in parentheses.
 The main database route is `BatchPostOFast` → `Events` → `BatchERGEEs` → `BatchReEvent` →
-`CleanDatasets` → `StatsERGEEs_V02` → `DHGenerator` → `PostOpenFastSimple`.
+`CleanDatasets` → `StatsERGEEs` → `HyperGroup` → `DHGenerator` → `PostOFastCalibration`.
+DHG post-processing then follows two chains: the **calibration chain**
+(`PostOFastCalibration` → `TotStatsV02/` → `PostDHGsCalibration`) for FOWT 1 on the seven
+calibration cases, and the **validation chain** (`PostOFastValidation` → `TotStats/<FOWT>/` →
+`PostDHGsValidation`) for other FOWTs, depths and sea states.
 
 1. Set the globals in `WAVEGEM.jl`, then run `SeaState.jl` per run and phase shift
    (OW3D input files).
@@ -25,11 +31,12 @@ The main database route is `BatchPostOFast` → `Events` → `BatchERGEEs` → `
 3. `Decomposition.jl` per run (`eta_nln`, `eta_lin`, `sim_pars`, `Full.Elev`).
 4. OpenFAST, outside Julia, driven by `Full.Elev` (`postOFAST/outD_`).
 5. `BatchPostOFast.jl` (`OFastResp_<case>.db`: `inp_sea_state`, `fairten_extremes`, …).
-   `PostOpenFast.jl` is the older per-run, text-file route (`RespStats`, `MaxFair_tinsts_1ptile`).
+   `PostOpenFast.jl` (per run, text files: `RespStats`, `MaxFair_tinsts_1ptile`) is still
+   needed, because `BatchERGEEs`, `BatchReEvent` and `BatchDatabases` read its outputs.
 6. `Events.jl` (`CWEs_<case>.db`).
-7. `BatchERGEEs.jl`, which runs `ERGEEs_V02.jl` for each CWE: the Gaussian regression of the
+7. `BatchERGEEs.jl`, which runs `ERGEEs.jl` for each CWE: the Gaussian regression of the
    event envelope into Gaussian elementary envelopes (GEEs) (per-event `ERGEEs_V02/` folders).
-   `ERGEEs_V02.jl` reads the event from `event_lin` text files; which script currently writes
+   `ERGEEs.jl` reads the event from `event_lin` text files; which script currently writes
    them is not clear from `src/`, and its database read (line 72) is unfinished (see
    [Known issues](issues.md)).
 8. `BatchReEvent.jl`: takes the regression parameters and builds the reconstruction
@@ -37,15 +44,16 @@ The main database route is `BatchPostOFast` → `Events` → `BatchERGEEs` → `
    (`ReEvent_<case>.db`, `.Elev` files for OpenFAST).
 9. `BatchDatabases.jl`: one-off migration that fills the remaining `OFastResp` tables.
 10. `CleanDatasets.jl` (`CleanDsets_<case>.db`, `TotStatsV02/P<fgee>/CleanDsets.db`).
-11. `StatsERGEEs_V02.jl` (`ERGEEsStats.db`).
-12. `DHGenerator.jl` (with `DHGen_IO.jl`, `DHGFunctions.jl`), or `HyperGroup_V02.jl`
-    (`HG_<n>.Elev`, `DHG_<case>.db`).
-13. OpenFAST of the DHG wave trains, outside Julia.
-14. `PostOpenFastSimple.jl` or `PostOpenFastDHGs.jl` (`dhg_*` tables, `*_post.db`).
-15. `PostDHGs.jl` or `PostDHGsSimple.jl` (validation figures).
+11. `StatsERGEEs.jl` (`ERGEEsStats.db`).
+12. `HyperGroup.jl`: joint probability distributions and the surrogate models of the DHG
+    parameters. Their coefficients are currently transcribed by hand into `DHGen_IO.jl`.
+13. `DHGenerator.jl` (with `DHGen_IO.jl`, `DHGFunctions.jl`) (`HG_<n>.Elev`, `DHG_<case>.db`).
+14. OpenFAST of the DHG wave trains, outside Julia.
+15. `PostOFastCalibration.jl` (calibration chain) or `PostOFastValidation.jl` (validation
+    chain) (`dhg_*` tables, `*_post.db`).
+16. `PostDHGsCalibration.jl` or `PostDHGsValidation.jl` (validation figures).
 
-Outside the main chain: the V01 text-file route (`StatsERGEEs.jl`, `HyperGroup.jl`,
-`ReEvent*.jl`, `ERGEEs.jl`), the experimental-data scripts, and the OW3D
+Outside the main chain: the experimental-data scripts, and the OW3D
 re-simulation loop (`EventRecreat` → `EventCorrect`, `HGRecreate` → `HGCorrect`), run by hand
 with `correct` = 0, 1, 2, …
 
@@ -118,23 +126,24 @@ with `correct` = 0, 1, 2, …
   `<run>/<FOWT>/postOFAST/{outD_, dataHdr}`, `<run>/Decomposition/eta_nln`.
 - **Outputs:** In `postOFAST/`: `RespStats`, `MaxFair/StatMetrics`, `<case_str>_tinsts[_<n>ptile]`;
   appends to `<case>/<d>/0/<FOWT>/FpeakExpDist`; plots.
-- **Notes:** Text-file route. Its outputs feed `BatchERGEEs`, `BatchReEvent`, `ReEventAlt`
-  (`MaxFair_tinsts_1ptile`) and `BatchDatabases` (`RespStats`, `FpeakExpDist`).
+- **Notes:** Text-file route, kept because the main route still reads its outputs:
+  `BatchERGEEs`, `BatchReEvent`, `TemporalProcess` (`MaxFair_tinsts_1ptile`) and
+  `BatchDatabases` (`RespStats`, `FpeakExpDist`), see [Known issues](issues.md).
 
 ## Event reconstruction (ERGEEs, ReFoGWs, hyper-groups)
 
 ### `BatchERGEEs.jl`
-- **Purpose:** Loops the runs and events of a case and runs `ERGEEs_V02.jl` for each; reports
+- **Purpose:** Loops the runs and events of a case and runs `ERGEEs.jl` for each; reports
   the mean Runge–Kutta iteration count and how many events hit the 10⁴-iteration limit.
 - **Inputs:** Globals `cases`, `whichFOWT`, `flong`; `…/postOFAST/<FOWT>/MaxFair_tinsts_1ptile`.
-- **Outputs:** Via `ERGEEs_V02.jl`, the `ERGEEs_V02/` folder of each event.
-- **Notes:** Sets `Main.evID`, `Main.Parent`, `Main.Decpath`, while `ERGEEs_V02.jl` reads
+- **Outputs:** Via `ERGEEs.jl`, the `ERGEEs_V02/` folder of each event.
+- **Notes:** Sets `Main.evID`, `Main.Parent`, `Main.Decpath`, while `ERGEEs.jl` reads
   `WAVEGEM.evID` and `GlobPaths` (its `Main.*` lines are commented out). Check that the pair
   still works together.
 
 ### `BatchReEvent.jl`
-- **Purpose:** Batch version of `ReEvent`. Per case, run and event it reads the ERGEEs_V02
-  parameters and the linear event, rebuilds the event as ReFoGWs (1-pass and 2-pass), measures
+- **Purpose:** Per case, run and event it reads the ERGEEs parameters (`ERGEEs_V02/` folders)
+  and the linear event, rebuilds the event as ReFoGWs (1-pass and 2-pass), measures
   reconstruction quality (NMSE, CCR, …) and peak intervals, stores them in a database and
   writes OpenFAST `.Elev` wave files.
 - **Inputs:** Globals `cases`, `fcut = 17/32`, `CET`, `frec`, `fplots`, `fig_fmt`.
@@ -143,41 +152,16 @@ with `correct` = 0, 1, 2, …
 - **Outputs:** `<case>/<d>/0/<FOWT>/V02/ReEvent_<case>.db` (`recon_stats*`, `GEE_*norm_pars`,
   `event_pars`, `MaxFair_99th`, `peak_interv*`); `ReEvent_V02/` figures;
   `ExtElev/…/EV<n>/{event, ReFoGWs, ReFoGWs_P1}.Elev`.
-- **Notes:** Database replacement of `ReEvent.jl` and `ReEventAlt.jl`.
+- **Notes:** Database replacement of the retired `ReEvent.jl` and `ReEventAlt.jl`.
 
-### `ERGEEs_V02.jl`
-- **Purpose:** Current ERGEEs module: regresses the envelope of one CWE onto Gaussian
-  elementary envelopes (two passes, Runge–Kutta in fictitious time), using `gausgress.jl` and
-  the envelope and ωᴴ from `inst_freq_extra`. Exports the iteration count `Lᵢₜₑᵣ`.
+### `ERGEEs.jl`
+- **Purpose:** ERGEEs module (`module ERGEEs`, formerly `ERGEEs_V02.jl`): regresses the
+  envelope of one CWE onto Gaussian elementary envelopes (two passes, Runge–Kutta in
+  fictitious time), using `gausgress.jl` and the envelope and ωᴴ from `inst_freq_extra`. Exports the iteration count `Lᵢₜₑᵣ`.
 - **Inputs:** `WAVEGEM.jl` (`evID`, `GlobPaths`, `ERGEEflags`, `ERGEEsInp`); `EV<n>/{event_lin, sim_pars}`.
 - **Outputs:** `EV<n>/ERGEEs_V02/`: figures, `etaG`, `ReFoGWs`, `GEE_pars`, `GEE_norm_pars`, `G_pars`.
 - **Notes:** Prepares a `select_stmt` on a `lin_elev` table with an undefined `db`: an
   unfinished switch to database input. It still reads `event_lin` from file.
-
-### `ERGEEs.jl`
-- **Purpose:** First version of ERGEEs (Gaussian elementary envelopes via `fugees.jl`; 1st and
-  2nd pass): envelope amplitudes, durations, centre times, carrier frequency and phase, and the
-  reconstructed ReFoGWs.
-- **Outputs:** `EV<n>/ERGEEs/`: figures, `etaG`, `ReFoGWs`, `EWG_*`, `EWG_norm_pars`, `G_pars`.
-- **Notes:** Superseded by `ERGEEs_V02.jl`; `ReEvent.jl`, `ReEventAlt.jl` and `HGRecreate.jl`
-  still read its folder.
-
-### `ERCEEs.jl`
-- **Purpose:** Variant of `ERGEEs.jl` with cosine elementary envelopes (`cosgress.jl`).
-- **Notes:** Experimental; writes into the same `ERGEEs/` folder.
-
-### `ReEvent.jl`
-- **Purpose:** Module that reconstructs one CWE from its ERGEEs parameters, with a choice of
-  propagation (`Mprop`: 0 ReFoGWs, 1 DAM, 2 2AM, 3 a2AM), compares it with the original event
-  and writes the reconstruction, including an OpenFAST version.
-- **Inputs:** `WAVEGEM.jl` (`CET`, `evID`, `Mprop`, `ReEvflags`);
-  `EV<n>/{event_lin, ev_pars, ERGEEs/{EWG_norm_pars, G_pars}}`.
-- **Notes:** Single event, text files. Superseded by `BatchReEvent.jl`.
-
-### `ReEventAlt.jl`
-- **Purpose:** Batch (cases, runs, events) variant of `ReEvent.jl` with local settings instead
-  of `WAVEGEM` globals; writes ReFoGWs reconstructions and `.Elev` files.
-- **Notes:** Legacy text-file batch; `BatchReEvent.jl` is its database version.
 
 ### `EventRecreat.jl` and `EventCorrect.jl`
 - **Purpose:** Recreate one CWE in OW3D. `EventRecreat.jl` takes the 1st-order event as the
@@ -192,19 +176,16 @@ with `correct` = 0, 1, 2, …
 ### `HGRecreate.jl` and `HGCorrect.jl`
 - **Purpose:** The same recreate/correct loop for a hyper-group or one of its wave groups
   (`fWG`, `WG`, `fHG`), built from the ERGEEs parameters. Amplitude correction at x = 500 m.
-- **Notes:** Read the first-version `ERGEEs/` folder.
+- **Notes:** Read the `ERGEEs/` folders written by the retired first-version `ERGEEs.jl`.
 
-### `HyperGroup_V02.jl`
-- **Purpose:** Generates a hyper-group from the databases: reads the cleaned data sets and
-  the fitted distributions (GEV, Student-t, …), builds the joint P(ΔTₑᵥ, N̅) and samples a
-  hyper-group conditionally.
+### `HyperGroup.jl`
+- **Purpose:** Module `HyperGroup` (formerly `HyperGroup_V02.jl`). Reads the cleaned data sets
+  and the fitted distributions (GEV, Student-t, …), builds the joint probability distributions
+  (e.g. P(ΔTₑᵥ, N̅)) and the surrogate models of the DHG parameters used by `DHGenerator`, and
+  samples a hyper-group conditionally.
 - **Inputs:** `WAVEGEM.jl` (`HyperGroupInp`, `FOWT`), `fgee`;
   `library/SE/TotStatsV02/P<fgee>/{CleanDsets.db, ERGEEsStats.db}`.
 - **Outputs:** Figures and `logfile.txt`; with `wout`, `ExtElev/<case>/HG_<n>.Elev` and its parameters.
-
-### `HyperGroup.jl`
-- **Purpose:** First version, using the text-file statistics of `StatsERGEEs.jl`.
-- **Notes:** Superseded by `HyperGroup_V02.jl`.
 
 ## Statistics
 
@@ -217,7 +198,7 @@ with `correct` = 0, 1, 2, …
 - **Outputs:** `V02/P<fgee>/CleanDsets_<case>.db` and `TotStatsV02/P<fgee>/CleanDsets.db`
   (`samples`, `GEE_clean`, `CWE_clean`, `Dt_clean`, `Fmoor_clean`); figures.
 
-### `StatsERGEEs_V02.jl`
+### `StatsERGEEs.jl`
 - **Purpose:** Fits distributions from the clean databases: GEV for the normalised fairlead
   tension (and its 99th-percentile threshold), A̅ and max A̅; Student-t for the centre-time
   variables; other families for the remaining GEE and CWE variables. Also correlations and
@@ -225,11 +206,8 @@ with `correct` = 0, 1, 2, …
 - **Inputs:** Globals `Hₛⱼ`, `Tₚⱼ`, `fgee`, `wtot`, `fplot`; the `CleanDsets` databases.
 - **Outputs:** `ERGEEsStats_<case>.db` or `TotStatsV02/P<fgee>/ERGEEsStats.db`
   (`distributions`, `GEV_Distros`, `TDist`, `Fmoor_quants`); figures.
-- **Notes:** `DHGen_IO.jl` holds a hard-coded transcription of its fitted parameters.
-
-### `StatsERGEEs.jl`
-- **Purpose:** First version, from the text outputs of `PostOpenFast` and `ERGEEs`.
-- **Notes:** Superseded by `StatsERGEEs_V02.jl`; its outputs are the inputs of `HyperGroup.jl`.
+- **Notes:** Formerly `StatsERGEEs_V02.jl`. `DHGen_IO.jl` holds a hard-coded transcription of
+  its fitted parameters.
 
 ### `TemporalProcess.jl`
 - **Purpose:** Timing of CWEs against the response, with Morlet wavelets: phase of the 1st-
@@ -237,10 +215,6 @@ with `correct` = 0, 1, 2, …
   scatter plots.
 - **Notes:** The run loop is set to `run_id ∈ 5:5` and the event loop to `evID ∈ 1:1`: an
   investigation in progress.
-
-### `SamplingCompare.jl`
-- **Purpose:** Compares sampling joint distributions through Gaussian copulas with binned
-  conditional sampling. Exploratory; uses the first-version text statistics.
 
 ## DHG generation and validation
 
@@ -255,7 +229,7 @@ with `correct` = 0, 1, 2, …
 - **Notes:** The current generator. `mpv` uses most probable values instead of random sampling.
 
 ### `DHGen_IO.jl`
-- **Purpose:** Inputs of `DHGenerator.jl`: number of DHGs, flags, training-case tables
+- **Purpose:** Inputs of `DHGenerator.jl`: number of DHGs, flags, calibration-case tables
   (nominal and actual Hₛ, Tₚ, F₉₉ₜₕ, E̅₉₉ₜₕ), fitted distributions, interpolation
   coefficients and paths.
 - **Notes:** The fitted parameters are hard-coded for the OC4 semi-sub.
@@ -267,23 +241,27 @@ with `correct` = 0, 1, 2, …
   [function reference](api/DHGFunctions.md).
 - **Notes:** Has its own copies of `dispersion` and the JONSWAP functions.
 
-### `PostOpenFastSimple.jl`
-- **Purpose:** Module that post-processes OpenFAST responses to a set of wave trains:
+### `PostOFastCalibration.jl`
+- **Purpose:** Calibration chain (formerly `PostOpenFastSimple.jl`, `module PostOFastCalibration`).
+  Post-processes OpenFAST responses of FOWT 1 on the calibration cases to a set of wave trains:
   `wt_type` 0 DHGs, 1 ReFoGWs, 2 ReFoGWs_P1; `screen` selects the DHG screening. Response and
   wave statistics, GEV fits, power laws, breaking criteria and the NewWave comparison.
 - **Outputs:** `OFastResp_<case>[_NCDHGs|_ReFoGWs|_ReFoGWs_P1].db` (`dhg_nln_resp`,
   `dhg_lin_resp`); `TotStatsV02/P<fgee>/<set>_post.db`; `NewWave.Elev`; figures.
 
-### `PostOpenFastDHGs.jl`
-- **Purpose:** Older, DHG-only version of `PostOpenFastSimple.jl`, writing to
+### `PostOFastValidation.jl`
+- **Purpose:** Validation chain (formerly `PostOpenFastDHGs.jl`, `module PostOFastValidation`).
+  Post-processes the OpenFAST responses to the DHGs for any FOWT and depth (`whichFOWT`,
+  `depth`, 10 cases at d100m and 4 at d200m; fcut = 5/Tₚ, DNV γ), writing to
   `TotStats/<FOWT>/DHGs_post.db`.
 
-### `PostDHGs.jl` and `PostDHGsSimple.jl`
+### `PostDHGsCalibration.jl` and `PostDHGsValidation.jl`
 - **Purpose:** Validation figures for the DHGs (conditioned vs non-conditioned): exceedance,
   efficiency, power-law coefficients, joint-pdf heat maps and CWE statistics, against the
-  arrival rates of the long simulations. `PostDHGs.jl` covers the seven OC4 training cases
-  (reads `TotStatsV02/P1`); `PostDHGsSimple.jl` generalises to several FOWTs and depths
-  (reads `TotStats/<FOWT>`).
+  arrival rates of the long simulations. `PostDHGsCalibration.jl` (formerly `PostDHGs.jl`)
+  covers FOWT 1 on the seven calibration cases and reads `TotStatsV02/P1`;
+  `PostDHGsValidation.jl` (formerly `PostDHGsSimple.jl`) covers several FOWTs and depths and
+  reads `TotStats/<FOWT>`.
 
 ### `custom_plots.jl`
 - **Purpose:** Plots the energy-based pre-screening efficiency of the DHGs per FOWT from
@@ -295,10 +273,6 @@ with `correct` = 0, 1, 2, …
 - **Purpose:** One-off migration of text results into each case's `OFastResp_<case>.db`
   (`proc_stats`, `resp_stats`, `peak_exp_dist`), from `RespStats`, `FpeakExpDist` and the
   ReEvent database.
-
-### `Organiser.jl`
-- **Purpose:** Copies each run's `eta_nln` and `eta_lin` into
-  `library/SE/All_SEs/{NLN,LIN}/<i>_Hs<H>m_Tp<T>s/RUN<n>`.
 
 ## Experimental data
 
@@ -334,5 +308,16 @@ with `correct` = 0, 1, 2, …
   Computes the derived time limits and `GlobPaths`. For `d == 200`, γ follows the DNV formula.
   See [Running the code](running.md).
 
-### `Comparisons.jl`
-- **Purpose:** Placeholder; contains only `include("SeaState.jl")`.
+## Retired scripts
+
+Moved to `sandbox/retired_src/` (git-ignored, local only) on 2026-12-10; they remain in the git
+history (commit `209edc5` and earlier). Their relative `include` lines no longer resolve there.
+
+- `ERGEEs.jl` (first version, `fugees.jl` elementary wave groups, `ERGEEs/` folders),
+  `ERCEEs.jl` (cosine-envelope variant), `StatsERGEEs.jl` and `HyperGroup.jl` (V01 text-file
+  statistics and hyper-group): superseded by the current `ERGEEs.jl`, `StatsERGEEs.jl`,
+  `HyperGroup.jl`.
+- `ReEvent.jl` (single event, with the propagation options `Mprop` = DAM, 2AM, a2AM) and
+  `ReEventAlt.jl` (text-file batch): superseded by `BatchReEvent.jl`.
+- `SamplingCompare.jl` (Gaussian copulas vs binned sampling, V01 statistics),
+  `Organiser.jl` (copied `eta_nln`/`eta_lin` into `All_SEs/`), `Comparisons.jl` (placeholder).

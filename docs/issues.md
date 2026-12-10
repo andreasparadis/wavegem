@@ -9,7 +9,12 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 
 ## Likely bugs: wrong results or errors
 
-- **`src/ERGEEs_V02.jl:37` and `:72`** · Two problems, so the script probably does not run
+- **`src/PostOFastCalibration.jl:59-78`** (was `PostOpenFastSimple.jl`) · `cases`, `actual`
+  and `case_F₉₉ₜₕ` are indexed by `whichFOWT`, but `cases`/`actual` are grouped by depth
+  (d100m, d200m) and `case_F₉₉ₜₕ` has no Mikes entry (3 groups for FOWTs 1, 3, 4). Values are
+  right only for `whichFOWT = 1`: for 2 it takes the d200m cases and the OC4_OG thresholds; for
+  3 or 4 `cases[whichFOWT]` fails with a `BoundsError`. `PostOFastValidation.jl` indexes by a separate `depth`. *(2026-12-10)*
+- **`src/ERGEEs.jl:37` and `:72`** (was `ERGEEs_V02.jl`) · Two problems, so the script probably does not run
   as is: (1) it reads `evID` and the paths from `WAVEGEM` (the `Main.*` line for batch use
   is commented out), so `BatchERGEEs.jl`, which sets `global evID` before each `include`,
   would process the same event every time; (2) line 72 prepares
@@ -40,7 +45,7 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 - **`src/func/cosgress.jl:62` — `dTdτ`** · `dCdT` returns a length(t) × N matrix, but it is
   indexed as `Cder[n]`, which is a single element, not column n (reproduced): the gradient of
   the cosine-envelope regression is wrong. It also weights the sum by `dτ`, not the time
-  step. Used by `ERCEEs.jl`. *(2026-12-10)*
+  step. Used only by `ERCEEs.jl`, now retired to `sandbox/retired_src/`. *(2026-12-10)*
 - **`src/func/directories.jl:188` — `clear_case_databases`** · Builds the case path as
   `<libpath>/<case>/0/V02/P<fgee>`, without the depth and FOWT folders of the current layout
   (`<case>/d100m/0/<FOWT>/V02/P<fgee>`; checked: `library/SE/LAE/0` does not exist). So it only
@@ -57,9 +62,9 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   `add_gev_quantiles`** · Their tables (combined `CleanDsets.db`, `Fmoor_quants`) number rows
   with an auto-increment id, so `INSERT OR IGNORE`/`OR REPLACE` never matches an existing row:
   every rerun appends another copy (reproduced: 3 rows → 6). `CleanDatasets.jl` (with `wtot`)
-  and `StatsERGEEs_V02.jl` do not clear the tables first, so rerunning them duplicates the
+  and `StatsERGEEs.jl` do not clear the tables first, so rerunning them duplicates the
   pooled data and the quantiles. *(2026-12-10)*
-- **`src/func/SQLiteQuery.jl:459` — `read_lin_elev`**, **`src/ERGEEs_V02.jl:72`** · **On the main route.** `ERGEEs_V02.jl:72` prepares
+- **`src/func/SQLiteQuery.jl:459` — `read_lin_elev`**, **`src/ERGEEs.jl:72`** · **On the main route.** `ERGEEs.jl:72` prepares
   `SELECT time, elev FROM lin_elev …` on a `db` that is never defined, inside a module that does
   not import `SQLite`, so it stops there with an `UndefVarError`; the statement is not used
   afterwards (the event is still read from the `event_lin` text file). It looks like an unfinished
@@ -74,8 +79,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   form equals the sum of the two components only when H₁ = H₂. *(2026-12-10)*
 - **`src/func/signal_processing.jl:671` — `trapez_integral`** · Inline comment says
   "Simpson's rule"; the scheme is trapezoidal. *(2026-12-10)*
-- **`src/PostDHGsSimple.jl`** vs **`src/PostDHGs.jl`** · The first reads `TotStats/`, the
-  second `TotStatsV02/`. Check which is intended. *(2026-12-10)*
 
 - **`src/func/stat_process.jl:605` — `gmm_cluster`** · Comment says "exact intersection",
   but `x_crit = (μ₂σ₁ + μ₁σ₂)/(σ₁ + σ₂)` is the point equally many σ from both means; it
@@ -100,7 +103,8 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   from its arguments. *(2026-12-10)*
 - **`recon` (`fugees.jl:122`, `gausgress.jl:114`), `recon_cos` (`cosgress.jl:129`)** ·
   `prop = 2` uses a global depth `d`, and any other `prop` the globals `ω₁`, `ω₂`, `d`,
-  which only some scripts define (e.g. `ReEvent.jl`, `HyperGroup.jl`). `recon_cos`'s comment
+  which no script in `src/` defines any more (the retired V01 `ReEvent.jl` and `HyperGroup.jl`
+  did). `recon_cos`'s comment
   says "Gaussian EWG envelope" but the envelope is a cosine lobe. *(2026-12-10)*
 - **`fcsd_wg`, `recon`, `gauss_fun`, `dTdτ`** · Defined with the same names in several of
   `fugees.jl`, `gausgress.jl`, `cosgress.jl` (and `DHGFunctions.jl`), with
@@ -174,7 +178,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   *(2026-12-10)*
 - **`src/func/jonswap.jl:121` — `height_scatter`** · Not called anywhere in `src/`.
   *(2026-12-10)*
-- **`src/Comparisons.jl`** · Contains only `include("SeaState.jl")`. *(2026-12-10)*
 - **`src/TemporalProcess.jl:112`** · Run loop fixed to `run_id ∈ 5:5` and event loop to
   `evID ∈ 1:1`: an investigation left in progress? *(2026-12-10)*
 - **`src/DecompFOWT.jl`** vs **`src/ExpFOWTEvents.jl`** · Overlapping purpose; unclear which
@@ -190,14 +193,20 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 
 ## Portability and data flow
 
+- **Main route depends on `src/PostOpenFast.jl` text outputs** · `BatchERGEEs.jl:33` and
+  `BatchReEvent.jl:90` read `postOFAST/MaxFair_tinsts_1ptile`, and `BatchDatabases.jl:57,75`
+  reads `FpeakExpDist` (from `V01/`) and `RespStats` to fill `resp_stats`, which
+  `CleanDatasets.jl:91` reads (`read_fairten2_rms`). All are written only by the V01
+  per-run `PostOpenFast.jl`, so the route cannot be rebuilt from `BatchPostOFast.jl` alone.
+  `BatchPostOFast.jl` already stores the extremes in `fairten_extremes`. *(2026-12-10)*
 - **`src/IdentEvent.jl:31`, `:100`** · Absolute paths `/home/andreasp/WAVEGEM/…` instead of
   `pwd()`; fails on another machine. *(2026-12-10)*
-- **`event_lin` files** · Read by `ERGEEs*.jl`, `ReEvent*.jl`, `BatchReEvent.jl`,
+- **`event_lin` files** · Read by `ERGEEs.jl`, `BatchReEvent.jl`,
   `TemporalProcess.jl` and others, but no script in `src/` writes them any more. *(2026-12-10)*
 - **`Decomposition/eta0`–`eta3`** · The step that writes them from the OceanWave3D output is
   not in `src/`. *(2026-12-10)*
 - **`src/DHGen_IO.jl`** · Fitted distribution parameters are a hard-coded transcription of
-  `StatsERGEEs_V02.jl` output; they must be updated by hand if the statistics change.
+  `StatsERGEEs.jl` output; they must be updated by hand if the statistics change.
   *(2026-12-10)*
 
 - **`src/CleanDatasets.jl:49`, `:304`** · Builds the case path as `<libpath>/<case>/0`,

@@ -18,11 +18,12 @@ settled choices to `docs/decisions.md`.
   `ReEvent_V02/` (140), inside the run folders. Git tracks 129 databases; 14 files under
   `TotStats*` and 42 under `V01/`/`V02/`.
 - `TotStats/` is **not** simply V01: it holds per-FOWT folders (`1_OC4Semi`, `3_…`, `4_…`)
-  used by the multi-FOWT post-processing (`PostOpenFastSimple`, `PostDHGsSimple`).
-  `TotStatsV02/` holds the training statistics (`P1`, `P2`, `P12`, `P1_Dirty`, `HyperGroup`).
-- Training vs validation is a property of a **(case, FOWT)** pair, not of a case folder:
-  `LAE/d100m` is one OW3D sea state used by FOWT 1 (training) and FOWT 2 (validation). Cases on
-  disk: FOWT 1 at d100m: LAE LAF LCF LCG LCH LEF LEG LEH LGJ LIL; FOWT 2 at d100m: the 7 training
+  used by the multi-FOWT post-processing (`PostOpenFastDHGs` → `PostDHGsSimple`, now the
+  validation chain; corrected 2026-12-10).
+  `TotStatsV02/` holds the calibration statistics (`P1`, `P2`, `P12`, `P1_Dirty`, `HyperGroup`).
+- Calibration vs validation is a property of a **(case, FOWT)** pair, not of a case folder:
+  `LAE/d100m` is one OW3D sea state used by FOWT 1 (calibration) and FOWT 2 (validation). Cases on
+  disk: FOWT 1 at d100m: LAE LAF LCF LCG LCH LEF LEG LEH LGJ LIL; FOWT 2 at d100m: the 7 calibration
   cases; FOWTs 3 and 4 at d200m: LCF LEF LGJ LIL.
 - Case lists are hard-coded in about 12 scripts (`cases = [5.0 8.0; …]`); `DHGen_IO.jl` has
   `fcase` ("validation of training case?").
@@ -43,14 +44,20 @@ until ERGEEs is fixed. *(2026-12-10)*
 
 ## Phase 2: one definitive version of each script
 
-1. Rename `ERGEEs_V02.jl` → `ERGEEs.jl`, `StatsERGEEs_V02.jl` → `StatsERGEEs.jl`,
-   `HyperGroup_V02.jl` → `HyperGroup.jl` after moving the old files of those names to the
-   exploratory/backup folder. Rename the module (`module ERGEEs`) and update `BatchERGEEs.jl`.
-2. Decide the variants: keep `PostOpenFastSimple` and `PostDHGsSimple` (multi-FOWT) under
-   final names, or keep both pairs; retire `ReEventAlt`, `PostOpenFastDHGs`, `PostOpenFast`,
-   `ReEvent`, `StatsERGEEs` (V01) and other scripts outside the main route
-   (`docs/src/scripts.md` lists them) to the backup folder.
-3. Check `include` lines and `docs/src/scripts.md`; run `test/runtests.jl`.
+1. [x] Moved the old `ERGEEs.jl`, `StatsERGEEs.jl`, `HyperGroup.jl` (V01) to
+   `sandbox/retired_src/`, then renamed `ERGEEs_V02.jl` → `ERGEEs.jl` (`module ERGEEs`,
+   `BatchERGEEs.jl` updated), `StatsERGEEs_V02.jl` → `StatsERGEEs.jl`, `HyperGroup_V02.jl` →
+   `HyperGroup.jl` (`module HyperGroup`). `HyperGroup` is on the main route: it builds the
+   joint distributions and surrogate models that `DHGenerator` uses. *(2026-12-10)*
+2. [x] Variants: both post-processing chains kept under role names. Calibration chain:
+   `PostOpenFastSimple` → `PostOFastCalibration.jl`, `PostDHGs` → `PostDHGsCalibration.jl`.
+   Validation chain: `PostOpenFastDHGs` → `PostOFastValidation.jl`, `PostDHGsSimple` →
+   `PostDHGsValidation.jl`. Retired to `sandbox/retired_src/`: `ReEvent`, `ReEventAlt`,
+   `ERCEEs`, `SamplingCompare`, `Organiser`, `Comparisons`. Kept: `PostOpenFast` and
+   `BatchDatabases` (the main route reads their outputs), the exploratory, OW3D re-simulation
+   and experimental-data scripts (to be grouped in phase 5). *(2026-12-10)*
+3. [x] Checked: all 241 literal `include` lines in `src/` and `test/` resolve; `test/runtests.jl`
+   gives 109 pass, 8 broken (as before); the docs build without warnings. *(2026-12-10)*
 
 This phase renames scripts only, so check it with `test/runtests.jl` and by confirming that
 every `include` resolves; the pipeline baseline comes later (phase 3, item 2). Folder names
@@ -59,7 +66,7 @@ such as `ERGEEs_V02/` are left for phase 4, so the scripts keep finding their da
 ## Phase 3: fix the issues on the main route
 
 Main route: `BatchPostOFast` → `Events` → `BatchERGEEs` (+ `ERGEEs`) → `BatchReEvent` →
-`CleanDatasets` → `StatsERGEEs` → `DHGenerator` → `PostOpenFastSimple`. Order:
+`CleanDatasets` → `StatsERGEEs` → `HyperGroup` → `DHGenerator` → `PostOFastCalibration`. Order:
 
 1. **ERGEEs: event input and batch use** (`docs/issues.md`, first and `read_lin_elev` entries).
    - Read the linear event from `CWEs_<case>.db` (`time_histories.lin`) instead of `event_lin`
@@ -68,23 +75,35 @@ Main route: `BatchPostOFast` → `Events` → `BatchERGEEs` (+ `ERGEEs`) → `Ba
    - Take `evID` and the paths from the batch caller, not from `WAVEGEM` (otherwise every
      batch iteration processes the same event).
    - Same change in `BatchReEvent` if it also reads `event_lin`.
-2. **Record the pipeline baseline** (once item 1 runs). Pick one training case (e.g. `LAE`,
+2. **Record the pipeline baseline** (once item 1 runs). Pick one calibration case (e.g. `LAE`,
    d100m, FOWT 1; one or two runs). First copy its current outputs outside `library/` (case
    databases, its rows in the combined `TotStatsV02` databases, a few `ERGEEs_V02/` and
    `ReEvent_V02/` event folders), then rerun the main route on it and keep the new outputs.
    Write a small script that compares two sets of databases table by table (row counts, then
    values within a tolerance). Every later fix and phase 4 is checked against this baseline.
-3. **Reruns duplicate data**: `combine_clean_dbs` (`CleanDatasets`), `add_gev_quantiles`
+3. **Remove the dependency on `PostOpenFast.jl` text outputs** (`docs/issues.md`, "Main route
+   depends on `src/PostOpenFast.jl` text outputs").
+   - `BatchERGEEs` and `BatchReEvent`: take the event times from `fairten_extremes` in
+     `OFastResp_<case>.db` (written by `BatchPostOFast`) instead of
+     `postOFAST/MaxFair_tinsts_1ptile`.
+   - `resp_stats` (read by `CleanDatasets` through `read_fairten2_rms`) and `peak_exp_dist`:
+     have `BatchPostOFast` compute and store them, instead of `BatchDatabases` copying them from
+     `RespStats` and `V01/FpeakExpDist`.
+   - Check against the baseline: the event list and all later outputs should be unchanged. If
+     the two sources pick different events, find out why before switching.
+   - Afterwards `PostOpenFast.jl` and `BatchDatabases.jl` are no longer needed by the route:
+     update `decisions.md` and `docs/src/scripts.md`, and decide whether to retire them.
+4. **Reruns duplicate data**: `combine_clean_dbs` (`CleanDatasets`), `add_gev_quantiles`
    (`StatsERGEEs`): clear the tables, or delete and recreate the combined databases, at the
    start of a run.
-4. **Connections left open**: `init_ofastresp_db` (`BatchPostOFast`, `PostOpenFastSimple`),
+5. **Connections left open**: `init_ofastresp_db` (`BatchPostOFast`, `PostOFastCalibration`),
    `read_tcr_dom` (`CleanDatasets`).
-5. **Hidden global**: `extreme_event_process` writes `enrg_2nd` (`PostOpenFastSimple`); pass it
+6. **Hidden global**: `extreme_event_process` writes `enrg_2nd` (`PostOFastCalibration`); pass it
    in.
-6. **Regression scaling** (methodology, decide before changing): `gausgress.jl` weights the
+7. **Regression scaling** (methodology, decide before changing): `gausgress.jl` weights the
    descent rate with `dτ`, `fugees.jl` with `dt`; `dGdT` returns −∂g/∂T. Check that the
    regression in `ERGEEs` is what you intend and record it in `decisions.md`.
-7. **Smaller**: `derivatives` end points (used via `DHGenerator` and `PostOpenFastSimple`,
+8. **Smaller**: `derivatives` end points (used via `DHGenerator` and `PostOFastCalibration`,
    for maximum vertical acceleration; low impact); `value_range_logspace` bounds (comment says
    symmetric, code is −4σ/+3σ: decide which is meant); `gmm_cluster` comment;
    `DHGFunctions.jl` copies that drifted from `src/func` (decide which version is definitive).
@@ -104,7 +123,7 @@ library/SE/<case>/d<depth>m/<run>/...                  per-run data: unchanged
 library/SE/<case>/d<depth>m/<run>/Decomposition/events/EV<n>/{ERGEEs, ReEvent}/   (was *_V02)
 library/SE/<case>/d<depth>m/0/<FOWT>/                  OFastResp_*.db, CWEs/, ReEvent_*.db,
                                                         stats/P1, P2, P12   (was V02/)
-library/SE/Stats/training/P<fgee>/                      CleanDsets.db, ERGEEsStats.db, HyperGroup/
+library/SE/Stats/calibration/P<fgee>/                      CleanDsets.db, ERGEEsStats.db, HyperGroup/
                                                         (was TotStatsV02/)
 library/SE/Stats/validation/<FOWT>/                     post-processing over the validation
                                                         pairs (was TotStats/<FOWT>)
@@ -113,15 +132,15 @@ library/archive/                                        untracked: V01/, old ERG
 ```
 
 **4b. Centralise paths, layout unchanged.** Add functions to `src/func/directories.jl`
-(e.g. `case_fowt_dir`, `stats_dir(:training, fgee)`, `stats_dir(:validation, fowt)`,
+(e.g. `case_fowt_dir`, `stats_dir(:calibration, fgee)`, `stats_dir(:validation, fowt)`,
 `event_dir(...; stage = :ergees)`) that return **today's** paths, and replace every hard-coded
 `"V02"`, `"TotStats*"`, `"ERGEEs_V02"`, `"ReEvent_V02"` with them. Check that each script builds
 exactly the same paths as before (print and compare), then commit.
 
-**4c. Case registry.** One place (e.g. `src/func/cases.jl`) defines the training pairs (the 7
+**4c. Case registry.** One place (e.g. `src/func/cases.jl`) defines the calibration pairs (the 7
 cases × FOWT 1) and the validation pairs (all others on disk), with depth. Replace the ~12
-hard-coded `cases` lists with a role (`:training`, `:validation`) or an explicit subset;
-`DHGen_IO.fcase` uses the registry. Statistics and DHG generation read training pairs only;
+hard-coded `cases` lists with a role (`:calibration`, `:validation`) or an explicit subset;
+`DHGen_IO.fcase` uses the registry. Statistics and DHG generation read calibration pairs only;
 validation scripts loop over validation pairs.
 
 **4d. Move the data.** A migration script with a dry run that prints every `mv`, a manifest
@@ -134,13 +153,29 @@ commit. Update `.gitignore` (tracked databases move: git shows them as renames),
 **4e. Verify** with `test/runtests.jl` and by rerunning one case end to end against the
 baseline.
 
+## Phase 5: functions, database-driven DHG model, grouped `src/`
+
+Later refactors, after phase 4. To be detailed when started.
+
+1. **Reconcile single-pass and batch scripts.** Several stages have a single-run or
+   single-event script and a batch script that loops over cases, runs and events, usually the
+   more up to date of the two (e.g. `PostOpenFast` / `BatchPostOFast`, `ERGEEs` /
+   `BatchERGEEs`, `Decomposition` / `Events`). Turn the single-pass scripts into functions
+   with explicit arguments (no `WAVEGEM` or `Main` globals), so that a run or event can be
+   processed selectively and the batch scripts call these functions instead of repeating the
+   code. Reconcile gradually, taking the batch version as the reference where they differ.
+2. **Surrogate model coefficients from a database.** `HyperGroup` writes the joint
+   distributions and surrogate model coefficients to a database; `DHGenerator` reads them
+   from there instead of the hard-coded copy in `DHGen_IO.jl` (keep an export or fallback if
+   portability without the database is still needed).
+3. **Group `src/` scripts in sub-directories by work branch** (e.g. main route, validation,
+   OW3D re-simulation, experimental data, exploratory). Update the relative `include` lines,
+   `docs/src/scripts.md` and `docs/context.md`.
+
 ## Open decisions (yours)
 
-- Name of the exploratory folder; whether retired `src/` scripts go there too.
 - Keep or delete the V01 data in `library/archive/` (it is local only).
-- Which of each variant pair becomes definitive (`PostOpenFastSimple` vs `PostOpenFastDHGs`,
-  `PostDHGsSimple` vs `PostDHGs`).
 - Whether `P1_Dirty` is still needed.
-- Whether validation of FOWT 1 on the training cases (e.g. NCDHGs, ReFoGWs runs) counts as
-  training or validation output.
+- Whether validation of FOWT 1 on the calibration cases (e.g. NCDHGs, ReFoGWs runs) counts as
+  calibration or validation output.
 - Target layout details in 4a.

@@ -1,13 +1,36 @@
 module HyperGroup
 # Load necessary modules
-using Plots, LaTeXStrings, LinearAlgebra, DelimitedFiles
-using FFTW, DSP, Statistics, BSplineKit, StatsBase, Distributions, Copulas, Optim
-using CurveFit: linear_fit
-using StatsPlots
+using SpecialFunctions, LinearAlgebra, Statistics, FFTW, DSP, BSplineKit, Optim   # Low-level packages
+using Distributions, StatsBase # Core data and stats packages
+using Copulas, ExtremeStats, HypothesisTests, InformationMeasures # additional stats packages
+# Plotting packages (Plots first, then backends, then extensions)
+using LaTeXStrings, Plots, PGFPlotsX, StatsPlots  # Extensions for Plots
+using DelimitedFiles, SQLite, DataFrames    # Database packages
 import ColorSchemes.darkrainbow
 import Polynomials: fit as pfit
 
-gr(fontfamily = "Computer Modern", titlefont = (11, "New Century Schoolbook Bold"))
+# Plotting backend
+gr(
+    fontfamily = "Computer Modern", 
+    titlefont  = (16, "New Century Schoolbook Bold"),
+    guidefont  = 14,  
+    tickfont   = 14,
+    legendfont = 12
+)
+
+# # Set global defaults for PGFPlotsX
+# push!(PGFPlotsX.CUSTOM_PREAMBLE, "\\usepackage{amsmath}")
+# pgfplotsx()
+
+# default(
+#     size = (630, 540),
+#     titlefontsize = 11,
+#     guidefontsize = 11,
+#     tickfontsize = 11,
+#     legendfontsize = 10,
+#     legend_position = :topright,
+#     fontfamily = "serif"
+# )
 cb = darkrainbow
 
 include("WAVEGEM.jl")
@@ -18,10 +41,12 @@ include("func/text_process.jl"); include("func/signal_processing.jl")
 include("func/peak_detect.jl");  include("func/runge_kutta.jl")
 include("func/fugees.jl");       include("func/directories.jl")
 include("func/wave_theory.jl");  include("func/jonswap.jl")
-include("func/stat_process.jl")
+include("func/stat_process.jl"); include("func/gausgress.jl")
+include("func/SQLiteQueries.jl")
 
 #############################################################################################
 # Global Variables
+fgee::Int = 1  # flag for GEEs - fgee=1 : 1st pass only, =2 : 2nd pass only, =12 : all GEEs
 ## Paths
 case_id, _, rundir = WAVEGEM.GlobPaths[2:4]
 OFASTpath = WAVEGEM.GlobPaths[end]
@@ -41,65 +66,77 @@ AllPlots = Øᵃⁿʸ[:]
 plt_img_names = Array{String}(undef,0)
 
 #############################################################################################
-# Load GEE datasets
-fid = joinpath(stats_path,"summary_GEE_datasets")
-GEE_dsets = parse_fxw(fid, 1) 
-## Assign
-allA̅, allT̅, allT̅ᵣ, allT̅ₑ, allt̅ᶜ, allt̅ᶜᵣ,  allt̅ᶜₑ, allβ = [GEE_dsets[:,i] for i ∈ 1:8]
-maxA̅ = maximum(allA̅);   maxT̅ᵣ = maximum(allT̅ᵣ)
+# Load the total, clean datasets
+libpath = joinpath(pwd(),"library","SE")
+tot_path = joinpath(libpath,"TotStatsV02","P$(fgee)")
+allclean_db_path = joinpath(tot_path,"CleanDsets.db")
+allergees_db_path = joinpath(tot_path,"ERGEEsStats.db")
+log_file_path = joinpath(stats_path,"HyperGroup","logfile.txt")
 
-# Load Δt datasets
-fid = joinpath(stats_path,"summary_Δt_datasets")
-Δt_dsets = parse_fxw(fid, 1) 
-## Assign
+GEE_dsets, CWE_dsets, Δt_dsets, Fmoor = read_combined_clean_db(allclean_db_path)
+
+allA̅, allT̅, allT̅ᵣ, allT̅ₑ, allt̅ᶜ, allt̅ᶜᵣ,  allt̅ᶜₑ, allΩₙ, allϕₙ = [GEE_dsets[:,i] for i ∈ 1:9]
+allΩ, allϕ̃, allΔT̅ₑᵥ, allN̅ᴳᴱᴱ, maxA̅ = [CWE_dsets[:,i] for i ∈ 1:5]
 allΔt̅ᶜ, allΔt̅ᶜᵣ, allΔt̅ᶜₑ = [Δt_dsets[:,i] for i ∈ 1:3]
-
-# Read dataset statistics (x̅ s Med	IQR	Skew Kurt)
-fid = joinpath(stats_path,"sample_stats")
-dsets_stats = parse_txt_flex(fid, 1, 1) 
-## Assign 
-A̅_dstat,T̅_dstat,T̅ᵣ_dstat, T̅ₑ_dstat, t̅ᶜ_dstat, t̅ᶜᵣ_dstat, t̅ᶜₑ_dstat = [dsets_stats[i,:] for i ∈ 1:7]  # GEE dataset statistics
+maxA̅ = maximum(allA̅);   maxT̅ᵣ = maximum(allT̅ᵣ) 
 
 # Read Distribution parameters
-fid = joinpath(stats_path,"Dist_stats")
-dist_stats = parse_txt_flex(fid, 1, 2) 
-## Assign
-A̅_dist,T̅_dist,T̅ᵣ_dist, T̅ₑ_dist, t̅ᶜ_dist, t̅ᶜᵣ_dist, t̅ᶜₑ_dist = [dist_stats[i,:] for i ∈ 1:7]  # GEE distributions
-Ω_dist, β̇_dist, ΔTₑᵥ_dist, N̅_dist = [dist_stats[i,:] for i ∈ 9:12]  # CWE distributions
-Δtᶜᵣ_dist = dist_stats[end-1,:]
-Δtᶜₑ_dist = dist_stats[end,:]
+dist2p_map = read_distributions(allergees_db_path)
+GEV_vname, GEV_pars = read_GEV_distros(allergees_db_path)
+tdist_map = read_TDist(allergees_db_path)
 
 ## Define fiitted distributions
-A̅_Fit = Weibull(A̅_dist[1],A̅_dist[2])
-T̅ᵣ_Fit = LogNormal(T̅ᵣ_dist[1],T̅ᵣ_dist[2])
-T̅ₑ_Fit = LogNormal(T̅ₑ_dist[1],T̅ₑ_dist[2])
-t̅ᶜ_Fit = Cauchy(t̅ᶜ_dist[1],t̅ᶜ_dist[2])
-t̅ᶜᵣ_Fit = Cauchy(t̅ᶜᵣ_dist[1],t̅ᶜᵣ_dist[2])
-t̅ᶜₑ_Fit = Normal(t̅ᶜₑ_dist[1],t̅ᶜₑ_dist[2])
-Ω_Fit = LogNormal(Ω_dist[1],Ω_dist[2])
-β̇_Fit = Normal(β̇_dist[1],β̇_dist[2])
-ΔTₑᵥ_Fit = LogNormal(ΔTₑᵥ_dist[1],ΔTₑᵥ_dist[2])
-N̅_Fit = LogNormal(N̅_dist[1],N̅_dist[2])
-Δtᶜᵣ_Fit = LogNormal(Δtᶜᵣ_dist[1],Δtᶜᵣ_dist[2])
-Δtᶜₑ_Fit = LogNormal(Δtᶜₑ_dist[1],Δtᶜₑ_dist[2])
+# A̅_Fit = GeneralizedExtremeValue(GEV_pars[2,3],GEV_pars[2,2], GEV_pars[2,1])
+t̅ᶜ_Fit = LocationScale(tdist_map["tc"][1],  tdist_map["tc"][2],  TDist(tdist_map["tc"][3]))
+t̅ᶜᵣ_Fit = LocationScale(tdist_map["tcd"][1],  tdist_map["tcd"][2],  TDist(tdist_map["tcd"][3]))
+t̅ᶜₑ_Fit = LocationScale(tdist_map["tce"][1],  tdist_map["tce"][2],  TDist(tdist_map["tce"][3]))
 
-fitβ = linear_fit(allt̅ᶜᵣ.*T₀ₚ,allβ)
-# plot(allt̅ᶜᵣ.*T₀ₚ, allβ, seriestype=:scatter)
-# plot!(allt̅ᶜᵣ.*T₀ₚ, fitβ[2].*allt̅ᶜᵣ.*T₀ₚ .+ fitβ[1])
+info = dist2p_map["A"]
+A̅_Fit = string_to_distribution(info.distribution, info.par1, info.par2)
+info = dist2p_map["Td"]
+T̅ᵣ_Fit = string_to_distribution(info.distribution, info.par1, info.par2)
+info = dist2p_map["Te"]
+T̅ₑ_Fit = string_to_distribution(info.distribution, info.par1, info.par2)
+info = dist2p_map["Om_n"]
+Ωₙ_Fit = string_to_distribution(info.distribution, info.par1, info.par2)
+info = dist2p_map["phi_n"]
+ϕₙ_Fit = string_to_distribution(info.distribution, info.par1, info.par2)
+info = dist2p_map["Om"]
+Ω_Fit = string_to_distribution(info.distribution, info.par1, info.par2)
+info = dist2p_map["phi_tld"]
+ϕ̃_Fit = string_to_distribution(info.distribution, info.par1, info.par2)
+info = dist2p_map["DTev"]
+ΔTₑᵥ_Fit = string_to_distribution(info.distribution, info.par1, info.par2)
+info = dist2p_map["N"]
+N̅_Fit = string_to_distribution(info.distribution, info.par1, info.par2)
 
-# beta = mod2pi.(fitβ[2].*t .+ fitβ[1])
-# plot(t,beta, xlim=(-12,12))
+info = dist2p_map["Dtcd"]
+Δtᶜᵣₛ_Fit = string_to_distribution(info.distribution, info.par1, info.par2)
+Δtᶜᵣ_shift = 4*Tᶜᵘᵗ/T₀ₚ
+Δtᶜᵣ_Fit = LocationScale(Δtᶜᵣ_shift, 1.0, Δtᶜᵣₛ_Fit)
 
 #############################################################################################
+# Joint probability distribution of (ΔT̅ₑᵥ, N̅)
+println("P(ΔT̅ₑᵥ, N̅)")
+hplt_ΔT̅ₑᵥN̅, P₁₂, e₁, e₂, W¹² = joint_pdf_hmap(allΔT̅ₑᵥ, allN̅ᴳᴱᴱ, 1)
+plot!(hplt_ΔT̅ₑᵥN̅, title=L"\mathrm{P(\overline{\Delta T}_{ev} , \overline{N})}", xlab = L"\Delta\overline{T}_{ev}", ylab = L"\overline{N}", 
+    xlim=(e₁[1],e₁[end-1]), ylim=(e₂[1],e₂[end-1]), size = (630, 540))
+push!(AllPlots,hplt_ΔT̅ₑᵥN̅);    push!(plt_img_names,"DT_N_conditional")
+
+Pmax, pos_max = findmax(P₁₂)
+ΔT̅ₑᵥ_mpv = e₁[pos_max[2]]
+N̅_mpv = e₂[pos_max[1]]
+println("Most Probable Values: ΔT̅ₑᵥ = $ΔT̅ₑᵥ_mpv , N̅ = $N̅_mpv")
+
 # Determine number of Gaussian Elementary Envelopes
-ΔTₑᵥᴴ = nextpow(2,ΔTₑᵥ_dist[5]*(ϵₛₛ*T₀ₛ)) / (ϵₛₛ*T₀ₛ)
-NoGEEs = Int(floor(N̅_dist[5] * ΔTₑᵥᴴ * ϵₛₛ) + 1)
+ΔTₑᵥᴴ = nextpow(2,ΔT̅ₑᵥ_mpv*(ϵₛₛ*T₀ₛ)) / (ϵₛₛ*T₀ₛ)
+NoGEEs = Int(floor(N̅_mpv * ΔTₑᵥᴴ * ϵₛₛ) + 1)
 if mod(NoGEEs,2) == 0
     NoGEEs -= 1
 end
 
 # Time vector (non-dimensional)
-pow2 = log(nextpow(2,ΔTₑᵥ_dist[5]*(ϵₛₛ*T₀ₛ)))/log(2) + 1
+pow2 = log(nextpow(2,ΔT̅ₑᵥ_mpv*(ϵₛₛ*T₀ₛ)))/log(2) + 1
 t̅ₑ = 2^pow2/T₀ₚ        # Duration
 Nₜ::Int64 = 2^12    # No of time steps
 
@@ -109,146 +146,214 @@ t̅ = zeros(Float64,Nₜ)   # Initialise non-dimensional time vector
 t = t̅*T₀ₚ   # Dimensional time vector
 
 #############################################################################################
-# Some heatmaps
-hplt_tᶜᵣA, P₁₂, e₁, e₂, W¹² = joint_pdf_hmap(allt̅ᶜᵣ, allA̅, 1)
-plot!(hplt_tᶜᵣA, xlab = L"\overline{t}_d", ylab = L"\overline{A}", title=L"P(\overline{t}_d,\overline{A})", xlim=(-t̅ₑ,t̅ₑ), ylim=(minimum(allA̅),1))
+# Heatmaps
+## 1: P(t̅ᵣ,A̅)
+println("P(t̅ᵣ,A̅)")
+hplt_tᵣA, P₁₂, e₁, e₂, W₁₂ = joint_pdf_hmap(allt̅ᶜᵣ, allA̅, 1)
+plot!(hplt_tᵣA, title=L"\mathrm{P(\overline{t}^c_d,\overline{A})}", xlab = L"\overline{t}_d", ylab = L"\overline{A}")
+hemp_tᵣA = deepcopy(hplt_tᵣA)
+plot!(hplt_tᵣA, xlim=(-t̅ₑ,t̅ₑ), ylim=(minimum(allA̅),1))
+plot!(hemp_tᵣA, xlim=(-t̅ₑ/2,t̅ₑ/2), ylim=(minimum(allA̅),1))
 
-hplt_ATᵣ, P₂₃, e₂, e₃,_ = joint_pdf_hmap(allA̅, allT̅ᵣ, 1)
-hmap_PTAt = contourf(e₁[1:end-1],e₃[1:end-1],(P₂₃*100)*(P₁₂*100), show_empty_bins=true, color=:plasma, colorbar_title="P[%]",lw=0)
-plot!(hmap_PTAt, title=L"P(T|t) = E_A[P(T|A)|t]", xlab=L"\overline{t}_d", ylab=L"\overline{T}_d",xlim=(-t̅ₑ,t̅ₑ), ylim=(minimum(allT̅ᵣ),1))
-push!(AllPlots,hmap_PTAt);    push!(plt_img_names,"TAt_conditional")
-
-hplt_TᵣA,_,_,_,W³² = joint_pdf_hmap(allT̅ᵣ, allA̅, 1)
-plot!(xlab = L"\overline{T}_d", ylab = L"\overline{A}", title=L"P(\overline{T}_d,\overline{A})", xlim=(minimum(allT̅ᵣ),1), ylim=(minimum(allA̅),1))
-
-hplt_tᶜₑA, = joint_pdf_hmap(allt̅ᶜₑ, allA̅, 1) 
-plot!(hplt_tᶜₑA,xlab = L"\overline{t}_{ev}", ylab = L"\overline{A}", title=L"P(\overline{t}_{ev},\overline{A})", xlim=(-1,1), ylim=(minimum(allA̅),1))
-
-hplt_tᶜᵣTᵣ,P₁₃,_,_,W¹³ = joint_pdf_hmap(allt̅ᶜᵣ, allT̅ᵣ, 1)
-plot!(hplt_tᶜᵣTᵣ, xlab = L"\overline{t}_d", ylab = L"\overline{T}_d", title=L"P(\overline{t}_d,\overline{T}_d)", xlim=(-t̅ₑ,t̅ₑ), ylim=(minimum(allT̅ᵣ),1))
-
-hplt_tᶜₑTᵣ,_ = joint_pdf_hmap(allt̅ᶜₑ, allT̅ᵣ, 1)
-plot!(hplt_tᶜₑTᵣ, xlab = L"\overline{t}_{ev}", ylab = L"\overline{T}_d", title=L"P(\overline{t}_{ev},\overline{T}_d)", xlim=(-1,1), ylim=(minimum(allT̅ᵣ),1))
-
-hmap_TᵣA, P₃₂, e₂, e₃,_ = joint_pdf_hmap(allT̅ᵣ, allA̅, 1)
-hmap_PATt = contourf(e₁[1:end-1],e₃[1:end-1],(P₃₂*100)*(P₁₃*100), show_empty_bins=true, color=:plasma, colorbar_title="P[%]",lw=0)
-plot!(hmap_PATt, title=L"P(A|t) =  E_T[P(A|T)|t]", xlab=L"\overline{t}_d", ylab=L"\overline{A}", xlim=(-t̅ₑ,t̅ₑ), ylim=(minimum(allA̅),1))
-push!(AllPlots,hmap_PATt);    push!(plt_img_names,"ATt_coinditional")
-
-hplt_tᶜᵣβ, P₁₂, e₁, e₂, W¹² = joint_pdf_hmap(allt̅ᶜᵣ, mod2pi.(allβ), 1)
-plot!(hplt_tᶜᵣβ, xlab = L"\overline{t}_d", ylab = L"\beta", title=L"P(\overline{t}_d,\beta)", xlim=(-t̅ₑ,t̅ₑ), ylim=(0,maximum(mod2pi.(allβ))))
+max_values = maximum.(eachcol(P₁₂))
+max_indices = argmax.(eachcol(P₁₂))
+plot!(hplt_tᵣA, e₁[2:end-1], e₂[max_indices[2:end]], lw=2, lc=:green, lab="MPVs")
 
 Pmax, pos_max = findmax(P₁₂)
-e₁[pos_max[2]]
-e₂[pos_max[1]]/π
+t̅ᶜᵣ_mpv = e₁[pos_max[2]]
+A̅_mpv = e₂[pos_max[1]]
+println("Most Probable Values: t̅ᶜᵣ = $t̅ᶜᵣ_mpv , A̅ = $A̅_mpv")
+
+## 2: P(A̅,T̅ᵣ)
+println("P(A̅,T̅ᵣ)")
+hplt_ATᵣ, P₂₃, e₂, e₃,W₂₃ = joint_pdf_hmap(allA̅, allT̅ᵣ, 1)
+plot!(hplt_ATᵣ, title=L"\mathrm{P(\overline{A}, \overline{T}_d)}", xlab = L"\overline{A}", ylab=L"\overline{T}_d")
+hemp_ATᵣ = deepcopy(hplt_ATᵣ)
+
+max_values = maximum.(eachcol(P₂₃))
+max_indices = argmax.(eachcol(P₂₃))
+plot!(hplt_ATᵣ, e₂[2:end-1], e₃[max_indices[2:end]], lw=2, lc=:green, lab="MPVs")
+
+## 3: P(T̅ᵣ|A̅)|t̅ᵣ
+CM_At = conditional_matrix(W₁₂')
+CM_TA = conditional_matrix(W₂₃')
+hmap_PTAt = contourf(e₁[1:end-1],e₃[1:end-1],(CM_TA*CM_At)*100, show_empty_bins=true, color=:plasma, colorbar_title="P[%]",lw=0)
+plot!(hmap_PTAt, title=L"\mathrm{P(\overline{T}_d|\overline{t}^c_d) = E_A[P(\overline{T}_d|\overline{A})|\overline{t}^c_d]}", xlab=L"\overline{t}_d", ylab=L"\overline{T}_d",
+    xlim=(e₁[1],e₁[end]), ylim=(e₃[1],e₃[end]), size = (630, 540), grid=:false)
+push!(AllPlots,hmap_PTAt);    push!(plt_img_names,"TAt_conditional")
+
+## 4: P(T̅ᵣ,A̅)
+println("P(T̅ᵣ,A̅)")
+hplt_TᵣA,P₃₂, e₂, e₃, _ = joint_pdf_hmap(allT̅ᵣ, allA̅, 1)
+plot!(xlab = L"\overline{T}_d", ylab = L"\overline{A}", title=L"\mathrm{P(\overline{T}_d,\overline{A})}", xlim=(minimum(allT̅ᵣ),maximum(allT̅ᵣ)), ylim=(minimum(allA̅),1))
+
+## 5: P(t̅ᵣ,T̅ᵣ)
+println("P(t̅ᵣ,T̅ᵣ)")
+hplt_tᵣTᵣ,P₁₃,B₁,B₃,_ = joint_pdf_hmap(allt̅ᶜᵣ, allT̅ᵣ, 1)
+plot!(hplt_tᵣTᵣ, title=L"\mathrm{P(\overline{t}_d,\overline{T}_d)}", xlab = L"\overline{t}_d", ylab = L"\overline{T}_d")
+hemp_tᵣTᵣ = deepcopy(hplt_tᵣTᵣ)
+plot!(hplt_tᵣTᵣ, xlim=(-t̅ₑ,t̅ₑ), ylim=(minimum(allT̅ᵣ),maximum(allT̅ᵣ)))
+plot!(hemp_tᵣTᵣ, xlim=(-t̅ₑ/2,t̅ₑ/2), ylim=(minimum(allT̅ᵣ),maximum(allT̅ᵣ)))
+push!(AllPlots,hplt_tᵣTᵣ);    push!(plt_img_names,"tcd_Td_hmap")
+
+Pmax, pos_max = findmax(P₁₃)
+t̅ᶜᵣ_mpv = B₁[pos_max[2]]
+T̅_mpv = B₃[pos_max[1]]
+println("Most Probable Values: t̅ᶜᵣ = $t̅ᶜᵣ_mpv , T̅ = $T̅_mpv")
+
+## 6: P(A̅|T̅ᵣ)|t̅ᵣ
+hmap_PATt = contourf(e₁[1:end-1],e₃[1:end-1],(P₃₂*100)*(P₁₃*100), show_empty_bins=true, color=:plasma, colorbar_title="P[%]",lw=0)
+plot!(hmap_PATt, title=L"\mathrm{P(\overline{A}|\overline{t}^c_d) =  E_T[P(\overline{A}|\overline{T}_d)|\overline{t}^c_d]}", xlab=L"\overline{t}_d", ylab=L"\overline{A}", 
+    xlim=(e₁[1],e₁[end]), ylim=(minimum(allA̅),1), size = (630, 540), grid=:false)
+push!(AllPlots,hmap_PATt);    push!(plt_img_names,"ATt_coinditional")
+
+## 7: P(t̅,A̅)
+println("P(t̅,A̅)")
+hemp_tA,_ = joint_pdf_hmap(allt̅ᶜ, allA̅, 1) 
+plot!(hemp_tA, xlab = L"\overline{t}", ylab = L"\overline{A}", xlim=(-t̅ₑ/2*T₀ₚ/Tₚⱼ, t̅ₑ/2*T₀ₚ/Tₚⱼ), ylim=(minimum(allA̅),1))
+
+## 8: P(t̅ₑ,A̅)
+println("P(t̅ₑ,A̅)")
+hemp_tₑA,_ = joint_pdf_hmap(allt̅ᶜₑ, allA̅, 1) 
+plot!(hemp_tₑA,xlab = L"\overline{t}_{ev}", ylab = L"\overline{A}", xlim=(-1/2,1/2), ylim=(minimum(allA̅),1))
+
+## 9: P(t̅,T̅ᵣ)
+println("P(t̅,T̅ᵣ)")
+hemp_tTᵣ,_ = joint_pdf_hmap(allt̅ᶜ, allT̅ᵣ, 1)
+plot!(hemp_tTᵣ, xlab = L"\overline{t}", ylab = L"\overline{T}_d", xlim=(-t̅ₑ/2*T₀ₚ/Tₚⱼ,t̅ₑ/2*T₀ₚ/Tₚⱼ), ylim=(minimum(allT̅ᵣ),maximum(allT̅ᵣ)))
+
+## 10: P(t̅ₑ,T̅ᵣ)
+println("P(t̅ₑ,T̅ᵣ)")
+hemp_tₑTᵣ,_ = joint_pdf_hmap(allt̅ᶜₑ, allT̅ᵣ, 1)
+plot!(hemp_tₑTᵣ, xlab = L"\overline{t}_{ev}", ylab = L"\overline{T}_d", xlim=(-1/2,1/2), ylim=(minimum(allT̅ᵣ),maximum(allT̅ᵣ)))
+
+## 11: P(t̅ᵣ,Ωₙ)
+println("P(t̅ᵣ,Ωₙ)")
+hplt_tᵣΩₙ,_ = joint_pdf_hmap(allt̅ᶜᵣ, allΩₙ, 1) 
+plot!(hplt_tᵣΩₙ, ylab = L"\Omega_n", title=L"\mathrm{P(\overline{t}^c_d,\Omega_n)}", 
+    xlim=(-t̅ₑ,t̅ₑ), ylim=(minimum(allΩₙ),maximum(allΩₙ)), size = (630, 540), grid=:false)
+push!(AllPlots,hplt_tᵣΩₙ);    push!(plt_img_names,"tdOmn_hmap")
+
+## 12: P(A̅,Ωₙ)
+println("P(A̅,Ωₙ)")
+hplt_AΩₙ,_ = joint_pdf_hmap(allA̅, allΩₙ, 1) 
+plot!(hplt_AΩₙ, ylab = L"\Omega_n", title=L"\mathrm{P(\overline{A},\Omega_n)}", 
+    xlim=(minimum(allA̅),maximum(allA̅)), ylim=(minimum(allΩₙ),maximum(allΩₙ)), size = (630, 540), grid=:false)
+push!(AllPlots,hplt_AΩₙ);    push!(plt_img_names,"AOmn_hmap")
+
+## 13: P(T̅ᵣ,Ωₙ)
+println("P(T̅ᵣ,Ωₙ)")
+hplt_TᵣΩₙ, P₄₃, _, e₄, W₄₃ = joint_pdf_hmap(allT̅ᵣ, allΩₙ, 1) 
+plot!(hplt_TᵣΩₙ, xlab = L"\overline{T}_d", ylab = L"\Omega_n", title=L"\mathrm{P(\overline{T}_d,\Omega_n)}", 
+    xlim=(minimum(allT̅ᵣ),maximum(allT̅ᵣ)), ylim=(minimum(allΩₙ),maximum(allΩₙ)), size = (630, 540), grid=:false)
+push!(AllPlots,hplt_TᵣΩₙ);    push!(plt_img_names,"TdOmn_hmap")
+
+## 14: P(Ωₙ|(T̅ᵣ|A̅))|t̅ᵣ
+CM_OmT = conditional_matrix(W₄₃')
+hmap_PΩTAt = contourf(e₁[1:end-1],e₄[1:end-1],(CM_OmT*CM_TA*CM_At)*100, show_empty_bins=true, color=:plasma, colorbar_title="P[%]",lw=0)
+plot!(hmap_PΩTAt, title=L"\mathrm{P(\Omega_n|\overline{t}^c_d) = E_A[P(\Omega_n|(\overline{T}_d|\overline{A}))|\overline{t}^c_d]}", xlab=L"\overline{t}_d", ylab=L"\Omega_n",
+    xlim=(e₁[1],e₁[end]), ylim=(e₄[1],e₄[end]), size = (630, 540), grid=:false)
+push!(AllPlots,hmap_PΩTAt);    push!(plt_img_names,"OmnTAt_conditional")
+
+## 15: P(t̅,ϕₙ)
+println("P(t̅,ϕₙ)")
+hplt_tᶜϕₙ, P₁₂, e₁, e₂, W¹² = joint_pdf_hmap(allt̅ᶜ, allϕₙ, 1)
+plot!(hplt_tᶜϕₙ, xlab = L"\overline{t}", ylab = L"\phi_n", title=L"\mathrm{P(\overline{t},\phi_n)}", 
+        xlim=(-t̅ₑ/2*T₀ₚ/Tₚⱼ,t̅ₑ/2*T₀ₚ/Tₚⱼ), ylim=(-π,π))
+
+## ϕₙ(t̅)
+plt_ϕₙ_scat = plot(xlab=L"\overline{t}=\frac{t}{T_p}", ylab=L"\phi_n", xlim=(-3,3), size = (630, 270))
+plot!(plt_ϕₙ_scat, allt̅ᶜ, allϕₙ, seriestype=:scatter, ms=2, mc=:black, lab=:none)
+# tmap = mod.(allt̅ᶜ .+ 1/2, 1) .- 1/2
+tmap = collect(range(-0.5,0.5,100))
+plot!(plt_ϕₙ_scat, tmap.-1, -π*erf.(exp(1)*tmap), lw=3, lc=:red, lab=:none)
+plot!(plt_ϕₙ_scat, tmap.+1, -π*erf.(exp(1)*tmap), lw=3, lc=:red, lab=:none)
+plot!(plt_ϕₙ_scat, tmap.-2, -π*erf.(exp(1)*tmap), lw=3, lc=:red, lab=:none)
+plot!(plt_ϕₙ_scat, tmap.+2, -π*erf.(exp(1)*tmap), lw=3, lc=:red, lab=:none)
+plot!(plt_ϕₙ_scat, [-0.5;-0.5], [-π,π], ls=:dot, lw=1, lc=:red, lab=:none)
+plot!(plt_ϕₙ_scat, [0.5;0.5], [-π,π], ls=:dot, lw=1, lc=:red, lab=:none)
+plot!(plt_ϕₙ_scat, [-1.5;-1.5], [-π,π], ls=:dot, lw=1, lc=:red, lab=:none)
+plot!(plt_ϕₙ_scat, [1.5;1.5], [-π,π], ls=:dot, lw=1, lc=:red, lab=:none)
+plot!(plt_ϕₙ_scat, tmap, -π*erf.(exp(1)*tmap), lw=3, lc=:red, lab=L"\phi_n=-\pi ~\mathrm{erf}(e \overline{t})")
+push!(AllPlots,plt_ϕₙ_scat);    push!(plt_img_names,"t_phin_scat")
 
 #############################################################################################
-## Copula: C[F(Tᵣ),F(A)]
-JPD_TᵣA, cop_TᵣA, plt_cop_TᵣA, plt_cop_TᵣA_OG = copula2d_fit_eval(GaussianCopula,allT̅ᵣ,allA̅,T̅ᵣ_Fit,A̅_Fit,2^16,100)
-### Add labels to the copula density plots
-plot!(plt_cop_TᵣA_OG, xlabel=L"\overline{T}", ylabel=L"\overline{A}")
-plot!(plt_cop_TᵣA, xlabel=L"P(\overline{T})", ylabel=L"P(\overline{A})")
-cop_h2D_TᵣA,_ = copula_2D_hmap(JPD_TᵣA,2^16)
-plot!(cop_h2D_TᵣA, xlab = L"\overline{T}_d", ylab = L"\overline{A}", title="Copula Density", xlim=(minimum(allT̅ᵣ),1), ylim=(minimum(allA̅),1))
+Nᵇ = 2^16
+t_rsmp = rand(t̅ᶜᵣ_Fit,Nᵇ)
+A_rsmp = rand(A̅_Fit,Nᵇ)
+Tᵣ_rsmp = rand(T̅ᵣ_Fit,Nᵇ)
+Ωₙ_rsmp = rand(Ωₙ_Fit,Nᵇ)
+# Distributions of Ωₙ by binning joint probability distribution P(T̅ᵣ,Ωₙ)
+TᵣΩₙ_dist_type = Gamma
+# Π₁ᴾ, Π₂ᴾ, Π₁ᴾ_coefs, Π₂ᴾ_coefs, FuncPlots = poly_interp_jpd(x₁, x₂, x₁_Fit, dist_type, lab_x₁, lab_x₂, Π₁_pd, Π₂_pd)
+TᵣΩₙ_Π₁ᴾ, TᵣΩₙ_Π₂ᴾ, TᵣΩₙ_Π₁ᴾ_coefs, TᵣΩₙ_Π₂ᴾ_coefs, TᵣΩₙ_FuncPlots = poly_interp_jpd(allT̅ᵣ, allΩₙ, T̅ᵣ_Fit, TᵣΩₙ_dist_type, raw"\overline{T}_d", raw"\Omega_n", 3, 3)
+# TᵣΩₙ_Π₁ᴾ, TᵣΩₙ_Π₂ᴾ, TᵣΩₙ_Π₁ᴾ_coefs, TᵣΩₙ_Π₂ᴾ_coefs, TᵣΩₙ_FuncPlots = poly_interp_jpd(Tᵣ_rsmp, Ωₙ_rsmp, T̅ᵣ_Fit, TᵣΩₙ_dist_type, raw"\overline{T}_d", raw"\Omega_n", 3, 3)
 
-## Copula: C[F(A),F(Tᵣ)]
-JPD_ATᵣ, Cop_ATᵣ, plt_cop_ATᵣ, plt_cop_ATᵣ_OG = copula2d_fit_eval(GaussianCopula,allA̅,allT̅ᵣ,A̅_Fit,T̅ᵣ_Fit,2^16,100)
-### Add labels to the copula density plots
-plot!(plt_cop_ATᵣ_OG, xlabel=L"\overline{A}", ylabel=L"\overline{T}_d")
-plot!(plt_cop_ATᵣ, xlabel=L"P(\overline{A})", ylabel=L"P(\overline{T}_d)")
+push!(AllPlots,TᵣΩₙ_FuncPlots[1]);    push!(plt_img_names,"TdOmn_Dpars_poly")
+push!(AllPlots,TᵣΩₙ_FuncPlots[2]);    push!(plt_img_names,"TdOmn_Bins")
+push!(AllPlots,TᵣΩₙ_FuncPlots[3]);    push!(plt_img_names,"OmnTd_Gamma_BinDists")
+push!(AllPlots,TᵣΩₙ_FuncPlots[4]);    push!(plt_img_names,"TdOmn_NMSEs")
+mplt_TᵣΩₙ_smooth = plot(hplt_TᵣΩₙ, TᵣΩₙ_FuncPlots[3], layout=@layout[a; b])
+push!(AllPlots,mplt_TᵣΩₙ_smooth);    push!(plt_img_names,"comp_hmap_TdΩn_smooth")
 
-## Copula: C[F(tᶜᵣ),F(Aₒ)]
-JPD_tᶜᵣA, Cop_tᶜᵣA, plt_cop_tᶜᵣA, plt_cop_tᶜᵣA_OG = copula2d_fit_eval(GaussianCopula,allt̅ᶜᵣ,allA̅,t̅ᶜᵣ_Fit,A̅_Fit,2^16,100)
-### Add labels to the copula density plots
-plot!(plt_cop_tᶜᵣA_OG, xlabel=L"\overline{t}_d", ylabel=L"\overline{A}")
-plot!(plt_cop_tᶜᵣA, xlabel=L"P(\overline{t}_d)", ylabel=L"P(\overline{A})")
-_,x₁_samp, x₂_samp = copula_2D_histogram(JPD_tᶜᵣA,2^16)
-i_out = findall(abs.(x₁_samp) .< 5*std(allt̅ᶜᵣ));    tᶜᵣ_samp = x₁_samp[i_out];  A_samp = x₂_samp[i_out]
-cop_h2D_tᶜᵣA,_ = joint_pdf_hmap(tᶜᵣ_samp, A_samp, 1)
-plot!(cop_h2D_tᶜᵣA, xlab = L"\overline{t}_d", ylab = L"\overline{A}", title="Copula Density", xlim=(-t̅ₑ,t̅ₑ), ylim=(0,1))
+#############################################################################################
+# Distributions of Ωₙ by binning joint probability distribution P(A̅,Ωₙ)
+AΩₙ_dist_type = LogNormal
+# Π₁ᴾ, Π₂ᴾ, Π₁ᴾ_coefs, Π₂ᴾ_coefs, FuncPlots = poly_interp_jpd(x₁, x₂, x₁_Fit, dist_type, lab_x₁, lab_x₂, Π₁_pd, Π₂_pd)
+AΩₙ_Π₁ᴾ, AΩₙ_Π₂ᴾ, AΩₙ_Π₁ᴾ_coefs, AΩₙ_Π₂ᴾ_coefs, AΩₙ_FuncPlots = poly_interp_jpd(allA̅, allΩₙ, A̅_Fit, AΩₙ_dist_type, raw"\overline{A}", raw"\Omega_n", 5, 3)
+# AΩₙ_Π₁ᴾ, AΩₙ_Π₂ᴾ, AΩₙ_Π₁ᴾ_coefs, AΩₙ_Π₂ᴾ_coefs, AΩₙ_FuncPlots = poly_interp_jpd(A_rsmp, Ωₙ_rsmp, A̅_Fit, AΩₙ_dist_type, raw"\overline{A}", raw"\Omega_n", 5, 3)
 
-## Copula: C[F(tᶜₑ),F(A)]
-JPD_tᶜₑA, Cop_tᶜₑA, plt_cop_tᶜₑA, plt_cop_tᶜₑA_OG = copula2d_fit_eval(GaussianCopula,allt̅ᶜₑ,allA̅,t̅ᶜₑ_Fit,A̅_Fit,2^16,100)
-### Add labels to the copula density plots
-plot!(plt_cop_tᶜₑA_OG, xlabel=L"\overline{t}_{ev}", ylabel=L"\overline{A}")
-plot!(plt_cop_tᶜₑA, xlabel=L"P(\overline{t}_{ev})", ylabel=L"P(\overline{A})")
-cop_h2D_tᶜₑA,_ = copula_2D_hmap(JPD_tᶜₑA,2^16)
-plot!(cop_h2D_tᶜₑA, xlab = L"\overline{t}_{ev}", ylab = L"\overline{A}", title="Copula Density", xlim=(-1,1), ylim=(0,1))
+push!(AllPlots,AΩₙ_FuncPlots[1]);    push!(plt_img_names,"AOmn_Dpars_poly")
+push!(AllPlots,AΩₙ_FuncPlots[3]);    push!(plt_img_names,"Omn_LogNorm_BinDists")
+push!(AllPlots,AΩₙ_FuncPlots[4]);    push!(plt_img_names,"Omn_LogNorm_NMSEs")
+mplt_AΩₙ_smooth = plot(hplt_AΩₙ, AΩₙ_FuncPlots[3], layout=@layout[a; b])
+push!(AllPlots,mplt_AΩₙ_smooth);    push!(plt_img_names,"comp_hmap_AΩₙ_smooth")
 
-## Copula: C[F(tᶜᵣ),F(Tᵣ)]
-JPD_tᶜᵣTᵣ, Cop_tᶜᵣTᵣ, plt_cop_tᶜᵣTᵣ, plt_cop_tᶜᵣTᵣ_OG = copula2d_fit_eval(GaussianCopula,allt̅ᶜᵣ,allT̅ᵣ,t̅ᶜᵣ_Fit,T̅ᵣ_Fit,2^16,100)
-### Add labels to the copula density plots
-plot!(plt_cop_tᶜᵣTᵣ_OG, xlabel=L"\overline{t}_d", ylabel=L"\overline{T}_d")
-plot!(plt_cop_tᶜᵣTᵣ, xlabel=L"P(\overline{t}_d)", ylabel=L"P(\overline{T}_d)")
-_,x₁_samp, x₂_samp = copula_2D_histogram(JPD_tᶜᵣTᵣ,2^16)
-i_out = findall(abs.(x₁_samp) .< 5*std(allt̅ᶜᵣ));    tᶜᵣ_samp = x₁_samp[i_out];  Tᵣ_samp = x₂_samp[i_out]
-cop_h2D_tᶜᵣTᵣ,_ = joint_pdf_hmap(tᶜᵣ_samp, Tᵣ_samp, 1)
-plot!(cop_h2D_tᶜᵣTᵣ, xlab = L"\overline{t}_d", ylab = L"\overline{T}_d", title="Copula Density", xlim=(-t̅ₑ,t̅ₑ), ylim=(minimum(allT̅ᵣ),1))
+#############################################################################################
+# Distributions of T̅ᵣ by binning joint probability distribution P(A̅,T̅ᵣ)
+ATᵣ_dist_type = InverseGaussian
+# Π₁ᴾ, Π₂ᴾ, Π₁ᴾ_coefs, Π₂ᴾ_coefs, FuncPlots = poly_interp_jpd(x₁, x₂, x₁_Fit, dist_type, lab_x₁, lab_x₂, Π₁_pd, Π₂_pd)
+ATᵣ_Π₁ᴾ, ATᵣ_Π₂ᴾ, ATᵣ_Π₁ᴾ_coefs, ATᵣ_Π₂ᴾ_coefs, ATᵣ_FuncPlots = poly_interp_jpd(allA̅, allT̅ᵣ, A̅_Fit, ATᵣ_dist_type, raw"\overline{A}", raw"\overline{T}_d", 3, 3)
+# ATᵣ_Π₁ᴾ, ATᵣ_Π₂ᴾ, ATᵣ_Π₁ᴾ_coefs, ATᵣ_Π₂ᴾ_coefs, ATᵣ_FuncPlots = poly_interp_jpd(A_rsmp, Tᵣ_rsmp, A̅_Fit, ATᵣ_dist_type, raw"\overline{A}", raw"\overline{T}_d", 3, 2)
 
-## Copula: C[F(tᶜₑ),F(Tᵣ)]
-JPD_tᶜₑTᵣ, Cop_tᶜₑTᵣ, plt_cop_tᶜₑTᵣ, plt_cop_tᶜₑTᵣ_OG = copula2d_fit_eval(GaussianCopula,allt̅ᶜₑ,allT̅ᵣ,t̅ᶜₑ_Fit,T̅ᵣ_Fit,2^16,100)
-### Add labels to the copula density plots
-plot!(plt_cop_tᶜₑTᵣ_OG, xlabel=L"\overline{t}_{ev}", ylabel=L"\overline{T}_d")
-plot!(plt_cop_tᶜₑTᵣ, xlabel=L"P(\overline{t}_{ev})", ylabel=L"P(\overline{T}_d)")
-cop_h2D_tᶜₑTᵣ,_ = copula_2D_hmap(JPD_tᶜₑTᵣ,2^16)
-plot!(cop_h2D_tᶜₑTᵣ, xlab = L"\overline{t}_{ev}", ylab = L"\overline{T}_d", title="Copula Density", xlim=(-1,1), ylim=(minimum(allT̅ᵣ),1))
+push!(AllPlots,ATᵣ_FuncPlots[1]);    push!(plt_img_names,"ATr_Dpars_poly")
+push!(AllPlots,ATᵣ_FuncPlots[2]);    push!(plt_img_names,"ATr_Bins")
 
-mplt_tᶜᵣTᵣA = plot(hplt_TᵣA, cop_h2D_TᵣA, hplt_tᶜᵣA, cop_h2D_tᶜᵣA, layout=@layout[a b; c d])
-push!(AllPlots,mplt_tᶜᵣTᵣA);    push!(plt_img_names,"multi_hmap1")
+A̅_bins, _ = distros_from_jpd(allA̅, allT̅ᵣ, InverseGaussian, raw"\overline{A}")
+T_smodes = Ø[:]
+for i ∈ eachindex(A̅_bins)
+    Π₁_tmp = ATᵣ_Π₁ᴾ(A̅_bins[i])
+    Π₂_tmp = ATᵣ_Π₂ᴾ(A̅_bins[i])
+    fitted_dist = InverseGaussian(Π₁_tmp,Π₂_tmp)
+    push!(T_smodes, mode(fitted_dist))
+end
 
-mplt_tT = plot(hplt_tᶜᵣTᵣ, cop_h2D_tᶜᵣTᵣ, hplt_tᶜₑTᵣ, cop_h2D_tᶜₑTᵣ, layout=@layout[a b; c d])
-push!(AllPlots,mplt_tT);    push!(plt_img_names,"multi_hmap2")
-
-mplt_tA = plot(hplt_tᶜᵣA, cop_h2D_tᶜᵣA, hplt_tᶜₑA, cop_h2D_tᶜₑA, layout=@layout[a b; c d])
-push!(AllPlots,mplt_tA);    push!(plt_img_names,"multi_hmap3")
+plot!(ATᵣ_FuncPlots[3], A̅_bins, T_smodes, lw=2, lc=:green, lab="MPVs")
+push!(AllPlots,ATᵣ_FuncPlots[3]);    push!(plt_img_names,"Tr_LogNorm_BinDists")
+push!(AllPlots,ATᵣ_FuncPlots[4]);    push!(plt_img_names,"Tr_LogNorm_NMSEs")
+mplt_ATd_smooth = plot(hplt_ATᵣ, ATᵣ_FuncPlots[3], layout=@layout[a; b], size = (630, 540))
+push!(AllPlots,mplt_ATd_smooth);    push!(plt_img_names,"comp_hmap_ATd_smooth")
 
 #############################################################################################
 # Distributions of A̅ by binning joint probability distribution P(T̅ᵣ,A̅)
-T̅ᵣ_bins, A̅_WeiFits, A̅_WeiModes, plt_Tr_bins, plt_BinDist0 = distros_from_jpd(allT̅ᵣ, allA̅, Weibull,L"\overline{T}_d")
-plot!(plt_BinDist0, xlab=L"\overline{A}", ylab=L"P(\overline{A})")
-push!(AllPlots,plt_BinDist0);    push!(plt_img_names,"ATr_BinDists")
+# Π₁ᴾ, Π₂ᴾ, Π₁ᴾ_coefs, Π₂ᴾ_coefs, FuncPlots = poly_interp_jpd(x₁, x₂, x₁_Fit, dist_type, lab_x₁, lab_x₂, Π₁_pd, Π₂_pd)
+TᵣA_Π₁ᴾ, TᵣA_Π₂ᴾ, TᵣA_Π₁ᴾ_coefs, TᵣA_Π₂ᴾ_coefs, TᵣA_FuncPlots = poly_interp_jpd(allT̅ᵣ, allA̅, T̅ᵣ_Fit, Weibull, raw"\overline{T}_d", raw"\overline{A}", 5, 4)
+# TᵣA_Π₁ᴾ, TᵣA_Π₂ᴾ, TᵣA_Π₁ᴾ_coefs, TᵣA_Π₂ᴾ_coefs, TᵣA_FuncPlots = poly_interp_jpd(Tᵣ_rsmp, A_rsmp, T̅ᵣ_Fit, Weibull, raw"\overline{T}_d", raw"\overline{A}", 5, 4)
 
-# Interpolation of shape and scale parameters of resulting Weibull distributions per bin
-## B-spline interpolation for κ
-κ_itp = interpolate(T̅ᵣ_bins, A̅_WeiFits[:,1], BSplineOrder(4))    
-T̅ᵣ_range = range(T̅ᵣ_bins[1],T̅ᵣ_bins[end],1000)
-κⁱ = κ_itp.(T̅ᵣ_range)  
-
-κ_ma, i_ma = moving_average(κⁱ, 4*div(1000,length(T̅ᵣ_bins)))
-
-plt_kLN = plot(title="A̅ Distributions: Weibull shape parameter", xlab=L"\overline{T}_d", ylab=L"\kappa", palette=[cb[11];cb[8];cb[4]])
-plot!(plt_kLN, T̅ᵣ_bins, A̅_WeiFits[:,1], seriestype=:scatter, lab=L"\kappa"*"(bins)")
-plot!(plt_kLN, T̅ᵣ_range, κⁱ, lab=L"\kappa (\overline{T}_d)"*" B-Spline interpolation", lw=2)
-plot!(plt_kLN, T̅ᵣ_range[i_ma], κ_ma, lab="Moving average", lw=2, ls=:dash)
-
-## Polynomial interpolation
-k_poly = pfit(T̅ᵣ_bins, A̅_WeiFits[:,1],4); k_coefs = round.(k_poly[:]*1000)./1000
-k_eval = k_poly.(T̅ᵣ_range)
-
-plot!(plt_kLN, T̅ᵣ_range, k_eval, lw=2, lab="Poly")#, lab=L"\kappa (\overline{T}_d)"*"=$(k_coefs[5])"*L"x^4"*"$(k_coefs[4])"*L"x^3"*"+$(k_coefs[3])"*L"x^2"*"$(k_coefs[2])"*L"x"*"$(k_coefs[1])")
-push!(AllPlots,plt_kLN);    push!(plt_img_names,"k_ATr_poly")
-
-## B-spline interpolation for λ
-λ_itp = interpolate(T̅ᵣ_bins, A̅_WeiFits[:,2], BSplineOrder(4))    
-λⁱ = λ_itp.(T̅ᵣ_range)  
-
-plt_λLN = plot(title="A̅ Distributions: Weibull scale parameter", xlab=L"\overline{T}_d", ylab=L"\lambda", palette=[cb[11];cb[8];cb[4]])
-plot!(plt_λLN, T̅ᵣ_bins, A̅_WeiFits[:,2], seriestype=:scatter, lab=L"\lambda"*"(bins)")
-plot!(plt_λLN, T̅ᵣ_range, λⁱ, lab=L"\lambda (\overline{T}_d)"*" B-Spline interpolation", lw=2)
-
-## Polynomial interpolation
-λ_poly = pfit(T̅ᵣ_bins, A̅_WeiFits[:,2],3); λ_coefs = round.(λ_poly[:]*1000)./1000
-λ_eval = λ_poly.(T̅ᵣ_range)
-
-plot!(plt_λLN, T̅ᵣ_range, λ_eval, lw=2)#, lab=L"\lambda (\overline{T})"*"=$(λ_coefs[5])"*L"x^4"*"$(λ_coefs[4])"*L"x^3"*"+$(λ_coefs[3])"*L"x^2"*"$(λ_coefs[2])"*L"x"*"$(λ_coefs[1])")
-push!(AllPlots,plt_λLN);    push!(plt_img_names,"lambda_ATr_poly")
+push!(AllPlots,TᵣA_FuncPlots[1]);    push!(plt_img_names,"TdA_Dpars_poly")
+push!(AllPlots,TᵣA_FuncPlots[3]);    push!(plt_img_names,"TdA_BinDists")
+push!(AllPlots,TᵣA_FuncPlots[4]);    push!(plt_img_names,"TdA_NMSEs")
 
 #############################################################################################
 # Distributions of A̅ by binning joint probability distribution P(t̅ᵣ,A̅)
-t̅ᵣ_bins, A̅_WeiFits, A̅_WeiModes, plt_tcbins, plt_BinDist = distros_from_jpd(allt̅ᶜᵣ, allA̅, Weibull,L"\overline{t}_d")
-plot!(plt_tcbins, xlab = L"\overline{t}_d", ylab = L"\overline{A}", title=L"P(\overline{t}_d,\overline{A})",xlim=(-t̅ₑ,t̅ₑ), ylim=(minimum(allA̅),maximum(allA̅)))
+t̅ᵣ_bins, A̅_WeiFits, A̅_WeiModes, plt_tcbins, plt_BinDist, plt_NMSEs = distros_from_jpd(allt̅ᶜᵣ, allA̅, Weibull, L"\overline{t}_d")
+# t̅ᵣ_bins, A̅_WeiFits, A̅_WeiModes, plt_tcbins, plt_BinDist = distros_from_jpd(t_rsmp, A_rsmp, Weibull, L"\overline{t}_d")
+
+plot!(plt_tcbins, xlab = L"\overline{t}_d", ylab = L"\overline{A}", title=L"\mathbf{P(\overline{t}_d,\overline{A})}",
+    xlim=(t̅ᵣ_bins[1],t̅ᵣ_bins[end]), ylim=(minimum(allA̅),maximum(allA̅)))
 plot!(plt_BinDist, xlab=L"\overline{A}", ylab=L"P(\overline{A})", palette=:darkrainbow)
 push!(AllPlots,plt_BinDist);    push!(plt_img_names,"Atr_BinDists")
+push!(AllPlots,plt_NMSEs);    push!(plt_img_names,"Atr_NMSEs")
 
 # Interpolation of shape and scale parameters of resulting Weibull distributions per bin
 Nᴮ = length(t̅ᵣ_bins)
@@ -258,13 +363,14 @@ Nᴮ = length(t̅ᵣ_bins)
 t̅ᵣ_range = range(t̅ᵣ_bins[1],t̅ᵣ_bins[end],1000)
 κⁱ = κ_itp.(t̅ᵣ_range)  
 
-plt_kw = plot(title="A̅ Distributions: Weibull shape parameter", xlab=L"\overline{t}_d", ylab=L"\kappa", palette=[cb[11];cb[8];cb[4]])
+plt_kw = plot(title=L"\mathbf{\overline{A}|\overline{t}^c_d~Distributions:~Weibull~parameters}", 
+    ylab=L"\kappa", palette=[cb[11];cb[8];cb[4]], size = (630, 540))
 plot!(plt_kw, t̅ᵣ_bins, A̅_WeiFits[:,1], seriestype=:scatter, lab=L"\kappa"*"(bins)")
-plot!(plt_kw, t̅ᵣ_range, κⁱ, lab=L"\kappa (\overline{t}_d)"*" B-Spline interpolation", lw=2)
+plot!(plt_kw, t̅ᵣ_range, κⁱ, lab=L"\kappa (\overline{t}_d)"*" B-Spline", lw=2)
 
 ## Interpolation with Gaussian function
 # sₜ =  t̅ᵣ_bins[Int(floor(Nᴮ/2))+1] # x-axis shift 
-sₜ =  t̅ᵣ_range[findmax(κⁱ)[2]] # x-axis shift 
+sₜₖ =  t̅ᵣ_range[findmax(κⁱ)[2]] # x-axis shift 
 sₖ = median(A̅_WeiFits[:,1])     # y-axis shift
 # K =  A̅_WeiFits[Int(floor(Nᴮ/2))+1,1] - sₖ   # Peak value of function
 K =  maximum(κⁱ) - sₖ   # Peak value of function
@@ -272,47 +378,37 @@ K =  maximum(κⁱ) - sₖ   # Peak value of function
 p1 = findall(diff(sign.(κⁱ.-sₖ.-K*exp(-1/4))) .== 2)
 p2 = findall(diff(sign.(κⁱ.-sₖ.-K*exp(-1/4))) .== -2)
 Tₖ = abs(t̅ᵣ_range[p2[1]] - t̅ᵣ_range[p1[1]])  
-println("sₜ, K, Tₖ, sₖ = $sₜ , $K , $Tₖ , $sₖ")
-gᵏ = cgaussian(t̅ᵣ_range, K, sₜ, Tₖ) .+ sₖ
-plot!(plt_kw, t̅ᵣ_range, gᵏ, lw=2, lab=L"\kappa (\overline{t}_d)=K \exp{-(\frac{\overline{t}_d-s_t}{T_{\kappa}}})^2+s_{\kappa}")
+
+tᶜᵣA_k_pars1 = [sₜₖ; K; Tₖ; sₖ]; tᶜᵣA_k_pars1 = round.(tᶜᵣA_k_pars1.*1e6)./1e6
+
+gᵏ = cgaussian(t̅ᵣ_range, K, sₜₖ, Tₖ) .+ sₖ
+plot!(plt_kw, t̅ᵣ_range, gᵏ, lw=2, lab=L"\kappa (\overline{t}_d)"*" Gaussian")
 
 # Improved regression with addition of Fourier components
-FRk, MAGk, ϕk, _ = one_side_asp(κⁱ.-gᵏ, t̅ᵣ_range)
-K₀ᶠ = MAGk[1]
-i_sort = sortperm(MAGk[2:end], rev=true) .+ 1
-MAGk_sort = MAGk[i_sort]
-FRk_sort = FRk[i_sort]
-ϕk_sort = ϕk[i_sort]
-k_rec = zeros(Float64,1000)
-Nᶠᵗ = 2
-
-for i ∈ 1:Nᶠᵗ
-    k_rec[:] = k_rec[:] .+ MAGk_sort[i]*cos.(2π*FRk_sort[i].*t̅ᵣ_range .- ϕk_sort[i] .+ 0π)
-end
+Nᶠᵗ = 4
+k_rec, K₀ᶠ, FRk_sort, MAGk_sort, ϕk_sort = fourier_approx(κⁱ.-gᵏ, t̅ᵣ_range, Nᶠᵗ)
 k_rec = K₀ᶠ .+ k_rec .+ gᵏ
 
-K₁ᶠ, K₂ᶠ = MAGk_sort[1], MAGk_sort[2]
-ω₁ᶠᵏ, ω₂ᶠᵏ = 2π*FRk_sort[1], 2π*FRk_sort[2]
-ϕ₁ᶠᵏ, ϕ₂ᶠᵏ = ϕk_sort[1], ϕk_sort[2]
+K₁ᶠ, K₂ᶠ, K₃ᶠ, K₄ᶠ = MAGk_sort[1], MAGk_sort[2], MAGk_sort[3], MAGk_sort[4]
+ω₁ᶠᵏ, ω₂ᶠᵏ, ω₃ᶠᵏ, ω₄ᶠᵏ = 2π*FRk_sort[1], 2π*FRk_sort[2], 2π*FRk_sort[3], 2π*FRk_sort[4]
+ϕ₁ᶠᵏ, ϕ₂ᶠᵏ, ϕ₃ᶠᵏ, ϕ₄ᶠᵏ = ϕk_sort[1], ϕk_sort[2], ϕk_sort[3], ϕk_sort[4]
 
-println("K₀ᶠ, K₁ᶠ, K₂ᶠ, ω₁ᶠᵏ, ω₂ᶠᵏ, ϕ₁ᶠᵏ, ϕ₂ᶠᵏ = $K₀ᶠ, $K₁ᶠ, $K₂ᶠ, $ω₁ᶠᵏ, $ω₂ᶠᵏ, $ϕ₁ᶠᵏ, $ϕ₂ᶠᵏ")
+tᶜᵣA_k_pars2 = [K₁ᶠ; K₂ᶠ; K₃ᶠ; K₄ᶠ];   tᶜᵣA_k_pars2 = round.(tᶜᵣA_k_pars2.*1e6)./1e6
+tᶜᵣA_k_pars3 = [ω₁ᶠᵏ; ω₂ᶠᵏ; ω₃ᶠᵏ; ω₄ᶠᵏ];    tᶜᵣA_k_pars3 = round.(tᶜᵣA_k_pars3.*1e6)./1e6
+tᶜᵣA_k_pars4 = [ϕ₁ᶠᵏ; ϕ₂ᶠᵏ; ϕ₃ᶠᵏ; ϕ₄ᶠᵏ];    tᶜᵣA_k_pars4 = round.(tᶜᵣA_k_pars4.*1e6)./1e6
 
-plot!(plt_kw, t̅ᵣ_range, k_rec, lab=L"\kappa (\overline{t}_d)=Gauss + Fourier~terms", lw=2, ls=:dash)
-
-# plot(t̅ᵣ_range, [κⁱ.-gᵏ κⁱ.-k_rec])
-
-push!(AllPlots,plt_kw);    push!(plt_img_names,"k_Weib_interp")
+plot!(plt_kw, t̅ᵣ_range, k_rec, lab=L"\kappa (\overline{t}_d)"*" Gaussian + Fourier", lw=2, ls=:dash)
 
 ## B-spline interpolation for λ
 λ_itp = interpolate(t̅ᵣ_bins, A̅_WeiFits[:,2], BSplineOrder(4))    
-λⁱ = λ_itp.(t̅ᵣ_range)  
+λⁱ = λ_itp.(t̅ᵣ_range)
 
-plt_λw = plot(title="A̅ Distributions: Weibull scale parameter", xlab=L"\overline{t}_d", ylab=L"\lambda", palette=[cb[11];cb[8];cb[4]])
+plt_λw = plot(xlab=L"\overline{t}_d", ylab=L"\lambda", palette=[cb[11];cb[8];cb[4]], size = (630, 540))
 plot!(plt_λw, t̅ᵣ_bins, A̅_WeiFits[:,2], seriestype=:scatter, lab=L"\lambda"*"(bins)")
 plot!(plt_λw, t̅ᵣ_range, λⁱ, lab=L"\lambda (\overline{t}_d)"*" B-Spline interpolation", lw=2)
 
 ## Interpolation with Gaussian function
-sₜ =  t̅ᵣ_range[findmax(λⁱ)[2]] # x-axis shift 
+sₜₗ =  t̅ᵣ_range[findmax(λⁱ)[2]] # x-axis shift 
 sₗ = median(A̅_WeiFits[:,2]) # y-axis shift 
 # Λ =  A̅_WeiFits[Int(floor(Nᴮ/2))+1,2] - sₗ # Peak value of function
 Λ =  maximum(λⁱ) - sₗ # Peak value of function
@@ -320,158 +416,65 @@ p1 = findall(diff(sign.(λⁱ.-sₗ.-Λ*exp(-1/4))) .== 2)
 p2 = findall(diff(sign.(λⁱ.-sₗ.-Λ*exp(-1/4))) .== -2)
 # Dispersion
 Tₗ = abs(t̅ᵣ_range[p2[1]] - t̅ᵣ_range[p1[1]])
-println("sₜ, Λ, Tₗ, sₗ = $sₜ , $Λ , $Tₗ , $sₗ")
-gˡ = cgaussian(t̅ᵣ_range, Λ, sₜ, Tₗ) .+ sₗ
-plot!(plt_λw, t̅ᵣ_range, gˡ, lw=2, lab=L"\lambda (\overline{t}_d)=\Lambda \exp [-(\frac{\overline{t}_d-s_t}{T_{\lambda}})^2]+s_{\lambda}")
+
+tᶜᵣA_Λ_pars1 = [sₜₗ; Λ; Tₗ; sₗ]; tᶜᵣA_Λ_pars1 = round.(tᶜᵣA_Λ_pars1.*1e6)./1e6
+
+gˡ = cgaussian(t̅ᵣ_range, Λ, sₜₗ, Tₗ) .+ sₗ
+plot!(plt_λw, t̅ᵣ_range, gˡ, lw=2, lab=L"\lambda (\overline{t}_d)"*" Gaussian")
 
 # Improved regression with addition of Fourier components
-FRλ, MAGλ, ϕλ, _ = one_side_asp(λⁱ.-gˡ, t̅ᵣ_range)
-Λ₀ᶠ = MAGλ[1]
-i_sort = sortperm(MAGλ[2:end], rev=true) .+ 1
-MAGλ_sort = MAGλ[i_sort]
-FRλ_sort = FRλ[i_sort]
-ϕλ_sort = ϕλ[i_sort]
-λ_rec = zeros(Float64,1000)
-Nᶠᵗ = 2
-
-for i ∈ 1:Nᶠᵗ
-    λ_rec[:] = λ_rec[:] .+ MAGλ_sort[i]*cos.(2π*FRλ_sort[i].*t̅ᵣ_range .- ϕλ_sort[i] .+ 1.15π)
-end
+Nᶠᵗ = 4
+λ_rec, Λ₀ᶠ, FRλ_sort, MAGλ_sort, ϕλ_sort = fourier_approx(λⁱ.-gˡ, t̅ᵣ_range, Nᶠᵗ)
 λ_rec = Λ₀ᶠ .+ λ_rec .+ gˡ
 
-Λ₁ᶠ, Λ₂ᶠ = MAGλ_sort[1], MAGλ_sort[2]
-ω₁ᶠˡ, ω₂ᶠˡ = 2π*FRλ_sort[1], 2π*FRλ_sort[2]
-ϕ₁ᶠˡ, ϕ₂ᶠˡ = ϕλ_sort[1]-1.15π, ϕλ_sort[2]-1.15π
+Λ₁ᶠ, Λ₂ᶠ, Λ₃ᶠ, Λ₄ᶠ = MAGλ_sort[1], MAGλ_sort[2], MAGλ_sort[3], MAGλ_sort[4]
+ω₁ᶠˡ, ω₂ᶠˡ, ω₃ᶠˡ, ω₄ᶠˡ = 2π*FRλ_sort[1], 2π*FRλ_sort[2], 2π*FRλ_sort[3], 2π*FRλ_sort[4]
+ϕ₁ᶠˡ, ϕ₂ᶠˡ, ϕ₃ᶠˡ, ϕ₄ᶠˡ = ϕλ_sort[1], ϕλ_sort[2], ϕλ_sort[3], ϕλ_sort[4]
 
-println("Λ₀ᶠ, Λ₁ᶠ, Λ₂ᶠ, ω₁ᶠˡ, ω₂ᶠˡ, ϕ₁ᶠˡ, ϕ₂ᶠˡ = $Λ₀ᶠ, $Λ₁ᶠ, $Λ₂ᶠ, $ω₁ᶠˡ, $ω₂ᶠˡ, $ϕ₁ᶠˡ, $ϕ₂ᶠˡ")
+tᶜᵣA_Λ_pars2 = [Λ₁ᶠ; Λ₂ᶠ; Λ₃ᶠ; Λ₄ᶠ];   tᶜᵣA_Λ_pars2 = round.(tᶜᵣA_Λ_pars2.*1e6)./1e6
+tᶜᵣA_Λ_pars3 = [ω₁ᶠˡ; ω₂ᶠˡ; ω₃ᶠˡ; ω₄ᶠˡ];    tᶜᵣA_Λ_pars3 = round.(tᶜᵣA_Λ_pars3.*1e6)./1e6
+tᶜᵣA_Λ_pars4 = [ϕ₁ᶠˡ; ϕ₂ᶠˡ; ϕ₃ᶠˡ; ϕ₄ᶠˡ];    tᶜᵣA_Λ_pars4 = round.(tᶜᵣA_Λ_pars4.*1e6)./1e6
 
-plot!(plt_λw, t̅ᵣ_range, λ_rec, lab=L"\lambda (\overline{t}_d)=Gauss + Fourier~terms", lw=2, ls=:dash)
+plot!(plt_λw, t̅ᵣ_range, λ_rec, lab=L"\lambda (\overline{t}_d)"*" Gaussian + Fourier", lw=2, ls=:dash)
 
-# plot(t̅ᵣ_range, [λⁱ.-gˡ λⁱ.-λ_rec])
-
-# λ_rec = fourier_regression(t̅ᵣ_range, λⁱ.-gˡ, 10)
-# plot!(plt_λw, t̅ᵣ_range, λ_rec.+ gˡ)
-
-push!(AllPlots,plt_λw);    push!(plt_img_names,"lambda_Weib_interp")
+plt_tᶜᵣA_Dpars = plot(plt_kw, plt_λw, layout=@layout [a;b])
+push!(AllPlots,plt_tᶜᵣA_Dpars);    push!(plt_img_names,"tcdA_Dpars_fr")
 
 # Smoothed joint probability distribution
-samp_rand = rand(t̅ᶜₑ_Fit,2^16)
-t_samp = samp_rand*t̅ₑ
+# samp_rand = rand(t̅ᶜₑ_Fit,2^16)
+# t_samp = samp_rand*t̅ₑ
+t_samp = rand(t̅ᶜᵣ_Fit,2^16)
 A_samp = Ø[:]
 for i ∈ 1:2^16
-    κ = K*exp(-((t_samp[i]-sₜ)/Tₖ)^2) + sₖ + K₀ᶠ + K₁ᶠ*cos(ω₁ᶠᵏ*t_samp[i]-ϕ₁ᶠᵏ) + K₂ᶠ*cos(ω₁ᶠᵏ*t_samp[i]-ϕ₂ᶠᵏ)
-    λ = Λ*exp(-((t_samp[i]-sₜ)/Tₗ)^2) + sₗ + Λ₀ᶠ + Λ₁ᶠ*cos(ω₁ᶠˡ*t_samp[i]-ϕ₁ᶠˡ) + Λ₂ᶠ*cos(ω₁ᶠˡ*t_samp[i]-ϕ₂ᶠˡ)
+    gₖ = K*exp(-((t_samp[i]-sₜₖ)/Tₖ)^2) + sₖ
+    κ = gₖ + K₀ᶠ + sum(tᶜᵣA_k_pars2 .* cos.(tᶜᵣA_k_pars3*t_samp[i] .- tᶜᵣA_k_pars4))
+    gₗ = Λ*exp(-((t_samp[i]-sₜₗ)/Tₗ)^2) + sₗ
+    λ = gₗ + Λ₀ᶠ + sum(tᶜᵣA_Λ_pars2 .* cos.(tᶜᵣA_Λ_pars3*t_samp[i] .- tᶜᵣA_Λ_pars4))
     fitted_dist = Weibull(κ,λ)
     push!(A_samp, rand(fitted_dist))
 end
 
 hmap_smooth,_ = joint_pdf_hmap(t_samp, A_samp, 1)
-plot!(hmap_smooth, xlab = L"\overline{t}_d", ylab = L"\overline{A}", title=L"\mathrm{Smoothed}~-~P(\overline{t}_d,\overline{A})", xlim=(t̅ᵣ_bins[1],t̅ᵣ_bins[end]), ylim=(minimum(allA̅),1))
-push!(AllPlots,hmap_smooth);    push!(plt_img_names,"hmap_tdA_smooth")
+plot!(hmap_smooth, xlab = L"\overline{t}_d", ylab = L"\overline{A}", title=L"\mathbf{Smoothed~-~P(\overline{t}_d,\overline{A})}", 
+    xlim=(t̅ᵣ_bins[1],t̅ᵣ_bins[end]), ylim=(minimum(allA̅),1), size = (630, 540))
 
-plot!(hplt_tᶜᵣA, xlab=" ", ylab = L"\overline{A}", title=L"P(\overline{t}_d,\overline{A})", xlim=(t̅ᵣ_bins[1],t̅ᵣ_bins[end]), ylim=(minimum(allA̅),1))
-mplt_tA_smooth = plot(hplt_tᶜᵣA, hmap_smooth, layout=@layout[a; b])
-push!(AllPlots,mplt_tA_smooth);    push!(plt_img_names,"comp_hmap_tdA_smooth")
+plot!(hplt_tᵣA, xlab=" ", ylab = L"\overline{A}", title=L"\mathbf{P(\overline{t}_d,\overline{A})}", 
+    xlim=(t̅ᵣ_bins[1],t̅ᵣ_bins[end]), ylim=(minimum(allA̅),1), size = (630, 540))
+mplt_tA_smooth = plot(hplt_tᵣA, hmap_smooth, layout=@layout[a; b], size = (630, 540))
 
-#############################################################################################
-# Distributions of T̅ᵣ by binning joint probability distribution P(A̅,T̅ᵣ)
-A̅_bins, T̅ᵣ_LogNormFits, T̅ᵣ_LogNormModes, plt_Abins, plt_BinDist2 = distros_from_jpd(allA̅, allT̅ᵣ, LogNormal,L"\overline{A}")
-plot!(plt_Abins, ylab = L"\overline{T}_d", xlab = L"\overline{A}", title=L"P(\overline{A},\overline{T}_d)", ylim=(minimum(allT̅ᵣ),1), xlim=(minimum(allA̅),1))
-plot!(plt_BinDist2, xlab=L"\overline{T}_d", ylab=L"P(\overline{T}_d)", palette=:darkrainbow)
-push!(AllPlots,plt_BinDist2);    push!(plt_img_names,"Tr_LogNorm_BinDists")
-
-# Interpolation of shape and scale parameters of resulting Weibull distributions per bin
-## B-spline interpolation for κ
-μ_itp = interpolate(A̅_bins, T̅ᵣ_LogNormFits[:,1], BSplineOrder(4))    
-A̅_range = range(A̅_bins[1],A̅_bins[end],1000)
-μⁱ = μ_itp.(A̅_range)  
-
-plt_μLN = plot(title=L"\mathbf{\overline{T}_d}"*"Distributions: LogNormal shape parameter", xlab=L"\overline{A}", ylab=L"\mu", palette=[cb[11];cb[8];cb[4]])
-plot!(plt_μLN, A̅_bins, T̅ᵣ_LogNormFits[:,1], seriestype=:scatter, lab=L"\mu"*"(bins)")
-plot!(plt_μLN, A̅_range, μⁱ, lab=L"\mu (\overline{A})"*" B-Spline interpolation", lw=2)
-
-## Polynomial interpolation
-μ_poly = pfit(A̅_bins, T̅ᵣ_LogNormFits[:,1],3); μ_coefs = round.(μ_poly[:]*1000)./1000
-μ_eval = μ_poly.(A̅_range)
-
-plot!(plt_μLN, A̅_range, μ_eval, lw=2, lab=L"\mu (\overline{A})"*"=$(μ_coefs[4])"*L"~x^3"*"+$(μ_coefs[3])"*L"~x^2"*"$(μ_coefs[2])"*L"~x"*"$(μ_coefs[1])")
-push!(AllPlots,plt_μLN);    push!(plt_img_names,"mu_Tr_poly")
-
-σ_itp = interpolate(A̅_bins, T̅ᵣ_LogNormFits[:,2], BSplineOrder(4))    
-σⁱ = σ_itp.(A̅_range)  
-
-plt_σLN = plot(title=L"\mathbf{\overline{T}_d}"*"Distributions: LogNormal scale parameter", xlab=L"\overline{A}", ylab=L"\sigma", palette=[cb[11];cb[8];cb[4]])
-plot!(plt_σLN, A̅_bins, T̅ᵣ_LogNormFits[:,2], seriestype=:scatter, lab=L"\sigma"*"(bins)")
-plot!(plt_σLN, A̅_range, σⁱ, lab=L"\sigma (\overline{A})"*" B-Spline interpolation", lw=2)
-
-## Polynomial interpolation
-σ_poly = pfit(A̅_bins, T̅ᵣ_LogNormFits[:,2],3); σ_coefs = round.(σ_poly[:]*1000)./1000
-σ_eval = σ_poly.(A̅_range)
-
-plot!(plt_σLN, A̅_range, σ_eval, lw=2, lab=L"\sigma (\overline{A})"*"=$(σ_coefs[4])"*L"~x^3"*"+$(σ_coefs[3])"*L"~x^2"*"$(σ_coefs[2])"*L"~x"*"+$(σ_coefs[1])")
-push!(AllPlots,plt_σLN);    push!(plt_img_names,"sigma_Tr_poly")
-
-# Smoothed joint probability distribution
-A_samp = Ø[:]
-T_samp = Ø[:]
-for i ∈ 1:2^16
-    A = rand(A̅_Fit)
-    μᴸᴺ = μ_poly(A)
-    σᴸᴺ = σ_poly(A)
-    while σᴸᴺ < 0
-        A = rand(A̅_Fit)
-        μᴸᴺ = μ_poly(A)
-        σᴸᴺ = σ_poly(A)
-    end
-    fitted_dist = LogNormal(μᴸᴺ,σᴸᴺ)
-    push!(A_samp, A)
-    push!(T_samp, rand(fitted_dist))
+A_smodes = Ø[:]
+for i ∈ eachindex(t̅ᵣ_bins)
+    gₖ = K*exp(-((t̅ᵣ_bins[i]-sₜₖ)/Tₖ)^2) + sₖ
+    κ = gₖ + K₀ᶠ + sum(tᶜᵣA_k_pars2 .* cos.(tᶜᵣA_k_pars3*t̅ᵣ_bins[i] .- tᶜᵣA_k_pars4))
+    gₗ = Λ*exp(-((t̅ᵣ_bins[i]-sₜₗ)/Tₗ)^2) + sₗ
+    λ = gₗ + Λ₀ᶠ + sum(tᶜᵣA_Λ_pars2 .* cos.(tᶜᵣA_Λ_pars3*t̅ᵣ_bins[i] .- tᶜᵣA_Λ_pars4))
+    fitted_dist = Weibull(κ,λ)
+    push!(A_smodes, mode(fitted_dist))
 end
 
-hmap_smooth,_ = joint_pdf_hmap(A_samp, T_samp, 1)
-plot!(hmap_smooth, xlab = L"\overline{A}", ylab = L"\overline{T}_d", title=L"\mathrm{Smoothed}~-~P(\overline{A},\overline{T}_d)", xlim=(A̅_bins[1],A̅_bins[end]), ylim=(minimum(allT̅ᵣ),0.6))
-push!(AllPlots,hmap_smooth);    push!(plt_img_names,"hmap_ATd_smooth")
-plot!(hplt_ATᵣ, ylab = L"\overline{T}_d", title=L"P(\overline{A},\overline{T}_d)", xlim=(A̅_bins[1],A̅_bins[end]), ylim=(minimum(allT̅ᵣ),0.6))
-mplt_ATd_smooth = plot(hplt_ATᵣ, hmap_smooth, layout=@layout[a; b])
-push!(AllPlots,mplt_ATd_smooth);    push!(plt_img_names,"comp_hmap_ATd_smooth")
-
-#############################################################################################
-# Distributions of T̅ᵣ by binning joint probability distribution P(t̅ᵣ,T̅ᵣ)
-t̅ᵣ_bins, T̅ᵣ_LogNormFits, T̅ᵣ_LogNormModes, plt_bins_trTr, plt_BinDist3 = distros_from_jpd(allt̅ᶜᵣ, allT̅ᵣ, LogNormal,L"\overline{t}_d")
-
-plot!(plt_BinDist3, xlab=L"\overline{T}_d", ylab=L"P(\overline{T}_d)", palette=:darkrainbow)
-push!(AllPlots,plt_BinDist3);    push!(plt_img_names,"Trtr_LogNorm_BinDists")
-
-## B-spline interpolation for μ
-μ_itp = interpolate(t̅ᵣ_bins, T̅ᵣ_LogNormFits[:,1], BSplineOrder(4))    
-t̅ᵣ_range = range(t̅ᵣ_bins[1],t̅ᵣ_bins[end],1000)
-μⁱ = μ_itp.(t̅ᵣ_range)  
-
-plt_μLN = plot(title="T̅ᵣ Distributions: LogNormal shape parameter", xlab=L"\overline{t}_d", ylab=L"\mu", palette=[cb[11];cb[8];cb[4]])
-plot!(plt_μLN, t̅ᵣ_bins, T̅ᵣ_LogNormFits[:,1], seriestype=:scatter, lab=L"\mu"*"(bins)")
-plot!(plt_μLN, t̅ᵣ_range, μⁱ, lab=L"\mu (\overline{t}_d)"*" B-Spline interpolation", lw=2)
-
-## Polynomial interpolation
-μ_poly_t̅ᵣT̅ᵣ = pfit(t̅ᵣ_bins, T̅ᵣ_LogNormFits[:,1],8); μ_coefs = round.(μ_poly_t̅ᵣT̅ᵣ[:]*1000)./1000
-μ_eval = μ_poly_t̅ᵣT̅ᵣ.(t̅ᵣ_range)
-
-plot!(plt_μLN, t̅ᵣ_range, μ_eval, lw=2)#, lab=L"\mu (\overline{t}_d)"*"=$(μ_coefs[5])"*L"x^4"*"$(μ_coefs[4])"*L"x^3"*"+$(μ_coefs[3])"*L"x^2"*"$(μ_coefs[2])"*L"x"*"$(μ_coefs[1])")
-push!(AllPlots,plt_μLN);    push!(plt_img_names,"mu_Trtr_poly")
-
-## B-spline interpolation for σ
-σ_itp = interpolate(t̅ᵣ_bins, T̅ᵣ_LogNormFits[:,2], BSplineOrder(4))    
-σⁱ = σ_itp.(t̅ᵣ_range)  
-
-plt_σLN = plot(title="T̅ᵣ Distributions: LogNormal scale parameter", xlab=L"\overline{t}_d", ylab=L"\sigma", palette=[cb[11];cb[8];cb[4]])
-plot!(plt_σLN, t̅ᵣ_bins, T̅ᵣ_LogNormFits[:,2], seriestype=:scatter, lab=L"\sigma"*"(bins)")
-plot!(plt_σLN, t̅ᵣ_range, σⁱ, lab=L"\sigma (\overline{t}_d)"*" B-Spline interpolation", lw=2)
-
-## Polynomial interpolation
-σ_poly_t̅ᵣT̅ᵣ = pfit(t̅ᵣ_bins, T̅ᵣ_LogNormFits[:,2],9); σ_coefs = round.(σ_poly_t̅ᵣT̅ᵣ[:]*1000)./1000
-σ_eval = σ_poly_t̅ᵣT̅ᵣ.(t̅ᵣ_range)
-
-plot!(plt_σLN, t̅ᵣ_range, σ_eval, lw=2)#, lab=L"\sigma (\overline{t}_d)"*"=$(σ_coefs[5])"*L"x^4"*"+$(σ_coefs[4])"*L"x^3"*"$(σ_coefs[3])"*L"x^2"*"$(σ_coefs[2])"*L"x"*"+$(σ_coefs[1])")
-push!(AllPlots,plt_σLN);    push!(plt_img_names,"sigma_Trtr_poly")
+plot!(hmap_smooth, t̅ᵣ_bins, A_smodes, lw=2, lc=:green, lab="MPVs")
+push!(AllPlots,hmap_smooth);    push!(plt_img_names,"hmap_tdA_smooth")
+push!(AllPlots,mplt_tA_smooth);    push!(plt_img_names,"comp_hmap_tdA_smooth")
 
 #############################################################################################
 # Sampling of A,T and tᶜ parameters for NoGEEs number of Gaussian Elementary Envelopes 
@@ -479,8 +482,8 @@ T̅ᵣ, A̅ = [Ø[:] for _ = 1:2]
 u = zeros(Float64,Nₜ)
 pltCONV = plot()
 
-# t̅ᶜᵣ = -median(t̅ᶜᵣ_Fit)
-t̅ᶜᵣ = [rand(Δtᶜᵣ_Fit)]
+t̅ᶜᵣ = [t̅ᶜᵣ_mpv]
+# t̅ᶜᵣ = [-rand(Δtᶜᵣ_Fit)]
 wΔ = rand(Δtᶜᵣ_Fit,NoGEEs-1)
 for i ∈ 1:Int((NoGEEs-1)/2)
     Σₗ = t̅ᶜᵣ[1]-sum(wΔ[1:i])
@@ -494,50 +497,21 @@ tᶜ = t̅ᶜ.*Tₚⱼ
 t̅ᶜₑ = tᶜ/(ΔTₑᵥᴴ * ϵₛₛ*T₀ₛ)
 
 #############################################################################################
-# ## Determination of T
-# T̅ᵣ_range = range(0, maxT̅ᵣ, length=2^9)
-# plt_LogNorms = plot(xlab=L"\overline{T}_d" ,ylab="Density", palette=:darkrainbow)
-# for i ∈ 1:NoGEEs
-#     # A: Sampling from dataset by binning using interpolated LogNormal parameters
-#     μᴸᴺ = μ_poly_t̅ᵣT̅ᵣ(t̅ᶜᵣ[i])
-#     σᴸᴺ = σ_poly_t̅ᵣT̅ᵣ(t̅ᶜᵣ[i])
-#     fitted_dist = LogNormal(μᴸᴺ,σᴸᴺ)
-
-#     pdf_T̅ᵣ = pdf.(fitted_dist, T̅ᵣ_range)
-
-#     T̅ᵣⁱ = rand(fitted_dist)
-#     while T̅ᵣⁱ < Tᶜᵘᵗ/T₀ₚ
-#         T̅ᵣⁱ = rand(fitted_dist)
-#     end
-#     push!(T̅ᵣ, T̅ᵣⁱ)
-#     plot!(plt_LogNorms, T̅ᵣ_range,pdf_T̅ᵣ, lw=2, lab=L"P(\overline{T}_d)"*"for GEE $i")
-# end
-# push!(AllPlots,plt_LogNorms);    push!(plt_img_names,"Tr_LogNorms_sampled")
-
-#############################################################################################
 # Conditional sampling for A̅
-wᴮ = 2*std(Δtᶜᵣ_Fit)  # For A1, B
-# wᴮ = 2*std(Δtᶜᵣ_Fit)*T₀ₚ/(ΔTₑᵥᴴ * ϵₛₛ*T₀ₛ)  # For A2
 A̅_range = range(0, maxA̅, length=2^9)
 # plt_weibs = plot3d(xlab=L"\overbar{t}^c", ylab=L"\overbar{A}" ,zlab="Density")
 plt_weibs = plot(xlab=L"\overline{A}" ,ylab="Density", palette=:darkrainbow)
 
 for i ∈ 1:NoGEEs
-    # A1: Sampling from copula 
-    # _, A̅_samp, _ = conditional_sampling(JPD_tᶜA,10000,t̅ᶜ[i],wᴮ)
-    # pdf_A̅, fitted_dist, _ = dist_fit(A̅_samp, Weibull, 2^9)
-
-    # A2: Sampling from copula 
-    # _, A̅_samp, _ = conditional_sampling(JPD_tᶜₑA,10000,t̅ᶜₑ[i],wᴮ)
-    # pdf_A̅, fitted_dist, _ = dist_fit(A̅_samp, Weibull, 2^9)
-
-    # B1: Sampling from dataset by binning using interpolated Weibull parameters
-    κ = K*exp(-((t̅ᶜᵣ[i]-sₜ)/Tₖ)^2) + sₖ + K₀ᶠ + K₁ᶠ*cos(ω₁ᶠᵏ*t̅ᶜᵣ[i]-ϕ₁ᶠᵏ) + K₂ᶠ*cos(ω₁ᶠᵏ*t̅ᶜᵣ[i]-ϕ₂ᶠᵏ)
-    λ = Λ*exp(-((t̅ᶜᵣ[i]-sₜ)/Tₗ)^2) + sₗ + Λ₀ᶠ + Λ₁ᶠ*cos(ω₁ᶠˡ*t̅ᶜᵣ[i]-ϕ₁ᶠˡ) + Λ₂ᶠ*cos(ω₁ᶠˡ*t̅ᶜᵣ[i]-ϕ₂ᶠˡ)
+    # 1: Sampling from dataset by binning using interpolated Weibull parameters
+    gₖ = K*exp(-((t̅ᶜᵣ[i]-sₜₖ)/Tₖ)^2) + sₖ
+    κ = gₖ + K₀ᶠ + sum(tᶜᵣA_k_pars2 .* cos.(tᶜᵣA_k_pars3*t̅ᶜᵣ[i] .+ tᶜᵣA_k_pars4))
+    gₗ = Λ*exp(-((t̅ᶜᵣ[i]-sₜₗ)/Tₗ)^2) + sₗ
+    λ = gₗ + Λ₀ᶠ + sum(tᶜᵣA_Λ_pars2 .* cos.(tᶜᵣA_Λ_pars3*t̅ᶜᵣ[i] .+ tᶜᵣA_Λ_pars4))
     fitted_dist = Weibull(κ,λ)
     pdf_A̅ = pdf.(fitted_dist, A̅_range)
 
-    # # B2: Sampling from dataset by binning using interpolated Weibull parameters
+    # # 2: Sampling from dataset by binning using interpolated Weibull parameters
     # κ = k_poly(T̅ᵣ[i])
     # λ = λ_poly(T̅ᵣ[i])
     # fitted_dist = Weibull(κ,λ)
@@ -555,24 +529,21 @@ A = A̅.*Hₛⱼ
 #############################################################################################
 ## Determination of T
 # Conditional sampling for T̅ᵣ
-# wᴮ = std(A̅_Fit)/2     # For A1
-wᴮ = 2*std(Δtᶜᵣ_Fit)*T₀ₚ/(ΔTₑᵥᴴ * ϵₛₛ*T₀ₛ)  # For A2
 T̅ᵣ_range = range(0, maxT̅ᵣ, length=2^9)
 plt_LogNorms = plot(xlab=L"\overline{T}_d" ,ylab="Density", palette=:darkrainbow)
 
 for i ∈ 1:NoGEEs
-    # B1: Sampling from (A̅,T̅ᵣ) copula
-    # _, T̅ᵣ_samp,_ = conditional_sampling(JPD_ATᵣ,1000,A̅[i],wᴮ)
-    # pdf_T̅ᵣ, fitted_dist, _ = dist_fit(T̅ᵣ_samp, LogNormal, 2^9)
-    
-    # B2: Sampling from (t̅ᵣ,T̅ᵣ) copula
-    # _, T̅ᵣ_samp,_ = conditional_sampling(JPD_tᶜₑTᵣ,10000,t̅ᶜₑ[i],wᴮ)
-    # pdf_T̅ᵣ, fitted_dist, _ = dist_fit(T̅ᵣ_samp, LogNormal, 2^9)
-
     # A: Sampling from dataset by binning using interpolated LogNormal parameters
-    μᴸᴺ = μ_poly(A̅[i])
-    σᴸᴺ = σ_poly(A̅[i])
-    fitted_dist = LogNormal(μᴸᴺ,σᴸᴺ)
+    Π₁_tmp = ATᵣ_Π₁ᴾ(A̅[i])
+    Π₂_tmp = ATᵣ_Π₂ᴾ(A̅[i])
+
+    ATᵣ_dist_name = nameof(ATᵣ_dist_type) |> string
+    fitted_dist = string_to_distribution(ATᵣ_dist_name, Π₁_tmp, Π₂_tmp)
+
+    # B: Conditional on t̅ᶜᵣ
+    # μᴸᴺ = μ_poly_t̅ᵣT̅ᵣ(t̅ᶜᵣ[i])
+    # σᴸᴺ = σ_poly_t̅ᵣT̅ᵣ(t̅ᶜᵣ[i])
+    # fitted_dist = LogNormal(μᴸᴺ,σᴸᴺ)
 
     pdf_T̅ᵣ = pdf.(fitted_dist, T̅ᵣ_range)
 
@@ -581,7 +552,6 @@ for i ∈ 1:NoGEEs
         T̅ᵣⁱ = rand(fitted_dist)
     end
     push!(T̅ᵣ, T̅ᵣⁱ)
-    # plot3d!(plt_weibs2, ones(2^9)*A̅[i], T̅ᵣ_range,pdf_T̅ᵣ, lw=2, lab=L"P(T̅ᵣ)"*"for GEE $i")
     plot!(plt_LogNorms, T̅ᵣ_range,pdf_T̅ᵣ, lw=2, lab=L"P(\overline{T}_d)"*"for GEE $i")
 end
 push!(AllPlots,plt_LogNorms);    push!(plt_img_names,"Tr_LogNorms_sampled")
@@ -592,88 +562,88 @@ T = T̅ .* Tₚⱼ
 G = gauss_fun(t, A, tᶜ, T)
 
 #############################################################################################
-# Plot sampled values on top of corresponding joint pdfs
-# push!(AllPlots,hplt_tᶜᵣA);    push!(plt_img_names,"hmap_tdA")
-# push!(AllPlots,hplt_TᵣA);    push!(plt_img_names,"hmap_TdA")
-# push!(AllPlots,hplt_tᶜᵣTᵣ);    push!(plt_img_names,"hmap_tdTd")
-# push!(AllPlots,hplt_tᶜₑA);    push!(plt_img_names,"hmap_tevA")
-# push!(AllPlots,plt_tcbins);    push!(plt_img_names,"tc_bins")
-# push!(AllPlots,plt_Abins);    push!(plt_img_names,"A_Bins")
-# push!(AllPlots,hplt_tᶜᵣβ);    push!(plt_img_names,"hmap_tdbeta")
+## Determination of Ωₙ
+# Conditional sampling for Ωₙ
+Ωₙ = Ø[:]
+Ωₙ_range = range(minimum(allΩₙ), maximum(allΩₙ), length=2^9)
+plt_ΩₙGammas = plot(xlab=L"\Omega_n" ,ylab="Density", palette=:darkrainbow)
 
-plot!(hplt_TᵣA, [T̅ᵣ], [A̅], seriestype=:scatter, lab="Sampled")
-push!(AllPlots,hplt_TᵣA);    push!(plt_img_names,"TrA_samp_on_hist")
-plot!(hplt_tᶜₑA, [t̅ᶜₑ], [A̅], xlim=(-1,1), ylim=(minimum(allA̅),maximum(allA̅)), seriestype=:scatter, lab="Sampled")
-push!(AllPlots,hplt_tᶜₑA);    push!(plt_img_names,"tceA_samp_on_hist")
-plot!(plt_tcbins, t̅ᶜᵣ, A̅, seriestype=:scatter, lab="Sampled", color=:green)
-push!(AllPlots,plt_tcbins);    push!(plt_img_names,"tc_bins_wsamp")
-plot!(plt_Abins, A̅, T̅ᵣ, seriestype=:scatter, lab="Sampled")
-push!(AllPlots,plt_Abins);    push!(plt_img_names,"A_Bins_wsamp")
+for i ∈ 1:NoGEEs
+    # Sampling from dataset by binning using interpolated LogNormal parameters
+    Π₁_tmp = AΩₙ_Π₁ᴾ(A̅[i])
+    Π₂_tmp = AΩₙ_Π₂ᴾ(A̅[i])
+
+    AΩₙ_dist_name = nameof(AΩₙ_dist_type) |> string
+    fitted_dist = string_to_distribution(AΩₙ_dist_name, Π₁_tmp, Π₂_tmp)
+
+    pdf_Ωₙ = pdf.(fitted_dist, Ωₙ_range)
+
+    push!(Ωₙ, rand(fitted_dist))
+    plot!(plt_ΩₙGammas, Ωₙ_range, pdf_Ωₙ, lw=2, lab=L"P(\Omega_n)"*"for GEE $i")
+end
+push!(AllPlots,plt_ΩₙGammas);    push!(plt_img_names,"AOmn_hmap_sampled")
+
+plot!(AΩₙ_FuncPlots[3], A̅, Ωₙ, seriestype=:scatter, lab="Sampled")
+push!(AllPlots,AΩₙ_FuncPlots[3]);    push!(plt_img_names,"AOMn_Bins_wsamp")
 
 #############################################################################################
 # Reconstruction
 Nₛ₂ = Int(nextpow(2,Nₜ)/2)
-TOT = zeros(ComplexF64, Nₜ)  # Total surface elevation
-SP_TOT = zeros(Float64, Nₛ₂) # Total spectrum of propagated Gaussian EWGs
+ηᵣ = zeros(Float64, Nₜ)  # Total surface elevation
 
-plt_gn = plot(palette=:darkrainbow)
-pltEWG = plot(palette=:darkrainbow)
-pltSPEC = plot(palette=:darkrainbow)
-plt_demo = plot(palette=[cb[8];cb[11];cb[4]])
+plt_gn = plot(title="Gaussian Elementary Envelopes (GEEs)", xlab = "t [s]", ylab = "A [m]", palette=:darkrainbow, size = (630, 540))
+pltEWG = plot(title="Focused Wave Groups", xlab="t [s]", ylab="η [m]", palette=:darkrainbow, size = (630, 540))
+pltSPEC = plot(title="FWG Amplitude Spectra", xlab="f [Hz]", ylab="A [m]", xlim=(0,fᶜᵘᵗ), palette=:darkrainbow, size = (630, 540))
+plt_demo = plot(title="Amplitude Modulation", palette=[cb[8];cb[11];cb[4]], size = (630, 540))
 
-prop = 0    # Reconstruction method
-# Random sampling of β
-# β̃ = fitβ[2]*tᶜ    # Directly from linear fit
-β̃ = rand(β̇_Fit)*t̅ᶜᵣ # Through β̇
-plt_tᶜβ = plot(tᶜ, fitβ[2]*tᶜ, xlab = L"t~[s]", ylab = L"\beta~[rad]", lab="Linear fit")
-plot!(plt_tᶜβ, tᶜ, β̃, seriestype=:scatter, lab="Sampled values")
-push!(AllPlots,plt_tᶜβ);    push!(plt_img_names,"tcbeta_linfit")
-# Random sampling of omega
-Ω = rand(Ω_Fit)
-# Ωₙ = rand(Ω_Fit,NoGEEs)
-# Additional parameters
+# Peak wave frequency
 ωₚ = 2π/Tₚⱼ
-ωᵧ = 4*acos(exp(-1/4))./T
-ω₁ = Ω_dist[1]*ωₚ
-ω₂ = 0.0
+ω̃ₙ = Ωₙ*ωₚ
+# Sampling of ϕₙ
+t̅ₙ = mod.(tᶜ./Tₚⱼ .+ 1/2, 1) .- 1/2  # Map time t̅ᶜ ∈ [-0.5,0.5] (≡ [-Tₚ/2, Tₚ/2])
+ϕₙ = -π*erf.(exp(1)*t̅ₙ)
 
 for n ∈ 1:NoGEEs
-    # Propagated EWG
-    global ω₂ = ω₁ - ωᵧ[n]
-    gₙ, ηᶜ, ηₙ, FR, MAG = recon(prop, A̅[n], t̅ᶜ[n], T̅[n], β̃[n], Hₛⱼ, Tₚⱼ, Ω, t)
-    # gₙ, ηᶜ, ηₙ, FR, MAG = recon(prop, A̅[n], t̅ᶜ[n], T̅[n], β̃[n], Hₛⱼ, Tₚⱼ, Ωₙ[n], t)
+    gₙ = gauss_envelope(t, A[n], tᶜ[n], T[n])
+    ηᶜ = exp.(-1im * ω̃ₙ[n] * t)
+    FR, MAG, ang, df,_ = one_side_asp(real(gₙ.*ηᶜ),t)
+    ηₙ, η̂ = fcsd_wg(FR, MAG, t, A[n], tᶜ[n], ϕₙ[n])
 
-    TOT[:] = TOT[:] .+ real.(ηₙ)
-    SP_TOT[:] = SP_TOT[:] .+ MAG
+    ηᵣ[:] = ηᵣ[:] .+ ηₙ
 
-    plot!(plt_gn, t, gₙ, xlab = "t [s]", ylab = "A [m]", lab = "g$(n)", lw=2, legend=:outerbottom, legendcolumns=min(NoGEEs,8))
-    plot!(pltEWG, t, real(ηₙ), xlab = "t [s]", ylab = "η [m]", lab = "η$(n)", lw=2, legend=:outerbottom, legendcolumns=min(NoGEEs,8))
-    plot!(pltSPEC, FR, MAG, xlab = L"f [Hz]", ylab = L"A [m]", lab = "g$(n)", lw=2, legend=:outerbottom, legendcolumns=min(NoGEEs,8))
-    plot!(pltSPEC, xlim=(0,fᶜᵘᵗ))
+    plot!(plt_gn, t, gₙ, lab = latexstring("g_{$(n)}"), lw=3, legend=:outerright, legendcolumns=1)
+    plot!(pltEWG, t, ηₙ, lab = latexstring(raw"\eta"*"_{$(n)}"), lw=2, legend=:outerright, legendcolumns=1)
+    plot!(pltSPEC, FR, MAG, lab = latexstring("g_{$(n)}"), lw=2, legend=:outerright, legendcolumns=1)
 
-    if n == 1
+    if n == (NoGEEs+1)/2
         plot!(plt_demo, t, gₙ, xlab = "t [s]", ylab = "[m]", lab = L"g_1", lw=2)
-        plot!(plt_demo, t, real(ηᶜ), lab="Temporal term", lw=2)
-        plot!(plt_demo, t, real(ηₙ), lab="Propagated elementary envelope", lw=2)
-        # plot!(plt_demo, xlim=(-4*T̅ₒ[n]*Tₚ,4*T̅ₒ[n]*Tₚ))
+        plot!(plt_demo, t, real(ηᶜ), lab=L"\eta_c", lw=2)
+        plot!(plt_demo, t, real(ηₙ), lab=L"\eta_n", lw=2)
+        plot!(plt_demo, xlim=(tᶜ[n]-4*T[n],tᶜ[n]+4*T[n]))
     end                         
 end
+
+plot!(plt_gn, t, G, lab = L"G(t)", lw=2, lc=:grey)
+plot!(plt_gn, tᶜ, A, seriestype=:scatter, ms=3, mc=:red, lab="Peaks")
 
 push!(AllPlots,plt_gn);    push!(plt_img_names,"EGEs")
 push!(AllPlots,pltEWG);    push!(plt_img_names,"GFWGs")
 push!(AllPlots,pltSPEC);    push!(plt_img_names,"Gspectra")
+push!(AllPlots,plt_demo);    push!(plt_img_names,"Modulation")
 
-ηᴳ = real(TOT) 
-plt_etaG = plot(t,ηᴳ,xlab="t [s]", ylab="η [m]", lw=2, lab="HyperGroup") #, xlim=(t[Int(Nₜ/2-2^10)], t[Int(Nₜ/2+2^10)]))
-push!(AllPlots,plt_etaG);    push!(plt_img_names,"HyperGroup")
+# HyperGroup plot
+uᴳ, u̇ᴳ = derivatives(ηᵣ,t)
+plt_etaG = plot(t, ηᵣ, title="Hyper-Group", ylab="η [m]", 
+    lw=2, lab=L"\eta(t)", size = (630, 540), palette=[cb[11]])
+plt_udotG = plot(t, u̇ᴳ./g,xlab="t [s]", ylab=L"\ddot{\eta}~[g]", 
+    lw=2, lab=L"\ddot{\eta}~(t)", palette=[cb[11]])
+plt_DHG = plot(plt_etaG, plt_udotG, layout=@layout [a;b])
+push!(AllPlots,plt_DHG);    push!(plt_img_names,"HyperGroup")
 
-uᴳ, u̇ᴳ = derivatives(ηᴳ,t)
-plt_udotG = plot(t,u̇ᴳ,xlab="t [s]", ylab="u̇ [m/s²]", lw=2, lab="acceleration")
-
-fᴳ, Sₐᴳ, θᴳ, df,_ = one_side_asp(ηᴳ ,t)
+fᴳ, Sₐᴳ, θᴳ, df,_ = one_side_asp(ηᵣ ,t)
 Sᴳ = 0.5/df .* Sₐᴳ.^2
 Eᴳ = sum(Sᴳ*df)     # Spectral energy
-Hₛᴳ = 4*std(ηᴳ)
+Hₛᴳ = 4*std(ηᵣ)
 Tₚᴳ = 1/fᴳ[findmax(Sᴳ)[2]]
 H̅ₛᴳ = Hₛᴳ/Hₛⱼ  # Normalised significant wave height
 T̅ₚᴳ =  Tₚᴳ/Tₚⱼ   # Normalised peak wave period
@@ -686,23 +656,92 @@ T̅ₚᴳ =  Tₚᴳ/Tₚⱼ   # Normalised peak wave period
 fⱼ,Sⱼ = spectrum(Hₛᴳ,Tₚⱼ,3.3,Tᶜᵘᵗ,Tₑ,Nₛ₂)
 Eⱼ = Hₛᴳ^2 / 16
 
-plt_HGS = plot(tile="Spectral comparison - Tₚ=$Tₚⱼ", xlab = L"f [Hz]", ylab = L"S(f)~[m^2 s]", palette=[cb[11];cb[4];cb[8]])
-plot!(plt_HGS, fᴳ, Sᴳ, lab = L"S_G:~H_s="*"$(round(4*std(ηᴳ)*1000)/1000) , E=$(round(Eᴳ*1000)/1000)", xlim=(0, fᶜᵘᵗ), lw=2)
+#############################################################################################
+# Plots
+plt_HGS = plot(title=latexstring(raw"\mathbf{","Spectral~comparison ~-~ T_p=$Tₚⱼ ~s}"), 
+    xlab = L"f [Hz]", ylab = L"S(f)~[m^2 s]", size = (630, 540), palette=[cb[11];cb[4];cb[8]])
+plot!(plt_HGS, fᴳ, Sᴳ, lab = L"S_G:~H_s="*"$(round(4*std(ηᵣ)*1000)/1000) , E=$(round(Eᴳ*1000)/1000)", xlim=(0, fᶜᵘᵗ), lw=2)
 # plot!(plt_HGS, fⱼ, Sⱼ, lab = L"S_j:~H_s="*"$Hₛⱼ , E=$(round(Eⱼ*1000)/1000)", xlim=(0, fᶜᵘᵗ), lw=2, ls=:dash)
-plot!(plt_HGS, fⱼ, Sⱼ, lab = L"S_j:~H_s="*"$(round(4*std(ηᴳ)*1000)/1000) , E=$(round(Eⱼ*1000)/1000)", xlim=(0, fᶜᵘᵗ), lw=2, ls=:dash)
+plot!(plt_HGS, fⱼ, Sⱼ, lab = L"S_j:~H_s="*"$(round(4*std(ηᵣ)*1000)/1000) , E=$(round(Eⱼ*1000)/1000)", xlim=(0, fᶜᵘᵗ), lw=2, ls=:dash)
 push!(AllPlots,plt_HGS);    push!(plt_img_names,"HG_spectrum")
 
-# Gaussian approximation against envelope and scatter plot of peaks
-plt_envs = plot(xlab = L"t~[s]", ylab = L"[m]", palette=[cb[4];cb[8];cb[11]], legend=:outertop, legendcolumns=4)
+mplt_emp = plot(hemp_tᵣA, hemp_tᵣTᵣ, hplt_tᶜϕₙ, hemp_ATᵣ, layout=@layout[a b; c d], size = (630, 540))
+push!(AllPlots,mplt_emp);    push!(plt_img_names,"multi_hmap_emp")
+mplt_emp2 = plot(hemp_tᵣTᵣ, hplt_TᵣΩₙ, hemp_ATᵣ, hplt_ΔT̅ₑᵥN̅, layout=@layout[a b; c d], size = (630, 540))
+push!(AllPlots,mplt_emp2);    push!(plt_img_names,"multi_hmap_emp2")
 
-if gen_method == 1
-    plot!(plt_envs,t, [u G], lab = [L"u(t)" L"G(t)"], lw=[2 2])
-else
-    # plot!(plt_envs,t, [u G], lab = [L"u(t)" L"G(t)"], lw=[2 2])
-    plot!(t, G, lab = L"G(t)", lw=2)
+mplt_tA = plot(hemp_tA, hemp_tᵣA, hemp_tₑA, layout=@layout[a; b; c], size = (630, 540))
+# push!(AllPlots,mplt_tA);    push!(plt_img_names,"multi_tA")
+
+mplt_tT = plot(hemp_tTᵣ, hemp_tᵣTᵣ, hemp_tₑTᵣ, layout=@layout[a; b; c], size = (630, 540))
+# push!(AllPlots,mplt_tT);    push!(plt_img_names,"multi_tT")
+
+# # Copulas
+# ## Copula: C[F(Tᵣ),F(A)]
+# JPD_TᵣA, cop_TᵣA, plt_cop_TᵣA, plt_cop_TᵣA_OG = copula2d_fit_eval(GumbelCopula,allT̅ᵣ,allA̅,T̅ᵣ_Fit,A̅_Fit,2^16,100)
+# ### Add labels to the copula density plots
+# plot!(plt_cop_TᵣA_OG, xlabel=L"\overline{T}", ylabel=L"\overline{A}")
+# plot!(plt_cop_TᵣA, xlabel=L"P(\overline{T})", ylabel=L"P(\overline{A})")
+# cop_h2D_TᵣA,_ = copula_2D_hmap(JPD_TᵣA,2^16)
+# plot!(cop_h2D_TᵣA, xlab = L"\overline{T}_d", ylab = L"\overline{A}", title="Copula Density", xlim=(minimum(allT̅ᵣ),maximum(allT̅ᵣ)), ylim=(minimum(allA̅),1))
+
+# ## Copula: C[F(A),F(Tᵣ)]
+# JPD_ATᵣ, Cop_ATᵣ, plt_cop_ATᵣ, plt_cop_ATᵣ_OG = copula2d_fit_eval(GumbelCopula,allA̅,allT̅ᵣ,A̅_Fit,T̅ᵣ_Fit,2^16,100)
+# ### Add labels to the copula density plots
+# plot!(plt_cop_ATᵣ_OG, xlabel=L"\overline{A}", ylabel=L"\overline{T}_d")
+# plot!(plt_cop_ATᵣ, xlabel=L"P(\overline{A})", ylabel=L"P(\overline{T}_d)")
+
+# ## Copula: C[F(tᶜᵣ),F(Aₒ)]
+# JPD_tᶜᵣA, Cop_tᶜᵣA, plt_cop_tᶜᵣA, plt_cop_tᶜᵣA_OG = copula2d_fit_eval(GumbelCopula,allt̅ᶜᵣ,allA̅,t̅ᶜᵣ_Fit,A̅_Fit,2^16,100)
+# ### Add labels to the copula density plots
+# plot!(plt_cop_tᶜᵣA_OG, xlabel=L"\overline{t}_d", ylabel=L"\overline{A}")
+# plot!(plt_cop_tᶜᵣA, xlabel=L"P(\overline{t}_d)", ylabel=L"P(\overline{A})")
+# _,x₁_samp, x₂_samp = copula_2D_histogram(JPD_tᶜᵣA,2^16)
+# i_out = findall(abs.(x₁_samp) .< 5*std(allt̅ᶜᵣ));    tᶜᵣ_samp = x₁_samp[i_out];  A_samp = x₂_samp[i_out]
+# cop_h2D_tᶜᵣA,_ = joint_pdf_hmap(tᶜᵣ_samp, A_samp, 1)
+# plot!(cop_h2D_tᶜᵣA, xlab = L"\overline{t}_d", ylab = L"\overline{A}", title="Copula Density", xlim=(-t̅ₑ,t̅ₑ), ylim=(0,1))
+
+# ## Copula: C[F(tᶜₑ),F(A)]
+# JPD_tᶜₑA, Cop_tᶜₑA, plt_cop_tᶜₑA, plt_cop_tᶜₑA_OG = copula2d_fit_eval(FrankCopula,allt̅ᶜₑ,allA̅,t̅ᶜₑ_Fit,A̅_Fit,2^16,100)
+# ### Add labels to the copula density plots
+# plot!(plt_cop_tᶜₑA_OG, xlabel=L"\overline{t}_{ev}", ylabel=L"\overline{A}")
+# plot!(plt_cop_tᶜₑA, xlabel=L"P(\overline{t}_{ev})", ylabel=L"P(\overline{A})")
+# cop_h2D_tᶜₑA,_ = copula_2D_hmap(JPD_tᶜₑA,2^16)
+# plot!(cop_h2D_tᶜₑA, xlab = L"\overline{t}_{ev}", ylab = L"\overline{A}", title="Copula Density", xlim=(-1,1), ylim=(0,1))
+
+# ## Copula: C[F(tᶜᵣ),F(Tᵣ)]
+# JPD_tᶜᵣTᵣ, Cop_tᶜᵣTᵣ, plt_cop_tᶜᵣTᵣ, plt_cop_tᶜᵣTᵣ_OG = copula2d_fit_eval(FrankCopula,allt̅ᶜᵣ,allT̅ᵣ,t̅ᶜᵣ_Fit,T̅ᵣ_Fit,2^16,100)
+# ### Add labels to the copula density plots
+# plot!(plt_cop_tᶜᵣTᵣ_OG, xlabel=L"\overline{t}_d", ylabel=L"\overline{T}_d")
+# plot!(plt_cop_tᶜᵣTᵣ, xlabel=L"P(\overline{t}_d)", ylabel=L"P(\overline{T}_d)")
+# _,x₁_samp, x₂_samp = copula_2D_histogram(JPD_tᶜᵣTᵣ,2^16)
+# i_out = findall(abs.(x₁_samp) .< 5*std(allt̅ᶜᵣ));    tᶜᵣ_samp = x₁_samp[i_out];  Tᵣ_samp = x₂_samp[i_out]
+# cop_h2D_tᶜᵣTᵣ,_ = joint_pdf_hmap(tᶜᵣ_samp, Tᵣ_samp, 1)
+# plot!(cop_h2D_tᶜᵣTᵣ, xlab = L"\overline{t}_d", ylab = L"\overline{T}_d", title="Copula Density", xlim=(-t̅ₑ,t̅ₑ), ylim=(minimum(allT̅ᵣ),maximum(allT̅ᵣ)))
+
+# mplt_tᶜᵣTᵣA = plot(hplt_TᵣA, cop_h2D_TᵣA, hplt_tᵣA, cop_h2D_tᶜᵣA, layout=@layout[a b; c d], size = (630, 540))
+# push!(AllPlots,mplt_tᶜᵣTᵣA);    push!(plt_img_names,"multi_hmap1")
+
+# mplt_tT = plot(hplt_tᵣTᵣ, cop_h2D_tᶜᵣTᵣ, layout=@layout[a b], size = (630, 540))
+# push!(AllPlots,mplt_tT);    push!(plt_img_names,"multi_hmap2")
+
+# mplt_tA = plot(hplt_tᵣA, cop_h2D_tᶜᵣA, hemp_tₑA, cop_h2D_tᶜₑA, layout=@layout[a b; c d], size = (630, 540))
+# push!(AllPlots,mplt_tA);    push!(plt_img_names,"multi_hmap3")
+
+#############################################################################################
+## Plot sampled values on top of corresponding joint pdfs
+plot!(hplt_TᵣA, [T̅ᵣ], [A̅], seriestype=:scatter, lab="Sampled")
+push!(AllPlots,hplt_TᵣA);    push!(plt_img_names,"TrA_samp_on_hist")
+plot!(plt_tcbins, t̅ᶜᵣ, A̅, seriestype=:scatter, lab="Sampled", color=:green)
+push!(AllPlots,plt_tcbins);    push!(plt_img_names,"tc_bins_wsamp")
+plot!(ATᵣ_FuncPlots[2], A̅, T̅ᵣ, seriestype=:scatter, lab="Sampled")
+push!(AllPlots,ATᵣ_FuncPlots[2]);    push!(plt_img_names,"A_Bins_wsamp")
+
+for i ∈ 1:length(AllPlots)
+    display(AllPlots[i])
+    savefig(AllPlots[i],joinpath(stats_path,"HyperGroup","$(plt_img_names[i]).pdf"))
+    savefig(AllPlots[i],joinpath(stats_path,"HyperGroup","$(plt_img_names[i]).svg"))
 end
-plot!(plt_envs,tᶜ, A, seriestype=:scatter, ms=2, mc=:red, lab = "Peaks")
-push!(AllPlots,plt_envs);    push!(plt_img_names,"Envelope")
 
 #############################################################################################
 # Write Outputs
@@ -715,26 +754,80 @@ if wout
     # Write the HyperGroup file
     fid = joinpath(wpath,"HG_$(HG_fcount+1).Elev")
     open(fid, "w")
-    writedlm(fid, [t.+t[end] ηᴳ], '\t')
+    writedlm(fid, [t.+t[end] ηᵣ], '\t')
 
     fid = joinpath(stats_path,"HyperGroup","HG_$(HG_fcount+1)_parameters")
-    head = ["t̅ᶜᵣ [-]" "T̅ᵣ [-]" "A̅ [-]" "β̃ [rad]" "" ""]
+    head = ["t̅ᶜᵣ [-]" "T̅ᵣ [-]" "A̅ [-]" "Ωₙ [-]" "ϕₙ [rad]" ""]
     head2 = ["Ω" "T̅ₚᴳ" "H̅ₛᴳ" "Eᴳ" "ϵₛₛᴳ" "ΔTₑᵥᴳ"]
-    row = round.([t̅ᶜᵣ T̅ᵣ A̅ β̃]*1e3)./1e3
+    row = round.([t̅ᶜᵣ T̅ᵣ A̅ Ωₙ ϕₙ]*1e3)./1e3
     ∅ₛ = ["" for _ in 1:NoGEEs]
     empty_row = ["" for _ in 1:6]
-    row = [row ∅ₛ ∅ₛ]
+    row = [row ∅ₛ]
     row2 = round.([Ω T̅ₚᴳ H̅ₛᴳ Eᴳ ϵₛₛᴳ ΔTₑᵥᴴ]*1e3)./1e3
     open(fid, "w")
     writedlm(fid, [head; row; reshape(empty_row,1,:); head2; row2], '\t')
 end
 
-#############################################################################################
-# Plots
-for i ∈ 1:length(AllPlots)
-    display(AllPlots[i])
-    savefig(AllPlots[i],joinpath(stats_path,"HyperGroup","$(plt_img_names[i]).png"))
-    savefig(AllPlots[i],joinpath(stats_path,"HyperGroup","$(plt_img_names[i]).svg"))
+# Open the log file for writing
+open(log_file_path, "w") do log_file
+    # Redirect println to write to the log file
+    function log_println(args...)
+        println(log_file, args...)
+    end
+
+    # Most Probable Values
+    log_println("Most Probable Values:")
+    log_println("ΔT̅ₑᵥ \t N̅")
+    log_println(ΔT̅ₑᵥ_mpv, "\t", N̅_mpv)
+
+    log_println("t̅ᶜᵣ \t A̅ \t T̅")
+    log_println(t̅ᶜᵣ_mpv, "\t", A̅_mpv, "\t", T̅_mpv)
+
+    # Weibull parameters
+    log_println("P(t̅ᵣ,A̅) - Interpolation of Weibull parameters:")
+    log_println("sₜ \t K \t Tₖ \t sₖ")
+    log_println(join(tᶜᵣA_k_pars1, "\t"))
+
+    # Grouped variables (labels on one line, values on the next)
+    log_println("K₀ᶠ \t K₁ᶠ \t K₂ᶠ \t K₃ᶠ \t K₄ᶠ")
+    log_println(K₀ᶠ, "\t", join(tᶜᵣA_k_pars2, "\t"))
+
+    log_println("ω₁ᶠᵏ \t ω₂ᶠᵏ \t ω₃ᶠᵏ \t ω₄ᶠᵏ")
+    log_println(join(tᶜᵣA_k_pars3, "\t"))
+
+    log_println("ϕ₁ᶠᵏ \t ϕ₂ᶠᵏ \t ϕ₃ᶠᵏ \t ϕ₄ᶠᵏ")
+    log_println(join(tᶜᵣA_k_pars4, "\t"))
+
+    log_println("sₜ \t Λ \t Tₗ \t sₗ")
+    log_println(join(tᶜᵣA_Λ_pars1, "\t"))
+
+    log_println("Λ₀ᶠ \t Λ₁ᶠ \t Λ₂ᶠ \t Λ₃ᶠ \t Λ₄ᶠ")
+    log_println(Λ₀ᶠ, "\t", join(tᶜᵣA_Λ_pars2, "\t"))
+
+    log_println("ω₁ᶠˡ \t ω₂ᶠˡ \t ω₃ᶠˡ \t ω₄ᶠˡ")
+    log_println(join(tᶜᵣA_Λ_pars3, "\t"))
+
+    log_println("ϕ₁ᶠˡ \t ϕ₂ᶠˡ \t ϕ₃ᶠˡ \t ϕ₄ᶠˡ")
+    log_println(join(tᶜᵣA_Λ_pars4, "\t"))
+
+    # Arrays (e.g., AΩₙ_Π₁ᴾ_coefs)
+    log_println("AΩₙ_Π₁ᴾ_coefs:")
+    log_println(join(round.(AΩₙ_Π₁ᴾ_coefs.*1e6)./1e6, "\t"))
+
+    log_println("AΩₙ_Π₂ᴾ_coefs:")
+    log_println(join(round.(AΩₙ_Π₂ᴾ_coefs.*1e6)./1e6, "\t"))
+
+    log_println("TᵣΩₙ_Π₁ᴾ_coefs:")
+    log_println(join(round.(TᵣΩₙ_Π₁ᴾ_coefs.*1e6)./1e6, "\t"))
+
+    log_println("TᵣΩₙ_Π₂ᴾ_coefs:")
+    log_println(join(round.(TᵣΩₙ_Π₂ᴾ_coefs.*1e6)./1e6, "\t"))
+
+    log_println("ATᵣ_Π₁ᴾ_coefs:")
+    log_println(join(round.(ATᵣ_Π₁ᴾ_coefs.*1e6)./1e6, "\t"))
+
+    log_println("ATᵣ_Π₂ᴾ_coefs:")
+    log_println(join(round.(ATᵣ_Π₂ᴾ_coefs.*1e6)./1e6, "\t"))
 end
 
 end

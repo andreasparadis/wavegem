@@ -155,7 +155,7 @@ mktempdir() do dir
         r = query(p, "SELECT Hmax, E_nrm, Smax_nrm, N_high FROM params_lin")
         @test (r.Hmax[1], r.E_nrm[1], r.Smax_nrm[1], r.N_high[1]) == (10.123, 1.235, 0.988, 5)  # rounded to 3 digits
 
-        # Known issue: ERGEEs_V02 and read_lin_elev expect a `lin_elev` table with an `elev`
+        # Known issue: ERGEEs.jl and read_lin_elev expect a `lin_elev` table with an `elev`
         # column, which the CWEs schema does not have
         db = SQLite.DB(p)
         @test_broken (SQLite.Stmt(db, "SELECT time, elev FROM lin_elev WHERE run_id = ? AND local_id = ?"); true)

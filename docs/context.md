@@ -19,12 +19,18 @@ probabilistic DHG generation.
 - `Revise` is a dependency; prefer `includet` when iterating on helper files.
 
 ## Main pipeline (database route)
-`BatchPostOFast` → `Events` → `BatchERGEEs` (runs `ERGEEs_V02` per CWE: Gaussian regression of
+`BatchPostOFast` → `Events` → `BatchERGEEs` (runs `ERGEEs` per CWE: Gaussian regression of
 the event envelope into GEEs) → `BatchReEvent` (takes the regression parameters and builds the
-reconstruction hyper-groups, ReFoGWs) → `CleanDatasets` → `StatsERGEEs_V02` → `DHGenerator`
-→ `PostOpenFastSimple`. OW3D and OpenFAST run outside Julia before and between these.
-Scripts outside this chain (V01 text-file route: `ERGEEs`, `ReEvent*`, `StatsERGEEs`,
-`HyperGroup`, `PostOpenFast`, …) are legacy: check `docs/src/scripts.md` before editing one.
+reconstruction hyper-groups, ReFoGWs) → `CleanDatasets` → `StatsERGEEs` → `HyperGroup` (joint
+distributions and surrogate models; coefficients currently hard-coded in `DHGen_IO.jl`) →
+`DHGenerator` → `PostOFastCalibration`. OW3D and OpenFAST run outside Julia before and between
+these. DHG post-processing has a **calibration chain** (`PostOFastCalibration` →
+`PostDHGsCalibration`, FOWT 1 on the calibration cases) and a **validation chain**
+(`PostOFastValidation` → `PostDHGsValidation`, other FOWTs, depths and sea states).
+`PostOpenFast` (V01, per run) is still needed: the batch scripts read its text outputs.
+Each stage has one script; the old V01 versions are in `sandbox/retired_src/`. Data folders
+keep their versioned names (`ERGEEs_V02/`, `V02/`, `TotStatsV02/`) until phase 4 of the plan.
+Check `docs/src/scripts.md` before editing a script outside the chain.
 
 ## Pitfalls
 - **Same function names, different files.** `fcsd_wg`, `recon`, `gauss_fun`, `dTdτ`, … are
@@ -61,7 +67,7 @@ Scripts outside this chain (V01 text-file route: `ERGEEs`, `ReEvent*`, `StatsERG
   acronyms).
 - Case codes come from `js_case` (`src/func/directories.jl`): `L` (long run), a letter for Tₚ
   (A = 8 s … I = 16 s) and one for Hₛ (A = 1 m … L = 12 m), e.g. `LEG` = Tₚ 12 s, Hₛ 7 m.
-  γ is not in the name. Training cases: LAE, LAF, LCF, LCG, LCH, LEG, LEH.
+  γ is not in the name. Calibration cases: LAE, LAF, LCF, LCG, LCH, LEG, LEH.
 - `phi_id` 0–3 = phase shifts (0 = original/random, then successive π/2 shifts);
   `prb_id` selects the OW3D probe position.
 - SQLite databases: schema/docs in `library/databases/` (`CreateTables.sql`,
@@ -75,8 +81,8 @@ Scripts outside this chain (V01 text-file route: `ERGEEs`, `ReEvent*`, `StatsERG
 - SI units throughout; comments note units in `[brackets]`.
 - Plotting: `Plots.jl` with the GR backend, Computer Modern fonts, `ColorSchemes.darkrainbow`;
   `PGFPlotsX` for publication figures.
-- Files with `_V02` suffixes are newer revisions of the same stage; check which one is in use
-  before editing.
+- "Calibration", not "training", for the cases and chain the DHG model is fitted on (it is
+  not machine learning).
 
 ## Known issues
 - Bugs and loose ends are logged in `docs/issues.md` (file:line, function, what is wrong,

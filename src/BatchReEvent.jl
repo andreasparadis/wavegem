@@ -136,7 +136,7 @@ for i ∈ 1:Nc
             # Shift zero time at critical peak
             lb, ub = cwe_bounds(ωᴴ, ω̄, Int(floor(tinst[evID]/dtₙₗₙ)+1))
 
-            # Define truncated vector in correspondence with the ERGEEs_V02 module
+            # Define truncated vector in correspondence with the ERGEEs module
             lbₜ = lb
             ubₜ = ub
 

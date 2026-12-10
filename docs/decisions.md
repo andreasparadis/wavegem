@@ -99,6 +99,27 @@ code. Review and correct as needed.
 
 ## Repository and workflow
 
+- **One definitive script per stage; the `_V02` suffix is dropped from script names.**
+  `ERGEEs_V02.jl` → `ERGEEs.jl` (`module ERGEEs`), `StatsERGEEs_V02.jl` → `StatsERGEEs.jl`,
+  `HyperGroup_V02.jl` → `HyperGroup.jl`. The V01 versions and other unused scripts (`ReEvent`,
+  `ReEventAlt`, `ERCEEs`, `SamplingCompare`, `Organiser`, `Comparisons`) were moved to
+  `sandbox/retired_src/` (git-ignored; they stay in history up to `209edc5`). Data folders keep
+  their versioned names (`ERGEEs_V02/`, `V02/`, `TotStatsV02/`) until the layout change (plan,
+  phase 4). — Two versions of a stage made it unclear which one the route uses.
+  *(2026-12-10; plan phase 2)*
+- **"Calibration", not "training", for the cases and chain the DHG model is fitted on.** DHG
+  post-processing has a calibration chain (`PostOFastCalibration` → `TotStatsV02/` →
+  `PostDHGsCalibration`; FOWT 1 on LAE, LAF, LCF, LCG, LCH, LEG, LEH) and a validation chain
+  (`PostOFastValidation` → `TotStats/<FOWT>/` → `PostDHGsValidation`; other FOWTs, depths and
+  sea states). Formerly `PostOpenFastSimple`/`PostDHGs` and `PostOpenFastDHGs`/`PostDHGsSimple`.
+  — The model is calibrated statistically, not machine-learned. *(2026-12-10)*
+- **`HyperGroup.jl` is on the main route** (between `StatsERGEEs` and `DHGenerator`): it builds
+  the joint probability distributions and surrogate models of the DHG parameters. Their
+  coefficients are hard-coded in `DHGen_IO.jl` so that the generator runs without the
+  databases; reading them from a database is planned (phase 5). *(2026-12-10)*
+- **`PostOpenFast.jl` and `BatchDatabases.jl` are kept for now**: `BatchERGEEs`, `BatchReEvent`
+  and (through `resp_stats`) `CleanDatasets` read their outputs (see `docs/issues.md`).
+  *(2026-12-10)*
 - **Git tracks `src/`, the Julia environment (`Project.toml`, `Manifest.toml`) and, under
   `library/`, only `library/SE/**` code/input files and `*.db`.** — The rest of `library/` is too
   large. A `pre-commit` hook (in `.git/hooks`, not versioned) blocks databases that are open for
