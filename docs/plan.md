@@ -252,8 +252,14 @@ all). Open: FOWT 2 (same d100m
       `fcoff = false`. Checked: for the 7 cases γ, fcut, the SeaState band, case names,
       both database paths, the 20 runs' paths, `T₀ₛ`, `Fᵢʳᵉᶠ`, `g`, `welch_nseg` and the CET
       equal the old values; suite 255 pass, 7 broken. Not yet run on data (campaign).
-    - [ ] The batch scripts that still define their own copies: `BatchDecomposition`,
-      `BatchReEvent`, `CleanDatasets` and
+    - [x] `BatchDecomposition` *(2026-12-11)*: reads `WAVEGEM.jl` and calls `WAVEGEM.case`
+      per case (and per run for `Decpath`); keeps `runs`, `fforce`, `fplot` and an optional
+      `cases` subset. `nperseg` is kept an `Int` (WAVEGEM's `Tₑ` is a Float64). Checked: for
+      the 7 cases γ, fcut, Tᵢ, tstart, tend, case names, depth folder, the database and
+      OpenFAST paths, the 20 runs' `Decpath` and `nperseg` equal the old values, types
+      included. Not rerun on data (its outputs exist and feed the running campaign).
+    - [ ] The batch scripts that still define their own copies: `BatchReEvent`,
+      `CleanDatasets` and
       `StatsERGEEs` (611.389 hard-coded as `RefVar`), `PostOFastCalibration` (γ, fcut,
       `FOWTs`, `Fᵢʳᵉᶠ`). Each to be checked for unchanged outputs.
   - [x] **R2. `case_setup(Hₛ, Tₚ; FOWT, …)`** *(done 2026-12-11 as `case_setup(Hₛ, Tₚ, S;

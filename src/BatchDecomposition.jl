@@ -22,32 +22,26 @@ include("func/wave_theory.jl")
 include("func/event_proc.jl")
 include("func/decomposition.jl")
 include("func/SQLiteQueries.jl")
+include("WAVEGEM.jl")              # Settings (docs/plan.md, step R1)
+import .WAVEGEM
 
 #############################################################################################
 # INPUT
-const whichFOWT::Int8 = 1   # Selects only the depth folder (FOWTs 1, 2: d100m; 3, 4: d200m);
-                            # the decomposition does not depend on the FOWT
-const Ldom = 2000.0         # Domain length [m]
-const g = 9.81              # Acceleration of gravity [m/s²]
-const pdir::String = "SE"   # Parent directory in library folder
-const phi_id::Int8 = 0      # Phase shift folder of the run
-const prb_id::Int8 = 4      # OW3D probe (x = Ldom/2)
-const fₛ, Tₑ = 2^3, 2^5     # Sampling frequency [Hz], longest period [s]
-const flong = true          # Long simulations (tₑ = 8192 s)
-const fcoff = true          # Fixed cut-off frequency fcut = 1/Tₑ + 1/2 (calibration cases);
-                            # false: fcut = 5/Tₚ (validation cases)
-const fgamma = false        # true: γ from the DNV formula; false: γ₀
-const γ₀ = 3.3              # Nominal JONSWAP γ of the calibration cases
+# Settings (depth through whichFOWT, Ldom, g, library paths, fₛ, Tₑ, flong, fcoff, fgamma,
+# γ₀) come from WAVEGEM.jl, and what depends on the case (γ, fcut, Tᵢ, tstart, tend, case
+# names, paths) from WAVEGEM.case(Hₛ, Tₚ). The decomposition does not depend on the FOWT:
+# whichFOWT selects only the depth folder. Only the choices of this script are here.
 const sigf = ("eta0", "eta1", "eta2", "eta3")   # π/2 phase-shifted elevations
 
 runs = 1:20
-cases = ([5.0 8.0], [6.0 8.0], [6.0 10.0], [7.0 10.0], [8.0 10.0], [7.0 12.0], [8.0 12.0])
+cases = WAVEGEM.cases       # Calibration cases
 # cases = ([8.0 12.0],)
 
 fforce = false   # Overwrite existing Full.Elev files? (they may already have been run in OpenFAST)
 fplot = true    # Save a PSD figure of the components per run (Decomposition/Figures/)
 
-nperseg = nextpow(2, 10*fₛ*Tₑ)   # Welch segment length for Tp, E and γ fit
+const Tₑ = WAVEGEM.Tₑ
+nperseg = Int(nextpow(2, 10*WAVEGEM.fₛ*Tₑ))   # Welch segment length for Tp, E and γ fit
 
 #############################################################################################
 commit, dirty = git_state()
@@ -56,15 +50,11 @@ dirty && @warn "src/ has uncommitted changes: the provenance commit does not ful
 
 for case ∈ cases
     Hₛ, Tₚ = case[1], case[2]
-    global γ = fgamma ? DNV_gamma(Hₛ, Tₚ) : γ₀   # global: read by paths()
-    Tᵢ, _, υ⁻, tₑ, fcut = time_lims(flong, fcoff, Tₑ, Tₚ; g, Ldom)
-    tstart, tend = decomp_lims(Ldom, υ⁻, tₑ, fₛ)
-
-    GP = paths(pdir, runs[1], phi_id, prb_id, flong, whichFOWT, Hₛ, Tₚ, Ldom)
-    case_id, casedir, OFASTpath = GP[2], GP[3], GP[end]
-    dstr = basename(dirname(GP[4]))                  # depth folder, e.g. d100m
-    case_label = "Hs$(Int(Hₛ))_Tp$(Int(Tₚ))"
-    db_path = joinpath(casedir, dstr, "0", "Decomp_$(case_label).db")
+    cs = WAVEGEM.case(Hₛ, Tₚ)    # γ, fcut, Tᵢ, tstart, tend, case names and paths
+    γ, fcut, Tᵢ, tstart, tend = cs.γ, cs.fcut, cs.Tᵢ, cs.tstart, cs.tend
+    case_id, case_label, dstr = cs.case_id, cs.case_label, cs.dstr   # dstr: e.g. d100m
+    OFASTpath = cs.paths[end]
+    db_path = joinpath(cs.summ_dir, "Decomp_$(case_label).db")
     elev_path(r) = joinpath(OFASTpath, "ExtElev", case_id, dstr, string(r), "Full.Elev")
 
     println("\n$case_id ($case_label): runs $(runs), t = $tstart … $tend s, fcut = $fcut Hz, γ = $γ")
@@ -80,7 +70,7 @@ for case ∈ cases
     db = SQLite.DB(db_path)
     try
         for r ∈ runs
-            Decpath = paths(pdir, r, phi_id, prb_id, flong, whichFOWT, Hₛ, Tₚ, Ldom)[9]
+            Decpath = WAVEGEM.case(Hₛ, Tₚ; run_id = r).paths[9]
             dec = decompose_run(Decpath, sigf, tstart, tend)
 
             comps = [dec.A̅00 dec.sig_comps]                          # nln, lin, 2nd−, 2nd+, 3rd

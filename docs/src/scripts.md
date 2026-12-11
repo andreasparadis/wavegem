@@ -81,13 +81,15 @@ with `correct` = 0, 1, 2, …
   `decomp_lims` (from the time the slowest wave reaches the FOWT to the last sample of the
   record, both kept) and applies the 3rd-order phase-shift decomposition (`decompose_run` →
   `decomp_3rd`) into 1st-, 2nd⁻-, 2nd⁺- and 3rd-order parts.
-- **Inputs:** Its own input block (cases, runs, γ, `fcoff`, `fforce`, `fplot`);
+- **Inputs:** `WAVEGEM.jl` (depth through `whichFOWT`, `fₛ`, `Tₑ`, `fcoff`, `fgamma`, `γ₀`,
+  `cases`) and `WAVEGEM.case(Hₛ, Tₚ)` per case (γ, fcut, Tᵢ, tstart, tend, case names,
+  paths); its own `runs`, `fforce`, `fplot` and an optional `cases` subset;
   `<run>/Decomposition/eta0..eta3`.
 - **Outputs:** `<case>/<d>/0/Decomp_<case>.db` (`elev_decomp`, `comp_pars`, `spectra`,
   `provenance`, see Database tables); the OpenFAST wave input
   `~/OpenFAST_Simulations/ExtElev/<case>/<d>/<run>/Full.Elev` (time and `lin` of
   `elev_decomp`). Stops before any work if a `Full.Elev` exists, unless `fforce`.
-- **Depends on:** `func/{signal_processing, jonswap, directories, calc_globals, wave_theory, event_proc, decomposition, SQLiteQueries}.jl`.
+- **Depends on:** `func/{signal_processing, jonswap, directories, calc_globals, wave_theory, event_proc, decomposition, SQLiteQueries}.jl`, `WAVEGEM.jl`.
 - **Notes:** Records the git commit in `provenance` and warns if `src/` has uncommitted
   changes: commit before running. `Decomp_*.db` files are not tracked in git.
 
