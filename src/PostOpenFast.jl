@@ -34,8 +34,8 @@ CET, evID = WAVEGEM.CET, SingleRun.evID
 T₀ₛ, T₀ₕ, T₀ₚ = WAVEGEM.FOWT[:]
 whichFOWT = WAVEGEM.whichFOWT
 
-FOWTs = ("1_OC4Semi","2_Mikes","3_OC4Semi_OG","4_IEA_UMaineSemi")
-dstr = "d" * string(Int(d)) * "m" 
+summ_dir = SingleRun.cs.summ_dir                     # <case>/<dstr>/0
+FOWTsumm = joinpath(summ_dir, WAVEGEM.FOWT_mdl)      # <case>/<dstr>/0/<FOWT>
 
 # FLAGS
 fplot = false   # Display plots
@@ -160,18 +160,18 @@ open(fstmet, "w")
 writedlm(fstmet, [Chead;StatMetrics'], '\t')
 
 ## Fitted distribution statistics
-fid = joinpath(casedir,dstr,"0",FOWTs[whichFOWT],"FpeakExpDist")
+fid = joinpath(FOWTsumm,"FpeakExpDist")
 λ = pars[1]
 Dist_stats = [λ median(fitted_dist) var(fitted_dist) F̅₁ₚ RefVar]
 chead_D = [" λ " "Med" " σ² " " F̅₁ₚ " "RefVar"]   # Column header
 RunIndex = SingleRun.run_id
 
 ## 99th thresholds file
-f2id = joinpath(casedir,dstr,"0",FOWTs[whichFOWT],"F99th_comp")
+f2id = joinpath(FOWTsumm,"F99th_comp")
 thres99th = [Q₉₉ out_ub F̅₁ₚ RefVar]
 chead_99th = [" Q₉₉ " " F̅ₒᵤₜ " " F̅₁ₚ " "RefVar"]   # Column header
 
-make_dirs(2, joinpath(casedir,dstr,"0"), joinpath(casedir,dstr,"0",FOWTs[whichFOWT]))
+make_dirs(2, summ_dir, FOWTsumm)
 
 # For the first run, write the header and the first line of results
 if RunIndex == 1

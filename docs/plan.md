@@ -305,9 +305,14 @@ all). Open: FOWT 2 (same d100m
       `WAVEGEM.jl`; γ, fcut (`Tᶜᵘᵗ`), case names and `casedir` from `WAVEGEM.case` per case.
       Stops unless `whichFOWT` = 1 (its case data are FOWT 1's). `T₀ₛ` was 102.338 (typo,
       unused). Checked: the values equal the old ones for the 7 cases. Not run.
-    - [ ] Outside the list above, literal copies remain in `BatchDatabases`, `DHGen_IO`,
-      a `FOWTs` tuple in
-      `PostOpenFast`, and older one-off scripts (`DecompCustom`, `DecompFOWT`,
+    - [x] `PostOpenFast` *(2026-12-11)*: its own `FOWTs` tuple and `dstr` are gone; the
+      summary folder and its `<FOWT>` sub-folder (`FpeakExpDist`, `F99th_comp`) come from
+      `SingleRun.cs.summ_dir` and `WAVEGEM.FOWT_mdl`. Checked: equal to the old paths for
+      the SingleRun selection and every run of the 7 cases.
+    - [ ] `BatchDatabases`: deferred (decided 2026-12-11), to come back to later.
+    - `DHGen_IO` stays as it is (decided 2026-12-11): it belongs with `DHGenerator` and
+      `DHGFunctions`, a self-contained group that does not read `WAVEGEM.jl`.
+    - [ ] Older one-off scripts with literal copies (`DecompCustom`, `DecompFOWT`,
       `EventCorrect`, `EventRecreat`, `ExpFOWTEvents`, `HGCorrect`, `HGRecreate`,
       `IdentEvent`, `SpCrtFcsd`, `SpecCorrect`, `TemporalProcess`, `custom_plots`). To
       decide: which to switch in R1 and which to leave (or retire).
