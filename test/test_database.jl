@@ -145,6 +145,13 @@ mktempdir() do dir
         @test_throws ErrorException add_dhg_resp(p, "other", "LAE", ntuple(_ -> [1.0], 8), ntuple(_ -> 1.0, 6))
 
         @test_throws ArgumentError add_thres_peaks_dist(p, ("1", "nln", 1.0))
+        add_thres_peaks_dist(p, ("MaxFair", "Weibull", 1.2, 1.5, 0.3, 0.1, 1000.0, missing, 950.0,
+                                 1.1, 0.4, missing, 0.01, -20.0))
+        add_thres_peaks_dist(p, ("MaxHeave", "Weibull", 1.4, 1.6, 0.3, 0.2, 0.13, 0.136, missing,
+                                 1.2, 0.5, missing, 0.02, -10.0))
+        r = query(p, "SELECT CET, threshold, resp_mean, init_ref FROM thres_peaks_dist ORDER BY CET")
+        @test r.CET == ["MaxFair", "MaxHeave"] && r.threshold == [1000.0, 0.13]
+        @test isequal(r.resp_mean, [missing, 0.136]) && isequal(r.init_ref, [950.0, missing])
 
         add_respstats(p, "LAE", 1, (["FAIRTEN2", "Surge"], [1.0 2 3 4 5 6 7; 9 9 9 9 9 9 9]))
         add_respstats(p, "LAE", 2, (["FAIRTEN2"], [1.0 2 3 7 5 6 7]))
@@ -308,6 +315,22 @@ mktempdir() do dir
         @test cet_response(1, 4; ch...) == [1.0]
         @test cet_response(2, 1; ch...) == [3.0]
         @test cet_response(3, 1; ch...) == [4.0]
+        @test [c.demean for c in CETS] == [false, true, true]   # mean kept for tension only
+    end
+
+    @testset "CET response normalisation (mean removed for pitch and heave)" begin
+        x = 0.136 .+ 0.13 .* sin.(range(0, 20π; length = 4001))[1:4000]   # whole periods
+        μ, ref = resp_reference(x, true)
+        @test μ ≈ 0.136 && ref ≈ 0.13 / √2                       # rms about the mean
+        μ0, ref0 = resp_reference(x, false)
+        @test μ0 == 0.0 && ref0 ≈ sqrt(0.136^2 + 0.13^2 / 2)     # plain rms, as for tension
+        # Normalised value 0 at the peak threshold μ + ref; back to response units exactly
+        @test resp_normalise(μ + ref, μ, ref) ≈ 0.0 atol = 1e-12
+        x̅ = resp_normalise(x, μ, ref)
+        @test resp_absolute(x̅, μ, ref) ≈ x
+        @test resp_absolute(1.5, μ, ref) ≈ μ + 2.5ref               # threshold X₉₉ in absolute units
+        # With μ = 0 the normalisation is the former peaks/rms − 1
+        @test resp_normalise(x, 0.0, ref0) ≈ x ./ ref0 .- 1
     end
 
 end

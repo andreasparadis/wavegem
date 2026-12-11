@@ -100,19 +100,21 @@ with `correct` = 0, 1, 2, …
 - **Depends on:** `WAVEGEM.jl`; `func/{signal_processing, jonswap, peak_detect, directories, wave_theory, event_proc, decomposition}.jl`.
 
 ### `Events.jl`
-- **Purpose:** Module that loops `run_id ∈ 1:20` for one case. Decomposes each run, takes the
-  times of the response extremes (fairlead tension, pitch or heave, chosen by `CET`) and
+- **Purpose:** Module that loops `run_id ∈ 1:20` for one case. Reads each run's decomposition,
+  takes the times of the response extremes (fairlead tension, pitch or heave, chosen by `CET`) and
   cuts out the CWE around each with the 1st-order frequency band 0 < ωᴴ < 2ω̄. Computes wave
   heights, SIWEH groupiness, wave runs, JONSWAP-normalised energy and steepness, and `dt_crest`.
-- **Inputs:** `WAVEGEM.jl` (`CET`, `Evflags`, `DecSigs`, …); `<run>/Decomposition/eta0..3`;
-  `OFastResp_<case>.db` tables `resp_extremes` (rows of the `CET`'s label) and
+- **Inputs:** `WAVEGEM.jl` (`CET`, `Evflags`, …); `<case>/<d>/0/Decomp_<case>.db` (written by
+  `BatchDecomposition.jl`; time from 0, as OpenFAST's); `OFastResp_<case>.db` tables `resp_extremes` (rows of the `CET`'s label) and
   `inp_sea_state` (row `Wave1Elev1`).
 - **Outputs:** `<…>/<FOWT>/CWEs/CWEs_<case>.db` (`time_histories`, `skipped`, `params_nln`,
   `params_lin`); per-event figures in `CWEs/<MaxFair|…>/EV_<run>_<ev>/`. The stored `time` is
   relative to the extreme response (t = 0 at the response peak).
-- **Depends on:** `WAVEGEM.jl`; `func/{signal_processing, jonswap, peak_detect, directories, wave_theory, event_proc, decomposition, text_process, SQLiteQueries, cet}.jl`.
+- **Depends on:** `WAVEGEM.jl`; `func/{signal_processing, jonswap, peak_detect, directories, wave_theory, event_proc, text_process, SQLiteQueries, cet}.jl`.
 - **Notes:** Events with fewer than two zero down-crossings, or whose window is cut by the
-  start or end of the record, go to the `skipped` table.
+  start or end of the record, go to the `skipped` table. ωᴴ and ω̄ come from the stored
+  linear elevation; fₚ (plot axis only) from the largest bin of the stored nonlinear spectrum,
+  as `decomp_3rd` takes it.
 
 ### `ExtremeWaveStats.jl`
 - **Purpose:** Module that decomposes one run, finds peaks above Hₛ/2, isolates and averages
@@ -130,7 +132,8 @@ with `correct` = 0, 1, 2, …
   …). Fits the distribution of the response peaks of the chosen `CET` (fairlead tension,
   pitch or heave; `func/cet.jl`), finds peaks above the 99th-percentile threshold of the
   CET's source (Weibull by default) and their CWE timing, and stores the extremes and
-  statistics.
+  statistics. Peaks are normalised by the rms; for pitch and heave the case mean is removed
+  first (rms about the mean, stored as `resp_mean`), for fairlead tension it is kept.
 - **Inputs:** Globals `whichFOWT`, `d`, `flong`, `fgamma` (DNV γ and fcut = 5/Tₚ), `CET`,
   `NoRuns`, `cases`; the SeaState band comes from Tₑ and fcut (`seastate_band`). Reads
   `<run>/0/postOFAST/<FOWT>/{outD_, dataHdr}` (written by `ofpipe full`) and the run's `nln`

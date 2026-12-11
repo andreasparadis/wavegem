@@ -170,8 +170,10 @@ all). Open: FOWT 2 (same d100m
       `CET` and records `thr_source` and the threshold used. `BatchPostOFast` also reports the
       peaks between the two 99th percentiles, to check that expectation. `Events.jl` reads one
       chosen CET (confirmed).
-  - [ ] **Next.** Remove the mean of pitch and heave before the threshold statistics *(agreed
-    2026-12-11, not coded)*. Every CET stays on the rms threshold (no comparison between CETs
+  - [x] Remove the mean of pitch and heave before the threshold statistics *(agreed and coded
+    2026-12-11: `demean` in `CETS`, `resp_reference`/`resp_normalise`/`resp_absolute` in
+    `func/cet.jl`, μ stored in the new `resp_mean` column of `thres_peaks_dist`; tests in
+    `test_database.jl`, schema snapshot regenerated)*. Every CET stays on the rms threshold (no comparison between CETs
     is needed), but for the motions the rms is taken about the case mean, so a static offset
     (initial pitch of another FOWT, set-down from the mooring weight) or a wave-induced mean
     does not enter it. On LAE runs 1–3 the heave mean is +0.136 m against std 0.13 m (rms
@@ -192,6 +194,13 @@ all). Open: FOWT 2 (same d100m
     `ext_resp_stats` (`Np_diff`). Then all 7 cases after step E.
 - [ ] **G. `Events.jl`** reads the linear elevation and the components from `Decomp_<case>.db`
   instead of calling `decompose_run`; rebuild the `CWEs_*.db` files.
+  - [x] Code *(2026-12-11)*: `read_decomp_elev` (all five elevations, time from 0, stops if
+    not) and `read_decomp_spectra` (fₚ = largest bin of the nonlinear spectrum, as
+    `decomp_3rd`; plot axis only); ωᴴ, ω̄ from `instant_freq` of the stored `lin`, the call
+    `decompose_run` makes. Checked the reads on LAE runs 1 and 20 (t from 0, dt 0.125 s,
+    n = 62815, components sum to η within 3e-5 m). Not run end to end yet.
+  - [ ] Rebuild the `CWEs_*.db` files after step F (needs the new `OFastResp_*.db`), first on
+    the LAE pilot in the same scratch mirror.
 - [ ] **H.** Continue with item 1 (`BatchERGEEs`, `BatchReEvent`). The baseline of item 2 is
   recorded after this rerun: the old outputs rest on the old inputs. FOWT 2 and d200m
   (FOWTs 3, 4) are rerun later.

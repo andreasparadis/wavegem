@@ -264,6 +264,7 @@ function init_ofastresp_db(db_path::String)
         Q2_thr REAL,
         var_thr REAL,
         threshold REAL,
+        resp_mean REAL,
         init_ref REAL,
         par1 REAL,
         par2 REAL,

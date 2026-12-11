@@ -263,24 +263,27 @@ end
 """
     add_thres_peaks_dist(db_path, values)
 
-Write one row to `thres_peaks_dist`: `values` is a 13-element tuple
-`(CET, source, Q99th_thr, Qout_thr, Q2_thr, var_thr, threshold, init_ref, par1, par2, par3,
-NMSE, AIC)`, the response thresholds and the fit of the peak distribution for one critical
-event type and source. Throws an `ArgumentError` for another length. Returns `nothing`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+Write one row to `thres_peaks_dist`: `values` is a 14-element tuple
+`(CET, source, Q99th_thr, Qout_thr, Q2_thr, var_thr, threshold, resp_mean, init_ref, par1,
+par2, par3, NMSE, AIC)`, the response thresholds and the fit of the peak distribution for one
+critical event type and source. The quantiles are of the normalised peaks
+(peak − resp_mean)/threshold − 1; `threshold` is the reference rms about `resp_mean`, the
+case mean of the response (`missing` when the CET keeps its mean: fairlead tension).
+Throws an `ArgumentError` for another length. Returns `nothing`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
 """
 function add_thres_peaks_dist(db_path::String, values::Tuple)
-    db = SQLite.DB(db_path)
-
-    length(values) == 13 || throw(
-        ArgumentError("Expected a 13-element tuple for rms_peaks_distr, got $(length(values))."),
+    length(values) == 14 || throw(
+        ArgumentError("Expected a 14-element tuple for thres_peaks_dist, got $(length(values))."),
     )
+
+    db = SQLite.DB(db_path)
 
     sql = """
     INSERT OR REPLACE INTO thres_peaks_dist (
         CET, source, Q99th_thr, Qout_thr, Q2_thr, var_thr,
-        threshold, init_ref, par1, par2, par3, NMSE, AIC
+        threshold, resp_mean, init_ref, par1, par2, par3, NMSE, AIC
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
 
     stmt = SQLite.Stmt(db, sql)

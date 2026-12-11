@@ -253,6 +253,7 @@ CREATE TABLE thres_peaks_dist (
     Q2_thr REAL,
     var_thr REAL,
     threshold REAL,
+    resp_mean REAL,
     init_ref REAL,
     par1 REAL,
     par2 REAL,

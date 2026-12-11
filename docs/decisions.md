@@ -8,6 +8,17 @@ code. Review and correct as needed.
 
 ## Methodology
 
+- **Pitch and heave are taken about their case mean in the threshold statistics; fairlead
+  tension is not.** For `demean = true` in `CETS` (MaxPitch, MaxHeave), μ = mean of the
+  case's response after the transient clip, the reference is rms(x − μ), the peaks are those
+  above μ + rms, the normalised peaks are (peak − μ)/rms − 1 and the threshold is
+  X₉₉ = μ + (X̅₉₉ + 1)·rms; the extremes stay in absolute units. μ is stored in the new
+  `resp_mean` column of `thres_peaks_dist` (NULL for MaxFair; `init_ref` keeps its meaning,
+  the tension reference). — The mean of the tension is the load level the extremes are about;
+  for the motions it is a static offset (initial pitch of another FOWT, set-down from the
+  mooring weight) or a wave-induced mean, which would inflate the rms: on LAE runs 1–3 the
+  heave mean is +0.136 m against std 0.13 m. Every CET stays on the rms threshold, since no
+  comparison between CETs is needed. *(2026-12-11; `func/cet.jl`, `BatchPostOFast.jl`)*
 - **CWE boundaries use a frequency band, not the zero crossings of ωᴴ.** An event extends while
   |ωᴴ/ω̄ − 1| ≤ α, i.e. 0 < ωᴴ < 2ω̄, with **α = 1**. ω̄ is the record mean of ωᴴ.
   — The old rule (ωᴴ ≤ 0) made some CWEs too long. α = 1 keeps the old lower bound and applies

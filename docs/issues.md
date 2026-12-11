@@ -115,8 +115,7 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 - **`src/func/SQLitePopulate.jl`** · Messages and comments out of step with the code: `add_gee_clean`'s assert
   lists the columns as (tc, tcr, tce, T, Td, Te, A, …) but they are inserted as
   (A, T, Td, Te, tc, tcr, tce, …), the order `CleanDatasets.jl` passes; `add_ev_pars`'s
-  comment lists 8 values, the insert takes 9 (`N_gee_1p_norm`); `add_thres_peaks_dist`'s error
-  names `rms_peaks_distr`; `add_lin_elev!` checks only that `nln` matches the time length.
+  comment lists 8 values, the insert takes 9 (`N_gee_1p_norm`); `add_lin_elev!` checks only that `nln` matches the time length.
   *(2026-12-10)*
 
 - **`src/func/SQLiteQuery.jl:398` — `read_tcr_dom`** · Never closes its connection (as

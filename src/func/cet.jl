@@ -1,6 +1,7 @@
 # cet.jl
 # Critical event types (CETs): the one registry used by every script with a setting `CET`
 # (WAVEGEM.CET). 1 = MaxFair (fairlead tension), 2 = MaxPitch, 3 = MaxHeave.
+# Also the normalisation of the response peaks (mean removed for pitch and heave only).
 
 """
     CETS
@@ -19,14 +20,18 @@ Fields:
 - `name`: readable name, for messages;
 - `var`: LaTeX symbol of the rms-normalised response, for plot labels;
 - `thr_source`: the `thres_peaks_dist` source whose 99th percentile selects the extremes
-  (`"Weibull"` or `"Empirical"`).
+  (`"Weibull"` or `"Empirical"`);
+- `demean`: whether the case mean μ of the response is removed before the threshold
+  statistics (rms, peaks, normalisation; see [`resp_reference`](@ref)). `false` for fairlead
+  tension, whose mean is the load level; `true` for pitch and heave, so that a static offset
+  or a wave-induced mean does not enter the rms.
 
 Use [`cet_info`](@ref) to look one up, so an invalid `CET` stops with a clear message.
 """
 const CETS = (
-    (label = "MaxFair",  name = "Fairlead tension", var = raw"\overline{F}^{rms}",      thr_source = "Weibull"),
-    (label = "MaxPitch", name = "Pitch",            var = raw"\overline{\theta}^{rms}", thr_source = "Weibull"),
-    (label = "MaxHeave", name = "Heave",            var = raw"\overline{\zeta}^{rms}",  thr_source = "Weibull"),
+    (label = "MaxFair",  name = "Fairlead tension", var = raw"\overline{F}^{rms}",      thr_source = "Weibull", demean = false),
+    (label = "MaxPitch", name = "Pitch",            var = raw"\overline{\theta}^{rms}", thr_source = "Weibull", demean = true),
+    (label = "MaxHeave", name = "Heave",            var = raw"\overline{\zeta}^{rms}",  thr_source = "Weibull", demean = true),
 )
 
 """
@@ -55,3 +60,31 @@ function cet_response(CET::Integer, whichFOWT::Integer; FAIRTEN1, FAIRTEN2, Pitc
     label == "MaxPitch" && return Pitch
     return Heave
 end
+
+"""
+    resp_reference(x, demean)
+
+Return `(μ, ref)`: the mean μ of the response `x` (0 when `demean` is false) and the
+reference value `ref` = rms(x − μ) that normalises its peaks. With `demean = false`, `ref` is
+the plain rms of `x`.
+"""
+function resp_reference(x::AbstractVector{<:Real}, demean::Bool)
+    μ = demean ? sum(x) / length(x) : 0.0
+    return μ, sqrt(sum(v -> abs2(v - μ), x) / length(x))
+end
+
+"""
+    resp_normalise(x, μ, ref)
+
+Normalised response x̅ = (x − μ)/ref − 1, with μ and ref from [`resp_reference`](@ref):
+x̅ = 0 at μ + ref (the peak threshold). Inverse: [`resp_absolute`](@ref).
+"""
+resp_normalise(x, μ, ref) = @. (x - μ) / ref - 1
+
+"""
+    resp_absolute(x̅, μ, ref)
+
+Response value, in the response's units, of the normalised value x̅ = (x − μ)/ref − 1:
+x = μ + (x̅ + 1)·ref. Inverse of [`resp_normalise`](@ref).
+"""
+resp_absolute(x̅, μ, ref) = @. μ + (x̅ + 1) * ref

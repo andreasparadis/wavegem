@@ -228,11 +228,13 @@ for i ∈ 1:Nc
     #############################################################################################
     # Response Statistics
     CaseRespVar = reduce(vcat, CaseRespVar)
-    RefVar = rms(CaseRespVar)   # Reference/normalisation variable 
+    # Case mean μ (pitch and heave only; 0 for fairlead tension) and reference RefVar = rms about μ
+    μᴿ, RefVar = resp_reference(CaseRespVar, cet.demean)
+    resp_mean = cet.demean ? round(μᴿ, digits=3) : missing   # resp_mean column (NULL when not removed)
 
-    ## Find all maxima above a given threshold of the selected response time history
-    RespVar_Peaks, tpeaks, _ = peaks_max_ext(CaseRespVar,tₜₒₜ, rms(CaseRespVar), 0, false)
-    SampVar = RespVar_Peaks./RefVar .- 1   # Sample variable
+    ## Find all maxima above μ + rms of the selected response time history
+    RespVar_Peaks, tpeaks, _ = peaks_max_ext(CaseRespVar,tₜₒₜ, μᴿ + RefVar, 0, false)
+    SampVar = resp_normalise(RespVar_Peaks, μᴿ, RefVar)   # Sample variable: (peak − μ)/RefVar − 1
     Nₚᵗʰʳ = length(RespVar_Peaks)   # Number of peaks above rms
 
     # Define empirical quantiles (normalised)
@@ -244,8 +246,8 @@ for i ∈ 1:Nc
     out_ub = Q3 + 1.5 * IQR # Empirical outlier bound based on IQR (normalised)
     emp_var = round(var(SampVar), digits=3)
 
-    emp_vals = (case_str, "Empirical", Q₉₉, out_ub, Q2, emp_var, round(RefVar, digits=3), init_ref,
-                missing, missing, missing, missing, missing) 
+    emp_vals = (case_str, "Empirical", Q₉₉, out_ub, Q2, emp_var, round(RefVar, digits=3), resp_mean, init_ref,
+                missing, missing, missing, missing, missing)
     add_thres_peaks_dist(ofast_db_path, emp_vals)
 
     ## Distribution of normalised peaks by the reference value 
@@ -260,7 +262,7 @@ for i ∈ 1:Nc
     # (response units). Np_diff: peaks between the Empirical and Weibull 99th percentiles,
     # i.e. how many extremes the choice of source can change
     X̅₉₉ = cet.thr_source == "Weibull" ? F̅₁ₚ : Q₉₉
-    X₉₉ = (X̅₉₉+1)*RefVar
+    X₉₉ = resp_absolute(X̅₉₉, μᴿ, RefVar)    # μ + (X̅₉₉ + 1)·RefVar
     Nₚᵈⁱᶠᶠ = count(x -> min(Q₉₉, F̅₁ₚ) < x ≤ max(Q₉₉, F̅₁ₚ), SampVar)
     println(case_label, ": threshold = ", round(X₉₉, digits=3), " (", cet.thr_source, "); ",
             Nₚᵈⁱᶠᶠ, " of ", Nₚᵗʰʳ, " peaks lie between the Empirical and Weibull 99th percentiles")
@@ -273,7 +275,7 @@ for i ∈ 1:Nc
     out_ub_fit = Q3_fit + 1.5 * IQR_fit # outlier bound based on IQR (normalised)
     fit_var = round(var(fitted_dist), digits=3)
 
-    fit_vals = (case_str, "Weibull", F̅₁ₚ, out_ub_fit, Q2_fit, fit_var, round(RefVar, digits=3), init_ref,
+    fit_vals = (case_str, "Weibull", F̅₁ₚ, out_ub_fit, Q2_fit, fit_var, round(RefVar, digits=3), resp_mean, init_ref,
                 round(pars[1], digits=3), round(pars[2], digits=3), missing, metrics["NMSE"], metrics["AIC"]) 
     add_thres_peaks_dist(ofast_db_path, fit_vals)
 

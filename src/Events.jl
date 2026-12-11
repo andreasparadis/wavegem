@@ -18,7 +18,6 @@ include("func/peak_detect.jl")
 include("func/directories.jl")
 include("func/wave_theory.jl")
 include("func/event_proc.jl")
-include("func/decomposition.jl")   # decompose_run
 include("func/text_process.jl")
 include("func/SQLiteQueries.jl")
 include("func/cet.jl")
@@ -29,7 +28,6 @@ include("func/cet.jl")
 pdir, _, phi_id, prb_id = WAVEGEM.GlobInp1          # run_id is set by the run loop below
 case_id, casedir = WAVEGEM.GlobPaths[2:3]
 postOFpath, OFASTpath = WAVEGEM.GlobPaths[12], WAVEGEM.GlobPaths[end]
-tstart, tend, sigf = WAVEGEM.tstart, WAVEGEM.tend, WAVEGEM.DecSigs
 Tₑ, CET, flong = WAVEGEM.Tₑ, WAVEGEM.CET, WAVEGEM.flong
 whichFOWT, FOWT_mdl = WAVEGEM.whichFOWT, WAVEGEM.FOWT_mdl
 frec, fplot = WAVEGEM.Evflags
@@ -71,15 +69,27 @@ skipped_ev = Tuple{Int,Int}[]   # (run_id, evID) of events skipped for not conta
 stmt_th = lin_elev_stmt(cwe_db, "time_histories")   # events with at least one complete wave
 stmt_skip = lin_elev_stmt(cwe_db, "skipped")        # events with < 2 zero down-crossings
 
+# Decomposition of the runs (BatchDecomposition.jl), on the OpenFAST time axis (t = 0 at the
+# first sample of Full.Elev, as the times of resp_extremes)
+dec_db_path = joinpath(SummPaths[4], "Decomp_$(case_label).db")
+isfile(dec_db_path) || error("No decomposition database $(dec_db_path): run BatchDecomposition.jl first")
+dec_db = SQLite.DB(dec_db_path)
+
 for run_id ∈ 1:Nruns
     println("Run $(run_id) of $(Nruns)")
 
     # 3rd order decomposition of the run's surface elevation
-    Decpath = paths(pdir, run_id, phi_id, prb_id, flong, whichFOWT, Hₛᴶ, Tₚᴶ, Ldom)[9]
-    dec = decompose_run(Decpath, sigf, tstart, tend; tshift = false)
-    tOG, nₜ, dt = dec.tOG, dec.nₜ, dec.dt
-    A̅00, Val_LNR, sig_comps = dec.A̅00, dec.Val_LNR, dec.sig_comps
-    ωᴴ, ω̄, fₚ = dec.ωᴴ, dec.ω̄, dec.fₚ    # ωᴴ, ω̄: instantaneous & mean frequency of the 1st order elevation
+    dec = read_decomp_elev(dec_db, run_id; cols = ("time", "nln", "lin", "minus_2nd", "plus_2nd", "third"))
+    tOG = dec.time
+    tOG[1] == 0 || error("Run $(run_id): the decomposition time starts at $(tOG[1]) s, not 0 ($(dec_db_path))")
+    nₜ, dt = length(tOG), tOG[2] - tOG[1]
+    A̅00, Val_LNR = dec.nln, dec.lin
+    sig_comps = [dec.lin dec.minus_2nd dec.plus_2nd dec.third]   # columns: 1st, 2nd−, 2nd+, 3rd
+    # Instantaneous & mean frequency of the 1st order elevation (CWE boundaries)
+    _, _, ωᴴ, _, ω̄ = instant_freq(Val_LNR, tOG)
+    # Peak frequency of the nonlinear elevation (largest FFT bin, as decomp_3rd; plot axis only)
+    f_dec, amp_dec, _ = read_decomp_spectra(dec_db, run_id)
+    fₚ = f_dec[argmax(amp_dec[:, 1])]
 
     # Critical response events of the run
     cont = read_extremes(ofast_db_path, case_str, run_id)
@@ -271,4 +281,5 @@ for run_id ∈ 1:Nruns
 end
 
 close(cwe_db)
+close(dec_db)
 end
