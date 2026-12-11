@@ -1,5 +1,5 @@
 module Decomposition
-# Single-run viewer of the 3rd-order decomposition (case and run_id from WAVEGEM.jl): plots
+# Single-run viewer of the 3rd-order decomposition (case and run_id from SingleRun.jl): plots
 # only, no files. The decomposition database Decomp_<case>.db and the OpenFAST input Full.Elev
 # are written by BatchDecomposition.jl, with the same function (decompose_run).
 using Plots, LaTeXStrings, DelimitedFiles, Dates, LinearAlgebra
@@ -11,6 +11,8 @@ cb = darkrainbow
 
 include("WAVEGEM.jl")
 import .WAVEGEM
+include("SingleRun.jl")     # selected case and run
+import .SingleRun
 
 # Include necessary scripts for functions
 include("func/signal_processing.jl")
@@ -23,11 +25,11 @@ include("func/decomposition.jl")
 
 #############################################################################################
 # Import Global Variables & Module specific inputs
-ρ, g, Ldom, d, _, _, γ, fcut = WAVEGEM.GlobInp0
-pdir, run_id, phi_id, prb_id = WAVEGEM.GlobInp1
-case_id, _, rundir = WAVEGEM.GlobPaths[2:4]
-Decpath, _, DecFigs = WAVEGEM.GlobPaths[9:11]
-tstart = WAVEGEM.tstart; tend = WAVEGEM.tend
+ρ, g, Ldom, d, _, _, γ, fcut = SingleRun.GlobInp0
+pdir, run_id, phi_id, prb_id = SingleRun.GlobInp1
+case_id, _, rundir = SingleRun.GlobPaths[2:4]
+Decpath, _, DecFigs = SingleRun.GlobPaths[9:11]
+tstart = SingleRun.tstart; tend = SingleRun.tend
 _, fplot = WAVEGEM.Dflags   # 2: Plot results? (results are recorded by BatchDecomposition.jl)
 sigf = WAVEGEM.DecSigs
 
@@ -68,7 +70,7 @@ u, θ, ωᴴ, evsep, ω̅ᵢₙₛₜ, ΔTᵉ, tΔT, idᵤₚ, Nᵤₚ, evAmax =
 
 #############################################################################################
 # Find peaks above threshold
-MinPeakDist = WAVEGEM.Tᵢ
+MinPeakDist = SingleRun.Tᵢ
 
 ## Non-linear surface eleveation
 MinPeakVal = 2*std(A̅00) # Amplitude constraint (Hₛ/2)
@@ -91,12 +93,12 @@ if fplot
     ω⁻ = long_wave.ω
     Tₑ = round(2π/ω⁻) # Maximum period
 
-    ω⁺ = 2π/WAVEGEM.Tᵢ
+    ω⁺ = 2π/SingleRun.Tᵢ
     dω = 2π/((nₜ-1)*dt)
     Ncut = Int64(round((ω⁺-ω⁻)/dω))
     Tₚ = 1/fₚ
 
-    fⱼ,Sⱼ = spectrum(Hₛ,Tₚ,γ,WAVEGEM.Tᵢ,Tₑ,Ncut) # Generate JONSWAP spectrum
+    fⱼ,Sⱼ = spectrum(Hₛ,Tₚ,γ,SingleRun.Tᵢ,Tₑ,Ncut) # Generate JONSWAP spectrum
     dfⱼ = abs(fⱼ[end]-fⱼ[1])/(length(fⱼ)-1)
     η̂ = sqrt.(2*Sⱼ*dfⱼ)
 

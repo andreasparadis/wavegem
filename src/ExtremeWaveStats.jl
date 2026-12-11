@@ -8,6 +8,8 @@ cb = darkrainbow
 
 include("WAVEGEM.jl")
 import .WAVEGEM
+include("SingleRun.jl")     # selected case and run
+import .SingleRun
 
 # Include necessary scripts for functions
 include("func/signal_processing.jl")
@@ -19,13 +21,13 @@ include("func/event_proc.jl")
 
 #############################################################################################
 # Import Global Variables & Module specific inputs
-ρ, g, Ldom, d, _, _, γ, fcut = WAVEGEM.GlobInp0
-pdir, run_id, phi_id, prb_id = WAVEGEM.GlobInp1
-case_id, _, rundir = WAVEGEM.GlobPaths[2:4]
-Decpath, _, DecFigs = WAVEGEM.GlobPaths[9:11]
-OFASTpath = WAVEGEM.GlobPaths[end]
+ρ, g, Ldom, d, _, _, γ, fcut = SingleRun.GlobInp0
+pdir, run_id, phi_id, prb_id = SingleRun.GlobInp1
+case_id, _, rundir = SingleRun.GlobPaths[2:4]
+Decpath, _, DecFigs = SingleRun.GlobPaths[9:11]
+OFASTpath = SingleRun.GlobPaths[end]
 Wave = WAVEGEM.Wave
-tstart = WAVEGEM.tstart; tend = WAVEGEM.tend
+tstart = SingleRun.tstart; tend = SingleRun.tend
 frec, fplot = WAVEGEM.Dflags 
 sigf = WAVEGEM.DecSigs
 
@@ -117,7 +119,7 @@ end
 
 #############################################################################################
 # Find peaks above threshold
-MinPeakDist = WAVEGEM.Tᵢ
+MinPeakDist = SingleRun.Tᵢ
 ## Non-linear surface eleveation
 MinPeakVal = 2*std(A̅00) # Amplitude constraint (Hₛ/2)
 PeakVal, PeakPos, PeakId = peaks_max_ext(A̅00, tOG, MinPeakVal, MinPeakDist)

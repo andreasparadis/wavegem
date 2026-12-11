@@ -306,14 +306,14 @@ function read_ow3d_inp(fid)
 end
 
 """
-    write_ow3d_inp(path, wavein, Ldom, dx, Nz, tₑ, Nₜ, max_kd, λ⁺)
+    write_ow3d_inp(path, wavein, Ldom, dx, Nz, tₑ, Nₜ, max_kd, λ⁺; Hₛ, Tₚ, d, g, ρ)
 
 Write `OceanWave3D.inp` in `path` for linear irregular waves (`IncWaveType = 2`) whose incident
 wave is read from the file `wavein` (wave type id 2; the JONSWAP Hₛ and Tₚ on that line are for
 reference), and return its 23 lines as tuples.
 
-The sea-state and domain parameters (ρ, g, Ldom, d, Hₛ, Tₚ) are taken from
-`WAVEGEM.GlobInp0`, so the `Ldom` argument is overridden. Settings written:
+The sea state (Hₛ [m], Tₚ [s]), depth `d` [m], gravity `g` and density `ρ` are required
+keywords; the domain length is the `Ldom` argument. Settings written:
 - grid: Ldom/dx + 1 points in x and `Nz` in z; `Nₜ` time steps of tₑ/Nₜ;
 - output: time series at x = 0, 5 %, 35 % and 50 % of the domain, and the whole free surface
   at the last time step;
@@ -321,9 +321,8 @@ The sea-state and domain parameters (ρ, g, Ldom, d, Hₛ, Tₚ) are taken from
   domain, absorption at the end;
 - fully nonlinear model (`LinearONOFF = 1`), Savitzky–Golay filtering, no pressure damping, Cartesian coordinates.
 """
-function write_ow3d_inp(path, wavein, Ldom, dx, Nz, tₑ, Nₜ, max_kd, λ⁺)
-    ρ, g, Ldom, d, Hₛ, Tₚ, γ, fcut = WAVEGEM.GlobInp0
-    
+function write_ow3d_inp(path, wavein, Ldom, dx, Nz, tₑ, Nₜ, max_kd, λ⁺; Hₛ, Tₚ, d, g, ρ)
+
     fid = "OceanWave3D.inp"
     open(joinpath(path,fid), "w")
     

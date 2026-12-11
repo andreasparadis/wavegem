@@ -12,7 +12,11 @@ probabilistic DHG generation.
   `include("src/<Script>.jl")`. Paths are built from `pwd()`, so running from elsewhere breaks.
 - Inputs (sea-state parameters, flags, run/phase/probe IDs) are **globals edited at the top of
   each script**, or in an input module (e.g. `src/DHGen_IO.jl` for `src/DHGenerator.jl`).
-  `src/WAVEGEM.jl` is the "frontend" holding shared globals; it is not a proper module entry point.
+  `src/WAVEGEM.jl` is the "frontend" of shared settings that do not depend on the case; it is
+  not a proper module entry point. Case-dependent values (γ, fcut, Tᵢ, tₑ, tstart, tend,
+  names, paths) come from `WAVEGEM.case(Hₛ, Tₚ; run_id)` (`func/case_setup.jl`), called per
+  case by batch scripts; single-run scripts get the selected case and run from
+  `src/SingleRun.jl` (included after `WAVEGEM.jl`).
 - Shared helpers live in `src/func/` and are pulled in with `include(...)`:
   `directories.jl` (`paths`, `make_dirs`, case naming), `wave_theory.jl`, `jonswap.jl`,
   `signal_processing.jl`, `stat_process.jl`, `event_proc.jl`, `openfast.jl`, `SQLite*.jl`.
@@ -121,5 +125,6 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 ## Current plan
 - `docs/plan.md`: the agreed order of work (tidy `test/`, definitive script versions, main-route
   fixes, versionless role-based data layout). Read it when starting work and tick items off.
-  Where work stands: phase 3, item 0 (FOWT 1 calibration rerun); the first open sub-item of
-  step F is the next task.
+  Where work stands: phase 3, item 0 (FOWT 1 calibration rerun). Steps F (LAE pilot run) and
+  G (CWEs rebuild) wait for the OpenFAST campaign (step E); meanwhile step R (settings
+  frontend and stage functions) is under way, starting with R1.

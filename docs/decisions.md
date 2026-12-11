@@ -245,6 +245,17 @@ code. Review and correct as needed.
 
 ## Repository and workflow
 
+- **Settings, case and single run are separated: `WAVEGEM.jl` holds settings that do not
+  depend on the case; `WAVEGEM.case(Hₛ, Tₚ; run_id)` (`func/case_setup.jl`) computes what
+  does; `SingleRun.jl` holds the case, run and event of the single-run scripts.** Batch
+  scripts call `WAVEGEM.case` once per case; single-run scripts (`SeaState`, the viewers)
+  include `SingleRun.jl` after `WAVEGEM.jl` and read the same names as before (`GlobInp0`,
+  `GlobPaths`, …). — `WAVEGEM.jl` described one case and run (Hₛ, Tₚ, `run_id` scalars; fcut,
+  tstart, tend, paths computed when it loads), so batch scripts that loop over cases could
+  not use it and defined their own copies, which drifted (e.g. T₀ₛ). A separate single-run
+  file, rather than a selection block in `WAVEGEM.jl`, keeps the shared settings free of any
+  case. The water depth now follows `whichFOWT` (FOWT table); γ is the DNV value when
+  `fgamma` or d = 200 m. *(2026-12-11; plan phase 3, item 0, step R)*
 - **Pipeline stages become functions called by the batch scripts**, starting with
   `ERGEEs.ergees_event` (`ERGEEs.jl`) and `BatchERGEEs.jl`. The function takes the data and
   settings as arguments and reads no globals, files or databases; the settings stay in

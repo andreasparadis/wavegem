@@ -1,7 +1,8 @@
 """
-    time_lims(flong, fcoff, Tₑ, Tₚ)
+    time_lims(flong, fcoff, Tₑ, Tₚ; g, Ldom)
 
-Frequency and time limits of a simulation, derived from the global settings.
+Frequency and time limits of a simulation, derived from the settings (gravity `g` [m/s²] and
+domain length `Ldom` [m] are required keywords).
 
 - Cut-off frequency: `fcut = 1/Tₑ + 1/2` [Hz] when `fcoff` is true (fixed cut-off), otherwise
   `fcut = 5/Tₚ` (five times the peak frequency).
@@ -11,9 +12,9 @@ Frequency and time limits of a simulation, derived from the global settings.
   otherwise the next power of 2 above 2·Ldom/υ⁻, the time for the slowest wave to cross the
   domain twice.
 
-Returns `Tᵢ, λ⁻, υ⁻, tₑ, fcut`. Uses the globals `g` and `Ldom`.
+Returns `Tᵢ, λ⁻, υ⁻, tₑ, fcut`.
 """
-function time_lims(flong, fcoff, Tₑ, Tₚ)
+function time_lims(flong, fcoff, Tₑ, Tₚ; g, Ldom)
     fₚ = 1/Tₚ
     fcut = 5 * fₚ
     if fcoff

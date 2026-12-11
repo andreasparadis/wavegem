@@ -201,6 +201,90 @@ all). Open: FOWT 2 (same d100m
     n = 62815, components sum to η within 3e-5 m). Not run end to end yet.
   - [ ] Rebuild the `CWEs_*.db` files after step F (needs the new `OFastResp_*.db`), first on
     the LAE pilot in the same scratch mirror.
+- [ ] **R. Settings frontend and stage functions** *(added 2026-12-11; brought forward from
+  phase 5, items 1 and 4)*. `WAVEGEM.jl` was meant to hold the settings of every batch script,
+  and each batch script to have a function that processes one run or event (as
+  `ERGEEs.ergees_event` / `BatchERGEEs`). Both were abandoned after `Events` and `ERGEEs`.
+  Survey (2026-12-11):
+
+  | Stage | Settings from | Single-run/event function |
+  |---|---|---|
+  | `BatchDecomposition` | own constants | `decompose_run` |
+  | `BatchPostOFast` | own globals | none |
+  | `Events` | `WAVEGEM.jl` | none (module that loops all runs on include) |
+  | `BatchERGEEs` | `WAVEGEM.jl` (solver settings) and own loops | `ERGEEs.ergees_event` |
+  | `BatchReEvent` | own globals | none |
+  | `CleanDatasets`, `StatsERGEEs` | own globals | none |
+  | `HyperGroup` | `WAVEGEM.jl` | one helper |
+  | `DHGenerator` | `DHGen_IO.jl` | none |
+  | `PostOFastCalibration` | `WAVEGEM.jl` (`Wave` only) and own globals | none |
+
+  Why the frontend did not hold: `WAVEGEM.jl` describes one case and one run (`Hₛ`, `Tₚ`,
+  `run_id`, `evID` are scalars; `fcut`, `tstart`, `tend` and `GlobPaths` are computed from
+  them when it loads), so a batch script that loops over cases cannot use them. Including it
+  re-runs it, with the stack-trace check of the calling file. Duplicated as a result: the
+  `FOWTs` tuple (≥ 5 scripts), `Fᵢʳᵉᶠ` (2, plus 611.389 hard-coded as `RefVar` in
+  `CleanDatasets` and `StatsERGEEs`), `T₀ₛ` (`WAVEGEM.jl`, `BatchPostOFast`), fcut as `17/32`,
+  `2^-5 + 2^-1` and `1/Tcut`, γ = 3.3 (~5 scripts), the case lists (~12).
+  - [ ] **R1. Settings without case-dependent values.** `WAVEGEM.jl` keeps only constants and
+    choices: physics (ρ, g, Ldom); one FOWT table (name, depth, T₀ₛ, T₀ₕ, T₀ₚ, Fᵢʳᵉᶠ); the
+    case lists (brought forward from 4c; the calibration/validation roles stay in 4c); ERGEEs
+    and RK solver settings; `CET`; flags. Drop `Hₛ`, `Tₚ`, `run_id`, `evID`, `GlobInp*`,
+    `GlobPaths` and the stack-trace check. Scripts read these instead of defining copies.
+    - [x] `WAVEGEM.jl` holds settings only *(2026-12-11)*: the FOWT table (`FOWT_depths`,
+      `FOWT_periods`, `Fᵢʳᵉᶠ`; d now follows `whichFOWT`), `cases`, `γ₀`, `fgamma`,
+      `SETTINGS`, `case(Hₛ, Tₚ; run_id)` and `ergees_inp(cs)` (fcˡᵖ, MinPeakDist and RK_Tlb
+      depend on fcut and Tᵢ). The selection (Hₛ, Tₚ, `run_id`, `evID`) and the names derived
+      from it moved to a new single-run frontend, `SingleRun.jl` (decided 2026-12-11: a
+      separate file rather than a block in `WAVEGEM.jl`), used by `SeaState`,
+      `Decomposition`, `ExtremeWaveStats`, `PostOpenFast`, `HyperGroup` and for now `Events`.
+      `BatchERGEEs` calls `WAVEGEM.case` per case and dropped its copies. Hidden globals
+      removed on the way: `time_lims` takes `g`, `Ldom`; `paths` no longer reads `γ` (not
+      part of the case name); `write_ow3d_inp` takes Hₛ, Tₚ, d, g, ρ as keywords. Checked: for
+      the 7 calibration cases every value the scripts read (`GlobInp0`, `GlobInp1`,
+      `GlobPaths`, `Tᵢ`, `tₑ`, `tstart`, `tend`, `fcut`, `SeaStateInp`, `ERGEEsInp`,
+      `HyperGroupInp`, flags, FOWT values) equals the old `WAVEGEM.jl`'s, types included;
+      suite 255 pass, 7 broken.
+    - [ ] The batch scripts that still define their own copies: `BatchDecomposition`,
+      `BatchPostOFast` (its `T₀ₛ` now equals `WAVEGEM.FOWT_periods`: the natural periods
+      there were rounded to 3 decimals on 2026-12-11), `BatchReEvent`, `CleanDatasets` and
+      `StatsERGEEs` (611.389 hard-coded as `RefVar`), `PostOFastCalibration` (γ, fcut,
+      `FOWTs`, `Fᵢʳᵉᶠ`). Each to be checked for unchanged outputs.
+  - [x] **R2. `case_setup(Hₛ, Tₚ; FOWT, …)`** *(done 2026-12-11 as `case_setup(Hₛ, Tₚ, S;
+    run_id)` in `func/case_setup.jl`, called through `WAVEGEM.case`; tests in
+    `test_wave_theory.jl`)* (e.g. in `func/directories.jl`): one function
+    returning a named tuple of what depends on the case: `case_id`, `case_label`, `dstr`, γ
+    (nominal or DNV, `fgamma`), fcut, Tᵢ, tₑ, tstart, tend, and the paths (summary folder,
+    database paths). Replaces the module-level code of `WAVEGEM.jl` and the setup block of
+    each batch script. A test checks that it gives today's values for the 7 calibration
+    cases.
+  - [ ] **R3. One pattern per stage, as `ERGEEs`:** `<Stage>.jl` is a module with a function
+    taking data and settings as arguments (no globals, nothing runs on include);
+    `Batch<Stage>.jl` reads the settings, loops over cases, runs and events, does the
+    database and file I/O and calls the function. One run or event: call the function from
+    the REPL with `case_setup(...)`.
+
+    | Stage | Function | Unit |
+    |---|---|---|
+    | Decomposition | `decompose_run` (exists) | run |
+    | PostOFast | `run_response` (read, echo check, transient clip); `case_thresholds` (statistics, fit, threshold) | run / case |
+    | Events | `cwe_event` (bounds, window, parameters); the run loop moves to a new `BatchEvents.jl` | event |
+    | ERGEEs | `ergees_event` (exists) | event |
+    | ReEvent | `reevent_event` | event |
+    | CleanDatasets, StatsERGEEs | `clean_case`, `stats_case` | case |
+    | HyperGroup, DHGenerator | later, with phase 5 item 2 (database-driven model) | model |
+
+  - [ ] **R4. Old single-pass scripts** (`Decomposition.jl` plot viewer, `PostOpenFast.jl`):
+    thin viewers calling the stage functions, or retired. To decide per script.
+  - Order: R1 and R2 first (small, no change in numbers, covered by the tests); then H's
+    `BatchReEvent` rework written in the R3 pattern as its first user, and `Events` the same
+    way once G's rebuild runs; the remaining stages (PostOFast, Clean, Stats) after the
+    baseline of item 2, each checked against it.
+  - Checks: a converted stage must reproduce its outputs (databases table by table, text
+    files byte by byte, on one case against the item-2 baseline); `test/runtests.jl` after
+    each stage.
+  - Docs: `context.md` ("How the code is run", the hidden-globals pitfall), a `decisions.md`
+    entry, `scripts.md`; overlaps phase 4b/4c and phase 5 items 1 and 4.
 - [ ] **H.** Continue with item 1 (`BatchERGEEs`, `BatchReEvent`). The baseline of item 2 is
   recorded after this rerun: the old outputs rest on the old inputs. FOWT 2 and d200m
   (FOWTs 3, 4) are rerun later.
@@ -333,7 +417,8 @@ baseline.
 
 Later refactors, after phase 4. To be detailed when started.
 
-1. **Reconcile single-pass and batch scripts.** (Started: `ERGEEs` became a function called
+1. **Reconcile single-pass and batch scripts.** (Moved to phase 3, item 0, step R on
+   2026-12-11; kept here for its history.) (Started: `ERGEEs` became a function called
    by `BatchERGEEs` in phase 3, item 1.) Several stages have a single-run or
    single-event script and a batch script that loops over cases, runs and events, usually the
    more up to date of the two (e.g. `PostOpenFast` / `BatchPostOFast`, `ERGEEs` /
@@ -360,7 +445,7 @@ Later refactors, after phase 4. To be detailed when started.
      submodules, so scripts `using WAVEGEM` and everything loads and compiles once (and is
      precompiled between sessions), instead of each script and module `include`-ing its own
      copy. Needs first: moving the global settings now in `WAVEGEM.jl` to a separate
-     settings file or to arguments.
+     settings file or to arguments (phase 3, item 0, steps R1–R2).
 
 ## Open decisions (yours)
 

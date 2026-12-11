@@ -35,6 +35,8 @@ cb = darkrainbow
 
 include("WAVEGEM.jl")
 import .WAVEGEM
+include("SingleRun.jl")     # selected case and run
+import .SingleRun
 
 # Include necessary scripts for functions
 include("func/text_process.jl"); include("func/signal_processing.jl")
@@ -48,11 +50,11 @@ include("func/SQLiteQueries.jl")
 # Global Variables
 fgee::Int = 1  # flag for GEEs - fgee=1 : 1st pass only, =2 : 2nd pass only, =12 : all GEEs
 ## Paths
-case_id, _, rundir = WAVEGEM.GlobPaths[2:4]
-OFASTpath = WAVEGEM.GlobPaths[end]
+case_id, _, rundir = SingleRun.GlobPaths[2:4]
+OFASTpath = SingleRun.GlobPaths[end]
 ## Other
-stats_path, gen_method, wout = WAVEGEM.HyperGroupInp[1:3]
-ρ, g, _, _, Hₛⱼ, Tₚⱼ, γ, fᶜᵘᵗ = WAVEGEM.GlobInp0
+stats_path, gen_method, wout = SingleRun.HyperGroupInp[1:3]
+ρ, g, _, _, Hₛⱼ, Tₚⱼ, γ, fᶜᵘᵗ = SingleRun.GlobInp0
 Tₑ = WAVEGEM.Tₑ
 T₀ₛ, T₀ₕ, T₀ₚ = WAVEGEM.FOWT[:]
 

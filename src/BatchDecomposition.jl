@@ -28,7 +28,7 @@ include("func/SQLiteQueries.jl")
 const whichFOWT::Int8 = 1   # Selects only the depth folder (FOWTs 1, 2: d100m; 3, 4: d200m);
                             # the decomposition does not depend on the FOWT
 const Ldom = 2000.0         # Domain length [m]
-const g = 9.81              # Acceleration of gravity [m/s²] (used by time_lims)
+const g = 9.81              # Acceleration of gravity [m/s²]
 const pdir::String = "SE"   # Parent directory in library folder
 const phi_id::Int8 = 0      # Phase shift folder of the run
 const prb_id::Int8 = 4      # OW3D probe (x = Ldom/2)
@@ -57,7 +57,7 @@ dirty && @warn "src/ has uncommitted changes: the provenance commit does not ful
 for case ∈ cases
     Hₛ, Tₚ = case[1], case[2]
     global γ = fgamma ? DNV_gamma(Hₛ, Tₚ) : γ₀   # global: read by paths()
-    Tᵢ, _, υ⁻, tₑ, fcut = time_lims(flong, fcoff, Tₑ, Tₚ)
+    Tᵢ, _, υ⁻, tₑ, fcut = time_lims(flong, fcoff, Tₑ, Tₚ; g, Ldom)
     tstart, tend = decomp_lims(Ldom, υ⁻, tₑ, fₛ)
 
     GP = paths(pdir, runs[1], phi_id, prb_id, flong, whichFOWT, Hₛ, Tₚ, Ldom)

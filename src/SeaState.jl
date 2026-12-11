@@ -9,6 +9,8 @@ gr(fontfamily = "Computer Modern", titlefont = (11, "New Century Schoolbook Bold
 
 include("WAVEGEM.jl")
 import .WAVEGEM
+include("SingleRun.jl")     # selected case and run
+import .SingleRun
 
 # Include Files Containing Necessary Functions
 include("func/wave_theory.jl")
@@ -19,15 +21,15 @@ include("func/directories.jl")
 
 #############################################################################################
 # Import Global Variables & Module specific inputs
-ρ, g, Ldom, d, Hₛ, Tₚ, γ, fcut = WAVEGEM.GlobInp0
-fₛ, Nₛ, Cr, A_id = WAVEGEM.SeaStateInp
+ρ, g, Ldom, d, Hₛ, Tₚ, γ, fcut = SingleRun.GlobInp0
+fₛ, Nₛ, Cr, A_id = SingleRun.SeaStateInp
 frec, fplot = WAVEGEM.SSflags 
 Wave = WAVEGEM.Wave
 #############################################################################################
 
 if frec
-    pdir, run_id, phi_id, prb_id = WAVEGEM.GlobInp1
-    runstr, case_id, casedir, rundir, phipath, OW3Dcdir, OW3Drdir, OW3Dphipath = WAVEGEM.GlobPaths[1:8]
+    pdir, run_id, phi_id, prb_id = SingleRun.GlobInp1
+    runstr, case_id, casedir, rundir, phipath, OW3Dcdir, OW3Drdir, OW3Dphipath = SingleRun.GlobPaths[1:8]
 
     ## Info for creating directories and writing variables in text files
     head_o3d = ["# JS_$(Hₛ)m_$(Tₚ)s_ϕ$phi_id" " "] # Output files header
@@ -65,8 +67,8 @@ end
 ## Definition of temporal and spatial limits
 ωcut = 2π*fcut # [rad/s]
 Tₑ = WAVEGEM.Tₑ
-Tᵢ = WAVEGEM.Tᵢ
-tₑ = WAVEGEM.tₑ
+Tᵢ = SingleRun.Tᵢ
+tₑ = SingleRun.tₑ
 
 # Wave characteristic values at peak period Tp
 peak_wave = wave_qnts(Tₚ,d)
@@ -158,7 +160,7 @@ if frec
     fid::String = "eta" # File name
     open(joinpath(OW3Dphipath,fid), "w")
     writedlm(joinpath(OW3Dphipath,fid), [head_o3d[1]; dt; ηₜ], '\t')
-    write_ow3d_inp(OW3Dphipath, fid, Ldom, dx, Nz, tₑ, Nₜ, max_kd, λ⁺)
+    write_ow3d_inp(OW3Dphipath, fid, Ldom, dx, Nz, tₑ, Nₜ, max_kd, λ⁺; Hₛ, Tₚ, d, g, ρ)
 
     # Phase
     fid::String = "phi" # File name

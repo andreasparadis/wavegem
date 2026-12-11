@@ -37,7 +37,7 @@ function paths(pdir, run_id, phi_id, prb_id, flong, whichFOWT, Hₛ, Tₚ, Ldom)
 
     #############################################################################################
     ## Automate library directory
-    case_id = js_case(Hₛ, Tₚ, γ, flong) # Case of JONSWAP realisation (set of Tp, Hs, γ)
+    case_id = js_case(Hₛ, Tₚ, missing, flong) # Case of JONSWAP realisation (γ is not part of the name)
     head_case = "# JS_$(Hₛ)m_$(Tₚ)s_ϕ$phi_id"
     OW3Dprb = probes[prb_id]
 

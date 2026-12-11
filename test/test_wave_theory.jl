@@ -1,15 +1,15 @@
 # Case names, time limits, JONSWAP spectrum, dispersion, focused groups and NewWave:
-# src/func/{directories, calc_globals, jonswap, signal_processing, wave_theory, gausgress}.jl
+# src/func/{directories, calc_globals, jonswap, case_setup, signal_processing, wave_theory, gausgress}.jl
 module TestWaveTheory
 
 using Test, FFTW, DSP, Statistics, Plots, LaTeXStrings
 
-# Globals that the helpers read from the calling script
+# Settings passed to the helpers (and read as globals by some, e.g. wave_theory.jl)
 const g = 9.81
 const Ldom = 2000.0
 
 const FUNC = joinpath(@__DIR__, "..", "src", "func")
-for f in ("directories", "calc_globals", "jonswap", "signal_processing", "wave_theory", "gausgress")
+for f in ("directories", "calc_globals", "jonswap", "case_setup", "signal_processing", "wave_theory", "gausgress")
     include(joinpath(FUNC, f * ".jl"))
 end
 
@@ -25,12 +25,35 @@ end
     end
 
     @testset "time_lims" begin
-        Tᵢ, λ⁻, υ⁻, tₑ, fcut = time_lims(false, false, 2^10, 8.0)
+        Tᵢ, λ⁻, υ⁻, tₑ, fcut = time_lims(false, false, 2^10, 8.0; g, Ldom)
         @test fcut ≈ 5 / 8.0
         @test Tᵢ ≈ 1.6 && λ⁻ ≈ g / 2π * 1.6^2 && υ⁻ ≈ λ⁻ / Tᵢ
         @test ispow2(tₑ) && tₑ ≥ 2Ldom / υ⁻ && tₑ / 2 < 2Ldom / υ⁻
-        @test time_lims(true, false, 2^10, 8.0)[4] == 2^13
-        @test time_lims(false, true, 2^10, 8.0)[5] ≈ 1 / 2^10 + 1 / 2
+        @test time_lims(true, false, 2^10, 8.0; g, Ldom)[4] == 2^13
+        @test time_lims(false, true, 2^10, 8.0; g, Ldom)[5] ≈ 1 / 2^10 + 1 / 2
+    end
+
+    @testset "case_setup (case-dependent settings)" begin
+        S = (g = g, ρ = 1025.0, Ldom = Ldom, d = 100.0, fₛ = 2^3, Tₑ = 32.0, γ₀ = 3.3, flong = true,
+             fcoff = true, fgamma = false, whichFOWT = Int8(1), phi_id = Int8(0), prb_id = Int8(4),
+             pdir = "SE")
+        cs = case_setup(5.0, 8.0, S)
+        # Calibration values (decisions.md: fcut = 17/32 Hz, record 340 … 8191.75 s, γ₀)
+        @test (cs.case_id, cs.case_label, cs.dstr) == ("LAE", "Hs5_Tp8", "d100m")
+        @test cs.fcut == 17 / 32 && cs.Tᵢ == 32 / 17 && cs.tₑ == 2^13 && cs.γ == 3.3
+        @test (cs.tstart, cs.tend) == (340.0, 8191.75)
+        @test cs.run_id == 0 && cs.paths[4] == cs.summ_dir             # run 0: summary folder
+        @test endswith(cs.summ_dir, joinpath("SE", "LAE", "d100m", "0"))
+        @test endswith(case_setup(5.0, 8.0, S; run_id = 3).paths[4], joinpath("LAE", "d100m", "3"))
+        # Validation settings: fcut = 5/Tₚ and the DNV γ
+        cv = case_setup(5.0, 8.0, merge(S, (fcoff = false, fgamma = true)))
+        @test cv.fcut ≈ 5 / 8 && cv.γ == DNV_gamma(5.0, 8.0)
+        # d = 200 m (FOWTs 3, 4): DNV γ, depth folder; a depth that does not match the FOWT stops
+        c2 = case_setup(6.0, 12.0, merge(S, (d = 200.0, whichFOWT = Int8(3))))
+        @test c2.dstr == "d200m" && c2.γ == DNV_gamma(6.0, 12.0)
+        @test_throws ErrorException case_setup(6.0, 12.0, merge(S, (d = 200.0,)))
+        # Non-integer case: the label falls back to the case name
+        @test redirect_stdout(devnull) do; case_setup(5.5, 8.0, S) end.case_label == "JS_550m_800s"
     end
 
     @testset "JONSWAP spectrum" begin

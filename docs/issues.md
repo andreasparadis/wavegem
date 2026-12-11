@@ -97,9 +97,9 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 
 - **`src/func/text_process.jl:137`, `:323`, `:409` — `read_ow3d_inp`, `write_ow3d_inp`,
   `write_ow3d_inp_alt`** · Each calls `open(...)` without closing the handle (the reading
-  and writing is done separately by `readdlm`/`writedlm`). `write_ow3d_inp` overrides its
-  `Ldom` argument with `WAVEGEM.GlobInp0`; `write_ow3d_inp_alt` takes Hₛ, Tₚ, d, g, ρ from
-  script globals. *(2026-12-10)*
+  and writing is done separately by `readdlm`/`writedlm`). `write_ow3d_inp_alt` takes Hₛ,
+  Tₚ, d, g, ρ from script globals (`write_ow3d_inp` takes them as keywords since 2026-12-11).
+  *(2026-12-10)*
 
 - **`src/DHGFunctions.jl:644` — `spec_pars_NW_norm`** · Uses the global palette `cb`. In the plot
   legend the NewWave energy `E` is absolute while the DHG values are normalised.

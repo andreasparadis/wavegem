@@ -19,9 +19,13 @@ import .WAVEGEM
     grp(A, tc, T) = A .* exp.(-((t .- tc) ./ T).^2) .* cos.(ω .* (t .- tc))
     η = grp(3.0, -20.0, 25.0) .+ grp(1.5, 50.0, 18.0)
 
-    # Settings as in WAVEGEM.jl (fcoff = true): fcut = 17/32 Hz, Tᵢ = 1/fcut, Tₑ = 32 s
-    fcut = 17/32
-    inp = (0.5*fcut, 0, 4/fcut, 1e-4, Int(1e4), 1e-1, WAVEGEM.RK_Tlb, 32.0)
+    # Settings as in WAVEGEM.jl (fcoff = true): fcut = 17/32 Hz, Tᵢ = 1/fcut, Tₑ = 32 s,
+    # built as the pipeline does (WAVEGEM.case, ergees_inp)
+    cs = WAVEGEM.case(4.0, 10.0)
+    fcut = cs.fcut
+    @test fcut == 17/32
+    inp = WAVEGEM.ergees_inp(cs)
+    @test inp == (0.5*fcut, 0, 4*cs.Tᵢ, 1e-4, Int(1e4), 1e-1, 0.1*cs.Tᵢ, 32.0)
 
     @testset "regression recovers the wave groups" begin
         dir = mktempdir()

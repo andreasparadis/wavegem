@@ -20,11 +20,19 @@ There are no configuration files. Each script sets its inputs as **globals at th
 file**: sea-state parameters, flags, and run, phase and probe identifiers. Edit them there
 before running.
 
-- `src/WAVEGEM.jl` is the shared "frontend". It holds the global settings used by many
-  scripts (Hₛ, Tₚ, γ, sampling frequency fₛ, return period Tₑ, water depth d, domain length,
-  `whichFOWT`, `run_id`, `phi_id`, `prb_id`, the parent folder `pdir`, and the `flong` and
-  `fcoff` flags) and computes the derived time limits and paths. Scripts include it with
-  `include("WAVEGEM.jl")`.
+- `src/WAVEGEM.jl` is the shared "frontend" of settings that do not depend on the case:
+  physics and domain (ρ, g, Ldom), sampling frequency fₛ, return period Tₑ, nominal γ₀,
+  `whichFOWT` and the FOWT table (depth, natural periods, Fᵢʳᵉᶠ), `phi_id`, `prb_id`, the
+  parent folder `pdir`, the `flong`, `fcoff`, `fgamma` flags, the calibration `cases`, and the
+  per-stage flags and solver settings. Scripts include it with `include("WAVEGEM.jl")`.
+- What depends on the case (γ, fcut, Tᵢ, tₑ, the decomposition record tstart–tend, case
+  names, paths) comes from `WAVEGEM.case(Hₛ, Tₚ; run_id)` (`src/func/case_setup.jl`). Batch
+  scripts call it once per case.
+- `src/SingleRun.jl` is the frontend of the single-run scripts (`SeaState`, `Decomposition`,
+  `ExtremeWaveStats`, `PostOpenFast`, `HyperGroup`, and for now `Events`): set the case
+  (Hₛ, Tₚ), `run_id` and `evID` there. It calls `WAVEGEM.case` and gives the scripts the
+  same names they used to read from `WAVEGEM.jl` (`GlobInp0`, `GlobInp1`, `GlobPaths`,
+  `tstart`, `tend`, `SeaStateInp`, `ERGEEsInp`, …). Include it after `WAVEGEM.jl`.
 - `src/DHGen_IO.jl` holds the inputs of the DHG generator (`src/DHGenerator.jl`).
 
 Common identifiers:
@@ -37,7 +45,8 @@ Common identifiers:
 | `prb_id` | OceanWave3D probe |
 | `whichFOWT` | 1: OC4 semi-sub, 2: Mikes, 3: NREL OC4 semi-sub, 4: IEA UMaine semi-sub |
 | `flong` | Long (3-hour) simulation |
-| `fcoff` | Fixed cut-off frequency (`true`) or one that depends on fₚ |
+| `fcoff` | Fixed cut-off frequency 1/Tₑ + 1/2 (`true`) or 5/Tₚ |
+| `fgamma` | γ from the DNV formula (`true`; always at d = 200 m) or the nominal γ₀ |
 
 ## Helper files
 

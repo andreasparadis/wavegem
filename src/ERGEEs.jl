@@ -53,10 +53,10 @@ Arguments:
 - `out_dir`: folder for the results (created if needed), e.g. `CWEs/MaxFair/EV_<run>_<id>/ERGEEs`.
 
 Keywords:
-- `inp`: `(fcˡᵖ, std_fac, MinPeakDist, ϵ, Nτ, dτ, Tlb, Tub)` = `WAVEGEM.ERGEEsInp`: envelope
+- `inp`: `(fcˡᵖ, std_fac, MinPeakDist, ϵ, Nτ, dτ, Tlb, Tub)` = `WAVEGEM.ergees_inp(cs)`: envelope
   low-pass cut-off [Hz], peak threshold factor on std(η), minimum peak distance [s], and the
   Runge–Kutta accuracy, maximum iterations, step and bounds of T [s].
-- `fcut` (required): cut-off frequency [Hz] (`WAVEGEM.fcut`). Sets `Tcut = 1/fcut`, the
+- `fcut` (required): cut-off frequency [Hz] (`cs.fcut`, from `WAVEGEM.case`). Sets `Tcut = 1/fcut`, the
   minimum width of a GEE kept by the regression, and the spectrum plot limits.
 - `frec`: write the text results `etaG`, `ReFoGWs`, `GEE_pars`, `GEE_norm_pars`, `G_pars`
   (`WAVEGEM.ERGEEflags`).

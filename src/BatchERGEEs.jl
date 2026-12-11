@@ -2,29 +2,22 @@
 # selected cases. Events and their 1st-order elevation come from CWEs_<case>.db (Events.jl);
 # skipped events are not in `time_histories` and are left out. Results go to
 #   library/SE/<case>/d<depth>m/0/<FOWT>/CWEs/<case_str>/EV_<run_id>_<local_id>/ERGEEs/
-# ERGEEs settings are taken from WAVEGEM.jl (ERGEEs section). Hₛ and Tₚ for the normalisation
+# Settings are taken from WAVEGEM.jl (ERGEEs section; FOWT, depth, flags) and the ERGEEs
+# settings that depend on the case from WAVEGEM.case / ergees_inp. Hₛ and Tₚ for the normalisation
 # are the case's reference sea state: Hm0 and Tp of the 1st-order elevation of the 20 runs
 # (`Wave1Elev1` row of `inp_sea_state` in OFastResp_<case>.db, from BatchPostOFast.jl), the same
 # reference that Events.jl uses for the CWE parameters.
 using DelimitedFiles, SQLite, DataFrames
 
-include("WAVEGEM.jl");  import .WAVEGEM         # ERGEEs settings
+include("WAVEGEM.jl");  import .WAVEGEM         # settings
 include("ERGEEs.jl");   import .ERGEEs          # loaded once
-include("func/directories.jl")
 include("func/SQLiteQueries.jl")
 include("func/cet.jl")
 
-const pdir::String = "SE" # Parent directory in library folder
-const γ::Float64 = 3.3  # JONSWAP peakedness
-const d::Float64 = 100.0    # [m] Water depth
-flong = true # Long simulation? Set true or false
 Nruns = 20   # Runs per case
 
-whichFOWT::Int8 = 1   # 1: OC4 semi-sub, 2: Mikes, 3: NREL OC4 semi-sub, 4: IEA Semi-sub
-FOWTs = ("1_OC4Semi","2_Mikes","3_OC4Semi_OG","4_IEA_UMaineSemi")
-
-# cases = [5.0 8.0; 6.0 8.0; 6.0 10.0; 7.0 10.0; 8.0 10.0; 7.0 12.0; 8.0 12.0]
-cases = [8.0 12.0]
+# cases = WAVEGEM.cases   # all calibration cases
+cases = ([8.0 12.0],)
 
 # Flags
 fsave = true    # Save the figures of each event (PGFPlotsX PDFs are the slow part)
@@ -34,24 +27,21 @@ fdisp = false   # Display the figures
 CET = WAVEGEM.CET
 case_str = cet_info(CET).label   # func/cet.jl
 
-# ERGEEs settings from WAVEGEM.jl
-ergees_kw = (inp = WAVEGEM.ERGEEsInp, fcut = WAVEGEM.fcut, frec = WAVEGEM.ERGEEflags,
-             fsave = fsave, fdisp = fdisp)
-Nτ = WAVEGEM.ERGEEsInp[5]   # Runge-Kutta iteration limit
-
-libpath::String = joinpath(pwd(),"library")
-dstr = "d" * string(Int(d)) * "m"
+Nτ = WAVEGEM.RK_Nτ   # Runge-Kutta iteration limit
 
 ConvCnt = 0
 SumIter = 0
 EvCnt = 0
 
-for i ∈ axes(cases, 1)
-    Hₛⱼ, Tₚⱼ = cases[i,1], cases[i,2]
-    case_id = js_case(Hₛⱼ, Tₚⱼ, γ, flong) # Case of JONSWAP realisation
-    case_label = "Hs$(Int(Hₛⱼ))_Tp$(Int(Tₚⱼ))"
-    SummPath = joinpath(libpath, pdir, case_id, dstr, "0", FOWTs[whichFOWT])   # case summary folder
+for case ∈ cases
+    cs = WAVEGEM.case(case[1], case[2])   # case-dependent settings (func/case_setup.jl)
+    case_id, case_label = cs.case_id, cs.case_label
+    SummPath = joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl)   # case summary folder of the FOWT
     CWE_dir = joinpath(SummPath, "CWEs")
+
+    # ERGEEs settings of the case (WAVEGEM.jl, ERGEEs section)
+    ergees_kw = (inp = WAVEGEM.ergees_inp(cs), fcut = cs.fcut, frec = WAVEGEM.ERGEEflags,
+                 fsave = fsave, fdisp = fdisp)
 
     # Reference sea state of the case (normalisation of the GEE parameters)
     Hₛ, Tₚ, _ = read_sea_state(joinpath(SummPath, "OFastResp_$(case_label).db"), "Wave1Elev1")

@@ -10,6 +10,8 @@ cb = darkrainbow
 # Load modules
 include("WAVEGEM.jl")
 import .WAVEGEM
+include("SingleRun.jl")     # selected case (its run_id is not used: all runs are processed)
+import .SingleRun
 
 # Include necessary scripts for functions
 include("func/signal_processing.jl")
@@ -24,10 +26,10 @@ include("func/cet.jl")
 
 #############################################################################################
 # Import Global Variables & Module specific inputs
-ρ, g, Ldom, d, Hₛᴶ, Tₚᴶ, γ, fcut = WAVEGEM.GlobInp0
-pdir, _, phi_id, prb_id = WAVEGEM.GlobInp1          # run_id is set by the run loop below
-case_id, casedir = WAVEGEM.GlobPaths[2:3]
-postOFpath, OFASTpath = WAVEGEM.GlobPaths[12], WAVEGEM.GlobPaths[end]
+ρ, g, Ldom, d, Hₛᴶ, Tₚᴶ, γ, fcut = SingleRun.GlobInp0
+pdir, _, phi_id, prb_id = SingleRun.GlobInp1          # run_id is set by the run loop below
+case_id, casedir = SingleRun.GlobPaths[2:3]
+postOFpath, OFASTpath = SingleRun.GlobPaths[12], SingleRun.GlobPaths[end]
 Tₑ, CET, flong = WAVEGEM.Tₑ, WAVEGEM.CET, WAVEGEM.flong
 whichFOWT, FOWT_mdl = WAVEGEM.whichFOWT, WAVEGEM.FOWT_mdl
 frec, fplot = WAVEGEM.Evflags

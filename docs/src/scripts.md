@@ -26,7 +26,8 @@ DHG post-processing then follows two chains: the **calibration chain**
 calibration cases, and the **validation chain** (`PostOFastValidation` → `TotStats/<FOWT>/` →
 `PostDHGsValidation`) for other FOWTs, depths and sea states.
 
-1. Set the globals in `WAVEGEM.jl`, then run `SeaState.jl` per run and phase shift
+1. Set the settings in `WAVEGEM.jl` and the case and run in `SingleRun.jl`, then run
+   `SeaState.jl` per run and phase shift
    (OW3D input files).
 2. OceanWave3D, outside Julia, then `ReadKinematics.m` (Octave/MATLAB, kept in
    `~/OW3D_Out/WAVEGEM/`, not in the repository), which writes `postOW3D/<probe>/` and
@@ -66,11 +67,11 @@ with `correct` = 0, 1, 2, …
 ### `SeaState.jl`
 - **Purpose:** Module that builds a JONSWAP sea state (random-phase amplitudes, linear
   elevation η(t), phases) for one run and phase shift, and writes the wavemaker input for OW3D.
-- **Inputs:** Globals from `WAVEGEM.jl` (`Hₛ, Tₚ, γ, Tₑ, fₛ, Ldom, d, run_id, phi_id, SSflags,
-  SeaStateInp = (fₛ, Nₛ, Cr, Aid)`). Reads no files.
+- **Inputs:** `SingleRun.jl` (case Hₛ, Tₚ and `run_id`; γ, d, fcut, Tᵢ, tₑ, paths,
+  `SeaStateInp = (fₛ, Nₛ, Cr, Aid)`) and `WAVEGEM.jl` (`Tₑ`, `SSflags`, `phi_id`). Reads no files.
 - **Outputs:** `library/<pdir>/<case>/<run>/RUN_INFO` and `<phi>/{eta_t, phi, u, …}`; OW3D
   input files via `write_ow3d_inp`; `eta_t.svg`, `spectral.svg` when plotting.
-- **Depends on:** `WAVEGEM.jl`; `func/{wave_theory, signal_processing, jonswap, text_process, directories}.jl`.
+- **Depends on:** `WAVEGEM.jl`, `SingleRun.jl`; `func/{wave_theory, signal_processing, jonswap, text_process, directories}.jl`.
 
 ## Decomposition and critical wave events
 
@@ -94,23 +95,25 @@ with `correct` = 0, 1, 2, …
 - **Purpose:** Module, one run per call: the same decomposition as `BatchDecomposition.jl`
   (`decompose_run`), with plots (peaks, spectra and PSDs of the components, comparison with
   the OW3D input, instantaneous-frequency events). Writes no data files.
-- **Inputs:** `WAVEGEM.jl` globals (`run_id`, `phi_id`, `tstart`, `tend`, `Dflags`, `DecSigs`);
+- **Inputs:** `SingleRun.jl` (case, `run_id`, `tstart`, `tend`, paths); `WAVEGEM.jl`
+  (`phi_id`, `Dflags`, `DecSigs`);
   `<run>/Decomposition/eta0..eta3`; `<run>/0/eta_t` for the input spectrum.
 - **Outputs:** Figures in `<run>/Decomposition/Figures/` when plotting.
-- **Depends on:** `WAVEGEM.jl`; `func/{signal_processing, jonswap, peak_detect, directories, wave_theory, event_proc, decomposition}.jl`.
+- **Depends on:** `WAVEGEM.jl`, `SingleRun.jl`; `func/{signal_processing, jonswap, peak_detect, directories, wave_theory, event_proc, decomposition}.jl`.
 
 ### `Events.jl`
 - **Purpose:** Module that loops `run_id ∈ 1:20` for one case. Reads each run's decomposition,
   takes the times of the response extremes (fairlead tension, pitch or heave, chosen by `CET`) and
   cuts out the CWE around each with the 1st-order frequency band 0 < ωᴴ < 2ω̄. Computes wave
   heights, SIWEH groupiness, wave runs, JONSWAP-normalised energy and steepness, and `dt_crest`.
-- **Inputs:** `WAVEGEM.jl` (`CET`, `Evflags`, …); `<case>/<d>/0/Decomp_<case>.db` (written by
+- **Inputs:** `WAVEGEM.jl` (`CET`, `Evflags`, …); the case from `SingleRun.jl` (its
+  `run_id` is not used); `<case>/<d>/0/Decomp_<case>.db` (written by
   `BatchDecomposition.jl`; time from 0, as OpenFAST's); `OFastResp_<case>.db` tables `resp_extremes` (rows of the `CET`'s label) and
   `inp_sea_state` (row `Wave1Elev1`).
 - **Outputs:** `<…>/<FOWT>/CWEs/CWEs_<case>.db` (`time_histories`, `skipped`, `params_nln`,
   `params_lin`); per-event figures in `CWEs/<MaxFair|…>/EV_<run>_<ev>/`. The stored `time` is
   relative to the extreme response (t = 0 at the response peak).
-- **Depends on:** `WAVEGEM.jl`; `func/{signal_processing, jonswap, peak_detect, directories, wave_theory, event_proc, text_process, SQLiteQueries, cet}.jl`.
+- **Depends on:** `WAVEGEM.jl`, `SingleRun.jl`; `func/{signal_processing, jonswap, peak_detect, directories, wave_theory, event_proc, text_process, SQLiteQueries, cet}.jl`.
 - **Notes:** Events with fewer than two zero down-crossings, or whose window is cut by the
   start or end of the record, go to the `skipped` table. ωᴴ and ω̄ come from the stored
   linear elevation; fₚ (plot axis only) from the largest bin of the stored nonlinear spectrum,
@@ -120,7 +123,8 @@ with `correct` = 0, 1, 2, …
 - **Purpose:** Module that decomposes one run, finds peaks above Hₛ/2, isolates and averages
   the largest ones (mean pulse, section correlation) and marks event limits from the ωᴴ band.
   A wave-only view of extreme-wave statistics, without OpenFAST.
-- **Inputs:** `WAVEGEM.jl` globals; `<run>/Decomposition/eta0..3`.
+- **Inputs:** `SingleRun.jl` (case, run, `tstart`, `tend`, paths), `WAVEGEM.jl`;
+  `<run>/Decomposition/eta0..3`.
 - **Outputs:** None written; plots when plotting is on.
 - **Notes:** Looks exploratory.
 
@@ -153,7 +157,8 @@ with `correct` = 0, 1, 2, …
 - **Purpose:** Module for one run. Statistics of every OpenFAST response channel, an
   exponential fit to the peaks of the target response (`CET`), and peaks above the 99th
   percentile with their CWE start times (on the 1st-order elevation).
-- **Inputs:** `WAVEGEM.jl` (`POFflags`, `CET`, `evID`, `GlobPaths`);
+- **Inputs:** `WAVEGEM.jl` (`POFflags`, `CET`, `FOWT`); `SingleRun.jl` (`run_id`, `evID`,
+  `GlobPaths`);
   `<run>/<FOWT>/postOFAST/{outD_, dataHdr}`, `<run>/Decomposition/eta_nln`.
 - **Outputs:** In `postOFAST/`: `RespStats`, `MaxFair/StatMetrics`, `<case_str>_tinsts[_<n>ptile]`;
   appends to `<case>/<d>/0/<FOWT>/FpeakExpDist`; plots.
@@ -167,8 +172,9 @@ with `correct` = 0, 1, 2, …
 - **Purpose:** Loads `ERGEEs.jl` once and calls `ERGEEs.ergees_event` for every stored CWE of
   the selected cases; reports the mean Runge–Kutta iteration count and how many events hit
   the iteration limit.
-- **Inputs:** Globals `cases`, `whichFOWT`, `d`, `flong`, `Nruns`, `fsave`, `fdisp`; the ERGEEs
-  settings from `WAVEGEM.jl` (`ERGEEflags`, `ERGEEsInp`, `fcut`, `CET`).
+- **Inputs:** Globals `cases` (a subset of `WAVEGEM.cases`), `Nruns`, `fsave`, `fdisp`;
+  `WAVEGEM.jl` (FOWT, depth, `ERGEEflags`, `CET`) and, per case, `WAVEGEM.case` (paths,
+  `fcut`) and `WAVEGEM.ergees_inp` (ERGEEs settings).
   Reads `<case>/<d>/0/<FOWT>/CWEs/CWEs_<case>.db` (event list per run with `query_table`,
   1st-order elevation `lin` with `read_lin_elev`; skipped events are not in
   `time_histories`) and, once per case, the reference sea state for the normalisation (Hm0 and
@@ -207,7 +213,8 @@ with `correct` = 0, 1, 2, …
 - **Outputs:** In `out_dir`: figures (with `fsave`), and with `frec` the text files `etaG`,
   `ReFoGWs`, `GEE_pars`, `GEE_norm_pars`, `G_pars`.
 - **Notes:** One event from the REPL: include `WAVEGEM.jl`, `ERGEEs.jl` and
-  `func/SQLiteQueries.jl`, read the event with `read_lin_elev`, then call
+  `func/SQLiteQueries.jl`, read the event with `read_lin_elev`, take the settings from
+  `cs = WAVEGEM.case(Hₛ, Tₚ)` (`inp = WAVEGEM.ergees_inp(cs)`, `fcut = cs.fcut`), then call
   `ERGEEs.ergees_event` (see `BatchERGEEs.jl` for the arguments).
 
 ### `EventRecreat.jl` and `EventCorrect.jl`
@@ -230,7 +237,7 @@ with `correct` = 0, 1, 2, …
   and the fitted distributions (GEV, Student-t, …), builds the joint probability distributions
   (e.g. P(ΔTₑᵥ, N̅)) and the surrogate models of the DHG parameters used by `DHGenerator`, and
   samples a hyper-group conditionally.
-- **Inputs:** `WAVEGEM.jl` (`HyperGroupInp`, `FOWT`), `fgee`;
+- **Inputs:** `SingleRun.jl` (`HyperGroupInp`, the case), `WAVEGEM.jl` (`FOWT`), `fgee`;
   `library/SE/TotStatsV02/P<fgee>/{CleanDsets.db, ERGEEsStats.db}`.
 - **Outputs:** Figures and `logfile.txt`; with `wout`, `ExtElev/<case>/HG_<n>.Elev` and its parameters.
 
@@ -350,10 +357,18 @@ with `correct` = 0, 1, 2, …
 ## Configuration and other
 
 ### `WAVEGEM.jl`
-- **Purpose:** Shared module of global inputs: sea-state and domain parameters, run
-  identifiers, per-script flags and settings, FOWT natural periods and the `Wave` struct.
-  Computes the derived time limits and `GlobPaths`. For `d == 200`, γ follows the DNV formula.
+- **Purpose:** Shared module of settings that do not depend on the case: physics and
+  domain, FOWT table (depth, natural periods, Fᵢʳᵉᶠ), calibration `cases`, flags, per-stage
+  settings and the `Wave` struct. `WAVEGEM.case(Hₛ, Tₚ; run_id)` (`func/case_setup.jl`)
+  gives the case-dependent quantities (γ: DNV formula with `fgamma` or for d = 200 m; fcut,
+  Tᵢ, tₑ, tstart, tend, names, paths); `ergees_inp(cs)` the ERGEEs settings of a case.
   See [Running the code](running.md).
+
+### `SingleRun.jl`
+- **Purpose:** Frontend of the single-run scripts: the selected case (Hₛ, Tₚ), `run_id` and
+  `evID`, and what depends on them (`cs = WAVEGEM.case(…)`, `GlobInp0`, `GlobInp1`,
+  `GlobPaths`, `tstart`, `tend`, `SeaStateInp`, `ERGEEsInp`, `HyperGroupInp`). Batch scripts
+  do not use it.
 
 ## Retired scripts
 

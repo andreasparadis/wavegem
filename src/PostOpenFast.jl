@@ -7,6 +7,8 @@ import Polynomials: fit as pfit
 
 include("WAVEGEM.jl")
 import .WAVEGEM
+include("SingleRun.jl")     # selected case and run
+import .SingleRun
 
 # Include necessary scripts for functions
 include("func/openfast.jl")
@@ -23,12 +25,12 @@ gr(fontfamily = "Computer Modern", titlefont = (11, "New Century Schoolbook Bold
 cb = darkrainbow
 #############################################################################################
 # Import Global Variables & Module specific inputs
-ρ, g, _, d, _, _, γ, fcut = WAVEGEM.GlobInp0
+ρ, g, _, d, _, _, γ, fcut = SingleRun.GlobInp0
 runstr, case_id, casedir, rundir, phipath, OW3Dcdir, OW3Drdir, OW3Dphipath, 
-            Decpath, DecEvs, DecFigs, postOFpath, postOW3Dpath, OFASTpath = WAVEGEM.GlobPaths
+            Decpath, DecEvs, DecFigs, postOFpath, postOW3Dpath, OFASTpath = SingleRun.GlobPaths
 Wave = WAVEGEM.Wave
 full, fev = WAVEGEM.POFflags
-CET, evID = WAVEGEM.CET, WAVEGEM.evID
+CET, evID = WAVEGEM.CET, SingleRun.evID
 T₀ₛ, T₀ₕ, T₀ₚ = WAVEGEM.FOWT[:]
 whichFOWT = WAVEGEM.whichFOWT
 
@@ -162,7 +164,7 @@ fid = joinpath(casedir,dstr,"0",FOWTs[whichFOWT],"FpeakExpDist")
 λ = pars[1]
 Dist_stats = [λ median(fitted_dist) var(fitted_dist) F̅₁ₚ RefVar]
 chead_D = [" λ " "Med" " σ² " " F̅₁ₚ " "RefVar"]   # Column header
-RunIndex = WAVEGEM.run_id
+RunIndex = SingleRun.run_id
 
 ## 99th thresholds file
 f2id = joinpath(casedir,dstr,"0",FOWTs[whichFOWT],"F99th_comp")
