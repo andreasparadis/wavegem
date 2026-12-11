@@ -300,8 +300,13 @@ all). Open: FOWT 2 (same d100m
       case tables, counts and flags. Checked for the 10 d100m cases (FOWT 1) and the 4 d200m
       cases (FOWTs 3, 4): names, paths and `T₀ₚ` equal the old values, fcut to 1 ulp. Not
       run.
+    - [x] `PostDHGsCalibration` *(2026-12-11)*: ρ, g, d, `Tₑ`, `T₀ₛ`, `T₀ₚ`, `Fᵢʳᵉᶠ`,
+      `Wave`, the calibration cases, `TotStatsV02` and the FOWT folder name from
+      `WAVEGEM.jl`; γ, fcut (`Tᶜᵘᵗ`), case names and `casedir` from `WAVEGEM.case` per case.
+      Stops unless `whichFOWT` = 1 (its case data are FOWT 1's). `T₀ₛ` was 102.338 (typo,
+      unused). Checked: the values equal the old ones for the 7 cases. Not run.
     - [ ] Outside the list above, literal copies remain in `BatchDatabases`, `DHGen_IO`,
-      `PostDHGsCalibration`, a `FOWTs` tuple in
+      a `FOWTs` tuple in
       `PostOpenFast`, and older one-off scripts (`DecompCustom`, `DecompFOWT`,
       `EventCorrect`, `EventRecreat`, `ExpFOWTEvents`, `HGCorrect`, `HGRecreate`,
       `IdentEvent`, `SpCrtFcsd`, `SpecCorrect`, `TemporalProcess`, `custom_plots`). To

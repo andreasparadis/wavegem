@@ -337,7 +337,9 @@ with `correct` = 0, 1, 2, …
 - **Inputs:** `PostDHGsValidation.jl`: `WAVEGEM.jl` (ρ, g, `fₛ`, `Tₑ`, `whichFOWT` and its
   depth, `T₀ₚ`, `Fᵢʳᵉᶠ`) and `WAVEGEM.case_setup` with the validation settings
   (`fcoff = false`, `fgamma = true`) for fcut, names and paths; its own case tables and
-  flags. `PostDHGsCalibration.jl`: its own globals.
+  flags. `PostDHGsCalibration.jl`: `WAVEGEM.jl` (FOWT 1 only; ρ, g, d, `Tₑ`, natural
+  periods, `Fᵢʳᵉᶠ`, `cases`, `stats_path`) and `WAVEGEM.case` per case (γ, fcut, names,
+  paths); its own case data (medians, thresholds, counts) and `conditioned`.
 
 ### `custom_plots.jl`
 - **Purpose:** Plots the energy-based pre-screening efficiency of the DHGs per FOWT from

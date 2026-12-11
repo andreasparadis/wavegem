@@ -26,28 +26,25 @@ include("func/fugees.jl");       include("func/directories.jl")
 include("func/wave_theory.jl");  include("func/jonswap.jl")
 include("func/stat_process.jl"); include("func/gausgress.jl")
 include("func/SQLiteQueries.jl")
+include("WAVEGEM.jl")              # Settings (docs/plan.md, step R1)
+import .WAVEGEM
 
 #############################################################################################
 # Globals
-const ρ, g, d::Float64 = 1025.0, 9.81, 100.0  # Sea water density [kg/m³], Accel. of gravity [m/s²], depth [m]
-const T₀ₛ, T₀ₚ::Float64 = 102.338, 26.253 # FOWT natural periods (surge, pitch)
-const Fᵢʳᵉᶠ::Float64 = 611.389 # Initial fairlead tension [kN]
-const Tₑ::Float64 = 2^5    # Return period
-const γ::Float64 = 3.3
+# Settings (FOWT, depth, ρ, g, Tₑ, natural periods, reference tension, calibration cases,
+# library paths) come from WAVEGEM.jl, and γ, fcut, case names and paths from
+# WAVEGEM.case(Hₛ, Tₚ). The case data below (medians, thresholds, counts) are FOWT 1's.
+WAVEGEM.whichFOWT == 1 || error("PostDHGsCalibration holds the data of FOWT 1: set WAVEGEM.whichFOWT = 1")
+const ρ, g, d = WAVEGEM.ρ, WAVEGEM.g, WAVEGEM.d   # ρ, g: globals read by wave_theory.jl (wave_qnts)
+const T₀ₛ, T₀ₚ = WAVEGEM.FOWT[1], WAVEGEM.FOWT[3] # FOWT natural periods (surge, pitch)
+const Fᵢʳᵉᶠ = WAVEGEM.Fᵢʳᵉᶠ[WAVEGEM.whichFOWT]    # Initial fairlead tension [kN]
+const Tₑ = WAVEGEM.Tₑ    # Return period
+const Wave = WAVEGEM.Wave   # read by wave_qnts
 
 # FLAGS
 conditioned = true  # Conditioned DHGs? (Has an energy lower constraint been applied?)
 
-mutable struct Wave 
-    f::Float64
-    T::Float64
-    ω::Float64
-    λ::Float64
-    κ::Float64
-    υᶜ::Float64
-end
-
-cases = ([5.0 8.0], [6.0 8.0], [6.0 10.0], [7.0 10.0], [8.0 10.0], [7.0 12.0], [8.0 12.0])  # Hs,Tp cases
+cases = WAVEGEM.cases   # Hs,Tp calibration cases
 actual = ([4.6285 7.992], [5.3375 7.93], [5.767 10.0575], [6.616 9.929], [7.438 9.966], [6.811 11.941], [7.732 11.787]) # "NLN" values of Hs,Tp cases
 # From long simulations
 F₉₉ₜₕ =  [1.021e3; 1.145e3; 9.481e2; 1.057e3; 1.170e3; 1.084e3; 1.226e3] # 99th case threshold of line tension
@@ -67,23 +64,20 @@ Cᶜʷᵉ = Nᶜʷᵉ./Nₚ⁹⁹ᵗʰ  # Declustering ratio (grouping of extrem
 
 # Paths
 libpath = joinpath(pwd(),"library")
-tot_path = joinpath(libpath,"SE","TotStatsV02","P1")
+tot_path = joinpath(WAVEGEM.stats_path,"P1")
 allclean_db_path = joinpath(tot_path,"CleanDsets.db")
 tot_stats_db = joinpath(tot_path,"DHGs_post.db")
-figpath = joinpath(libpath,"DHGs","1_OC4Semi","Processing","Conditioned")
-dstr = "d" * string(Int(d)) * "m"
+figpath = joinpath(libpath,"DHGs",WAVEGEM.FOWT_mdl,"Processing","Conditioned")
 
 if !conditioned
     tot_stats_db = joinpath(tot_path,"NCDHGs_post.db")
-    figpath = joinpath(libpath,"DHGs","1_OC4Semi","Processing","NonCondDHGs")
+    figpath = joinpath(libpath,"DHGs",WAVEGEM.FOWT_mdl,"Processing","NonCondDHGs")
 end
 
 GEE_dsets, _ = read_combined_clean_db(allclean_db_path)
 allA̅, allT̅, allT̅ᵣ, allT̅ₑ, allt̅ᶜ, allt̅ᶜᵣ,  allt̅ᶜₑ, allΩₙ, allϕₙ = [GEE_dsets[:,i] for i ∈ 1:9]
 
 Nc = length(cases)
-fᶜᵘᵗ = 1/Tₑ+1/2  # Cut-off frequency
-Tᶜᵘᵗ = 1/fᶜᵘᵗ    # Cut-off period
 
 # Read DHG summary tables
 db = SQLite.DB(tot_stats_db)
@@ -123,14 +117,16 @@ for i ∈ eachindex(cases)
 
     Hₛ, Tₚ = cases[i]
     Hₛᴿ, Tₚᴿ = actual[i]
-    local case_id = js_case(Hₛ, Tₚ, 3.3, true)
-    local case_label = "Hs$(Int(Hₛ))_Tp$(Int(Tₚ))"
+    cs = WAVEGEM.case(Hₛ, Tₚ)   # γ, fcut, case names and paths
+    local case_id, case_label = cs.case_id, cs.case_label
+    Tᶜᵘᵗ = 1/cs.fcut    # Cut-off period
+    γ = cs.γ
     run_lab = L"%$(round(Hₛᴿ, digits=2))~\mathrm{m},%$(round(Tₚᴿ, digits=2))~\mathrm{s}"
 
     append!(w, sqrt(Hₛᴿ)/(1 - (Tₚᴿ/T₀ₚ)^2))
     append!(eₛₛᴺᵂ, 2π/g * df_NewWave.H13_norm[i] ./ Tₚᴿ^2)
 
-    casedir = joinpath(libpath,"SE",case_id, dstr, "0","1_OC4Semi")
+    casedir = joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl)   # <case>/<dstr>/0/<FOWT>
     ofast_db_path = joinpath(casedir, "OFastResp_$(case_label).db")
     if !conditioned
         ofast_db_path = joinpath(casedir, "OFastResp_$(case_label)_NCDHGs.db")
@@ -164,7 +160,7 @@ for i ∈ eachindex(cases)
     end
     append!(Gₛ,sum(aⱼ.*κⱼ))
 
-    case_db_path = joinpath(libpath,"DHGs","1_OC4Semi","DHG_$(case_label).db")
+    case_db_path = joinpath(libpath,"DHGs",WAVEGEM.FOWT_mdl,"DHG_$(case_label).db")
 
     dhg_pars = read_dhg_pars(case_db_path)
 
