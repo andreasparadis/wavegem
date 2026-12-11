@@ -26,25 +26,25 @@ include("func/fugees.jl");       include("func/directories.jl")
 include("func/wave_theory.jl");  include("func/jonswap.jl")
 include("func/stat_process.jl"); include("func/gausgress.jl")
 include("func/SQLiteQueries.jl")
+include("WAVEGEM.jl")              # Settings (docs/plan.md, step R1)
+import .WAVEGEM
 
 #############################################################################################
 # Globals
-const whichFOWT::Int8 = 1   # 1: OC4 semi-sub, 2: Mikes, 3: NREL OC4 semi-sub, 4: IEA Semi-sub
-const depth::Int8 = 1    # depth [m]: 1 -> 100 m, 2 -> 200 m
-const ρ, g::Float64 = 1025.0, 9.81  # Sea water density [kg/m³], Accel. of gravity [m/s²]
-fₛ, Tₑ::Float64 = 2^3, 2^5           # Sampling frequency and return period 
+# Settings (FOWT and its depth, ρ, g, fₛ, Tₑ, natural periods, reference tension, library
+# paths) come from WAVEGEM.jl; fcut, case names and paths from case_setup with the
+# validation settings (fcut = 5/Tₚ). Only the choices and case data of this script are here.
+const VSETTINGS = merge(WAVEGEM.SETTINGS, (fcoff = false, fgamma = true))  # Validation cases
+const ρ, g = WAVEGEM.ρ, WAVEGEM.g   # globals read by wave_theory.jl (wave_qnts, NewWave)
+const fₛ, Tₑ = WAVEGEM.fₛ, WAVEGEM.Tₑ
+const whichFOWT = WAVEGEM.whichFOWT # 1: OC4 semi-sub, 2: Mikes, 3: NREL OC4 semi-sub, 4: IEA Semi-sub
+const d = WAVEGEM.d                 # depth [m]: follows the FOWT
+const depth = d == 100 ? 1 : 2      # depth group of the case tables: 1 -> 100 m, 2 -> 200 m
+const Wave = WAVEGEM.Wave           # read by wave_qnts
+const Fᵢʳᵉᶠ = WAVEGEM.Fᵢʳᵉᶠ
 
 # Flags
 conditioned = false     # Conditioned DHGs? (Has an energy lower constraint been applied?)
-
-mutable struct Wave 
-    f::Float64
-    T::Float64
-    ω::Float64
-    λ::Float64
-    κ::Float64
-    υᶜ::Float64
-end
 
 # Nominal JONSWAP Hs, Tp
 cases_d100m = ([5.0 8.0], [6.0 8.0], [6.0 10.0], [7.0 10.0], [8.0 10.0], [7.0 12.0], [8.0 12.0], [6.0 12.0], [10.0 14.0], [12.0 16.0])  
@@ -55,8 +55,7 @@ actual_d100m = ([4.629 8.0], [5.338 8.0], [5.767 10.0], [6.616 10.0], [7.438 10.
 actual_d200m = ([5.789 10.0], [5.872 12.0], [9.829 14.0], [11.782 16.0])
 actual = (actual_d100m, actual_d200m)
 
-FOWTs = ("1_OC4Semi","2_Mikes","3_OC4Semi_OG","4_IEA_UMaineSemi")
-T₀ₚ = (26.253, 26.944, 26.127, 28.323)
+T₀ₚ = WAVEGEM.FOWT[3]   # Pitch natural period [s] of the FOWT
 
 # From long simulations
 ## 99th case threshold of line tension from exponential fit of long simulations
@@ -65,18 +64,7 @@ case_F₉₉ₜₕ_Mikes = (NaN, NaN, NaN, NaN, NaN, NaN, NaN)
 case_F₉₉ₜₕ_OC4_OG = (1.431e3, 1.423e3, 2.252e3, 2.814e3)
 case_F₉₉ₜₕ_IEA15MW =  (2.755e3, 2.678e3, 2.897e3, 3.043e3)
 case_F₉₉ₜₕ = (case_F₉₉ₜₕ_OC4, case_F₉₉ₜₕ_Mikes, case_F₉₉ₜₕ_OC4_OG, case_F₉₉ₜₕ_IEA15MW)
-Fᵢʳᵉᶠ = (611.389, NaN, 1108.576, 2417.5748)
 F₉₉ₜₕ = case_F₉₉ₜₕ[whichFOWT]
-
-d = 0.0
-if depth == 1
-    d = 100.0
-elseif depth == 2
-    d = 200.0
-else
-    println("No cases at this depth.")
-end
-dstr = "d" * string(Int(d)) * "m"
 
 F̅ⁱ₉₉ₜₕ = collect(F₉₉ₜₕ./Fᵢʳᵉᶠ[whichFOWT].-1)   # Normalised 99th threshold of sea-state case
 
@@ -95,9 +83,9 @@ Cᶜʷᵉ = Nᶜʷᵉ./Nₚ⁹⁹ᵗʰ  # Declustering ratio (grouping of extrem
 
 # Paths
 libpath = joinpath(pwd(),"library")
-tot_path = joinpath(libpath,"SE","TotStats",FOWTs[whichFOWT])
+tot_path = joinpath(libpath,WAVEGEM.pdir,"TotStats",WAVEGEM.FOWT_mdl)
 tot_stats_db = joinpath(tot_path,"DHGs_post.db")
-proc_path = joinpath(libpath,"DHGs",FOWTs[whichFOWT],"Processing")
+proc_path = joinpath(libpath,"DHGs",WAVEGEM.FOWT_mdl,"Processing")
 
 Nc = length(cases[depth])
 
@@ -139,17 +127,16 @@ for i ∈ 8:Nc
     Hₛ, Tₚ = cases[depth][i]
     Hₛᴿ, Tₚᴿ = actual[depth][i]
 
-    fᶜᵘᵗ = 5/Tₚ
+    cs = WAVEGEM.case_setup(Hₛ, Tₚ, VSETTINGS)   # fcut, case names and paths of the nominal case
+    fᶜᵘᵗ = cs.fcut   # 5/Tₚ
     Tᶜᵘᵗ = 1/fᶜᵘᵗ    # Cut-off period
-    γ = DNV_gamma(Hₛᴿ,Tₚᴿ)
+    γ = DNV_gamma(Hₛᴿ,Tₚᴿ)   # DNV γ of the 20-run medians (not cs.γ, from the nominal Hₛ, Tₚ)
     JP = (Hₛᴿ, Tₚᴿ, γ, 1/fᶜᵘᵗ, Tₑ, d, g) # JONSWAP parameters
 
-    local case_id = js_case(Hₛ, Tₚ, γ, true)
-    local case_label = "Hs$(Int(Hₛ))_Tp$(Int(Tₚ))"
+    local case_id, case_label = cs.case_id, cs.case_label
     run_lab = L"%$(round(Hₛᴿ, digits=2))~\mathrm{m},%$(round(Tₚᴿ, digits=2))~\mathrm{s}"
 
-    casedir = joinpath(libpath,"SE",case_id, dstr)
-    ofast_db_path = joinpath(casedir,"0", FOWTs[whichFOWT], "OFastResp_$(case_label).db")
+    ofast_db_path = joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl, "OFastResp_$(case_label).db")
 
     db = SQLite.DB(ofast_db_path)
     query = "SELECT Fi_nrm, Hmax_nrm, H13_nrm, ess_nrm, E_nrm, Smax_nrm, Smax_NW FROM dhg_lin_resp ORDER BY dhg_id"
@@ -179,9 +166,9 @@ for i ∈ 8:Nc
     end
     append!(Gₛ,sum(aⱼ.*κⱼ))
 
-    case_db_path = joinpath(libpath,"DHGs",FOWTs[whichFOWT],"DHG_CC_$(case_label).db")
+    case_db_path = joinpath(libpath,"DHGs",WAVEGEM.FOWT_mdl,"DHG_CC_$(case_label).db")
     if whichFOWT == 1 && i < 8
-        case_db_path = joinpath(libpath,"DHGs",FOWTs[whichFOWT],"DHG_$(case_label).db")
+        case_db_path = joinpath(libpath,"DHGs",WAVEGEM.FOWT_mdl,"DHG_$(case_label).db")
     end
 
     println(case_db_path)
@@ -194,7 +181,7 @@ for i ∈ 8:Nc
     ϕₙ = vcat(ϕₙ, dhg_pars.phin)
     Δt̅ᶜᵣ = vcat(Δt̅ᶜᵣ, dhg_pars.Dtcr)
 
-    t̅ᶜ = vcat(t̅ᶜ, dhg_pars.tcr .* T₀ₚ[whichFOWT] ./ Tₚᴿ) # (not exactly right, Tp should be that from the runs)
+    t̅ᶜ = vcat(t̅ᶜ, dhg_pars.tcr .* T₀ₚ ./ Tₚᴿ) # (not exactly right, Tp should be that from the runs)
     
     N[i] = dhg_pars.N 
     M[i] = dhg_pars.M 

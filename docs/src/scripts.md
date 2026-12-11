@@ -334,6 +334,10 @@ with `correct` = 0, 1, 2, …
   covers FOWT 1 on the seven calibration cases and reads `TotStatsV02/P1`;
   `PostDHGsValidation.jl` (formerly `PostDHGsSimple.jl`) covers several FOWTs and depths and
   reads `TotStats/<FOWT>`.
+- **Inputs:** `PostDHGsValidation.jl`: `WAVEGEM.jl` (ρ, g, `fₛ`, `Tₑ`, `whichFOWT` and its
+  depth, `T₀ₚ`, `Fᵢʳᵉᶠ`) and `WAVEGEM.case_setup` with the validation settings
+  (`fcoff = false`, `fgamma = true`) for fcut, names and paths; its own case tables and
+  flags. `PostDHGsCalibration.jl`: its own globals.
 
 ### `custom_plots.jl`
 - **Purpose:** Plots the energy-based pre-screening efficiency of the DHGs per FOWT from

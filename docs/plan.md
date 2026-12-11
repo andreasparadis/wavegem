@@ -293,8 +293,15 @@ all). Open: FOWT 2 (same d100m
       for the 10 d100m cases (FOWT 1) and the 4 d200m cases (FOWTs 3, 4): case names and paths
       equal the old values; fcut differs by 1 ulp for Tₚ = 12, 14 s (`5*(1/Tₚ)` in
       `time_lims` against `5/Tₚ`), with the same spectrum length `Nₛⱼ`. Not run.
+    - [x] `PostDHGsValidation` *(2026-12-11)*: as `PostOFastValidation`: settings from
+      `WAVEGEM.jl` (ρ, g, `fₛ`, `Tₑ`, FOWT and its depth, `T₀ₚ`, `Fᵢʳᵉᶠ`, `Wave`, FOWT name,
+      `pdir`), fcut, case names and the `OFastResp` path from `case_setup` with
+      `VSETTINGS`; γ stays DNV of the 20-run medians; `depth` follows the FOWT. Keeps its
+      case tables, counts and flags. Checked for the 10 d100m cases (FOWT 1) and the 4 d200m
+      cases (FOWTs 3, 4): names, paths and `T₀ₚ` equal the old values, fcut to 1 ulp. Not
+      run.
     - [ ] Outside the list above, literal copies remain in `BatchDatabases`, `DHGen_IO`,
-      `PostDHGsCalibration`, `PostDHGsValidation`, a `FOWTs` tuple in
+      `PostDHGsCalibration`, a `FOWTs` tuple in
       `PostOpenFast`, and older one-off scripts (`DecompCustom`, `DecompFOWT`,
       `EventCorrect`, `EventRecreat`, `ExpFOWTEvents`, `HGCorrect`, `HGRecreate`,
       `IdentEvent`, `SpCrtFcsd`, `SpecCorrect`, `TemporalProcess`, `custom_plots`). To
