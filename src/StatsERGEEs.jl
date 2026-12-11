@@ -31,17 +31,21 @@ include("func/peak_detect.jl");  include("func/runge_kutta.jl")
 include("func/fugees.jl");       include("func/directories.jl")
 include("func/wave_theory.jl");  include("func/jonswap.jl")
 include("func/stat_process.jl"); include("func/SQLiteQueries.jl")
+include("func/cet.jl")
+include("WAVEGEM.jl")              # Settings (docs/plan.md, step R1)
+import .WAVEGEM
 
 #############################################################################################
 # INPUT
-const ρ, g, d::Float64 = 1025.0, 9.81, 100.0  # density [kg/m³], gravity [m/s²], depth [m]
-const T₀ₛ, T₀ₚ, T₀ₕ::Float64 = 102.338, 26.253, 17.354 # FOWT eigenfrequencies (surge, pitch, heave)
+# Settings (FOWT, its natural periods, library paths, CET, reference tension) come from
+# WAVEGEM.jl, and what depends on the case (case names, paths) from WAVEGEM.case(Hₛ, Tₚ).
+# Only the choices of this script are here.
+const T₀ₛ, T₀ₕ, T₀ₚ = WAVEGEM.FOWT   # FOWT natural periods [s] (surge, heave, pitch)
 
 # TO RUN ISOLATED CASE OF Hₛ,Tₚ, RESTART THE LANGUAGE SERVER (Alt+J > Alt+R), i.e. CLEAN MAIN SCOPE
 Hₛⱼ, Tₚⱼ::Float64 = 8.0, 12.0    # Significant wave height [m], Peak wave period [m]
-Tₑ, Tcut::Float64 = 32.0, 1.88  # Return and cut-off period [s] (lower and upper bounds of freq)
 Nbins::Int = 2^9
-fcut = 1/Tcut   # Cut-off frequency
+cs = WAVEGEM.case(Hₛⱼ, Tₚⱼ)
 
 # FLAGS
 fgee::Int = 1    # flag for GEEs - fgee=1 : 1st pass only, =2 : 2nd pass only, =12 : all GEEs
@@ -49,15 +53,14 @@ wtot = true      # Write total stats - Use to store the summarised datasets from
 fplot = true    # Save plots
 
 # PATHS
-case_id = js_case(Hₛⱼ, Tₚⱼ, 3.3, true)
-case_label = "Hs$(Int(Hₛⱼ))_Tp$(Int(Tₚⱼ))"
-case_str = "MaxFair"
+case_id, case_label = cs.case_id, cs.case_label
+case_str = cet_info(WAVEGEM.CET).label
+case_str == "MaxFair" || error("StatsERGEEs normalises by the initial fairlead tension: set WAVEGEM.CET = 1 (MaxFair)")
 
-libpath = joinpath(pwd(),"library","SE")
-CasePath = joinpath(libpath, case_id,"0")
+CasePath = joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl)   # <case>/<dstr>/0/<FOWT>
 VersionPath = joinpath(CasePath,"V02")
 stats_path = joinpath(VersionPath,"P$(fgee)")
-tot_path = joinpath(libpath,"TotStatsV02","P$(fgee)")
+tot_path = joinpath(WAVEGEM.stats_path,"P$(fgee)")
 
 ofast_db_path = joinpath(CasePath,"OFastResp_$(case_label).db")  # OFastResp db path
 clean_db_path = joinpath(stats_path,"CleanDsets_$(case_label).db") # CleanDsets db path
@@ -79,7 +82,7 @@ end
 
 fitted_dist, ξ_fit, σ_fit, μ_fit, Pfit, Φfit, Qfit, Φemp, Qemp, GEV_CCDF, hplt, QQplt, CCDFplt, xrange, metrics = GEV_fit(SampVar)
 ### Reference variable for normalisation (initial or rrms)
-RefVar = 611.389 # Initial fairlead tension [kN]
+RefVar = WAVEGEM.Fᵢʳᵉᶠ[WAVEGEM.whichFOWT] # Initial fairlead tension [kN]
 F̅₁ₚ = quantile(fitted_dist, 0.99); F₁ₚ = (F̅₁ₚ+1)*RefVar  # Threshold for the top 1%
 GEV_pars = ("Fi_moor", ξ_fit, σ_fit, μ_fit, F̅₁ₚ, metrics["NMSE"], metrics["AIC"], metrics["BIC"], metrics["KS_Stat"])
 

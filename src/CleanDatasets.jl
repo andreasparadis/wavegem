@@ -26,30 +26,36 @@ include("func/peak_detect.jl");  include("func/runge_kutta.jl")
 include("func/fugees.jl");       include("func/directories.jl")
 include("func/wave_theory.jl");  include("func/jonswap.jl")
 include("func/stat_process.jl"); include("func/SQLiteQueries.jl")
+include("func/cet.jl")
+include("WAVEGEM.jl")              # Settings (docs/plan.md, step R1)
+import .WAVEGEM
 
 #############################################################################################
 # INPUT
-const ρ, g, d::Float64 = 1025.0, 9.81, 100.0  # density [kg/m³], gravity [m/s²], depth [m]
-const T₀ₛ, T₀ₚ, T₀ₕ::Float64 = 102.338, 26.253, 17.354 # FOWT eigenfrequencies (surge, pitch, heave)
-const Tₑ, Tcut::Float64 = 32.0, 32/17  # Return and cut-off period [s] (lower and upper bounds of freq)
+# Settings (FOWT, depth, library paths, ρ, g, CET, reference tension, calibration cases) come
+# from WAVEGEM.jl, and what depends on the case (fcut, case names, paths) from
+# WAVEGEM.case(Hₛ, Tₚ). Only the choices of this script are here.
+const ρ, g, d = WAVEGEM.ρ, WAVEGEM.g, WAVEGEM.d   # ρ, g: globals read by wave_energy
 
 Hₛⱼ, Tₚⱼ::Float64 = 8.0, 12.0    # Significant wave height [m], Peak wave period [m]
 fgee::Int = 1    # flag for GEEs - fgee=1 : 1st pass only, =2 : 2nd pass only, =12 : all GEEs
 wtot = true    # Write total stats - Use to store the summarised datasets from multiple cases
 
-fcut = 1/Tcut   # Cut-off frequency
+cs = WAVEGEM.case(Hₛⱼ, Tₚⱼ)
+fcut = cs.fcut      # Cut-off frequency
+Tcut = 1/fcut       # Cut-off period [s]
 
 # PATHS
 ## Labels
-case_id = js_case(Hₛⱼ, Tₚⱼ, 3.3, true)
-case_label = "Hs$(Int(Hₛⱼ))_Tp$(Int(Tₚⱼ))"
-case_str = "MaxFair"
-## Database paths 
-libpath = joinpath(pwd(),"library","SE")
-CasePath = joinpath(libpath, case_id,"0")
+case_id, case_label = cs.case_id, cs.case_label
+case_str = cet_info(WAVEGEM.CET).label
+case_str == "MaxFair" || error("CleanDatasets normalises by the initial fairlead tension: set WAVEGEM.CET = 1 (MaxFair)")
+## Database paths
+FOWTsumm(c) = joinpath(c.summ_dir, WAVEGEM.FOWT_mdl)   # <case>/<dstr>/0/<FOWT>
+CasePath = FOWTsumm(cs)
 VersionPath = joinpath(CasePath,"V02")
 stats_path = joinpath(VersionPath,"P$(fgee)")
-tot_path = joinpath(libpath,"TotStatsV02","P$(fgee)")
+tot_path = joinpath(WAVEGEM.stats_path,"P$(fgee)")
 ### Input databases
 reevent_db_path = joinpath(VersionPath,"ReEvent_$(case_label).db")    # ReEvent db path
 ofast_db_path = joinpath(CasePath,"OFastResp_$(case_label).db")  # OFastResp db path
@@ -90,7 +96,7 @@ E̅,_ = wave_energy(median(Hₛᴿ), median(Tₚᴿ),d)
 F̅ₘ = FairTen ./ (E̅/1e3) 
 RMSvals = read_fairten2_rms(ofast_db_path)  # RMS values of case runs
 ### Reference variable for normalisation (initial or rrms)
-RefVar = 611.389 # Initial fairlead tension [kN]
+RefVar = WAVEGEM.Fᵢʳᵉᶠ[WAVEGEM.whichFOWT] # Initial fairlead tension [kN]
 # RefVar = mean(RMSvals)    # Median of RMS values
 F̅ₘₒₒᵣ = FairTen./RefVar .-1 # Normalised Fmoor
 
@@ -168,19 +174,13 @@ add_fmoor_clean(clean_db_path, fair_data)
 #############################################################################################
 # JOINT DATABASE IF CLEAN CASE DATABASES EXIST
 if wtot
-    cases = [5.0 8.0; 6.0 8.0; 6.0 10.0; 7.0 10.0; 8.0 10.0; 7.0 12.0; 8.0 12.0]
-    Nc = size(cases)[1]
-
     init_allclean_db(allclean_db_path)
 
-    for i ∈ 1:Nc
-        Hₛ = cases[i,1]
-        Tₚ = cases[i,2]
-        local case_id = js_case(Hₛ, Tₚ, 3.3, true)
-        local case_label = "Hs$(Int(Hₛ))_Tp$(Int(Tₚ))"
-        loc_path = joinpath(libpath, case_id,"0","V02","P$(fgee)")
-        
-        local clean_db_path = joinpath(loc_path,"CleanDsets_$(case_label).db") # CleanDsets db path
+    for c ∈ WAVEGEM.cases
+        local csᵢ = WAVEGEM.case(c[1], c[2])
+        loc_path = joinpath(FOWTsumm(csᵢ),"V02","P$(fgee)")
+
+        local clean_db_path = joinpath(loc_path,"CleanDsets_$(csᵢ.case_label).db") # CleanDsets db path
         combine_clean_dbs(clean_db_path,allclean_db_path)
     end
 
@@ -290,20 +290,13 @@ end
 ScatterPlots =:nothing
 
 ##############################################################################
-cases = [5.0 8.0; 6.0 8.0; 6.0 10.0; 7.0 10.0; 8.0 10.0; 7.0 12.0; 8.0 12.0]
 # clear_case_databases(libpath, fgee, cases)
-Nc = size(cases)[1]
 tcr = Array{Float64}(undef,0)
 Dtcr_pre = Array{Float64}(undef,0)
 
-for i ∈ 1:Nc
-    Hₛ = cases[i,1]
-    Tₚ = cases[i,2]
-    local case_id = js_case(Hₛ, Tₚ, 3.3, true)
-    local case_label = "Hs$(Int(Hₛ))_Tp$(Int(Tₚ))"
-    CasePath = joinpath(libpath, case_id,"0")
-    VersionPath = joinpath(CasePath,"V02")
-    reevent_db_path = joinpath(VersionPath,"ReEvent_$(case_label).db")
+for c ∈ WAVEGEM.cases
+    local csᵢ = WAVEGEM.case(c[1], c[2])
+    local reevent_db_path = joinpath(FOWTsumm(csᵢ),"V02","ReEvent_$(csᵢ.case_label).db")
 
     tcr_case = read_tcr_dom(reevent_db_path)
     tcr = vcat(tcr,tcr_case)

@@ -264,9 +264,20 @@ all). Open: FOWT 2 (same d100m
       (`OC4Semi`) is `WAVEGEM.FOWT_mdl` without its number. Checked: for the 7 cases fcut,
       case names, depth folder, the `ReEvent_<case>.db` path, the 20 runs' paths, the
       natural periods, `g`, `fₛ` and the CET equal the old values. Not run on data.
-    - [ ] The batch scripts that still define their own copies: `CleanDatasets` and
-      `StatsERGEEs` (611.389 hard-coded as `RefVar`), `PostOFastCalibration` (γ, fcut,
-      `FOWTs`, `Fᵢʳᵉᶠ`). Each to be checked for unchanged outputs.
+    - [x] `CleanDatasets`, `StatsERGEEs` *(2026-12-11)*: read `WAVEGEM.jl` and call
+      `WAVEGEM.case` for the selected case and in the loops over `WAVEGEM.cases`; `RefVar` is
+      `WAVEGEM.Fᵢʳᵉᶠ[whichFOWT]`; both stop unless `WAVEGEM.CET` is MaxFair (they normalise
+      by the initial tension). Two corrections on the way: the case paths were
+      `<case>/0/V02/`, a layout older than the depth and FOWT folders, and are now
+      `<case>/<d>/0/<FOWT>/V02/` (where `BatchReEvent` writes, and where the archived
+      outputs were); `T₀ₛ` was 102.338 (typo, unused). Their own `Tₑ`/`Tcut` (`StatsERGEEs`
+      had `Tcut = 1.88`, unused) are gone; `CleanDatasets`' `Tcut` is `1/fcut` (32/17, as
+      before). Checked: ρ, g, d, `T₀ₚ`, `RefVar`, case names, `Tcut`, the `TotStatsV02`
+      path and the case list equal the old values. Not run on data (no ReEvent databases
+      until step H). Open: `RefVar` = Fᵢʳᵉᶠ here, while `BatchPostOFast` normalises the
+      peaks by the rms (`resp_reference`); to be reconciled when these scripts are reworked.
+    - [ ] `PostOFastCalibration` (γ, fcut, `FOWTs`, `Fᵢʳᵉᶠ`), to be checked for unchanged
+      outputs.
   - [x] **R2. `case_setup(Hₛ, Tₚ; FOWT, …)`** *(done 2026-12-11 as `case_setup(Hₛ, Tₚ, S;
     run_id)` in `func/case_setup.jl`, called through `WAVEGEM.case`; tests in
     `test_wave_theory.jl`)* (e.g. in `func/directories.jl`): one function

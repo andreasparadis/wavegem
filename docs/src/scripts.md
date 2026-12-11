@@ -253,8 +253,10 @@ with `correct` = 0, 1, 2, …
 - **Purpose:** For one case, removes outliers (IQR) from the GEE, CWE and Δt data sets of the
   ReEvent database, normalises the fairlead tension by its RMS reference and stores the clean
   sets. With `wtot` it combines the seven cases.
-- **Inputs:** Globals `Hₛⱼ`, `Tₚⱼ`, `fgee` (1: first pass, 2: second pass, 12: both), `wtot`;
-  `V02/ReEvent_<case>.db`, `OFastResp_<case>.db`.
+- **Inputs:** `WAVEGEM.jl` (ρ, g, d, `CET`, which must be MaxFair, `Fᵢʳᵉᶠ` as `RefVar`,
+  `cases`, `stats_path`) and `WAVEGEM.case`; its own `Hₛⱼ`, `Tₚⱼ`, `fgee` (1: first pass,
+  2: second pass, 12: both), `wtot`. Reads `<case>/<d>/0/<FOWT>/V02/ReEvent_<case>.db` and
+  `<case>/<d>/0/<FOWT>/OFastResp_<case>.db`.
 - **Outputs:** `V02/P<fgee>/CleanDsets_<case>.db` and `TotStatsV02/P<fgee>/CleanDsets.db`
   (`samples`, `GEE_clean`, `CWE_clean`, `Dt_clean`, `Fmoor_clean`); figures.
 
@@ -263,7 +265,9 @@ with `correct` = 0, 1, 2, …
   tension (and its 99th-percentile threshold), A̅ and max A̅; Student-t for the centre-time
   variables; other families for the remaining GEE and CWE variables. Also correlations and
   conditional envelope models.
-- **Inputs:** Globals `Hₛⱼ`, `Tₚⱼ`, `fgee`, `wtot`, `fplot`; the `CleanDsets` databases.
+- **Inputs:** `WAVEGEM.jl` (FOWT natural periods, `CET`, which must be MaxFair, `Fᵢʳᵉᶠ` as
+  `RefVar`, `stats_path`) and `WAVEGEM.case`; its own `Hₛⱼ`, `Tₚⱼ`, `Nbins`, `fgee`, `wtot`,
+  `fplot`; the `CleanDsets` databases (in `<case>/<d>/0/<FOWT>/V02/P<fgee>/`).
 - **Outputs:** `ERGEEsStats_<case>.db` or `TotStatsV02/P<fgee>/ERGEEsStats.db`
   (`distributions`, `GEV_Distros`, `TDist`, `Fmoor_quants`); figures.
 - **Notes:** Formerly `StatsERGEEs_V02.jl`. `DHGen_IO.jl` holds a hard-coded transcription of
