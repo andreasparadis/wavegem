@@ -37,9 +37,10 @@ calibration cases, and the **validation chain** (`PostOFastValidation` → `TotS
 4. OpenFAST, outside Julia, driven by `Full.Elev`: `ofpipe full <case> --wt <n> --runs …`
    (`~/OpenFAST_Simulations/ofpipe`; `--gamma 3.3` for the calibration cases), which writes
    `postOFAST/<FOWT>/outD_`.
-5. `BatchPostOFast.jl` (`OFastResp_<case>.db`: `inp_sea_state`, `resp_extremes`, …).
-   `PostOpenFast.jl` (per run, text files: `RespStats`, `MaxFair_tinsts_1ptile`) is still
-   needed, because `BatchReEvent` and `BatchDatabases` read its outputs.
+5. `BatchPostOFast.jl` (`OFastResp_<case>.db`: `inp_sea_state`, `resp_stats`,
+   `resp_extremes`, …). `PostOpenFast.jl` (per run, text files: `RespStats`,
+   `MaxFair_tinsts_1ptile`) is still needed, because `BatchReEvent` reads its
+   `MaxFair_tinsts_1ptile`.
 6. `Events.jl` (`CWEs_<case>.db`).
 7. `BatchERGEEs.jl`, which calls `ERGEEs.ergees_event` for each stored CWE of
    `CWEs_<case>.db`: the Gaussian regression of the event envelope into Gaussian elementary
@@ -47,9 +48,8 @@ calibration cases, and the **validation chain** (`PostOFastValidation` → `TotS
 8. `BatchReEvent.jl`: takes the regression parameters and builds the reconstruction
    hyper-groups (ReFoGWs) of each event, with their reconstruction errors
    (`ReEvent_<case>.db`, `.Elev` files for OpenFAST).
-9. `BatchDatabases.jl`: one-off migration that fills the remaining `OFastResp` tables.
-10. `CleanDatasets.jl` (`CleanDsets_<case>.db`, `TotStatsV02/P<fgee>/CleanDsets.db`).
-11. `StatsERGEEs.jl` (`ERGEEsStats.db`).
+9. `CleanDatasets.jl` (`CleanDsets_<case>.db`, `TotStatsV02/P<fgee>/CleanDsets.db`).
+10. `StatsERGEEs.jl` (`ERGEEsStats.db`).
 12. `HyperGroup.jl`: joint probability distributions and the surrogate models of the DHG
     parameters. Their coefficients are currently transcribed by hand into `DHGen_IO.jl`.
 13. `DHGenerator.jl` (with `DHGen_IO.jl`, `DHGFunctions.jl`) (`HG_<n>.Elev`, `DHG_<case>.db`).
@@ -147,6 +147,7 @@ with `correct` = 0, 1, 2, …
   `<run>/0/postOFAST/<FOWT>/{outD_, dataHdr}` (written by `ofpipe full`) and the run's `nln`
   and `lin` from `<case>/<d>/0/Decomp_<case>.db`.
 - **Outputs:** `library/SE/<case>/<d>/0/<FOWT>/OFastResp_<case>.db` (`inp_sea_state`,
+  `resp_stats` (statistics of every OpenFAST channel per run, `resp_channel_stats`),
   `thres_peaks_dist` (Empirical and Weibull), `resp_extremes`, `ext_resp_stats` with the
   threshold source and value used and `Np_diff`, the peaks between the two 99th
   percentiles); case figures (GR, `.svg` only, not displayed).
@@ -167,8 +168,9 @@ with `correct` = 0, 1, 2, …
 - **Outputs:** In `postOFAST/`: `RespStats`, `MaxFair/StatMetrics`, `<case_str>_tinsts[_<n>ptile]`;
   appends to `<case>/<d>/0/<FOWT>/FpeakExpDist`; plots.
 - **Notes:** Text-file route, kept because the main route still reads its outputs:
-  `BatchReEvent`, `TemporalProcess` (`MaxFair_tinsts_1ptile`) and
-  `BatchDatabases` (`RespStats`, `FpeakExpDist`), see [Known issues](issues.md).
+  `BatchReEvent` and `TemporalProcess` (`MaxFair_tinsts_1ptile`), see
+  [Known issues](issues.md). Its `RespStats` come from `resp_channel_stats`
+  (`func/openfast.jl`), as `BatchPostOFast`'s `resp_stats`.
 
 ## Event reconstruction (ERGEEs, ReFoGWs, hyper-groups)
 
@@ -346,11 +348,6 @@ with `correct` = 0, 1, 2, …
   hard-coded counts.
 
 ## Database utilities
-
-### `BatchDatabases.jl`
-- **Purpose:** One-off migration of text results into each case's `OFastResp_<case>.db`
-  (`proc_stats`, `resp_stats`, `peak_exp_dist`), from `RespStats`, `FpeakExpDist` and the
-  ReEvent database.
 
 ## Experimental data
 

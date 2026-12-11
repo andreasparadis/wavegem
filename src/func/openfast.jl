@@ -264,3 +264,24 @@ function extreme_event_process(HG_fcount, res_path, fname_prefix, fname_suffix, 
 
     return max_heights, tensions, spec_nln, spec_lin, break_crit, enrg_2nd
 end
+"""
+    resp_channel_stats(cont)
+
+Statistics of every response channel of an OpenFAST output `cont` (column 1 time, then one
+column per channel, as `outD_` with its `dataHdr`), over the whole record: one row per
+channel, with the mean, standard deviation, median, rms, skewness, excess kurtosis and maximum,
+rounded to 3 decimals. These are the rows of `resp_stats` in `OFastResp_<case>.db`
+(`add_respstats`), and of `PostOpenFast.jl`'s `RespStats` file.
+
+StatsBase's `kurtosis` is the excess kurtosis (0 for a Gaussian record). Before 2026-12-11
+`PostOpenFast.jl` subtracted 3 again: `RespStats` files and `resp_stats` rows written before
+then hold excess kurtosis − 3.
+"""
+function resp_channel_stats(cont)
+    S = zeros(Float64, size(cont, 2) - 1, 7)
+    for i ∈ 2:size(cont, 2)
+        x = cont[:, i]
+        S[i-1, :] = [mean(x), std(x), median(x), rms(x), skewness(x), kurtosis(x), maximum(x)]
+    end
+    return round.(S .* 1e3) ./ 1e3
+end

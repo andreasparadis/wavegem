@@ -31,8 +31,8 @@ distributions and surrogate models; coefficients currently hard-coded in `DHGen_
 these. DHG post-processing has a **calibration chain** (`PostOFastCalibration` →
 `PostDHGsCalibration`, FOWT 1 on the calibration cases) and a **validation chain**
 (`PostOFastValidation` → `PostDHGsValidation`, other FOWTs, depths and sea states).
-`PostOpenFast` (V01, per run) is still needed: `BatchReEvent` and `BatchDatabases` read its
-text outputs. Stages are being turned into functions that the batch scripts call (plan,
+`PostOpenFast` (V01, per run) is still needed: `BatchReEvent` reads its text output
+`MaxFair_tinsts_1ptile`. Stages are being turned into functions that the batch scripts call (plan,
 phase 5; `ERGEEs` is done): pass data and settings as arguments, not globals.
 Each stage has one script; the old V01 versions are in `sandbox/retired_src/`. Data folders
 keep their versioned names (`ERGEEs_V02/`, `V02/`, `TotStatsV02/`) until phase 4 of the plan,

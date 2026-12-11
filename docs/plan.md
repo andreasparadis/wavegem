@@ -158,8 +158,8 @@ all). Open: FOWT 2 (same d100m
     in `test_database.jl`, 80 pass, schema snapshot regenerated)*:
     - One CET registry, `func/cet.jl` (`CETS`, `cet_info`, `cet_response`):
       1 = MaxFair (fairlead tension), 2 = MaxPitch, 3 = MaxHeave. No CoM or wave CET.
-      Used by `BatchPostOFast`, `Events`, `BatchERGEEs`, `BatchReEvent`; `BatchDatabases`
-      and `PostOpenFast` (legacy) are left, see `issues.md`.
+      Used by `BatchPostOFast`, `Events`, `BatchERGEEs`, `BatchReEvent`; `PostOpenFast`
+      (legacy) is left, see `issues.md` (`BatchDatabases` retired 2026-12-11).
     - Threshold sources: Empirical and Weibull in `thres_peaks_dist`, as now. Weibull is the
       default for every CET, changeable per CET in the registry. GPD postponed to the
       tail-distribution study (next to the GEVs): a GPD is only useful above a high threshold,
@@ -309,7 +309,15 @@ all). Open: FOWT 2 (same d100m
       summary folder and its `<FOWT>` sub-folder (`FpeakExpDist`, `F99th_comp`) come from
       `SingleRun.cs.summ_dir` and `WAVEGEM.FOWT_mdl`. Checked: equal to the old paths for
       the SingleRun selection and every run of the 7 cases.
-    - [ ] `BatchDatabases`: deferred (decided 2026-12-11), to come back to later.
+    - [x] `BatchDatabases` retired *(2026-12-11, to `sandbox/retired_src/`)*: it moved text
+      outputs into databases. The one part kept, `resp_stats` (statistics of every OpenFAST
+      channel per run), is now computed and stored by `BatchPostOFast` from `outD_`
+      (`resp_channel_stats` in `func/openfast.jl`, also used by `PostOpenFast` for its
+      `RespStats` file). `proc_stats` and `peak_exp_dist` are no longer filled (no reader).
+      Checked: on LAE run 1 and LEH run 7 (archived `outD_`) the stored rows equal the
+      archived `RespStats` exactly, names included; suite 260 pass, 7 broken. Then the
+      kurtosis column was fixed (excess kurtosis; it was excess − 3, `issues.md`), so it now
+      differs from the archived files by +3.
     - `DHGen_IO` stays as it is (decided 2026-12-11): it belongs with `DHGenerator` and
       `DHGFunctions`, a self-contained group that does not read `WAVEGEM.jl`.
     - [ ] Older one-off scripts with literal copies (`DecompCustom`, `DecompFOWT`,
@@ -409,13 +417,13 @@ Then, in order:
    depends on `src/PostOpenFast.jl` text outputs").
    - `BatchReEvent`: take the events from `CWEs_<case>.db` (`time_histories`), as
      `BatchERGEEs` now does, instead of `postOFAST/MaxFair_tinsts_1ptile` (covered by item 1).
-   - `resp_stats` (read by `CleanDatasets` through `read_fairten2_rms`) and `peak_exp_dist`:
-     have `BatchPostOFast` compute and store them, instead of `BatchDatabases` copying them from
-     `RespStats` and `V01/FpeakExpDist`.
+   - [x] `resp_stats` (read by `CleanDatasets` through `read_fairten2_rms`): `BatchPostOFast`
+     computes and stores it *(2026-12-11, step R1)*. `peak_exp_dist` dropped (no reader).
    - Check against the baseline: the event list and all later outputs should be unchanged. If
      the two sources pick different events, find out why before switching.
-   - Afterwards `PostOpenFast.jl` and `BatchDatabases.jl` are no longer needed by the route:
-     update `decisions.md` and `docs/src/scripts.md`, and decide whether to retire them.
+   - Afterwards `PostOpenFast.jl` is no longer needed by the route: update `decisions.md`
+     and `docs/src/scripts.md`, and decide whether to retire it (`BatchDatabases.jl` was
+     retired on 2026-12-11).
 4. **Reruns duplicate data**: `combine_clean_dbs` (`CleanDatasets`), `add_gev_quantiles`
    (`StatsERGEEs`): clear the tables, or delete and recreate the combined databases, at the
    start of a run.

@@ -212,9 +212,10 @@ end
     init_ofastresp_db(db_path)
 
 Create the tables of an OpenFAST-response database, `OFastResp_Hs<H>_Tp<T>[_<set>].db`, one
-per case, FOWT and input set (`_ReFoGWs`, `_NCDHGs`, …). Written by `BatchPostOFast.jl`,
-`BatchDatabases.jl` and `PostOFastCalibration.jl`; read by `Events.jl`, `StatsERGEEs.jl`
-and `CleanDatasets.jl`.
+per case, FOWT and input set (`_ReFoGWs`, `_NCDHGs`, …). Written by `BatchPostOFast.jl`
+and `PostOFastCalibration.jl`; read by `Events.jl`, `StatsERGEEs.jl` and `CleanDatasets.jl`.
+`proc_stats` and `peak_exp_dist` were filled by the retired `BatchDatabases.jl` and are no
+longer written.
 - `inp_sea_state`: sea-state features per elevation source (nominal JONSWAP and the
   OpenFAST elevations): Hₛ, Hₘ₀, H₁₃, Tₚ, γ, steepness, energy, Qp, ν. Holds the reference
   sea state used for normalisation (see `read_sea_state`);

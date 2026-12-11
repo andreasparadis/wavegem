@@ -245,18 +245,7 @@ open(f_tinst, "w")
 writedlm(f_tinst, [tᶠ Aᶠ], '\t')
 
 # Statistical metrics for all responses
-RespStats = zeros(Float64,NoRows-1,7)   # Matrix summary of response statistics
-for i ∈ 2:NoRows
-    RVar = cont[:,i]
-    RespStats[i-1,1] = mean(RVar)
-    RespStats[i-1,2] = std(RVar)
-    RespStats[i-1,3] = median(RVar)
-    RespStats[i-1,4] = rms(RVar)
-    RespStats[i-1,5] = skewness(RVar)
-    RespStats[i-1,6] = kurtosis(RVar)-3
-    RespStats[i-1,7] = maximum(RVar)
-end
-RespStats = round.(RespStats.*1e3)./1e3
+RespStats = resp_channel_stats(cont)   # Matrix summary of response statistics (func/openfast.jl)
 fstats = joinpath(postOFpath,"RespStats")
 Chead = ["μ" "σ" "med()" "rms()" "skew()" "kurt()" "max()"]
 Rhead = ["Response"; heads[2:NoRows]]

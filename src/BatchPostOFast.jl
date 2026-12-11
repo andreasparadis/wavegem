@@ -106,6 +106,13 @@ for i ∈ 1:Nc
         isfile(OFASTout) || error("Run $(run_id): no OpenFAST output $(OFASTout)")
         cont = parse_fxw(OFASTout, 5)
         heads = readdlm(joinpath(postOFpath,"dataHdr"))
+        # OpenFAST channel names (column 1 is time; dataHdr ends with a tab, read as "")
+        channels = filter(!isempty, strip.(string.(vec(heads[1, 2:end]))))
+        length(channels) == size(cont, 2) - 1 ||
+            error("Run $(run_id): $(length(channels)) channel names in dataHdr, $(size(cont, 2) - 1) columns in outD_")
+
+        ## Statistics of every channel over the whole record → resp_stats (func/openfast.jl)
+        add_respstats(ofast_db_path, case_id, run_id, (channels, resp_channel_stats(cont)))
 
         #############################################################################################
         # Assign Variables

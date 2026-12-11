@@ -281,9 +281,11 @@ code. Review and correct as needed.
   the joint probability distributions and surrogate models of the DHG parameters. Their
   coefficients are hard-coded in `DHGen_IO.jl` so that the generator runs without the
   databases; reading them from a database is planned (phase 5). *(2026-12-10)*
-- **`PostOpenFast.jl` and `BatchDatabases.jl` are kept for now**: `BatchERGEEs`, `BatchReEvent`
-  and (through `resp_stats`) `CleanDatasets` read their outputs (see `docs/issues.md`).
-  *(2026-12-10)*
+- **`PostOpenFast.jl` is kept for now**: `BatchReEvent` reads its `MaxFair_tinsts_1ptile`
+  (see `docs/issues.md`). *(2026-12-10)*
+- **`BatchDatabases.jl` is retired** (to `sandbox/retired_src/`): it moved text outputs into
+  databases. Of what it stored only `resp_stats` is kept, computed by `BatchPostOFast.jl`
+  from `outD_`; `proc_stats` and `peak_exp_dist` are no longer filled. *(2026-12-11)*
 - **Git tracks `src/`, the Julia environment (`Project.toml`, `Manifest.toml`) and, under
   `library/`, only `library/SE/**` code/input files and `*.db`.** — The rest of `library/` is too
   large. A `pre-commit` hook (in `.git/hooks`, not versioned) blocks databases that are open for

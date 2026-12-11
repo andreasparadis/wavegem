@@ -153,9 +153,9 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 - **CET numbering in the legacy scripts** · The definitive list is 1 = MaxFair (fairlead
   tension), 2 = MaxPitch, 3 = MaxHeave, in the registry `src/func/cet.jl` (2026-12-11).
   `BatchPostOFast`, `Events`, `BatchERGEEs` and `BatchReEvent` use it. Still on the old
-  numbering (3 = CoM, other = wave): `src/BatchDatabases.jl:36` and `src/PostOpenFast.jl:77`
-  (the V01 per-run route). `BatchDatabases.jl:30` and `BatchReEvent.jl:38` set `CET` locally
-  instead of reading `WAVEGEM.CET`. Effect: with `CET = 3` these two select CoM events, not
+  numbering (3 = CoM, other = wave): `src/PostOpenFast.jl:77` (the V01 per-run route).
+  `BatchReEvent` reads `WAVEGEM.CET` since 2026-12-11 (`BatchDatabases.jl`, which also set
+  `CET` locally, is retired). Effect: with `CET = 3` these two select CoM events, not
   heave. *(2026-12-11)*
 - **`src/func/stat_process.jl:126` — `distr_fit_metrics`** · Counts the parameters as
   `length(params(dist))`, which includes parameters held fixed in the fit: a GPD from
@@ -210,11 +210,14 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 ## Portability and data flow
 
 - **Main route depends on `src/PostOpenFast.jl` text outputs** · `BatchReEvent.jl:90` reads
-  `postOFAST/MaxFair_tinsts_1ptile` (`BatchERGEEs.jl` no longer does), and `BatchDatabases.jl:57,75`
-  reads `FpeakExpDist` (from `V01/`) and `RespStats` to fill `resp_stats`, which
-  `CleanDatasets.jl:91` reads (`read_fairten2_rms`). All are written only by the V01
-  per-run `PostOpenFast.jl`, so the route cannot be rebuilt from `BatchPostOFast.jl` alone.
-  `BatchPostOFast.jl` already stores the extremes in `fairten_extremes`. *(2026-12-10)*
+  `postOFAST/MaxFair_tinsts_1ptile` (`BatchERGEEs.jl` no longer does), written only by the
+  V01 per-run `PostOpenFast.jl`, so the route cannot be rebuilt from `BatchPostOFast.jl`
+  alone. *(2026-12-10)* `resp_stats` no longer depends on it: `BatchPostOFast.jl` computes
+  it from `outD_` (2026-12-11; `BatchDatabases.jl` retired).
+- **`kurt` in `RespStats` / `resp_stats` written before 2026-12-11 is excess kurtosis − 3** ·
+  StatsBase's `kurtosis` is already the excess kurtosis, and `PostOpenFast.jl` subtracted 3
+  again. Fixed in `resp_channel_stats` (`src/func/openfast.jl`) on 2026-12-11; older files
+  and rows are off by −3 (≈ −3 for a Gaussian record) until regenerated. *(2026-12-11)*
 - **`src/IdentEvent.jl:31`, `:100`** · Absolute paths `/home/andreasp/WAVEGEM/…` instead of
   `pwd()`; fails on another machine. *(2026-12-10)*
 - **`event_lin` files** · Read by `BatchReEvent.jl`,

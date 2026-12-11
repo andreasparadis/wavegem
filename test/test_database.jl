@@ -3,9 +3,11 @@
 module TestDatabase
 
 using Test, SQLite, DataFrames
+using Statistics, StatsBase, DSP, LaTeXStrings   # func/openfast.jl (resp_channel_stats)
 
 include(joinpath(@__DIR__, "..", "src", "func", "SQLiteQueries.jl"))
 include(joinpath(@__DIR__, "..", "src", "func", "cet.jl"))
+include(joinpath(@__DIR__, "..", "src", "func", "openfast.jl"))
 
 const INITS = [init_reevent_db, init_ofastresp_db, init_cwes_db, init_decomp_db, init_clean_db,
                init_allclean_db, init_ergees_stats_db, init_dhgs_post_db]
@@ -156,6 +158,17 @@ mktempdir() do dir
         add_respstats(p, "LAE", 1, (["FAIRTEN2", "Surge"], [1.0 2 3 4 5 6 7; 9 9 9 9 9 9 9]))
         add_respstats(p, "LAE", 2, (["FAIRTEN2"], [1.0 2 3 7 5 6 7]))
         @test read_fairten2_rms(p) == [4.0, 7.0]
+
+        # resp_stats rows as BatchPostOFast stores them: resp_channel_stats of outD_
+        x = [1.0, 2.0, 3.0, 4.0, 10.0]
+        S = resp_channel_stats([collect(0.0:4.0) x 2x])
+        @test size(S) == (2, 7)
+        @test S[1, :] == round.([mean(x), std(x), median(x), rms(x), skewness(x),
+                                 kurtosis(x), maximum(x)], digits = 3)
+        @test S[2, [1, 2, 3, 4, 7]] == round.([mean(2x), std(2x), median(2x), rms(2x), maximum(2x)], digits = 3)
+        @test S[2, 5:6] == S[1, 5:6]   # skewness and kurtosis do not depend on scale
+        add_respstats(p, "LAE", 3, (["Surge", "FAIRTEN2"], S))
+        @test read_fairten2_rms(p) == [4.0, 7.0, S[2, 4]]
 
         # Known issue: init_ofastresp_db does not close its connection (returns a query)
         @test_broken init_ofastresp_db(joinpath(dir, "open.db")) === nothing
