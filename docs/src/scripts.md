@@ -138,15 +138,17 @@ with `correct` = 0, 1, 2, …
   CET's source (Weibull by default) and their CWE timing, and stores the extremes and
   statistics. Peaks are normalised by the rms; for pitch and heave the case mean is removed
   first (rms about the mean, stored as `resp_mean`), for fairlead tension it is kept.
-- **Inputs:** Globals `whichFOWT`, `d`, `flong`, `fgamma` (DNV γ and fcut = 5/Tₚ), `CET`,
-  `NoRuns`, `cases`; the SeaState band comes from Tₑ and fcut (`seastate_band`). Reads
+- **Inputs:** `WAVEGEM.jl` (`whichFOWT`, `fₛ`, `Tₑ`, `g`, `CET`, `FOWT`, `Fᵢʳᵉᶠ`, `cases`)
+  and `WAVEGEM.case(Hₛ, Tₚ)` per case (γ, fcut, case names, summary folder, run paths); its
+  own `NoRuns` and an optional `cases` subset. The SeaState band comes from Tₑ and fcut
+  (`seastate_band`). Reads
   `<run>/0/postOFAST/<FOWT>/{outD_, dataHdr}` (written by `ofpipe full`) and the run's `nln`
   and `lin` from `<case>/<d>/0/Decomp_<case>.db`.
 - **Outputs:** `library/SE/<case>/<d>/0/<FOWT>/OFastResp_<case>.db` (`inp_sea_state`,
   `thres_peaks_dist` (Empirical and Weibull), `resp_extremes`, `ext_resp_stats` with the
   threshold source and value used and `Np_diff`, the peaks between the two 99th
   percentiles); case figures (GR, `.svg` only, not displayed).
-- **Depends on:** `func/{openfast, signal_processing, text_process, peak_detect, jonswap, event_proc, stat_process, directories, SQLiteQueries, wave_theory, decomposition, cet}.jl`.
+- **Depends on:** `func/{openfast, signal_processing, text_process, peak_detect, jonswap, event_proc, stat_process, directories, SQLiteQueries, wave_theory, decomposition, cet}.jl`, `WAVEGEM.jl`.
 - **Notes:** Database successor of `PostOpenFast.jl`. Stops for a run whose `outD_` is missing
   or whose `Wave1Elev1` does not match the stored linear elevation as SeaState processes it
   (`echo_check`: zero padding to OpenFAST's FFT length, band-pass, mean removed; to 2e-3 m over

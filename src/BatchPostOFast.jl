@@ -17,6 +17,8 @@ include("func/SQLiteQueries.jl")
 include("func/wave_theory.jl")
 include("func/decomposition.jl")   # echo_check
 include("func/cet.jl")             # CET registry
+include("WAVEGEM.jl")              # Settings (docs/plan.md, step R1)
+import .WAVEGEM
 
 import ColorSchemes.darkrainbow
 cb = darkrainbow
@@ -38,57 +40,39 @@ default(
 
 #############################################################################################
 # INPUT
-const whichFOWT::Int8 = 1   # 1: OC4 semi-sub, 2: Mikes, 3: NREL OC4 semi-sub, 4: IEA Semi-sub
-const d, Ldom::Float64 = 100.0, 2000    # depth [m], Domain length [m]
+# Settings (FOWT, depth, library paths, fₛ, Tₑ, γ, fcut, CET, …) come from WAVEGEM.jl, and
+# what depends on the case from WAVEGEM.case(Hₛ, Tₚ). Only the choices of this script are here.
+# The old `fgamma = true` (DNV γ and fcut = 5/Tₚ) is WAVEGEM's fgamma = true with fcoff = false.
+NoRuns = 20                 # Runs per case
+cases = WAVEGEM.cases       # Calibration cases
+# cases = ([5.0 8.0],)
 
-const pdir::String = "SE" # Parent directory in library folder
-const phi_id::Int8 = 0    # Phase shift for decomposition: 0, 1, 2 , 3 == rand(), +π/2, +π, +3π/2
-const prb_id::Int8 = 4    # ID No of probe from OW3D simulations
-const ρ, g::Float64 = 1025.0, 9.81   # density [kg/m³], gravity [m/s²]
-const fₛ, Tₑ::Float64 = 2^3, 2^5           # Sampling frequency and return period 
-γ = 3.3
-fcut = 17/32
-
-flong = true # Long simulation? Set true or false
-fgamma = false  # DNV calculation of JONSWAP γ?
-CET = 1     # Critical event type: 1 MaxFair, 2 MaxPitch, 3 MaxHeave (func/cet.jl)
-NoRuns = 20
-
-FOWTs = ("1_OC4Semi","2_Mikes","3_OC4Semi_OG","4_IEA_UMaineSemi")
-Fᵢʳᵉᶠ = (611.389, NaN, 1108.576, 2417.5748)
-T₀ₛ = (102.388, 93.08, 112.191, 133.803)
-
-libpath::String = joinpath(pwd(),"library", pdir) 
-dstr = "d" * string(Int(d)) * "m"  
+const whichFOWT = WAVEGEM.whichFOWT
+const fₛ, Tₑ, g = WAVEGEM.fₛ, WAVEGEM.Tₑ, WAVEGEM.g
+const CET = WAVEGEM.CET     # Critical event type: 1 MaxFair, 2 MaxPitch, 3 MaxHeave (func/cet.jl)
+const T₀ₛ = WAVEGEM.FOWT[1] # Surge natural period [s] of the FOWT: transient range
 
 welch_nseg = nextpow(2,15*fₛ*Tₑ)
-
-cases = ([5.0 8.0], [6.0 8.0], [6.0 10.0], [7.0 10.0], [8.0 10.0], [7.0 12.0], [8.0 12.0])
-# cases = ([5.0 8.0],)
 
 #############################################################################################
 Nc = length(cases)
 
 cet = cet_info(CET)
 case_str, varname = cet.label, cet.var   # CET label (CET column of the OFastResp tables), plot symbol
-init_ref = cet.label == "MaxFair" ? Fᵢʳᵉᶠ[whichFOWT] : missing   # init_ref (Fᵢʳᵉᶠ): fairlead tension only
+init_ref = cet.label == "MaxFair" ? WAVEGEM.Fᵢʳᵉᶠ[whichFOWT] : missing   # init_ref (Fᵢʳᵉᶠ): fairlead tension only
 println("CET: $(cet.name); extremes above the $(cet.thr_source) 99th percentile")
 
 for i ∈ 1:Nc
-    global Hₛ = cases[i][1]
-    global Tₚ = cases[i][2]
-    if fgamma
-        global γ = DNV_gamma(Hₛ,Tₚ)
-        global fcut = 5/Tₚ      # generation cut-off: 5 × nominal peak frequency
-    end
+    cs = WAVEGEM.case(cases[i][1], cases[i][2])   # γ, fcut, case names and paths
+    global Hₛ, Tₚ, γ, fcut = cs.Hₛ, cs.Tₚ, cs.γ, cs.fcut
     # SeaState first-order band [rad/s]: each run's Wave1Elev1 is checked against the stored
     # linear elevation processed with it
     WvLowCOff, WvHiCOff = seastate_band(Tₑ, fcut)
 
-    case_id = js_case(Hₛ, Tₚ, γ, flong) # Case of JONSWAP realisation
-    case_label = "Hs$(Int(Hₛ))_Tp$(Int(Tₚ))"  
-    ofast_db_path = joinpath(libpath,case_id,dstr,"0",FOWTs[whichFOWT],"OFastResp_$(case_label).db")  # OFastResp db path
-    dec_db_path = joinpath(libpath,case_id,dstr,"0","Decomp_$(case_label).db")   # BatchDecomposition.jl output
+    case_id, case_label = cs.case_id, cs.case_label   # Case of JONSWAP realisation, db suffix
+    figOF = joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl)   # <case>/<dstr>/0/<FOWT>
+    ofast_db_path = joinpath(figOF, "OFastResp_$(case_label).db")  # OFastResp db path
+    dec_db_path = joinpath(cs.summ_dir, "Decomp_$(case_label).db")   # BatchDecomposition.jl output
     isfile(dec_db_path) || error("No decomposition database $(dec_db_path): run BatchDecomposition.jl first")
     dec_db = SQLite.DB(dec_db_path)
 
@@ -101,8 +85,6 @@ for i ∈ 1:Nc
         "thr_source" ∈ cols || error("$(ofast_db_path) has the old schema (no ext_resp_stats.thr_source): delete it and rerun")
     end
 
-    figOF = joinpath(libpath,case_id,dstr,"0",FOWTs[whichFOWT])
-
     dt = 0.0
     t = Vector{Float64}
     CaseSurfElev = Vector{Vector{Float64}}()
@@ -114,7 +96,7 @@ for i ∈ 1:Nc
     
     for run_id ∈ 1:NoRuns
         # Paths
-        GlobPaths = paths(pdir, run_id, phi_id, prb_id, flong, whichFOWT, Hₛ, Tₚ, Ldom)
+        GlobPaths = WAVEGEM.case(Hₛ, Tₚ; run_id).paths
         postOFpath = GlobPaths[12]   # <run>/0/postOFAST/<FOWT>: outD_, dataHdr (written by ofpipe full)
 
         #############################################################################################
@@ -147,7 +129,7 @@ for i ∈ 1:Nc
         TargetVar = cet_response(CET, whichFOWT; FAIRTEN1, FAIRTEN2, Pitch, Heave) # The response variable to be analysed
 
         # Clip initial transient
-        iₜᵣ = Int(round(nextpow(2,T₀ₛ[whichFOWT])/dt))   # Transient range
+        iₜᵣ = Int(round(nextpow(2,T₀ₛ)/dt))   # Transient range
         sup_rng = clamp.(TargetVar[1:iₜᵣ], mean(TargetVar)-3*std(TargetVar), mean(TargetVar)+3*std(TargetVar)) # Transient clipped ∈ mean±3*std
         RespVar = [sup_rng; TargetVar[iₜᵣ+1:end]]  # Signal with suppressed transient
 
@@ -346,7 +328,7 @@ for i ∈ 1:Nc
     SQLite.close(db_temp)
 
     # Duration of each run [s] (2^13 s truncated for NLN mixing)
-    Lᵣ = t[end] - nextpow(2,T₀ₛ[whichFOWT])   
+    Lᵣ = t[end] - nextpow(2,T₀ₛ)   
 
     r₀ = round.(Nₚᵗʰʳ/(NoRuns*Lᵣ), digits=4)  # Baseline arrival rate of peaks over threshold
     P₉₉ₜₕ = round.(Nₚ⁹⁹ᵗʰ/Nₚᵗʰʳ, digits=4)    # Probability  P(X > X99th | X > Xthr) 

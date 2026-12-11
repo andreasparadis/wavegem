@@ -245,9 +245,15 @@ all). Open: FOWT 2 (same d100m
       `GlobPaths`, `Tᵢ`, `tₑ`, `tstart`, `tend`, `fcut`, `SeaStateInp`, `ERGEEsInp`,
       `HyperGroupInp`, flags, FOWT values) equals the old `WAVEGEM.jl`'s, types included;
       suite 255 pass, 7 broken.
+    - [x] `BatchPostOFast` *(2026-12-11)*: reads `WAVEGEM.jl` and calls `WAVEGEM.case` per
+      case (and per run for the paths); keeps only `NoRuns` and an optional `cases` subset.
+      `T₀ₛ` is `WAVEGEM.FOWT[1]` (natural periods rounded to 3 decimals on 2026-12-11). The
+      old `fgamma = true` (DNV γ and fcut = 5/Tₚ) is now WAVEGEM's `fgamma = true` with
+      `fcoff = false`. Checked: for the 7 cases γ, fcut, the SeaState band, case names,
+      both database paths, the 20 runs' paths, `T₀ₛ`, `Fᵢʳᵉᶠ`, `g`, `welch_nseg` and the CET
+      equal the old values; suite 255 pass, 7 broken. Not yet run on data (campaign).
     - [ ] The batch scripts that still define their own copies: `BatchDecomposition`,
-      `BatchPostOFast` (its `T₀ₛ` now equals `WAVEGEM.FOWT_periods`: the natural periods
-      there were rounded to 3 decimals on 2026-12-11), `BatchReEvent`, `CleanDatasets` and
+      `BatchReEvent`, `CleanDatasets` and
       `StatsERGEEs` (611.389 hard-coded as `RefVar`), `PostOFastCalibration` (γ, fcut,
       `FOWTs`, `Fᵢʳᵉᶠ`). Each to be checked for unchanged outputs.
   - [x] **R2. `case_setup(Hₛ, Tₚ; FOWT, …)`** *(done 2026-12-11 as `case_setup(Hₛ, Tₚ, S;
