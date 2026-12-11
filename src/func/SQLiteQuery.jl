@@ -594,6 +594,54 @@ function read_lin_elev(stmt::SQLite.Stmt, run_id::Integer, local_id::Integer)
 end
 
 #############################################################################################
+# Decomp_* database
+"""
+    blob_f64(b)
+
+`Float64` values stored as raw bytes in a `BLOB` (written with `f64_blob`).
+"""
+blob_f64(b) = copy(reinterpret(Float64, b))
+
+"""
+    read_decomp_elev(db, run_id; cols = ("time", "lin"))
+
+Read time histories of one run from `elev_decomp` of a `Decomp_<case>.db` (open connection
+`db`). `cols`: any of `time`, `nln`, `lin`, `minus_2nd`, `plus_2nd`, `third`. Throws a
+`KeyError` if the run is not in the database.
+
+Returns a named tuple of `Float64` vectors, one per column, e.g. `(time = …, lin = …)`.
+"""
+function read_decomp_elev(db::SQLite.DB, run_id::Integer; cols = ("time", "lin"))
+    allowed = ("time", "nln", "lin", "minus_2nd", "plus_2nd", "third")
+    cols = String.(collect(cols))
+    bad = setdiff(cols, allowed)
+    isempty(bad) || error("Unknown column(s) $(bad) in 'elev_decomp'. Available: $(allowed)")
+    df = DBInterface.execute(db, "SELECT $(join(cols, ", ")) FROM elev_decomp WHERE run_id = ?",
+                             (Int64(run_id),)) |> DataFrame
+    isempty(df) && throw(KeyError(run_id))
+    return NamedTuple{Tuple(Symbol.(cols))}(Tuple(blob_f64(df[1, c]) for c in cols))
+end
+
+"""
+    read_decomp_spectra(db, run_id)
+
+Read the spectra of one run from `spectra` of a `Decomp_<case>.db` (open connection `db`).
+Throws a `KeyError` if the run is not in the database.
+
+Returns `f, amp, phi`: frequencies [Hz] and the amplitude [m] and phase [rad] matrices, one
+column per component (nln, lin, minus_2nd, plus_2nd, third), as written by `add_decomp_run!`.
+"""
+function read_decomp_spectra(db::SQLite.DB, run_id::Integer)
+    df = DBInterface.execute(db, "SELECT * FROM spectra WHERE run_id = ?", (Int64(run_id),)) |> DataFrame
+    isempty(df) && throw(KeyError(run_id))
+    comps = ("nln", "lin", "minus_2nd", "plus_2nd", "third")
+    f = blob_f64(df[1, "f"])
+    amp = reduce(hcat, [blob_f64(df[1, "amp_" * c]) for c in comps])
+    phi = reduce(hcat, [blob_f64(df[1, "phi_" * c]) for c in comps])
+    return f, amp, phi
+end
+
+#############################################################################################
 # CleanData: combines CleanData_* databases from all cases
 """
     read_clean_dbs(case_db_path)

@@ -516,6 +516,145 @@ function init_cwes_db(db_path::String)
 end
 
 #############################################################################################
+# Decomp_* database
+"""
+    init_decomp_db(db_path)
+
+Create the tables of a decomposition database, `Decomp_<case>.db`
+(`library/SE/<case>/<d>/0/`), written by `BatchDecomposition.jl`: the third-order
+decomposition of each run's OceanWave3D elevation, truncated to the record given to OpenFAST
+(`Full.Elev` holds `time` and `lin` of `elev_decomp`). One row per run (`run_id`), or per run
+and component:
+- `elev_decomp`: time and the nonlinear elevation and its linear, 2nd-order difference and
+  sum, and 3rd-order components, each a `BLOB` of raw `Float64` values (`read_decomp_elev`);
+- `comp_pars`: wave and spectral parameters of each component;
+- `spectra`: one-sided amplitude and phase spectra of each component (`read_decomp_spectra`);
+- `provenance`: truncation, sea-state settings and the code version of the decomposition.
+
+Creates the file if needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing
+tables and their rows are kept, and a changed schema is not applied to an existing file:
+delete it and regenerate. The full column lists are on the Database tables page. Closes the connection and returns `nothing`.
+"""
+function init_decomp_db(db_path::String)
+    db = SQLite.DB(db_path)
+
+    # Create "elev_decomp" table: time histories of one run, BLOBs of Float64
+    #   time      : time [s], 0 at the first sample kept (provenance.tstart in the OW3D record)
+    #   nln       : nonlinear elevation (OW3D, phase shift 0) [m]
+    #   lin       : linear (1st-order) component [m]; the OpenFAST input Full.Elev
+    #   minus_2nd : 2nd-order difference-frequency component [m]
+    #   plus_2nd  : 2nd-order sum-frequency component [m]
+    #   third     : 3rd-order component [m]
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS elev_decomp (
+        run_id INTEGER NOT NULL,
+        time BLOB NOT NULL,
+        nln BLOB NOT NULL,
+        lin BLOB NOT NULL,
+        minus_2nd BLOB NOT NULL,
+        plus_2nd BLOB NOT NULL,
+        third BLOB NOT NULL,
+        PRIMARY KEY (run_id)
+    )
+    """)
+
+    # Create "comp_pars" table: one row per run and component (see comp_pars in decomposition.jl)
+    #   component : nln, lin, minus_2nd, plus_2nd or third
+    #   Hs        : 4σ [m]
+    #   Tp        : 1/fₚ, fₚ the peak of the Welch PSD (DC excluded, interpolated) [s]
+    #   Hmax      : largest zero down-crossing wave height, crossings about the mean [m]
+    #   om_inst   : mean instantaneous frequency (Hilbert) of x − mean(x) [rad/s]
+    #   Nw        : number of zero down-crossing waves [-]
+    #   Nwe       : number of wave events (re-entries into the instantaneous-frequency band) [-]
+    #               Hmax, om_inst, Nw, Nwe: NULL for minus_2nd, plus_2nd and third (bound
+    #               components: wave heights, counts and frequencies are not meaningful)
+    #   E         : spectral energy ∫S df of x − mean(x), Welch [m²]
+    #   mean, std, rms [m], skew [-], kurt (excess kurtosis) [-]
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS comp_pars (
+        run_id INTEGER NOT NULL,
+        component TEXT NOT NULL,
+        Hs REAL NOT NULL,
+        Tp REAL NOT NULL,
+        Hmax REAL,
+        om_inst REAL,
+        Nw INTEGER,
+        Nwe INTEGER,
+        E REAL NOT NULL,
+        mean REAL NOT NULL,
+        std REAL NOT NULL,
+        rms REAL NOT NULL,
+        skew REAL NOT NULL,
+        kurt REAL NOT NULL,
+        PRIMARY KEY (run_id, component)
+    )
+    """)
+
+    # Create "spectra" table: one-sided spectra of one run, BLOBs of Float64
+    #   f         : frequency [Hz], bins k·fs/Nfft (Nfft in provenance)
+    #   amp_<c>   : amplitude of component <c> [m], the components' own amplitudes
+    #               (one_side_asp norm = :signal; × n/Nfft for the coefficients that rebuild
+    #               the zero-padded record)
+    #   phi_<c>   : phase of component <c> [rad], in [−π, π], relative to time = 0
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS spectra (
+        run_id INTEGER NOT NULL,
+        f BLOB NOT NULL,
+        amp_nln BLOB NOT NULL,
+        phi_nln BLOB NOT NULL,
+        amp_lin BLOB NOT NULL,
+        phi_lin BLOB NOT NULL,
+        amp_minus_2nd BLOB NOT NULL,
+        phi_minus_2nd BLOB NOT NULL,
+        amp_plus_2nd BLOB NOT NULL,
+        phi_plus_2nd BLOB NOT NULL,
+        amp_third BLOB NOT NULL,
+        phi_third BLOB NOT NULL,
+        PRIMARY KEY (run_id)
+    )
+    """)
+
+    # Create "provenance" table: how each run was decomposed
+    #   tstart, tend : record times of the first and last samples kept [s]
+    #   n, dt        : number of samples, time step [s]
+    #   Nfft         : FFT length of the decomposition (zero-padded) [-]
+    #   fcut, Ti, Te : cut-off frequency [Hz], its period Tᵢ = 1/fcut [s], longest period Tₑ [s]
+    #   gamma        : nominal JONSWAP γ of the case [-]
+    #   gamma_fit    : γ fitted to the Welch PSD of the linear component [-]
+    #   welch_nseg   : Welch segment length for Tp, E and gamma_fit [samples]
+    #   recon_err    : max |sum of the four components − nln| [m]
+    #   git_commit   : WAVEGEM commit the decomposition ran from
+    #   git_dirty    : 1 if src/ had uncommitted changes then (the commit does not fully
+    #                  describe the code)
+    #   created      : date and time of the decomposition
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS provenance (
+        run_id INTEGER NOT NULL,
+        tstart REAL NOT NULL,
+        tend REAL NOT NULL,
+        n INTEGER NOT NULL,
+        dt REAL NOT NULL,
+        Nfft INTEGER NOT NULL,
+        fcut REAL NOT NULL,
+        Ti REAL NOT NULL,
+        Te REAL NOT NULL,
+        gamma REAL NOT NULL,
+        gamma_fit REAL NOT NULL,
+        welch_nseg INTEGER NOT NULL,
+        recon_err REAL NOT NULL,
+        git_commit TEXT NOT NULL,
+        git_dirty INTEGER NOT NULL,
+        created TEXT NOT NULL,
+        PRIMARY KEY (run_id)
+    )
+    """)
+
+    close(db)
+
+    return nothing
+end
+
+#############################################################################################
 # CleanData_* database
 """
     init_clean_db(db_path)

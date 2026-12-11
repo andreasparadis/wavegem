@@ -76,19 +76,15 @@ Main route: `Decomposition` → `ofpipe full` (OpenFAST, `~/OpenFAST_Simulations
 d100m, 20 runs each (about 3 h per case on 10 slots, 21 h in all). Open: FOWT 2 (same d100m
 `Full.Elev` files) and FOWTs 3, 4 at d200m used decompositions made with the same bugs.
 
-- [ ] **A. Freeze what shapes the OpenFAST input**, before any run. Settled 2026-12-11:
-  - OpenFAST gets the linear (1st-order) elevation only: it treats the file as 1st order and
-    adds its own 2nd-order waves, so a nonlinear input would add energy and not be physical.
-  - `ofpipe full … --gamma 3.3` for the calibration cases (the old runs' γ; DNV is the default).
-  - Truncation: `tstart` follows the slowest wave (`round(Ldom/2/υ⁻)`, from fcut: the same for
-    all calibration cases, from fₚ for validation cases); `tend` is fixed in `WAVEGEM.jl`; the
-    sample at `tend` is kept. Note: the OW3D record (`eta0`) has 65535 samples, t = 0 …
-    8191.75 s, so today's `tend = tₑ − 1/fₛ` = 8191.875 s lies one step past its end (and
-    `iend = round(tend/dt)` happens to land on the last sample). Set `tend` to a time the
-    record has, find `iend` from the time column, and stop if `tend` is past the record.
-  - `issues.md` swept for the decomposition path (2026-12-10): only `ReadKinematics.m`, which
-    writes `eta0`–`eta3` outside the repository.
-- [ ] **B. Archive the old outputs** to `library/archive/`, mirroring the `library/SE` tree
+- [x] **A. Freeze what shapes the OpenFAST input** (`decisions.md`, Data handling):
+  linear input only; `ofpipe full … --gamma 3.3`; record from `tstart = round(Ldom/2/υ⁻)` to
+  the last OW3D sample (`decomp_lims` in `calc_globals.jl`, used by `WAVEGEM.jl` and
+  `BatchDecomposition.jl`; `truncate_record` keeps both ends and stops outside the record).
+  `issues.md` swept for the decomposition path: only `ReadKinematics.m` (outside the
+  repository). *(2026-12-11)*
+- [x] **B. Archive the old outputs** (ran 2026-12-11: 1721 moves, 113 tracked files shown as
+  deleted, committed; the archives were then copied to `/run/media/game_library/WAVEGEM_archive`,
+  verified by checksum and replaced by symlinks) to `library/archive/`, mirroring the `library/SE` tree
   (git-ignored by `/library/*`), so the current paths hold only new results and no reader can
   pick up an old file. Brings forward part of phase 4d. Script `src/ArchiveOutputs.jl`
   (2026-12-11): dry run by default, `run` asks for confirmation and appends each move to a
@@ -100,25 +96,19 @@ d100m, 20 runs each (about 3 h per case on 10 slots, 21 h in all). Open: FOWT 2 
   `out/1_OC4Semi/<case>/{0, runs}`, `ExtElev/<case>/d100m/OC4Semi/`,
   `ExtElev/<case>/d100m/<run>/{Full.Elev, OC4Semi/}`. Untouched: runs above 20 (and LEH
   101–104), `Mikes/`, `NewWave.Elev`, `out/1_OC4Semi/SE/`. Git restores only the 82 tracked
-  databases in scope; the manifest and reverse mode cover the rest. Moving the archive to
-  another disk (symlink) only after the rerun: rsync, verify, then delete and link.
-- [ ] **C. Decomposition writes a database.** One function decomposes a run (`decompose_run`,
-  `event_proc.jl:272`, already repeats `Decomposition.jl` without files or plots); a batch script
-  loops over cases and runs and writes `Decomp_<case>.db` and `ExtElev/<case>/<d>/<run>/Full.Elev`
-  from the same arrays. `Decomp_*.db` are kept out of git (≈60 MB per case, rebuilt from
-  `eta0`–`eta3`). Tables (2026-12-11, details in the reply to confirm):
-  - `elev_decomp` (run_id): time, nln, lin, minus_2nd, plus_2nd, third;
-  - `comp_pars` (run_id, component): Hs = 4σ, Tp = 1/f at the spectral peak, Hmax
-    (`max_wave_height`), om_inst, Nw (waves), Nwe (wave events), E (spectral energy), mean,
-    std, rms, skew, kurt; replaces `sim_pars` and `SeaStateMetrics` (ηmax, Nqp, Nqe dropped);
-  - `spectra` (run_id): f, amplitude and phase of each component;
-  - `provenance` (run_id): tstart, tend, n, dt, Tᵢ, Tₑ, gamma (nominal), gamma_fit (JONSWAP fit
-    to the linear spectrum), git commit, date.
-  Plots stay optional. Drops the `stacktrace` check of the caller (`Decomposition.jl:121-141`),
-  the unclosed `open` calls and the `Tₚ`/`Tₑ` defined only when plotting (`sim_pars` fails with
-  plots off). Text readers to switch: `BatchPostOFast` (`eta_nln`), `BatchReEvent` (`eta_nln`,
-  `eta_lin`); off the route `TemporalProcess`, `SpecCorrect`, `SpCrtFcsd`, `DecompCustom`,
-  `PostOpenFast`.
+  databases in scope (113 in the end); the manifest and reverse mode cover the rest.
+- [ ] **C. Decomposition writes a database.** Code done 2026-12-11 (`decisions.md`, Database):
+  `func/decomposition.jl` (`truncate_record`, `decompose_run` moved from `event_proc.jl`,
+  `decomp_spectra`, `comp_pars`, `lin_gamma_fit`, `git_state`); `init_decomp_db`,
+  `add_decomp_run!`, `read_decomp_elev`, `read_decomp_spectra`; `BatchDecomposition.jl`
+  writes `Decomp_<case>.db` and `Full.Elev` (stops if a `Full.Elev` exists, unless `fforce`);
+  `Decomposition.jl` is now a single-run plot viewer (no files, no `stacktrace` check).
+  Tests: `test/test_decomposition.jl` and a Decomp testset in `test_database.jl` (suite 206
+  pass, 7 broken). Checked on LEH run 1 into a scratch database (≈ 11 s and 6 MB per run).
+  - [ ] Commit, then run `BatchDecomposition.jl` for the 7 cases (≈ 30 min).
+  - Text readers still to switch (with steps F and later): `BatchPostOFast` (`eta_nln`),
+    `BatchReEvent` (`eta_nln`, `eta_lin`); off the route `TemporalProcess`, `SpecCorrect`,
+    `SpCrtFcsd`, `DecompCustom`, `PostOpenFast`. Their old files are archived.
 - [ ] **D. Pilot**: one run of one case. New decomposition → `Full.Elev` →
   `ofpipe full <case> --wt 1 --runs <r> --gamma 3.3` → compare with the archived run:
   `Wave1Elev1` against `Full.Elev`, the fairlead tension, the peaks above the old threshold.

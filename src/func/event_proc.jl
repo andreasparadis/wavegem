@@ -269,35 +269,4 @@ function separate_duplicates(arr)
     return duplicates, non_duplicates, counts
 end
 
-function decompose_run(Decpath, sigf, tstart, tend; tshift = false)
-    # 3rd order decomposition of a single run: same steps as the Decomposition module,
-    # without writing files or making plots (used by Events.jl to loop over runs).
-    #   Decpath     : Decomposition folder of the run (paths(...)[9])
-    #   sigf        : signal file names of the π/2 phase-shifted realisations (WAVEGEM.DecSigs)
-    #   tstart, tend: truncation limits [s] (WAVEGEM.tstart, WAVEGEM.tend)
-
-    # Reference signal and π/2 phase-shifted signals
-    A00 = readdlm(joinpath(Decpath, sigf[1]), '\t', Float64, '\n')
-    A = zeros(Float64, size(A00, 1), 3)
-    for i ∈ 1:3
-        cont = readdlm(joinpath(Decpath, sigf[i+1]), '\t', Float64, '\n')
-        A[:, i] = cont[:, 2]
-    end
-
-    # Signal truncation
-    dt = A00[2,1] - A00[1,1]                  # t step
-    ibeg = Int64(round(tstart/dt)) + 1        # lower limit
-    iend = Int64(round(tend/dt))              # upper limit
-    t00 = A00[ibeg:iend, 1] .- A00[ibeg, 1]   # Set first value as t zero
-    tOG = round.(t00*1000)/1000               # Global t vector for all components
-    A̅00 = A00[ibeg:iend, 2]
-
-    # 3rd order decomposition
-    _, _, _, sig_comps, _, _, fₚ, _ = decomp_3rd(tOG, A̅00, A[ibeg:iend, 1], A[ibeg:iend, 2], A[ibeg:iend, 3]; tshift = tshift)
-
-    # Instantaneous frequency of the 1st order component and its mean (CWE boundaries)
-    _, _, ωᴴ, _, ω̄ = instant_freq(sig_comps[:, 1], tOG)
-
-    return (tOG = tOG, nₜ = length(tOG), dt = dt, A̅00 = A̅00, Val_LNR = sig_comps[:, 1],
-            sig_comps = sig_comps, ωᴴ = ωᴴ, ω̄ = ω̄, fₚ = fₚ)
-end
+# decompose_run moved to decomposition.jl (2026-12-11)

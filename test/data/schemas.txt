@@ -324,6 +324,69 @@ CREATE TABLE time_histories (
     third BLOB NOT NULL,
     PRIMARY KEY (run_id, local_id)
 )
+## init_decomp_db
+CREATE TABLE comp_pars (
+    run_id INTEGER NOT NULL,
+    component TEXT NOT NULL,
+    Hs REAL NOT NULL,
+    Tp REAL NOT NULL,
+    Hmax REAL,
+    om_inst REAL,
+    Nw INTEGER,
+    Nwe INTEGER,
+    E REAL NOT NULL,
+    mean REAL NOT NULL,
+    std REAL NOT NULL,
+    rms REAL NOT NULL,
+    skew REAL NOT NULL,
+    kurt REAL NOT NULL,
+    PRIMARY KEY (run_id, component)
+)
+CREATE TABLE elev_decomp (
+    run_id INTEGER NOT NULL,
+    time BLOB NOT NULL,
+    nln BLOB NOT NULL,
+    lin BLOB NOT NULL,
+    minus_2nd BLOB NOT NULL,
+    plus_2nd BLOB NOT NULL,
+    third BLOB NOT NULL,
+    PRIMARY KEY (run_id)
+)
+CREATE TABLE provenance (
+    run_id INTEGER NOT NULL,
+    tstart REAL NOT NULL,
+    tend REAL NOT NULL,
+    n INTEGER NOT NULL,
+    dt REAL NOT NULL,
+    Nfft INTEGER NOT NULL,
+    fcut REAL NOT NULL,
+    Ti REAL NOT NULL,
+    Te REAL NOT NULL,
+    gamma REAL NOT NULL,
+    gamma_fit REAL NOT NULL,
+    welch_nseg INTEGER NOT NULL,
+    recon_err REAL NOT NULL,
+    git_commit TEXT NOT NULL,
+    git_dirty INTEGER NOT NULL,
+    created TEXT NOT NULL,
+    PRIMARY KEY (run_id)
+)
+CREATE TABLE spectra (
+    run_id INTEGER NOT NULL,
+    f BLOB NOT NULL,
+    amp_nln BLOB NOT NULL,
+    phi_nln BLOB NOT NULL,
+    amp_lin BLOB NOT NULL,
+    phi_lin BLOB NOT NULL,
+    amp_minus_2nd BLOB NOT NULL,
+    phi_minus_2nd BLOB NOT NULL,
+    amp_plus_2nd BLOB NOT NULL,
+    phi_plus_2nd BLOB NOT NULL,
+    amp_third BLOB NOT NULL,
+    phi_third BLOB NOT NULL,
+    PRIMARY KEY (run_id)
+)
+missing
 ## init_clean_db
 CREATE TABLE CWE_clean (
     glb_evID INTEGER PRIMARY KEY,

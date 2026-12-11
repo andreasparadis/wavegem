@@ -65,6 +65,27 @@ code. Review and correct as needed.
 
 ## Data handling and edge cases
 
+- **The decomposition and the OpenFAST full-sea-state runs are redone** (FOWT 1, the 7
+  calibration cases, runs 1–20; FOWT 2 and d200m later), because of the `decomp_3rd` bugs
+  (Numerics). The old outputs are archived, not deleted (`src/ArchiveOutputs.jl`, manifest in
+  `library/archive/`, on the `game_library` drive since 2026-12-11). *(2026-12-11)*
+- **OpenFAST gets the linear (1st-order) elevation only.** — OpenFAST treats the input as 1st
+  order and adds its own 2nd-order waves; a nonlinear input would add energy and not be
+  physical. Calibration runs use `ofpipe full … --gamma 3.3` (the old runs' γ; ofpipe's
+  default is the DNV γ). *(2026-12-11)*
+- **Decomposition record: `tstart = round(Ldom/2/υ⁻)`, `tend` = the last sample of the OW3D
+  record (`decomp_lims`), both samples kept (`truncate_record`).** — `tstart` is the time the
+  slowest wave (from fcut) needs to reach the FOWT: the same for all calibration cases (340 s),
+  from fₚ for validation cases. The OW3D record has 65535 samples, t = 0 … 8191.75 s (all 140
+  calibration runs checked); the old `tend = tₑ − 1/fₛ` lay one step past it, and the old
+  `Full.Elev` files ended one sample early (62814 samples, now 62815). The truncation now stops
+  with an error if a limit is outside the record. *(2026-12-11)*
+- **Known edge effect of the decomposition**: in the first and last ~5–20 s of the record the
+  linear and 3rd-order components are distorted (LEH run 1: lin = 0.15 m where η = −1.52 m at
+  t = 0; 3rd order down to −1.75 m; rms of the 3rd order 0.46 m in the first 5 s against 0.04 m
+  mid-record). Their sum stays exact. The old `Full.Elev` files had the same; it lies inside the
+  transient that `BatchPostOFast` clips (first `nextpow(2, T₀)` = 128 s for FOWT 1).
+  *(2026-12-11)*
 - **The time of a stored CWE is relative to the extreme response: t = 0 at the response peak.**
   `Events.jl` stores `tOG[lb:ub] .- tᵢ[evID]` in `time_histories.time` (absolute time =
   `time` + `fairten_extremes.t`); its own calculations still use the window time from 0. ERGEEs
@@ -101,6 +122,22 @@ code. Review and correct as needed.
 
 ## Database
 
+- **`Decomp_<case>.db` holds each run's decomposition** (`library/SE/<case>/<d>/0/`, written
+  by `BatchDecomposition.jl`, which also writes `Full.Elev` from the same arrays): tables
+  `elev_decomp` (time and the five elevations, `Float64` BLOBs), `comp_pars` (keyed by run and
+  component: Hs = 4σ, Tp from the Welch peak, Hmax, ω̄ᵢₙₛₜ, Nw waves, Nwe wave events, E, mean,
+  std, rms, skew, excess kurtosis; wave counts, ω̄ᵢₙₛₜ and E about the mean, so the set-down is
+  treated like the others; Hmax, ω̄ᵢₙₛₜ, Nw and Nwe NULL for the bound components 2nd−,
+  2nd+, 3rd, where they are not meaningful, e.g. 2nd−: 1584 events against 692 waves on LEH
+  run 1), `spectra` (amplitudes on the `:signal` scale, phases in [−π, π]) and
+  `provenance` (record limits, n, dt, Nfft, fcut, Tᵢ, Tₑ, nominal and fitted γ, the
+  reconstruction error, the git commit and whether `src/` had uncommitted changes, the date).
+  — Replaces the text files `eta_nln`, `eta_lin`, `eta_lin_spec`, `sim_pars`,
+  `SeaStateMetrics` (ηmax, Nqp, Nqe dropped; `SeaStateMetrics` kurtosis was off by 3, since
+  StatsBase's `kurtosis` is already excess). The provenance ties each OpenFAST input to the
+  code that made it. Not tracked in git (≈ 6 MB per run, rebuilt from `eta0`–`eta3`).
+  Checked on LEH run 1: components sum to η within 2·10⁻⁵ m, the stored spectrum rebuilds lin
+  within 3·10⁻¹² m, BLOBs read back exactly. *(2026-12-11)*
 - **`query_table` also takes an open `SQLite.DB`** (left open), besides a path (opened and
   closed per call). — Loops over runs and events open the database once. Measured on a CWEs
   database: 0.23 ms per query with a path against 0.05 ms with an open connection and a prepared
@@ -175,8 +212,8 @@ code. Review and correct as needed.
   component: a statistically correct linear sea state of the case, slightly ahead of the OW3D
   field and 1.5 % off in shape; their responses and CWEs are consistent with that input. A
   test now checks that `decomp_3rd` recovers known components (the old code fails it with
-  errors up to 0.06 m). Consequences for `Events.jl`, `Decomposition.jl` and the OpenFAST runs
-  are still to be decided. *(2026-12-10; `signal_processing.jl`)*
+  errors up to 0.06 m). Consequence (2026-12-11): the decomposition and the OpenFAST runs are
+  redone (Data handling). *(2026-12-10; `signal_processing.jl`)*
 - **`G_pars` no longer has `T̅z`** (mean interval between envelope up-crossings of the
   threshold `std_fac·σ`). — Unused downstream (readers take columns 1–4); with `std_fac = 0`
   it carried little meaning, and its crossing pairing could fail with a `BoundsError`.

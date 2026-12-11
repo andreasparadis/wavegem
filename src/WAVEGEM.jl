@@ -53,9 +53,8 @@ SeaStateInp = (fₛ, Nₛ, Cr, Aid)
 # Module flags: true or false 
 Dflags = (true, true)    # 1: Record run?, 2: Plot results?
 # Signal truncation
-tstart = round(Ldom/2/υ⁻)  # Depending on position of FOWT (x=0.5*Ldom [m]) and slowest wave [s]
-tend = tₑ-1/fₛ                # Adjust accordingly [s]
-# tend = 10799.9                # Adjust accordingly [s] (old simulations)
+## tstart: slowest wave reaches the FOWT (x = Ldom/2); tend: last sample of the OW3D record
+tstart, tend = decomp_lims(Ldom, υ⁻, tₑ, fₛ)   # [s] (old simulations: tend = 10799.9)
 # Peak correlation
 t_range = 20 # temporal range around peak [s]
 NP = 5  # Number of peaks to process (== No of events)

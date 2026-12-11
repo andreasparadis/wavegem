@@ -32,3 +32,21 @@ function time_lims(flong, fcoff, Tₑ, Tₚ)
 
     return Tᵢ, λ⁻, υ⁻, tₑ, fcut
 end
+
+"""
+    decomp_lims(Ldom, υ⁻, tₑ, fₛ)
+
+Truncation limits [s] of the OceanWave3D record used by the decomposition (and so of the
+OpenFAST input `Full.Elev`):
+- `tstart = round(Ldom/2/υ⁻)`: the time the slowest wave (phase speed υ⁻, from the cut-off
+  frequency, see [`time_lims`](@ref)) takes to reach the FOWT at x = Ldom/2;
+- `tend = tₑ − 2/fₛ`: the last sample of the record. The OW3D output has tₑ·fₛ − 1 samples,
+  t = 0 … tₑ − 2/fₛ (65535 samples, 0 … 8191.75 s, for tₑ = 8192 s and fₛ = 8 Hz).
+
+Both samples are kept ([`truncate_record`](@ref)). Returns `tstart, tend`.
+"""
+function decomp_lims(Ldom, υ⁻, tₑ, fₛ)
+    tstart = round(Ldom/2/υ⁻)
+    tend = tₑ - 2/fₛ
+    return tstart, tend
+end

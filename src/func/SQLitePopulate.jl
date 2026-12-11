@@ -598,6 +598,73 @@ function add_lin_elev!(stmt::SQLite.Stmt,
 end
 
 #############################################################################################
+# Decomp_* database
+"""
+    f64_blob(v)
+
+Raw bytes of `v` as `Float64` values, for a `BLOB` column (read back with `blob_f64`).
+"""
+f64_blob(v) = Vector{UInt8}(reinterpret(UInt8, collect(Float64, v)))
+
+"""
+    add_decomp_run!(db, run_id, t, comps, pars, f, amp, phi, prov)
+
+Write the decomposition of one run to all four tables of a `Decomp_<case>.db` (open
+connection `db`), in one transaction, replacing any rows of the same run (`INSERT OR
+REPLACE`):
+- `t`, `comps`: time vector and the n × 5 matrix of the elevation and its components, columns
+  in the order nln, lin, minus_2nd, plus_2nd, third (`elev_decomp`);
+- `pars`: five named tuples from `comp_pars`, same order (`comp_pars`);
+- `f`, `amp`, `phi`: frequencies and the amplitude and phase matrices from `decomp_spectra`
+  (`spectra`);
+- `prov`: named tuple with the `provenance` columns other than `run_id`.
+Returns `nothing`.
+"""
+function add_decomp_run!(db::SQLite.DB, run_id::Integer, t, comps::AbstractMatrix, pars,
+                         f, amp::AbstractMatrix, phi::AbstractMatrix, prov::NamedTuple)
+    comp_names = ("nln", "lin", "minus_2nd", "plus_2nd", "third")
+    n = length(t)
+    size(comps) == (n, 5) || throw(DimensionMismatch("comps is $(size(comps)), expected ($n, 5)"))
+    length(pars) == 5 || throw(DimensionMismatch("pars has $(length(pars)) entries, expected 5"))
+    size(amp) == size(phi) == (length(f), 5) ||
+        throw(DimensionMismatch("amp $(size(amp)), phi $(size(phi)), expected ($(length(f)), 5)"))
+    prov_cols = (:tstart, :tend, :n, :dt, :Nfft, :fcut, :Ti, :Te, :gamma, :gamma_fit,
+                 :welch_nseg, :recon_err, :git_commit, :git_dirty, :created)
+    Set(keys(prov)) == Set(prov_cols) ||
+        error("prov must have the fields $(prov_cols) (got $(keys(prov)))")
+    par_cols = (:Hs, :Tp, :Hmax, :om_inst, :Nw, :Nwe, :E, :mean, :std, :rms, :skew, :kurt)
+    rid = Int64(run_id)
+
+    SQLite.transaction(db) do
+        DBInterface.execute(db, """
+            INSERT OR REPLACE INTO elev_decomp (run_id, time, nln, lin, minus_2nd, plus_2nd, third)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (rid, f64_blob(t), (f64_blob(comps[:, k]) for k in 1:5)...))
+
+        stmt = SQLite.Stmt(db, """
+            INSERT OR REPLACE INTO comp_pars (run_id, component, $(join(par_cols, ", ")))
+            VALUES (?, ?, $(join(fill("?", length(par_cols)), ", ")))
+        """)
+        for (k, c) in enumerate(comp_names)
+            p = pars[k]
+            DBInterface.execute(stmt, (rid, c, (getfield(p, s) for s in par_cols)...))
+        end
+
+        DBInterface.execute(db, """
+            INSERT OR REPLACE INTO spectra (run_id, f, amp_nln, phi_nln, amp_lin, phi_lin,
+                amp_minus_2nd, phi_minus_2nd, amp_plus_2nd, phi_plus_2nd, amp_third, phi_third)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (rid, f64_blob(f), Iterators.flatten((f64_blob(amp[:, k]), f64_blob(phi[:, k])) for k in 1:5)...))
+
+        DBInterface.execute(db, """
+            INSERT OR REPLACE INTO provenance (run_id, $(join(prov_cols, ", ")))
+            VALUES (?, $(join(fill("?", length(prov_cols)), ", ")))
+        """, (rid, (prov[s] isa Bool ? Int64(prov[s]) : prov[s] for s in prov_cols)...))
+    end
+    return nothing
+end
+
+#############################################################################################
 # CleanData_* database
 """
     add_samples(db_path, data)

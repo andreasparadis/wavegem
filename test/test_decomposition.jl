@@ -1,0 +1,120 @@
+# Decomposition of a run and its stored parameters: src/func/decomposition.jl,
+# src/func/calc_globals.jl (decomp_lims)
+module TestDecomposition
+
+using Test, DelimitedFiles, FFTW, DSP, Statistics, StatsBase, LinearAlgebra, Random, Plots, LaTeXStrings
+
+const g = 9.81   # read by wave_theory.jl / calc_globals.jl as a global
+include(joinpath(@__DIR__, "..", "src", "func", "signal_processing.jl"))
+include(joinpath(@__DIR__, "..", "src", "func", "wave_theory.jl"))
+include(joinpath(@__DIR__, "..", "src", "func", "event_proc.jl"))
+include(joinpath(@__DIR__, "..", "src", "func", "jonswap.jl"))
+include(joinpath(@__DIR__, "..", "src", "func", "calc_globals.jl"))
+include(joinpath(@__DIR__, "..", "src", "func", "decomposition.jl"))
+
+maxerr(a, b) = maximum(abs.(a .- b))
+quiet(f) = redirect_stdout(f, devnull)    # decomp_3rd prints the peak bin and phase shifts
+
+@testset "decomposition" begin
+
+    @testset "truncation limits and record" begin
+        # OW3D record of the calibration runs: 65535 samples, t = 0 … 8191.75 s
+        tstart, tend = decomp_lims(2000.0, 1000/340, 8192, 8)
+        @test (tstart, tend) == (340.0, 8191.75)
+        t = collect(0:0.125:8191.75)
+        r = truncate_record(t, tstart, tend)
+        @test (t[r[1]], t[r[end]], length(r)) == (340.0, 8191.75, 62815)   # both ends kept
+        @test_throws ErrorException truncate_record(t, 340.0, 8191.875)    # past the record
+        @test_throws ErrorException truncate_record(t, 500.0, 400.0)
+    end
+
+    @testset "decompose_run: files, truncation, components, spectra" begin
+        # Four realisations shifted by ϕ = 0, π/2, π, 3π/2 (as in test_signal_processing.jl),
+        # written as eta0–eta3; a wave group far from the ends, so no edge effects
+        t = collect(0:0.125:3000.0)
+        G = exp.(-((t .- 1500) ./ 80).^2)
+        ω = 2π / 10
+        comps(ϕ) = (0.8 .* G .* cos.(ω .* t .+ ϕ), -0.05 .* G.^2,
+                    0.06 .* G.^2 .* cos.(2ω .* t .+ 2ϕ), 0.02 .* G.^3 .* cos.(3ω .* t .+ 3ϕ))
+        mktempdir() do dir
+            for (k, ϕ) in enumerate((0, π/2, π, 3π/2))
+                writedlm(joinpath(dir, "eta$(k-1)"), [t sum(comps(ϕ))], '\t')
+            end
+            dec = quiet(() -> decompose_run(dir, ("eta0", "eta1", "eta2", "eta3"), 100.0, 2900.0))
+            r = 801:23201                                    # t = 100 … 2900 s
+            @test (dec.nₜ, dec.tstart, dec.tend, dec.tOG[1], dec.tOG[end]) == (length(r), 100.0, 2900.0, 0.0, 2800.0)
+            @test dec.A̅00 == sum(comps(0))[r]
+            c = comps(0)
+            for k in 1:4                                     # [lin minus_2nd plus_2nd third]
+                @test maxerr(dec.sig_comps[:, k], c[k][r]) < 1e-6
+            end
+            @test dec.Val_LNR == dec.sig_comps[:, 1]
+
+            # Spectra on the :signal scale: × n/Nfft they rebuild each component exactly
+            f, amp, phi = decomp_spectra(dec)
+            @test size(amp) == size(phi) == (length(f), 5)
+            @test all(abs.(phi) .<= π)
+            @test dec.Nfft == nextpow(2, dec.nₜ) + 1
+            for k in 1:5
+                x = [dec.A̅00 dec.sig_comps][:, k]
+                rebuilt = [sum(amp[:, k] .* (dec.nₜ / dec.Nfft) .* cos.(2π .* f .* τ .+ phi[:, k]))
+                           for τ in dec.tOG[1:500:end]]
+                @test maxerr(rebuilt, x[1:500:end]) < 1e-8
+            end
+
+            # A file of another length is refused
+            writedlm(joinpath(dir, "eta3"), [t[1:end-1] sum(comps(3π/2))[1:end-1]], '\t')
+            @test_throws ErrorException quiet(() -> decompose_run(dir, ("eta0", "eta1", "eta2", "eta3"), 100.0, 2900.0))
+        end
+    end
+
+    @testset "comp_pars of a sinusoid" begin
+        a, f₀ = 1.5, 0.1
+        t = collect(0:0.125:4095.875)
+        x = a .* cos.(2π * f₀ .* t)
+        p = comp_pars(x, t; nperseg = 4096)
+        @test p.Hs ≈ 4a/√2 rtol = 1e-3
+        @test p.Tp ≈ 1/f₀ rtol = 5e-3          # between Welch bins (df = 8/4096 Hz)
+        @test p.Hmax ≈ 2a rtol = 1e-6
+        @test p.Nw == 409                       # down-crossings at t = 2.5 + 10k, k = 0 … 409
+        @test p.om_inst ≈ 2π * f₀ rtol = 1e-3
+        @test p.Nwe <= 2                        # constant frequency: re-entries only at the
+                                                # two ends (Hilbert transform end effects)
+        @test p.E ≈ a^2/2 rtol = 2e-2
+        @test abs(p.mean) < 1e-3 && abs(p.skew) < 1e-2   # 409.6 periods: not exactly 0
+        @test p.rms ≈ a/√2 rtol = 1e-3
+        @test p.kurt ≈ -1.5 rtol = 1e-3         # excess kurtosis of a sinusoid
+        # A component with a mean (set-down) is counted about its mean
+        q = comp_pars(x .- 0.3, t; nperseg = 4096)
+        @test (q.Nw, q.Hmax, q.Hs) == (p.Nw, p.Hmax, p.Hs)
+        @test q.mean ≈ p.mean - 0.3
+        # Bound components: no wave heights, counts or instantaneous frequency
+        b = comp_pars(x, t; nperseg = 4096, waves = false)
+        @test all(ismissing, (b.Hmax, b.om_inst, b.Nw, b.Nwe))
+        @test (b.Hs, b.Tp, b.E, b.kurt) == (p.Hs, p.Tp, p.E, p.kurt)
+    end
+
+    @testset "lin_gamma_fit on a JONSWAP sea" begin
+        # Random-phase sea with γ = 3.3 (fixed seed), 2¹⁶ samples at 8 Hz
+        rng = MersenneTwister(11)
+        n, fs = 2^16, 8.0
+        t = collect(0:n-1) ./ fs
+        df = fs / n
+        f = collect(1:n÷2-1) .* df
+        S = jonswap_grid(f, 6.0, 10.0, 3.3)
+        H = zeros(ComplexF64, n)
+        H[2:n÷2] = sqrt.(2 .* S .* df) .* exp.(2π * im .* rand(rng, length(f))) .* n
+        x = real(ifft(H))                # = Σ aⱼ cos(2π fⱼ t + ϕⱼ), aⱼ = √(2 Sⱼ df)
+        @test 4*std(x) ≈ 6.0 rtol = 0.05
+        γ = lin_gamma_fit(x, t; nperseg = 4096)
+        @test 2.5 < γ < 4.2
+    end
+
+    @testset "git_state" begin
+        commit, dirty = git_state(joinpath(@__DIR__, ".."))
+        @test commit == "unknown" || occursin(r"^[0-9a-f]{40}$", commit)
+        @test dirty isa Bool
+    end
+end
+
+end # module

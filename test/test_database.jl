@@ -5,7 +5,7 @@ using Test, SQLite, DataFrames
 
 include(joinpath(@__DIR__, "..", "src", "func", "SQLiteQueries.jl"))
 
-const INITS = [init_reevent_db, init_ofastresp_db, init_cwes_db, init_clean_db,
+const INITS = [init_reevent_db, init_ofastresp_db, init_cwes_db, init_decomp_db, init_clean_db,
                init_allclean_db, init_ergees_stats_db, init_dhgs_post_db]
 const SNAPSHOT = joinpath(@__DIR__, "data", "schemas.txt")
 
@@ -168,6 +168,56 @@ mktempdir() do dir
         @test (r.Hmax[1], r.E_nrm[1], r.Smax_nrm[1], r.N_high[1]) == (10.123, 1.235, 0.988, 5)  # rounded to 3 digits
         df, _ = query_table(p, "time_histories"; cols=["run_id", "local_id"], order="run_id, local_id")
         @test (df.run_id, df.local_id) == ([1, 1, 2], [3, 7, 1])
+    end
+
+    @testset "Decomp: one run in all four tables" begin
+        p = fresh(dir, init_decomp_db)
+        db = SQLite.DB(p)
+        t = collect(0:0.125:1.0)
+        comps = [sin.(t) cos.(t) -0.1 .* t t.^2 0.01 .* t]
+        par(k) = (Hs = 1.0k, Tp = 10.0, Hmax = k ≤ 2 ? 2.0 : missing, om_inst = k ≤ 2 ? 0.6 : missing,
+                  Nw = k ≤ 2 ? 5k : missing, Nwe = k ≤ 2 ? 2 : missing, E = 0.1,
+                  mean = 0.0, std = 0.25, rms = 0.25, skew = 0.1, kurt = -0.2)
+        pars = [par(k) for k in 1:5]
+        f = collect(0:0.1:0.5)
+        amp = reshape(collect(1.0:30.0), 6, 5)
+        phi = -amp ./ 30
+        prov = (tstart = 340.0, tend = 8191.75, n = length(t), dt = 0.125, Nfft = 17,
+                fcut = 0.53125, Ti = 1.88, Te = 32.0, gamma = 3.3, gamma_fit = 3.1,
+                welch_nseg = 4096, recon_err = 2e-5, git_commit = "abc", git_dirty = true,
+                created = "2026-12-11T00:00:00")
+        add_decomp_run!(db, 3, t, comps, pars, f, amp, phi, prov)
+
+        # Time histories and spectra are stored as raw Float64 bytes and read back exactly
+        e = read_decomp_elev(db, 3; cols = ("time", "lin", "third"))
+        @test keys(e) == (:time, :lin, :third)
+        @test e.time == t && e.lin == comps[:, 2] && e.third == comps[:, 5]
+        @test read_decomp_elev(db, 3).lin == comps[:, 2]          # default: time and lin
+        @test_throws KeyError read_decomp_elev(db, 4)
+        @test_throws ErrorException read_decomp_elev(db, 3; cols = ("elev",))
+        f2, amp2, phi2 = read_decomp_spectra(db, 3)
+        @test (f2, amp2, phi2) == (f, amp, phi)
+        @test_throws KeyError read_decomp_spectra(db, 4)
+
+        cp_, _ = query_table(db, "comp_pars"; cols = ["component", "Hs", "Hmax", "om_inst", "Nw"], order = "Hs")
+        @test cp_.component == ["nln", "lin", "minus_2nd", "plus_2nd", "third"]
+        @test isequal(cp_.Nw, [5, 10, missing, missing, missing])   # NULL for bound components
+        @test isequal(cp_.Hmax, [2.0, 2.0, missing, missing, missing])
+        @test isequal(cp_.om_inst, [0.6, 0.6, missing, missing, missing])
+        pv, _ = query_table(db, "provenance"; cols = ["n", "Nfft", "git_dirty", "git_commit"])
+        @test (pv.n[1], pv.Nfft[1], pv.git_dirty[1], pv.git_commit[1]) == (9, 17, 1, "abc")
+
+        # Rewriting a run replaces its rows
+        add_decomp_run!(db, 3, t, 2 .* comps, pars, f, amp, phi, prov)
+        @test read_decomp_elev(db, 3).lin == 2 .* comps[:, 2]
+        @test nrows(p, "comp_pars") == 5 && nrows(p, "elev_decomp") == 1
+
+        # Inconsistent input is refused before anything is written
+        @test_throws DimensionMismatch add_decomp_run!(db, 5, t, comps[:, 1:4], pars, f, amp, phi, prov)
+        @test_throws DimensionMismatch add_decomp_run!(db, 5, t, comps, pars, f, amp[:, 1:4], phi, prov)
+        @test_throws ErrorException add_decomp_run!(db, 5, t, comps, pars, f, amp, phi, (tstart = 0.0,))
+        @test nrows(p, "provenance") == 1
+        close(db)
     end
 
     @testset "CleanData: per case and combined" begin

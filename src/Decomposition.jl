@@ -1,6 +1,9 @@
 module Decomposition
+# Single-run viewer of the 3rd-order decomposition (case and run_id from WAVEGEM.jl): plots
+# only, no files. The decomposition database Decomp_<case>.db and the OpenFAST input Full.Elev
+# are written by BatchDecomposition.jl, with the same function (decompose_run).
 using Plots, LaTeXStrings, DelimitedFiles, Dates, LinearAlgebra
-using FFTW, DSP, Statistics, BSplineKit, Distributions
+using FFTW, DSP, Statistics, StatsBase, BSplineKit, Distributions
 import ColorSchemes.darkrainbow
 
 gr(fontfamily = "Computer Modern", titlefont = (11, "New Century Schoolbook Bold"))
@@ -16,6 +19,7 @@ include("func/peak_detect.jl")
 include("func/directories.jl")
 include("func/wave_theory.jl")
 include("func/event_proc.jl")
+include("func/decomposition.jl")
 
 #############################################################################################
 # Import Global Variables & Module specific inputs
@@ -23,70 +27,31 @@ include("func/event_proc.jl")
 pdir, run_id, phi_id, prb_id = WAVEGEM.GlobInp1
 case_id, _, rundir = WAVEGEM.GlobPaths[2:4]
 Decpath, _, DecFigs = WAVEGEM.GlobPaths[9:11]
-OFASTpath = WAVEGEM.GlobPaths[end]
-Wave = WAVEGEM.Wave
 tstart = WAVEGEM.tstart; tend = WAVEGEM.tend
-frec, fplot = WAVEGEM.Dflags 
+_, fplot = WAVEGEM.Dflags   # 2: Plot results? (results are recorded by BatchDecomposition.jl)
 sigf = WAVEGEM.DecSigs
 
 #############################################################################################
 # Make directories
 make_dirs(2, Decpath, DecFigs)  # Decomposition Figures
-## OpenFAST external surface elevation directories
-dstr = "d" * string(Int(d)) * "m" 
-OF_case_dir = joinpath(OFASTpath,"ExtElev","$(case_id)")
-OF_depth_dir = joinpath(OF_case_dir, dstr)
-make_dirs(3, OF_case_dir, OF_depth_dir, joinpath(OF_depth_dir,"$(run_id)"))
 
 #############################################################################################
-# Import t-domain data for each pi/2 phase shifted realization
-## Reference signal
-fid = joinpath(Decpath,sigf[1]) # Path to file
-open(fid, "r")
-A00 = readdlm(fid, '\t', Float64, '\n')
+# 3rd order decomposition of the run (truncated record, as in BatchDecomposition.jl)
+dec = decompose_run(Decpath, sigf, tstart, tend)
+tOG, nₜ, dt = dec.tOG, dec.nₜ, dec.dt
+A̅00, sig_comps, Val_LNR = dec.A̅00, dec.sig_comps, dec.Val_LNR   # nonlinear, components, 1st order
+fₚ = dec.fₚ
 
-## Phase shifted signals
-∅ = zeros(Float64, length(A00[:,1]),3);     A = ∅[:,:]
-for i ∈ 1:3
-    fid = joinpath(Decpath,sigf[i+1]) # Path to file
-    open(fid, "r")
-    cont = readdlm(fid, '\t', Float64, '\n')
-    A[:,i] = cont[:,2]
-end
-A05 = A[:,1];   A10 = A[:,2];   A15 = A[:,3] 
-
-#############################################################################################
-# Signal truncation
-## Truncate t vector
-dt = A00[2,1]-A00[1,1]                  # t step
-ibeg = Int64(round(tstart/dt))+1        # lower limit
-iend = Int64(round(tend/dt))            # upper limit
-t00 = A00[ibeg:iend, 1] .- A00[ibeg, 1] # Set first value as t zero
-tOG = round.(t00*1000)/1000               # Global t vector for all components
-nₜ = length(tOG)
-
-## Truncate vectors of values
-A̅00 = A00[ibeg:iend, 2]
-A̅05 = A05[ibeg:iend]
-A̅10 = A10[ibeg:iend]
-A̅15 = A15[ibeg:iend]
+# Spectra on the :signal scale (component amplitudes), columns nln, lin, 2nd−, 2nd+, 3rd
+FR1, amp, _ = decomp_spectra(dec)
+Â₀₀ = amp[:,1];     AMPS = amp[:,2:5]
+df = FR1[2] - FR1[1]
 
 ## Sea-state statistics
 Hₛ = 4*std(A̅00)
-SSMetrics = [mean(A̅00); std(A̅00); median(A̅00); rms(A̅00); skewness(A̅00); kurtosis(A̅00)-3]
-# fpsd, PSD, ϕpsd, _, _, _, _, Enrg = one_side_psd(A̅00,tOG)     # with standard FFT
-nperseg = nextpow(2,10*WAVEGEM.fₛ*WAVEGEM.Tₑ)    
+nperseg = nextpow(2,10*WAVEGEM.fₛ*WAVEGEM.Tₑ)
 fpsd, PSD, _, _, _, Enrg = welch_psd(A̅00,tOG, nperseg)  # with Welch's method
 fpsd = collect(fpsd)
-# fₚ = fpsd[findmax(PSD)[2]]
-
-#############################################################################################
-# 3rd order decomposition of original signal (signal 0)
-SPEC0, AMPS, ARGS, sig_comps, sig_recon, L, fₚ, pltϕ = decomp_3rd(tOG, A̅00, A̅05, A̅10, A̅15)
-
-FR1, Â₀₀, ϕ₀₀ = SPEC0[:,1], SPEC0[:,2], SPEC0[:,3] # Spectral info of signal 0
-df = (FR1[end]-FR1[1])/(L/2)
-Val_LNR = sig_comps[:,1]    # 1st order component
 
 # PSDs via Welch's method for visualisation
 _, lin_PSD, _ = welch_psd(sig_comps[:,1],tOG, nperseg) 
@@ -116,29 +81,6 @@ println("Number of qualified events = $Nqe")
 ## Linear surface eleveation
 MinPeakVal = 2*std(Val_LNR) # Amplitude constraint (Hₛ/2)
 L_PeakVal, L_PeakPos, L_PeakId = peaks_max_ext(Val_LNR, tOG, MinPeakVal, MinPeakDist,true)
-
-#############################################################################################
-# Identify the script that calls the Decomposition module
-stack = stacktrace()
-calling_file = ""
-# Iterate over the stack trace to find the first non-standard library call
-for frame in stack
-    if frame.func == :include && isfile(joinpath(pwd(),"src",basename(string(frame.file))))
-        global calling_file = basename(string(frame.file))
-        println("Decomposition called from file: $calling_file")
-        break
-    end
-end
-
-# Suppress Decomposition module outputs if already been applied (relevant for Events module)
-if calling_file == "Events.jl"
-    fid_1st = joinpath(Decpath,"eta_lin")
-    if !isfile(fid_1st)
-        frec,fplot = true,true
-    else
-        frec,fplot = false,false
-    end
-end
 
 #############################################################################################
 ## PLOTS 
@@ -266,48 +208,6 @@ if fplot
         savefig(pname[i], ipath*".png")
         savefig(pname[i], ipath*".svg")
     end
-end
-
-#############################################################################################
-if frec
-    # Surface η (temporal) - Nonlinear truncated signal
-    fid_elev::String = "eta_nln" # File name
-    open(joinpath(Decpath,fid_elev), "w")
-    writedlm(joinpath(Decpath,fid_elev), [tOG A̅00], '\t')
-
-    # Surface η (temporal) - 1st order component
-    fid_elev::String = "eta_lin" # File name
-    open(joinpath(Decpath,fid_elev), "w")
-    writedlm(joinpath(Decpath,fid_elev), [tOG Val_LNR], '\t')
-
-    # Surface η spectrum
-    fid_elev::String = "eta_lin_spec" # File name
-    open(joinpath(Decpath,fid_elev), "w")
-    writedlm(joinpath(Decpath,fid_elev), [FR1 AMPS[:,1]], '\t')
-
-    # Simulation parameters
-    η̂ₘₐₓ = PeakVal[1]
-    fid_elev::String = "sim_pars" # File name
-    open(joinpath(Decpath,fid_elev), "w")
-    head = ["Hₛ" "Tₚ" "γ" "Tᵢ" "Tₑ" "ηₘₐₓ" "T₂₋" "T₂₊" "ωᵢₙₛₜ" "Nqp" "Nqe"]
-    row = [round.([Hₛ Tₚ γ WAVEGEM.Tᵢ Tₑ η̂ₘₐₓ T₂₋ T₂₊ ω̅ᵢₙₛₜ]*1e3)./1e3 [Int(Nqp) Int(Nqe)]]
-    writedlm(joinpath(Decpath,fid_elev), [head; row], '\t')
-
-    # Sea-state statistics
-    SSMetrics = round.(SSMetrics.*1e3)./1e3
-    fstmet = joinpath(Decpath,"SeaStateMetrics")
-    Chead = ["Hs" "E" "μ" "σ" "med()" "rms()" "skew()" "kurt()"]
-    open(fstmet, "w")
-    writedlm(fstmet, [Chead;[round(Hₛ*1e3)/1e3; round(Enrg*1e3)/1e3; SSMetrics]'], '\t')
-
-    # OpenFAST elevation input file
-    fid_elev::String = "Full.Elev" # File name
-    open(joinpath(OF_depth_dir,"$(run_id)",fid_elev), "w")
-    writedlm(joinpath(OF_depth_dir,"$(run_id)",fid_elev), [tOG Val_LNR], '\t')
-end
-
-if !frec && !fplot
-    println("WARNING: Output recording and plots of Decomposition module have been suppressed (see Events module).")
 end
 
 end

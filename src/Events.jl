@@ -18,6 +18,7 @@ include("func/peak_detect.jl")
 include("func/directories.jl")
 include("func/wave_theory.jl")
 include("func/event_proc.jl")
+include("func/decomposition.jl")   # decompose_run
 include("func/text_process.jl")
 include("func/SQLiteQueries.jl")
 

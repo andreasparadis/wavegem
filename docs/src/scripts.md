@@ -18,8 +18,9 @@ Paths use the pattern `library/SE/<case>/<d>/<run>/…`, where `<d>` is the dept
 ## Typical run order
 
 As far as the code shows it; the data passed from one step to the next is in parentheses.
-The main database route is `BatchPostOFast` → `Events` → `BatchERGEEs` → `BatchReEvent` →
-`CleanDatasets` → `StatsERGEEs` → `HyperGroup` → `DHGenerator` → `PostOFastCalibration`.
+The main database route is `BatchDecomposition` → OpenFAST (`ofpipe full`) →
+`BatchPostOFast` → `Events` → `BatchERGEEs` → `BatchReEvent` → `CleanDatasets` →
+`StatsERGEEs` → `HyperGroup` → `DHGenerator` → `PostOFastCalibration`.
 DHG post-processing then follows two chains: the **calibration chain**
 (`PostOFastCalibration` → `TotStatsV02/` → `PostDHGsCalibration`) for FOWT 1 on the seven
 calibration cases, and the **validation chain** (`PostOFastValidation` → `TotStats/<FOWT>/` →
@@ -30,8 +31,11 @@ calibration cases, and the **validation chain** (`PostOFastValidation` → `TotS
 2. OceanWave3D, outside Julia, then `ReadKinematics.m` (Octave/MATLAB, kept in
    `~/OW3D_Out/WAVEGEM/`, not in the repository), which writes `postOW3D/<probe>/` and
    `Decomposition/eta0`–`eta3` (see `library/README.md`).
-3. `Decomposition.jl` per run (`eta_nln`, `eta_lin`, `sim_pars`, `Full.Elev`).
-4. OpenFAST, outside Julia, driven by `Full.Elev` (`postOFAST/outD_`).
+3. `BatchDecomposition.jl` for all runs of the selected cases (`Decomp_<case>.db`,
+   `Full.Elev`). `Decomposition.jl` shows the plots of one run.
+4. OpenFAST, outside Julia, driven by `Full.Elev`: `ofpipe full <case> --wt <n> --runs …`
+   (`~/OpenFAST_Simulations/ofpipe`; `--gamma 3.3` for the calibration cases), which writes
+   `postOFAST/<FOWT>/outD_`.
 5. `BatchPostOFast.jl` (`OFastResp_<case>.db`: `inp_sea_state`, `fairten_extremes`, …).
    `PostOpenFast.jl` (per run, text files: `RespStats`, `MaxFair_tinsts_1ptile`) is still
    needed, because `BatchReEvent` and `BatchDatabases` read its outputs.
@@ -70,16 +74,30 @@ with `correct` = 0, 1, 2, …
 
 ## Decomposition and critical wave events
 
-### `Decomposition.jl`
-- **Purpose:** Module, one run per call. Reads the four π/2-shifted OW3D elevations
-  (`eta0`–`eta3`), truncates them and applies the 3rd-order phase-shift decomposition
-  (`decomp_3rd`) into 1st-, 2nd⁻-, 2nd⁺- and 3rd-order parts. Computes spectra, the Hilbert
-  instantaneous frequency ωᴴ and events.
-- **Inputs:** `WAVEGEM.jl` globals (`run_id`, `phi_id`, `tstart`, `tend`, `Dflags`, `DecSigs`);
+### `BatchDecomposition.jl`
+- **Purpose:** Script that decomposes every run (`runs`, default 1–20) of the listed cases:
+  reads the four π/2-shifted OW3D elevations (`eta0`–`eta3`), truncates them to
+  `decomp_lims` (from the time the slowest wave reaches the FOWT to the last sample of the
+  record, both kept) and applies the 3rd-order phase-shift decomposition (`decompose_run` →
+  `decomp_3rd`) into 1st-, 2nd⁻-, 2nd⁺- and 3rd-order parts.
+- **Inputs:** Its own input block (cases, runs, γ, `fcoff`, `fforce`, `fplot`);
   `<run>/Decomposition/eta0..eta3`.
-- **Outputs:** In `<run>/Decomposition/`: `eta_nln`, `eta_lin`, `eta_lin_spec`, `sim_pars`,
-  `SeaStateMetrics`, `Figures/`. The OpenFAST wave input `ExtElev/<case>/<d>/<run>/Full.Elev`.
-- **Depends on:** `WAVEGEM.jl`; `func/{signal_processing, jonswap, peak_detect, directories, wave_theory, event_proc}.jl`.
+- **Outputs:** `<case>/<d>/0/Decomp_<case>.db` (`elev_decomp`, `comp_pars`, `spectra`,
+  `provenance`, see Database tables); the OpenFAST wave input
+  `~/OpenFAST_Simulations/ExtElev/<case>/<d>/<run>/Full.Elev` (time and `lin` of
+  `elev_decomp`). Stops before any work if a `Full.Elev` exists, unless `fforce`.
+- **Depends on:** `func/{signal_processing, jonswap, directories, calc_globals, wave_theory, event_proc, decomposition, SQLiteQueries}.jl`.
+- **Notes:** Records the git commit in `provenance` and warns if `src/` has uncommitted
+  changes: commit before running. `Decomp_*.db` files are not tracked in git.
+
+### `Decomposition.jl`
+- **Purpose:** Module, one run per call: the same decomposition as `BatchDecomposition.jl`
+  (`decompose_run`), with plots (peaks, spectra and PSDs of the components, comparison with
+  the OW3D input, instantaneous-frequency events). Writes no data files.
+- **Inputs:** `WAVEGEM.jl` globals (`run_id`, `phi_id`, `tstart`, `tend`, `Dflags`, `DecSigs`);
+  `<run>/Decomposition/eta0..eta3`; `<run>/0/eta_t` for the input spectrum.
+- **Outputs:** Figures in `<run>/Decomposition/Figures/` when plotting.
+- **Depends on:** `WAVEGEM.jl`; `func/{signal_processing, jonswap, peak_detect, directories, wave_theory, event_proc, decomposition}.jl`.
 
 ### `Events.jl`
 - **Purpose:** Module that loops `run_id ∈ 1:20` for one case. Decomposes each run, takes the
@@ -92,7 +110,7 @@ with `correct` = 0, 1, 2, …
 - **Outputs:** `<…>/<FOWT>/CWEs/CWEs_<case>.db` (`time_histories`, `skipped`, `params_nln`,
   `params_lin`); per-event figures in `CWEs/<MaxFair|…>/EV_<run>_<ev>/`. The stored `time` is
   relative to the extreme response (t = 0 at the response peak).
-- **Depends on:** `WAVEGEM.jl`; `func/{signal_processing, jonswap, peak_detect, directories, wave_theory, event_proc, text_process, SQLiteQueries}.jl`.
+- **Depends on:** `WAVEGEM.jl`; `func/{signal_processing, jonswap, peak_detect, directories, wave_theory, event_proc, decomposition, text_process, SQLiteQueries}.jl`.
 - **Notes:** Events with fewer than two zero down-crossings, or whose window is cut by the
   start or end of the record, go to the `skipped` table.
 
