@@ -1,7 +1,8 @@
 # decomposition.jl
 # Third-order decomposition of one run's surface elevation (four π/2 phase-shifted OceanWave3D
 # realisations), and the parameters, spectra and provenance stored in Decomp_<case>.db by
-# BatchDecomposition.jl.
+# BatchDecomposition.jl. Also what OpenFAST makes of the linear elevation (seastate_elev,
+# echo_check; used by BatchPostOFast.jl).
 # Expects in the calling script: using DelimitedFiles, Statistics, StatsBase, LinearAlgebra, DSP,
 # FFTW, Plots, LaTeXStrings, and the helper files signal_processing.jl (decomp_3rd, welch_psd, peak_freq),
 # event_proc.jl (instant_freq), wave_theory.jl (max_wave_height), jonswap.jl
@@ -164,4 +165,88 @@ function git_state(dir = pwd())
     catch
         return "unknown", true
     end
+end
+
+#############################################################################################
+# What OpenFAST makes of the linear elevation (Full.Elev)
+
+"""
+    openfast_psf(n)
+
+Smallest integer ≥ `n` whose prime factors all lie among the first 9 primes (2 … 23): the rule
+OpenFAST uses for its FFT lengths (`PSF(n, 9)` in `NWTC_Num.f90`).
+"""
+function openfast_psf(n::Integer)
+    n ≥ 1 || error("openfast_psf: n = $n must be positive")
+    m = n
+    while true
+        r = m
+        for p in (2, 3, 5, 7, 11, 13, 17, 19, 23)
+            while r % p == 0
+                r ÷= p
+            end
+        end
+        r == 1 && return m
+        m += 1
+    end
+end
+
+"""
+    seastate_elev(η, dt; wlo, whi)
+
+The first-order elevation that OpenFAST's SeaState builds from an external elevation record
+(`WaveMod = 5`; `UserWaveElevations_Init` in `UserWaves.f90` and the cut-offs in `Waves.f90`,
+v4.0.2), at the point where the record is given. This is what `Wave1Elev1` reports there.
+
+1. `WaveTMax = (n-1)·dt`, as ofpipe sets it. The FFT length is `NStepWave = ceil(WaveTMax/dt)`,
+   made even, then `2·PSF(NStepWave/2)` (`openfast_psf`). The record is zero-padded to that
+   length (or cut to it).
+2. FFT. The mean and Nyquist bins are zeroed, and so is every bin whose frequency
+   `k·2π/WaveTMax` lies outside `[wlo, whi]` rad/s (`WvLowCOff`, `WvHiCOff`). OpenFAST takes the
+   bin frequency from the input `WaveTMax`, not from the padded length, and so does this function.
+3. Inverse FFT, keeping the first `n` samples (periodic, if the FFT length is shorter).
+
+The record is treated as periodic, so the jump from the last sample through the zero padding
+back to the first sample rings near both ends; the result reproduces that too.
+"""
+function seastate_elev(η::AbstractVector{<:Real}, dt::Real; wlo::Real, whi::Real)
+    n = length(η)
+    n ≥ 2 || error("seastate_elev: the record needs at least 2 samples")
+    tmax = (n - 1) * dt
+    N = ceil(Int, round(tmax / dt, digits = 6))   # guard against round-off in tmax/dt
+    isodd(N) && (N += 1)
+    N = 2 * openfast_psf(max(N ÷ 2, 1))
+    x = zeros(Float64, N)
+    m = min(n, N)
+    x[1:m] = η[1:m]
+    X = rfft(x)                                   # bins k = 0 … N/2
+    ω = (0:length(X)-1) .* (2π / tmax)
+    X[1] = 0
+    X[end] = 0
+    X[(ω .< wlo) .| (ω .> whi)] .= 0
+    y = irfft(X, N)
+    return y[mod.(0:n-1, N) .+ 1]                 # periodic in N (only matters if N < n)
+end
+
+"""
+    echo_check(w1e1, lin, dt; wlo, whi, tol = 2e-3)
+
+Checks that OpenFAST read the linear elevation `lin` (the `Full.Elev` record, as stored in
+`Decomp_<case>.db`) sample by sample from t = 0: its first-order elevation output `w1e1`
+(`Wave1Elev1`) must equal `seastate_elev(lin, dt; wlo, whi)` to within `tol` [m] over the whole
+record. Stops with an error if the lengths differ or the largest difference exceeds `tol`, and
+otherwise returns that difference.
+
+The OpenFAST output is single precision, so a correct run agrees to a few 1e-4 m. A record
+shifted by one sample differs by about ω·a·dt, a few tenths of a metre for these seas.
+"""
+function echo_check(w1e1::AbstractVector{<:Real}, lin::AbstractVector{<:Real}, dt::Real;
+                    wlo::Real, whi::Real, tol::Real = 2e-3)
+    length(w1e1) == length(lin) ||
+        error("Echo check: Wave1Elev1 has $(length(w1e1)) samples, the linear elevation $(length(lin))")
+    ref = seastate_elev(lin, dt; wlo = wlo, whi = whi)
+    err, i = findmax(abs.(w1e1 .- ref))
+    err ≤ tol || error("Echo check: Wave1Elev1 differs from the processed linear elevation by " *
+                       "$(round(err, sigdigits = 3)) m at t = $((i - 1) * dt) s (tolerance $tol m)")
+    return err
 end

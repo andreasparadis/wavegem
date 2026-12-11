@@ -21,6 +21,7 @@ include("func/event_proc.jl")
 include("func/decomposition.jl")   # decompose_run
 include("func/text_process.jl")
 include("func/SQLiteQueries.jl")
+include("func/cet.jl")
 
 #############################################################################################
 # Import Global Variables & Module specific inputs
@@ -39,27 +40,9 @@ Nruns = 20    # Number of runs per case
 #############################################################################################
 # Paths/Make directories
 case_label = "Hs$(Int(Hₛᴶ))_Tp$(Int(Tₚᴶ))"  
-case_str, db_table = "", ""
-
-if CET == 1        # Fairlead tension critical event
-    case_str = "MaxFair"
-    db_table = "fairten_extremes"
-    println("CET: Fairlead tension")
-elseif CET == 2    # Pitch critical event
-    case_str = "MaxPitch"
-    db_table = "pitch_extremes"
-    println("CET: Pitch")
-elseif CET == 3    # CoM extreme displacement event 
-    case_str = "MaxCoM"
-    db_table = "com_extremes"
-    println("CET: Centre of Mass")
-elseif CET == 4    # Heave critical event
-    case_str = "MaxHeave"
-    db_table = "heave_extremes"
-    println("CET: Heave")
-else
-    error("Aborting: Select a valid Critical Event Type (CET)")
-end
+cet = cet_info(CET)     # Critical event type (func/cet.jl)
+case_str = cet.label    # CWEs/<label>/ folder; CET key of resp_extremes
+println("CET: $(cet.name)")
 
 # Parent directories for CWEs and FOWT model
 SummPaths = paths(pdir, 0, phi_id, prb_id, flong, whichFOWT, Hₛᴶ, Tₚᴶ, Ldom)  # Paths to summary directory
@@ -99,7 +82,7 @@ for run_id ∈ 1:Nruns
     ωᴴ, ω̄, fₚ = dec.ωᴴ, dec.ω̄, dec.fₚ    # ωᴴ, ω̄: instantaneous & mean frequency of the 1st order elevation
 
     # Critical response events of the run
-    cont = read_extremes(ofast_db_path, run_id, db_table)
+    cont = read_extremes(ofast_db_path, case_str, run_id)
     cwe_id = cont.cwe_id    # Vector of CWE IDs
     tᵢ = cont.t    # Vector of time instances
     Nᵢ = length(cwe_id) 
@@ -173,7 +156,7 @@ for run_id ∈ 1:Nruns
             insert_stmt = stmt_th
         end
         # Stored time is relative to the extreme response: t = 0 at the response peak
-        # (absolute time = stored time + fairten_extremes.t)
+        # (absolute time = stored time + resp_extremes.t)
         add_lin_elev!(insert_stmt, run_id, evID, tOG[lb:ub] .- tᵢ[evID], Aₑₑ, Aₑₑ¹, minus_2nd, plus_2nd, third)
 
         #############################################################################################

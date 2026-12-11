@@ -151,6 +151,19 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   per-step stopping rule fixed in `RK4_nln_sys` (see the decision log). Not called in `src/`.
   *(2026-12-10)*
 
+- **CET numbering in the legacy scripts** · The definitive list is 1 = MaxFair (fairlead
+  tension), 2 = MaxPitch, 3 = MaxHeave, in the registry `src/func/cet.jl` (2026-12-11).
+  `BatchPostOFast`, `Events`, `BatchERGEEs` and `BatchReEvent` use it. Still on the old
+  numbering (3 = CoM, other = wave): `src/BatchDatabases.jl:36` and `src/PostOpenFast.jl:77`
+  (the V01 per-run route). `BatchDatabases.jl:30` and `BatchReEvent.jl:38` set `CET` locally
+  instead of reading `WAVEGEM.CET`. Effect: with `CET = 3` these two select CoM events, not
+  heave. *(2026-12-11)*
+- **`src/func/stat_process.jl:126` — `distr_fit_metrics`** · Counts the parameters as
+  `length(params(dist))`, which includes parameters held fixed in the fit: a GPD from
+  `dist_fit` (location fixed at 0) gets k = 3 instead of 2. Effect: AIC and BIC too high by 2
+  and log(n) for such fits. No effect now (only Weibull is fitted); matters when the GPD
+  returns for the tail study. *(2026-12-11)*
+
 ## Unused arguments and values
 
 - **`src/func/wave_theory.jl:102` — `rand_sea`** · Argument `Tₑ` is not used. *(2026-12-10)*

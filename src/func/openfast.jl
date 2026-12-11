@@ -1,4 +1,16 @@
 # Functions related to OpenFAST results post-processing
+
+"""
+    seastate_band(Tₑ, fcut)
+
+First-order wave band `(WvLowCOff, WvHiCOff)` [rad/s] of SeaState: `2π/Tₑ` and `2π·fcut`, from
+the return period `Tₑ` [s] and the generation cut-off frequency `fcut` [Hz]. The calibration
+runs use Tₑ = 32 s and fcut = 17/32 Hz, which give 0.19635 and 3.33794 rad/s, the values in
+the ofpipe templates (`~/OpenFAST_Simulations/<FOWT>/Template/SeaState.dat`, rounded to 5
+decimals there). ofpipe does not set these two values for `full` runs, so the template must
+match; `echo_check` stops if it does not.
+"""
+seastate_band(Tₑ::Real, fcut::Real) = (2π / Tₑ, 2π * fcut)
 function moor_tens_proc(t,Surge,Heave,Pitch,FAIRTEN)      
     dt = t[2]-t[1]
 

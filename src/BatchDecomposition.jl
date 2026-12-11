@@ -45,7 +45,7 @@ cases = ([5.0 8.0], [6.0 8.0], [6.0 10.0], [7.0 10.0], [8.0 10.0], [7.0 12.0], [
 # cases = ([8.0 12.0],)
 
 fforce = false   # Overwrite existing Full.Elev files? (they may already have been run in OpenFAST)
-fplot = false    # Save a PSD figure of the components per run (Decomposition/Figures/)
+fplot = true    # Save a PSD figure of the components per run (Decomposition/Figures/)
 
 nperseg = nextpow(2, 10*fₛ*Tₑ)   # Welch segment length for Tp, E and γ fit
 
@@ -110,7 +110,7 @@ for case ∈ cases
                     fw, S, _ = welch_psd(comps[:, k], dec.tOG, nperseg)
                     plot!(plt, collect(fw)[2:end], S[2:end], lab = DECOMP_COMPS[k])
                 end
-                savefig(plt, joinpath(figdir, "decomp_psds.png"))
+                savefig(plt, joinpath(figdir, "decomp_psds.svg"))
             end
 
             println("  run $r: n = $(dec.nₜ), Hs(lin) = $(round(pars[2].Hs, digits = 3)) m, " *

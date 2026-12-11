@@ -24,7 +24,7 @@ include("func/text_process.jl"); include("func/signal_processing.jl")
 include("func/gausgress.jl");  include("func/directories.jl")
 include("func/wave_theory.jl");  include("func/jonswap.jl")
 include("func/event_proc.jl");  include("func/SQLiteQueries.jl")
-include("func/peak_detect.jl")
+include("func/peak_detect.jl"); include("func/cet.jl")
 
 #############################################################################################
 # INPUT
@@ -35,7 +35,7 @@ const phi_id::Int8 = 0    # Phase shift for decomposition: 0, 1, 2 , 3 == rand()
 const prb_id::Int8 = 4    # ID No of probe from OW3D simulations
 const γ::Float64 = 3.3  # JONSWAP peakedness
 const fcut::Float64 = 17/32 # Cut-off frequency
-const CET::Int = 1        # Type of CWE (Fairlead, Pitch, etc.) 
+const CET::Int = 1        # Critical event type: 1 MaxFair, 2 MaxPitch, 3 MaxHeave (func/cet.jl)
 whichFOWT::Int8 = 1   # 1: OC4 semi-sub, 2: Mikes, 3: NREL OC4 semi-sub, 4: IEA Semi-sub
 FOWTs = ("1_OC4Semi","2_Mikes","3_OC4Semi_OG","4_IEA_UMaineSemi")
 FOWTs_Elev = ("OC4Semi","Mikes","OC4Semi_OG","IEA_UMaineSemi")
@@ -51,15 +51,7 @@ fig_fmt = ".pdf"    # Format for figures to be saved
 cases = [5.0 8.0]
 Nc = size(cases)[1]
 
-if CET == 1        # Fairlead tension critical event
-    case_str = "MaxFair"
-elseif CET == 2    # Pitch critical event
-    case_str = "MaxPitch"
-elseif CET == 3    # CoM extreme displacement event 
-    case_str = "MaxCoM"
-else                # Response to extreme wave event
-    case_str = "MaxWave"
-end
+case_str = cet_info(CET).label   # func/cet.jl
 
 libpath::String = joinpath(pwd(),"library","SE") 
 dstr = "d" * string(Int(d)) * "m" 

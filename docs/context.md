@@ -121,3 +121,5 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 ## Current plan
 - `docs/plan.md`: the agreed order of work (tidy `test/`, definitive script versions, main-route
   fixes, versionless role-based data layout). Read it when starting work and tick items off.
+  Where work stands: phase 3, item 0 (FOWT 1 calibration rerun); the first open sub-item of
+  step F is the next task.

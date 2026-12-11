@@ -521,27 +521,22 @@ function read_sea_state(db_path::String, source::String)
 end
 
 """
-    read_extremes(db_path, run, table)
+    read_extremes(db_path, CET, run)
 
-Read all columns of `table` (e.g. `fairten_extremes` of an OFastResp database) for one run,
-ordered by `cwe_id`. The table name is inserted into the SQL directly, so pass only names
-defined in the code. Prints the database file name (a leftover `@show`).
+Read the extreme responses of critical event type `CET` (its label: `"MaxFair"`, …; see
+`cet_info`) for one run from `resp_extremes` of an OFastResp database, ordered by `cwe_id`.
 
-Returns a `DataFrame`.
+Returns a `DataFrame` with columns `cwe_id`, `t`, `value` (no rows if the run has no events).
 """
-function read_extremes(db_path::AbstractString, run::Integer, table::AbstractString)
+function read_extremes(db_path::AbstractString, CET::AbstractString, run::Integer)
     db = SQLite.DB(db_path)
-    @show db.file
-    run = Int64(run)
     try
-        data = DBInterface.execute(db, """
-            SELECT *
-            FROM $table
-            WHERE run_id = ?
+        return DBInterface.execute(db, """
+            SELECT cwe_id, t, value
+            FROM resp_extremes
+            WHERE CET = ? AND run_id = ?
             ORDER BY cwe_id
-        """, (run,)) |> DataFrame
-
-        return data
+        """, (CET, Int64(run))) |> DataFrame
     finally
         SQLite.close(db)
     end

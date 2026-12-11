@@ -293,15 +293,18 @@ function add_thres_peaks_dist(db_path::String, values::Tuple)
 end
 
 """
-    add_fairten_extremes(db, run_id, tᶠ, Aᶠ)
+    add_resp_extremes(db, CET, run_id, tᶠ, Aᶠ)
 
-Write the extreme fairlead tensions of one run to `fairten_extremes`: times `tᶠ` and values
-`Aᶠ`, numbered `cwe_id` = 1, 2, … in order. Takes an **open** connection `db` and leaves it
-open; all rows go in one transaction. Does nothing for empty input; throws a
-`DimensionMismatch` if the lengths differ. Rows with the same (run_id, cwe_id) are replaced.
+Write the extreme responses of one run and critical event type to `resp_extremes`: `CET` is
+the label (`"MaxFair"`, …; see `cet_info`), times `tᶠ` and values `Aᶠ`, numbered `cwe_id` =
+1, 2, … in order. Takes an **open** connection `db` and leaves it open; all rows go in one
+transaction. The existing rows of that `CET` and run are deleted first, so a rerun leaves
+exactly the new events (none, for empty input). Throws a `DimensionMismatch` if the lengths
+differ.
 """
-function add_fairten_extremes(
+function add_resp_extremes(
     db::SQLite.DB,
+    CET::AbstractString,
     run_id::Integer,
     tᶠ::AbstractVector{<:Real},
     Aᶠ::AbstractVector{<:Real},
@@ -310,21 +313,22 @@ function add_fairten_extremes(
         DimensionMismatch("tᶠ (length $(length(tᶠ))) and Aᶠ (length $(length(Aᶠ))) must have the same length."),
     )
 
-    isempty(tᶠ) && return nothing
-
     SQLite.transaction(db) do
+        # Old events of the run go first: a rerun with fewer events must not keep stale rows
+        DBInterface.execute(db, "DELETE FROM resp_extremes WHERE CET = ? AND run_id = ?", (CET, run_id))
+        isempty(tᶠ) && return
         stmt = SQLite.Stmt(
             db,
             """
-            INSERT OR REPLACE INTO fairten_extremes (run_id, cwe_id, t, F)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO resp_extremes (CET, run_id, cwe_id, t, value)
+            VALUES (?, ?, ?, ?, ?)
             """,
         )
         try
-            for (cwe_id, (t_val, F_val)) in enumerate(zip(tᶠ, Aᶠ))
+            for (cwe_id, (t_val, A_val)) in enumerate(zip(tᶠ, Aᶠ))
                 DBInterface.execute(
                     stmt,
-                    (run_id, cwe_id, Float64(t_val), Float64(F_val)),
+                    (CET, run_id, cwe_id, Float64(t_val), Float64(A_val)),
                 )
             end
         finally
@@ -336,21 +340,29 @@ function add_fairten_extremes(
 end
 
 """
-    add_ext_resp_stats(db_path, CET, stats)
+    add_ext_resp_stats(db_path, CET, thr_source, threshold, Np_diff, stats)
 
-Write the extreme-response statistics of the critical event type `CET` to `ext_resp_stats`:
-`stats = (Nr, Lr, Np_thr, Np_99th, Ncwe, r0, P99th, Ccwe, rcwe)`. Returns `nothing`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+Write the extreme-response statistics of the critical event type `CET` (its label) to
+`ext_resp_stats`, with the threshold that selected the extremes: its `thres_peaks_dist`
+source `thr_source` and value `threshold` (response units), and `Np_diff`, the number of
+peaks between the Empirical and Weibull 99th percentiles.
+`stats = (Nr, Lr, Np_thr, Np_99th, Ncwe, r0, P99th, Ccwe, rcwe)`. Returns `nothing`. Opens
+and closes the connection; the `CET`'s row is replaced (`INSERT OR REPLACE`).
 """
-function add_ext_resp_stats(db_path::String, CET::String, stats::NTuple{9, Real})
+function add_ext_resp_stats(db_path::String, CET::String, thr_source::String, threshold::Real,
+                            Np_diff::Integer, stats::NTuple{9, Real})
     db = SQLite.DB(db_path)
 
     sql = """
-    INSERT OR REPLACE INTO ext_resp_stats (CET, Nr, Lr, Np_thr, Np_99th, Ncwe, r0, P99th, Ccwe, rcwe)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT OR REPLACE INTO ext_resp_stats (CET, thr_source, threshold, Np_diff,
+                                           Nr, Lr, Np_thr, Np_99th, Ncwe, r0, P99th, Ccwe, rcwe)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
-    SQLite.DBInterface.execute(db, sql,  (CET, stats...))
-
-    SQLite.close(db)
+    try
+        SQLite.DBInterface.execute(db, sql, (CET, thr_source, Float64(threshold), Np_diff, stats...))
+    finally
+        SQLite.close(db)
+    end
     return nothing
 end
 

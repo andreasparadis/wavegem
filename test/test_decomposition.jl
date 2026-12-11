@@ -110,6 +110,37 @@ quiet(f) = redirect_stdout(f, devnull)    # decomp_3rd prints the peak bin and p
         @test 2.5 < γ < 4.2
     end
 
+    @testset "OpenFAST's processing of the linear elevation" begin
+        # FFT length rule: smallest number ≥ n with prime factors ≤ 23
+        @test openfast_psf(31407) == 31416     # 2³·3·7·11·17: the 62815-sample calibration records
+        @test openfast_psf(31416) == 31416
+        @test openfast_psf(29) == 30           # 29 is prime and > 23
+        @test openfast_psf(1) == 1
+
+        # n = 1001 at dt = 0.125: WaveTMax = 125 s, FFT length 1000 = n - 1, so the bins are
+        # exactly k·2π/WaveTMax and the output wraps (sample n = sample 1)
+        dt, n = 0.125, 1001
+        t = (0:n-1) .* dt
+        ω₀ = 2π / 125
+        inband = 0.8 .* cos.(20ω₀ .* t .+ 0.3)            # 1.005 rad/s
+        x = 0.4 .+ inband .+ 0.5 .* sin.(80ω₀ .* t)       # mean, and 4.02 rad/s above the band
+        y = seastate_elev(x, dt; wlo = 0.19635, whi = 3.33794)
+        @test length(y) == n
+        @test maxerr(y, inband) < 1e-12
+        @test y[end] == y[1]
+
+        # Zero padding: n = 1002 gives an FFT length of 1008; the result keeps n samples
+        z = seastate_elev(randn(MersenneTwister(3), 1002), dt; wlo = 0.19635, whi = 3.33794)
+        @test length(z) == 1002      # (the mean is removed over the padded length, not over these samples)
+
+        # echo_check: a correct echo passes, a one-sample shift and a length mismatch stop
+        lin = 1.2 .* cos.(40ω₀ .* t) .+ 0.7 .* cos.(55ω₀ .* t .+ 1.0)
+        w1e1 = seastate_elev(lin, dt; wlo = 0.19635, whi = 3.33794) .+ 1e-4
+        @test echo_check(w1e1, lin, dt; wlo = 0.19635, whi = 3.33794) ≈ 1e-4 atol = 1e-12
+        @test_throws ErrorException echo_check(w1e1, circshift(lin, 1), dt; wlo = 0.19635, whi = 3.33794)
+        @test_throws ErrorException echo_check(w1e1[1:end-1], lin, dt; wlo = 0.19635, whi = 3.33794)
+    end
+
     @testset "git_state" begin
         commit, dirty = git_state(joinpath(@__DIR__, ".."))
         @test commit == "unknown" || occursin(r"^[0-9a-f]{40}$", commit)

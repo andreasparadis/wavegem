@@ -36,7 +36,7 @@ calibration cases, and the **validation chain** (`PostOFastValidation` → `TotS
 4. OpenFAST, outside Julia, driven by `Full.Elev`: `ofpipe full <case> --wt <n> --runs …`
    (`~/OpenFAST_Simulations/ofpipe`; `--gamma 3.3` for the calibration cases), which writes
    `postOFAST/<FOWT>/outD_`.
-5. `BatchPostOFast.jl` (`OFastResp_<case>.db`: `inp_sea_state`, `fairten_extremes`, …).
+5. `BatchPostOFast.jl` (`OFastResp_<case>.db`: `inp_sea_state`, `resp_extremes`, …).
    `PostOpenFast.jl` (per run, text files: `RespStats`, `MaxFair_tinsts_1ptile`) is still
    needed, because `BatchReEvent` and `BatchDatabases` read its outputs.
 6. `Events.jl` (`CWEs_<case>.db`).
@@ -101,16 +101,16 @@ with `correct` = 0, 1, 2, …
 
 ### `Events.jl`
 - **Purpose:** Module that loops `run_id ∈ 1:20` for one case. Decomposes each run, takes the
-  times of the response extremes (fairlead tension, pitch, CoM or heave, chosen by `CET`) and
+  times of the response extremes (fairlead tension, pitch or heave, chosen by `CET`) and
   cuts out the CWE around each with the 1st-order frequency band 0 < ωᴴ < 2ω̄. Computes wave
   heights, SIWEH groupiness, wave runs, JONSWAP-normalised energy and steepness, and `dt_crest`.
 - **Inputs:** `WAVEGEM.jl` (`CET`, `Evflags`, `DecSigs`, …); `<run>/Decomposition/eta0..3`;
-  `OFastResp_<case>.db` tables `fairten_extremes` (or the pitch/CoM/heave equivalents) and
+  `OFastResp_<case>.db` tables `resp_extremes` (rows of the `CET`'s label) and
   `inp_sea_state` (row `Wave1Elev1`).
 - **Outputs:** `<…>/<FOWT>/CWEs/CWEs_<case>.db` (`time_histories`, `skipped`, `params_nln`,
   `params_lin`); per-event figures in `CWEs/<MaxFair|…>/EV_<run>_<ev>/`. The stored `time` is
   relative to the extreme response (t = 0 at the response peak).
-- **Depends on:** `WAVEGEM.jl`; `func/{signal_processing, jonswap, peak_detect, directories, wave_theory, event_proc, decomposition, text_process, SQLiteQueries}.jl`.
+- **Depends on:** `WAVEGEM.jl`; `func/{signal_processing, jonswap, peak_detect, directories, wave_theory, event_proc, decomposition, text_process, SQLiteQueries, cet}.jl`.
 - **Notes:** Events with fewer than two zero down-crossings, or whose window is cut by the
   start or end of the record, go to the `skipped` table.
 
@@ -127,15 +127,24 @@ with `correct` = 0, 1, 2, …
 ### `BatchPostOFast.jl`
 - **Purpose:** Loops cases and their 20 runs. Fits the reference JONSWAP (Hm0, γ) to the
   `Wave1Elev` and `Wave1Elev1` spectra and stores sea-state descriptors (Goda Qp, bandwidth ν,
-  …). Fits the distribution of fairlead-tension peaks, finds peaks above the 99th-percentile
-  threshold and their CWE timing, and stores the extremes and statistics.
+  …). Fits the distribution of the response peaks of the chosen `CET` (fairlead tension,
+  pitch or heave; `func/cet.jl`), finds peaks above the 99th-percentile threshold of the
+  CET's source (Weibull by default) and their CWE timing, and stores the extremes and
+  statistics.
 - **Inputs:** Globals `whichFOWT`, `d`, `flong`, `fgamma` (DNV γ and fcut = 5/Tₚ), `CET`,
-  `NoRuns`, `cases`. Reads `<run>/<FOWT>/postOFAST/{outD_, dataHdr}` and
-  `<run>/Decomposition/eta_nln`.
+  `NoRuns`, `cases`; the SeaState band comes from Tₑ and fcut (`seastate_band`). Reads
+  `<run>/0/postOFAST/<FOWT>/{outD_, dataHdr}` (written by `ofpipe full`) and the run's `nln`
+  and `lin` from `<case>/<d>/0/Decomp_<case>.db`.
 - **Outputs:** `library/SE/<case>/<d>/0/<FOWT>/OFastResp_<case>.db` (`inp_sea_state`,
-  `thres_peaks_dist`, `fairten_extremes`, `ext_resp_stats`); case figures.
-- **Depends on:** `func/{openfast, signal_processing, text_process, peak_detect, jonswap, event_proc, stat_process, directories, SQLiteQueries, wave_theory}.jl`.
-- **Notes:** Database successor of `PostOpenFast.jl`.
+  `thres_peaks_dist` (Empirical and Weibull), `resp_extremes`, `ext_resp_stats` with the
+  threshold source and value used and `Np_diff`, the peaks between the two 99th
+  percentiles); case figures (GR, `.svg` only, not displayed).
+- **Depends on:** `func/{openfast, signal_processing, text_process, peak_detect, jonswap, event_proc, stat_process, directories, SQLiteQueries, wave_theory, decomposition, cet}.jl`.
+- **Notes:** Database successor of `PostOpenFast.jl`. Stops for a run whose `outD_` is missing
+  or whose `Wave1Elev1` does not match the stored linear elevation as SeaState processes it
+  (`echo_check`: zero padding to OpenFAST's FFT length, band-pass, mean removed; to 2e-3 m over
+  the whole record). On the LAE run 1 pilot the match is 6.7e-5 m. Stops at the start of a
+  case if its `OFastResp` database has the schema from before 2026-12-11 (delete it).
 
 ### `PostOpenFast.jl`
 - **Purpose:** Module for one run. Statistics of every OpenFAST response channel, an

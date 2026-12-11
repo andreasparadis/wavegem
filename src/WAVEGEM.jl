@@ -62,7 +62,7 @@ DecSigs = ("eta0", "eta1", "eta2", "eta3") # Signal files for decomposition (~/D
 ## ----------------------------------------------------------------------------------------##
 #############################################################################################
 ##------------------------------- Event Global Variables ----------------------------------##
-CET::Int8 = 1  # Crit. event type = 1: Fairlead tension, 2: Pitch, 3: CoM disp, other: Wave
+CET::Int8 = 1  # Crit. event type = 1: MaxFair (fairlead tension), 2: MaxPitch, 3: MaxHeave (func/cet.jl)
 evID::Int8 = 1 # Which event? (Sorted by descending amplitude)
 ## ----------------------------------------------------------------------------------------##
 

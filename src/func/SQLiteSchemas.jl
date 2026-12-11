@@ -218,9 +218,13 @@ and `CleanDatasets.jl`.
 - `inp_sea_state`: sea-state features per elevation source (nominal JONSWAP and the
   OpenFAST elevations): Hₛ, Hₘ₀, H₁₃, Tₚ, γ, steepness, energy, Qp, ν. Holds the reference
   sea state used for normalisation (see `read_sea_state`);
-- `thres_peaks_dist`, `ext_resp_stats`: the response threshold, its peak distribution fit
-  and the critical-event statistics, per critical event type (`CET`);
-- `fairten_extremes`: time and value of the extreme fairlead tension of each CWE;
+- `thres_peaks_dist`: the 99th-percentile thresholds and the peak distribution fit, per
+  critical event type (`CET`, its label: `MaxFair`, `MaxPitch`, `MaxHeave`) and source
+  (`Empirical`, `Weibull`);
+- `ext_resp_stats`: the critical-event statistics per `CET`, with the threshold source and
+  value that selected the extremes (`thr_source`, `threshold`, in the response's units) and
+  `Np_diff`, the number of peaks between the Empirical and Weibull 99th percentiles;
+- `resp_extremes`: time and value of the extreme response of each CWE, per `CET` and run;
 - `resp_stats`, `proc_stats`, `peak_exp_dist`: statistics of the response time series per
   run, per case, and the exponential fit to the response peaks;
 - `dhg_nln_resp`, `dhg_lin_resp`: normalised response and wave parameters of each input wave
@@ -274,6 +278,9 @@ function init_ofastresp_db(db_path::String)
     SQLite.DBInterface.execute(db, """
     CREATE TABLE IF NOT EXISTS ext_resp_stats (
         CET TEXT PRIMARY KEY,
+        thr_source TEXT,
+        threshold REAL,
+        Np_diff INTEGER,
         Nr INTEGER,
         Lr REAL,
         Np_thr INTEGER,
@@ -286,14 +293,15 @@ function init_ofastresp_db(db_path::String)
     )
     """)
 
-    # Create "fairten_extremes" table
+    # Create "resp_extremes" table
     SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS fairten_extremes (
+    CREATE TABLE IF NOT EXISTS resp_extremes (
+        CET TEXT NOT NULL,
         run_id INTEGER NOT NULL,
         cwe_id INTEGER NOT NULL,
         t REAL,
-        F REAL,
-        PRIMARY KEY (run_id, cwe_id)
+        value REAL,
+        PRIMARY KEY (CET, run_id, cwe_id)
     )
     """)
 
@@ -398,8 +406,8 @@ Create the tables of a critical-wave-event database, `CWEs_<case>.db`, written b
 - `time_histories`: the time vector and the nonlinear, linear, 2nd-order difference and sum,
   and 3rd-order elevations of the event, each stored as a `BLOB` of raw `Float64` values
   (see `add_lin_elev!` and `read_lin_elev`). The time is relative to the extreme response
-  (t = 0 at the response peak; absolute time = `time` + `fairten_extremes.t` of the OFastResp
-  database). Databases written before 2026-12-10 store it from 0 at the window start;
+  (t = 0 at the response peak; absolute time = `time` + `resp_extremes.t` of the OFastResp
+  database; `fairten_extremes.t` before 2026-12-11). Databases written before 2026-12-10 store it from 0 at the window start;
 - `skipped`: the same, for events not processed further (e.g. fewer than two zero
   down-crossings);
 - `params_nln`, `params_lin`: wave parameters of the nonlinear and linear elevations: Hmax,

@@ -1,4 +1,4 @@
-using Plots, PGFPlotsX, LaTeXStrings, DelimitedFiles, Dates, LinearAlgebra
+using Plots, LaTeXStrings, DelimitedFiles, Dates, LinearAlgebra
 using FFTW, DSP, BSplineKit
 using Statistics, StatsBase, StatsPlots, Distributions 
 using HypothesisTests, Optim, ExtremeStats, InformationMeasures
@@ -15,16 +15,17 @@ include("func/stat_process.jl")
 include("func/directories.jl")
 include("func/SQLiteQueries.jl")
 include("func/wave_theory.jl")
+include("func/decomposition.jl")   # echo_check
+include("func/cet.jl")             # CET registry
 
 import ColorSchemes.darkrainbow
 cb = darkrainbow
 
-# Plots backend
-# gr(fontfamily = "Computer Modern", titlefont = (11, "New Century Schoolbook Bold"))
-push!(PGFPlotsX.CUSTOM_PREAMBLE, "\\usepackage{amsmath}")
-pgfplotsx()
+# Plots backend: GR (batch script; quick-look figures saved as .svg only, not displayed.
+# Publication figures are made separately with PGFPlotsX from the stored data.)
+gr()
 
-# Set global defaults for PGFPlotsX
+# Set global plot defaults
 default(
     # size = (500, 400),
     titlefontsize = 16,
@@ -32,7 +33,7 @@ default(
     tickfontsize = 14,
     legendfontsize = 12,
     legend_position = :topright,
-    fontfamily = "serif"
+    fontfamily = "Computer Modern"
 )
 
 #############################################################################################
@@ -50,7 +51,7 @@ fcut = 17/32
 
 flong = true # Long simulation? Set true or false
 fgamma = false  # DNV calculation of JONSWAP γ?
-CET = 1 
+CET = 1     # Critical event type: 1 MaxFair, 2 MaxPitch, 3 MaxHeave (func/cet.jl)
 NoRuns = 20
 
 FOWTs = ("1_OC4Semi","2_Mikes","3_OC4Semi_OG","4_IEA_UMaineSemi")
@@ -68,6 +69,11 @@ cases = ([5.0 8.0], [6.0 8.0], [6.0 10.0], [7.0 10.0], [8.0 10.0], [7.0 12.0], [
 #############################################################################################
 Nc = length(cases)
 
+cet = cet_info(CET)
+case_str, varname = cet.label, cet.var   # CET label (CET column of the OFastResp tables), plot symbol
+init_ref = cet.label == "MaxFair" ? Fᵢʳᵉᶠ[whichFOWT] : missing   # init_ref (Fᵢʳᵉᶠ): fairlead tension only
+println("CET: $(cet.name); extremes above the $(cet.thr_source) 99th percentile")
+
 for i ∈ 1:Nc
     global Hₛ = cases[i][1]
     global Tₚ = cases[i][2]
@@ -75,22 +81,26 @@ for i ∈ 1:Nc
         global γ = DNV_gamma(Hₛ,Tₚ)
         global fcut = 5/Tₚ      # generation cut-off: 5 × nominal peak frequency
     end
+    # SeaState first-order band [rad/s]: each run's Wave1Elev1 is checked against the stored
+    # linear elevation processed with it
+    WvLowCOff, WvHiCOff = seastate_band(Tₑ, fcut)
 
     case_id = js_case(Hₛ, Tₚ, γ, flong) # Case of JONSWAP realisation
     case_label = "Hs$(Int(Hₛ))_Tp$(Int(Tₚ))"  
     ofast_db_path = joinpath(libpath,case_id,dstr,"0",FOWTs[whichFOWT],"OFastResp_$(case_label).db")  # OFastResp db path
+    dec_db_path = joinpath(libpath,case_id,dstr,"0","Decomp_$(case_label).db")   # BatchDecomposition.jl output
+    isfile(dec_db_path) || error("No decomposition database $(dec_db_path): run BatchDecomposition.jl first")
+    dec_db = SQLite.DB(dec_db_path)
 
-    case_str = ""
-    if CET == 1        # Fairlead tension critical event
-        case_str = "MaxFair"
-        varname = raw"\overline{F}^{rms}"
-    elseif CET == 2    # Pitch critical event
-        case_str = "MaxPitch"
-        varname = raw"\overline{\theta}^{rms}"
-    else                # Response to extreme wave event
-        case_str = "MaxWave"
-        varname = raw"\overline{\eta}^{rms}"
+    # OFastResp database: created if needed; one with the pre-2026-12-11 schema stops the
+    # script here rather than at the end of the case
+    init_ofastresp_db(ofast_db_path)
+    let db = SQLite.DB(ofast_db_path)
+        cols = (DBInterface.execute(db, "PRAGMA table_info(ext_resp_stats)") |> DataFrame).name
+        SQLite.close(db)
+        "thr_source" ∈ cols || error("$(ofast_db_path) has the old schema (no ext_resp_stats.thr_source): delete it and rerun")
     end
+
     figOF = joinpath(libpath,case_id,dstr,"0",FOWTs[whichFOWT])
 
     dt = 0.0
@@ -105,52 +115,36 @@ for i ∈ 1:Nc
     for run_id ∈ 1:NoRuns
         # Paths
         GlobPaths = paths(pdir, run_id, phi_id, prb_id, flong, whichFOWT, Hₛ, Tₚ, Ldom)
-        rundir = GlobPaths[4]
-        Decpath, _, DecFigs, postOFpath, _, OFASTpath = GlobPaths[9:end]
+        postOFpath = GlobPaths[12]   # <run>/0/postOFAST/<FOWT>: outD_, dataHdr (written by ofpipe full)
 
-        if !isdir(postOFpath)
-            mkdir(postOFpath)
-            for item in readdir(joinpath(rundir,"0","postOFAST"))
-                if joinpath(rundir,"0","postOFAST", item) != joinpath(postOFpath)
-                    mv(joinpath(rundir,"0","postOFAST", item), joinpath(postOFpath, item); force=true)
-                end
-            end
-        end
-        
         #############################################################################################
         # Open and read files
         ## Full simulation
         OFASTout = joinpath(postOFpath,"outD_")   # OpenFAST output file
+        isfile(OFASTout) || error("Run $(run_id): no OpenFAST output $(OFASTout)")
         cont = parse_fxw(OFASTout, 5)
         heads = readdlm(joinpath(postOFpath,"dataHdr"))
-
-        ## Surface elevations for comparative plots
-        sefname = joinpath(Decpath,"eta_nln")      # Surface elevation from OW3D (0 phase shift)
-        ηOW3D = parse_fxw(sefname, 0)
-        push!(CaseSurfElev, ηOW3D[:,2])
 
         #############################################################################################
         # Assign Variables
         t, Surge, Heave, Pitch, Wave1Elev, Wave1Elev1, FAIRTEN1, FAIRTEN2 = [cont[:,i] for i = 1:8]
 
-        Nₜ = length(t)       
+        Nₜ = length(t)
         dt = t[2]-t[1]
+
+        ## Decomposed surface elevation of the run (Decomp_<case>.db)
+        dec = read_decomp_elev(dec_db, run_id; cols = ("time", "nln", "lin"))
+        isapprox(dec.time[2] - dec.time[1], dt; atol = 1e-9) ||
+            error("Run $(run_id): time step $(dt) s in outD_, $(dec.time[2] - dec.time[1]) s in $(dec_db_path)")
+        ## OpenFAST must have read the stored linear elevation (Full.Elev) sample by sample from t = 0
+        echo = echo_check(Wave1Elev1, dec.lin, dt; wlo = WvLowCOff, whi = WvHiCOff)
+        println("Run $(run_id): Wave1Elev1 matches the stored linear elevation (max |Δ| = $(round(echo, sigdigits = 2)) m)")
+        ## OW3D nonlinear elevation, for the comparative spectra (same samples as outD_)
+        push!(CaseSurfElev, dec.nln)
 
         #############################################################################################
         # Critical Event statistics & selection
-        TargetVar = zeros(Float64,Nₜ) # The response variable to be analysed
-
-        if CET == 1        # Fairlead tension critical event
-            if whichFOWT == 4
-                TargetVar[:] = FAIRTEN1[:]
-            else
-                TargetVar[:] = FAIRTEN2[:]
-            end
-        elseif CET == 2    # Pitch critical event
-            TargetVar[:] = Pitch[:]
-        else                # Response to extreme wave event
-            TargetVar[:] = Wave1Elev[:]
-        end
+        TargetVar = cet_response(CET, whichFOWT; FAIRTEN1, FAIRTEN2, Pitch, Heave) # The response variable to be analysed
 
         # Clip initial transient
         iₜᵣ = Int(round(nextpow(2,T₀ₛ[whichFOWT])/dt))   # Transient range
@@ -161,6 +155,7 @@ for i ∈ 1:Nc
         push!(CaseWave1Elev, Wave1Elev)
         push!(CaseWave1Elev1, Wave1Elev1)
     end
+    SQLite.close(dec_db)
 
     #############################################################################################
     # Surface elevations
@@ -216,7 +211,6 @@ for i ∈ 1:Nc
     Tₚᴿ = round.(Tₚᴿ, digits=3);    Eₛₚ = round.(Eₛₚ, digits=3);    γ_fit = round(γ_fit, digits=3)
     Qₚ = round.(Qₚ, digits=3);      ν = round.(ν, digits=3)
 
-    init_ofastresp_db(ofast_db_path)
     add_inp_sea_state(ofast_db_path, elev_src, Hₛᴿ, Hₘ₀, H₁₃, Tₚ, γ, Tₚᴿ, γ_fit, ϵₛₛ, Eₛₚ, Qₚ, ν)
 
     ## Plot surface elevation PSDs
@@ -250,7 +244,7 @@ for i ∈ 1:Nc
     out_ub = Q3 + 1.5 * IQR # Empirical outlier bound based on IQR (normalised)
     emp_var = round(var(SampVar), digits=3)
 
-    emp_vals = (case_str, "Empirical", Q₉₉, out_ub, Q2, emp_var, round(RefVar, digits=3), Fᵢʳᵉᶠ[whichFOWT], 
+    emp_vals = (case_str, "Empirical", Q₉₉, out_ub, Q2, emp_var, round(RefVar, digits=3), init_ref,
                 missing, missing, missing, missing, missing) 
     add_thres_peaks_dist(ofast_db_path, emp_vals)
 
@@ -259,10 +253,17 @@ for i ∈ 1:Nc
     FitFuncs, EmpFuncs, fitted_dist, pars, samp_params, metrics, StatPlots, value_range = dist_fit(SampVar, Weibull, 2^9)
     # FitFuncs, EmpFuncs, fitted_dist, pars, samp_params, metrics, StatPlots, value_range = dist_fit(SampVar, Exponential, 2^9)
 
-    # Threshold value based on fitted distribution
+    # 99th percentile of the fitted distribution (normalised)
     F̅₁ₚ = quantile(fitted_dist, 0.99);  F̅₁ₚ = round(F̅₁ₚ, digits=3)
-    F₁ₚ = (F̅₁ₚ+1)*RefVar
-    println(case_label,": F₁ₚ = ", F₁ₚ)
+
+    # Threshold that selects the extremes: the 99th percentile of the CET's source
+    # (response units). Np_diff: peaks between the Empirical and Weibull 99th percentiles,
+    # i.e. how many extremes the choice of source can change
+    X̅₉₉ = cet.thr_source == "Weibull" ? F̅₁ₚ : Q₉₉
+    X₉₉ = (X̅₉₉+1)*RefVar
+    Nₚᵈⁱᶠᶠ = count(x -> min(Q₉₉, F̅₁ₚ) < x ≤ max(Q₉₉, F̅₁ₚ), SampVar)
+    println(case_label, ": threshold = ", round(X₉₉, digits=3), " (", cet.thr_source, "); ",
+            Nₚᵈⁱᶠᶠ, " of ", Nₚᵗʰʳ, " peaks lie between the Empirical and Weibull 99th percentiles")
 
     # Outliers/Quantiles of fitted distribution
     Q2_fit = quantile(fitted_dist, 0.5);    Q2_fit = round(Q2_fit, digits=3)
@@ -272,7 +273,7 @@ for i ∈ 1:Nc
     out_ub_fit = Q3_fit + 1.5 * IQR_fit # outlier bound based on IQR (normalised)
     fit_var = round(var(fitted_dist), digits=3)
 
-    fit_vals = (case_str, "Weibull", F̅₁ₚ, out_ub_fit, Q2_fit, fit_var, round(RefVar, digits=3), Fᵢʳᵉᶠ[whichFOWT], 
+    fit_vals = (case_str, "Weibull", F̅₁ₚ, out_ub_fit, Q2_fit, fit_var, round(RefVar, digits=3), init_ref,
                 round(pars[1], digits=3), round(pars[2], digits=3), missing, metrics["NMSE"], metrics["AIC"]) 
     add_thres_peaks_dist(ofast_db_path, fit_vals)
 
@@ -289,11 +290,9 @@ for i ∈ 1:Nc
     
     FitPlot = plot(StatPlots[1], StatPlots[2], StatPlots[3], layout = @layout[a; b c])
     push!(AllCasePlots, FitPlot)
-    push!(CasePlotNames, "Frms_WeibFit_$(case_label)")
+    push!(CasePlotNames, "$(case_str)_WeibFit_$(case_label)")
 
     for i ∈ eachindex(AllCasePlots)
-        display(AllCasePlots[i])
-        savefig(AllCasePlots[i],joinpath(figOF,"$(CasePlotNames[i]).png"))
         savefig(AllCasePlots[i],joinpath(figOF,"$(CasePlotNames[i]).svg"))
     end
     
@@ -312,7 +311,7 @@ for i ∈ 1:Nc
         
         ### Find peaks over threshold
         RespVar = CaseRespVar[Int((run_id-1)*Nₜ+1):Int(run_id*Nₜ)]
-        Aᵢ, tᵢ, i⁺, _ = peaks_max_ext(RespVar, t, F₁ₚ, 0, true)
+        Aᵢ, tᵢ, i⁺, _ = peaks_max_ext(RespVar, t, X₉₉, 0, true)
         Nₚ⁹⁹ᵗʰ_run = length(Aᵢ)        # Number of peaks above threshold
         Nₚ⁹⁹ᵗʰ += Nₚ⁹⁹ᵗʰ_run
 
@@ -340,9 +339,7 @@ for i ∈ 1:Nc
             println("No CWEs have been identified.")
         end
         # Store the response extremes (time and value) in SQL database
-        if CET ==1 
-            add_fairten_extremes(db_temp, run_id, tᶠ, Aᶠ)
-        end
+        add_resp_extremes(db_temp, case_str, run_id, tᶠ, Aᶠ)
     end
     SQLite.close(db_temp)
 
@@ -355,6 +352,6 @@ for i ∈ 1:Nc
     rᶜʷᵉ = round.(r₀*Cᶜʷᵉ*P₉₉ₜₕ, digits=5)    # CWE arrival rate
 
     cwe_stats = (NoRuns, Lᵣ, Nₚᵗʰʳ, Nₚ⁹⁹ᵗʰ, Nᶜʷᵉ, r₀, P₉₉ₜₕ, Cᶜʷᵉ, rᶜʷᵉ)
-    add_ext_resp_stats(ofast_db_path, case_str, cwe_stats)
+    add_ext_resp_stats(ofast_db_path, case_str, cet.thr_source, round(X₉₉, digits=3), Nₚᵈⁱᶠᶠ, cwe_stats)
 end
 

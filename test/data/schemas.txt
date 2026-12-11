@@ -172,6 +172,9 @@ CREATE TABLE dhg_nln_resp (
 )
 CREATE TABLE ext_resp_stats (
     CET TEXT PRIMARY KEY,
+    thr_source TEXT,
+    threshold REAL,
+    Np_diff INTEGER,
     Nr INTEGER,
     Lr REAL,
     Np_thr INTEGER,
@@ -181,13 +184,6 @@ CREATE TABLE ext_resp_stats (
     P99th REAL,
     Ccwe REAL,
     rcwe REAL
-)
-CREATE TABLE fairten_extremes (
-    run_id INTEGER NOT NULL,
-    cwe_id INTEGER NOT NULL,
-    t REAL,
-    F REAL,
-    PRIMARY KEY (run_id, cwe_id)
 )
 CREATE TABLE inp_sea_state (
     source TEXT PRIMARY KEY,
@@ -218,6 +214,14 @@ CREATE TABLE proc_stats (
     eps_ss_50th REAL,
     F1p_50th REAL,
     TotNoEv INTEGER
+)
+CREATE TABLE resp_extremes (
+    CET TEXT NOT NULL,
+    run_id INTEGER NOT NULL,
+    cwe_id INTEGER NOT NULL,
+    t REAL,
+    value REAL,
+    PRIMARY KEY (CET, run_id, cwe_id)
 )
 CREATE TABLE resp_stats (
     case_id TEXT,

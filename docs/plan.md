@@ -73,7 +73,8 @@ Main route: `Decomposition` → `ofpipe full` (OpenFAST, `~/OpenFAST_Simulations
 `decomp_3rd` bugs (`decisions.md`, Numerics) were in the linear elevation given to OpenFAST
 (`Full.Elev`), so the OpenFAST full-sea-state runs, the thresholds and extremes of
 `BatchPostOFast` and everything after them are redone. Scope: the 7 calibration cases, FOWT 1,
-d100m, 20 runs each (about 3 h per case on 10 slots, 21 h in all). Open: FOWT 2 (same d100m
+d100m, 20 runs each (about 2 h per run, 8 h per case on 5 slots because of RAM, about 56 h in
+all). Open: FOWT 2 (same d100m
 `Full.Elev` files) and FOWTs 3, 4 at d200m used decompositions made with the same bugs.
 
 - [x] **A. Freeze what shapes the OpenFAST input** (`decisions.md`, Data handling):
@@ -97,7 +98,7 @@ d100m, 20 runs each (about 3 h per case on 10 slots, 21 h in all). Open: FOWT 2 
   `ExtElev/<case>/d100m/<run>/{Full.Elev, OC4Semi/}`. Untouched: runs above 20 (and LEH
   101–104), `Mikes/`, `NewWave.Elev`, `out/1_OC4Semi/SE/`. Git restores only the 82 tracked
   databases in scope (113 in the end); the manifest and reverse mode cover the rest.
-- [ ] **C. Decomposition writes a database.** Code done 2026-12-11 (`decisions.md`, Database):
+- [x] **C. Decomposition writes a database.** Code done 2026-12-11 (`decisions.md`, Database):
   `func/decomposition.jl` (`truncate_record`, `decompose_run` moved from `event_proc.jl`,
   `decomp_spectra`, `comp_pars`, `lin_gamma_fit`, `git_state`); `init_decomp_db`,
   `add_decomp_run!`, `read_decomp_elev`, `read_decomp_spectra`; `BatchDecomposition.jl`
@@ -105,22 +106,105 @@ d100m, 20 runs each (about 3 h per case on 10 slots, 21 h in all). Open: FOWT 2 
   `Decomposition.jl` is now a single-run plot viewer (no files, no `stacktrace` check).
   Tests: `test/test_decomposition.jl` and a Decomp testset in `test_database.jl` (suite 206
   pass, 7 broken). Checked on LEH run 1 into a scratch database (≈ 11 s and 6 MB per run).
-  - [ ] Commit, then run `BatchDecomposition.jl` for the 7 cases (≈ 30 min).
+  - [x] Committed (05a90b6), then ran `BatchDecomposition.jl` for the 7 cases *(2026-12-11)*:
+    20 runs each, n = 62815 (t = 340–8191.75 s), reconstruction error ≤ 1.3e-4 m, γ fit
+    3.14–3.75, `Full.Elev` identical to the stored `lin` for all 140 runs. The Hₛ of `lin` is
+    below the nominal value (e.g. LAF 5.29 m for 6 m); this was already the case in the OW3D
+    records and matches the archived `Wave1Elev1` values.
   - Text readers still to switch (with steps F and later): `BatchPostOFast` (`eta_nln`),
     `BatchReEvent` (`eta_nln`, `eta_lin`); off the route `TemporalProcess`, `SpecCorrect`,
     `SpCrtFcsd`, `DecompCustom`, `PostOpenFast`. Their old files are archived.
-- [ ] **D. Pilot**: one run of one case. New decomposition → `Full.Elev` →
+- [x] **D. Pilot**: one run of one case. New decomposition → `Full.Elev` →
   `ofpipe full <case> --wt 1 --runs <r> --gamma 3.3` → compare with the archived run:
   `Wave1Elev1` against `Full.Elev`, the fairlead tension, the peaks above the old threshold.
-- [ ] **E. Full rerun**: `ofpipe full` for the 7 cases.
+  Ran on LAE run 1 *(2026-12-11)*:
+  - **Run time.** 2.0 h: SeaState initialization (2nd-order wave kinematics) 79 min, time
+    stepping 41 min. Peak memory 1.84 GB per run, hence 5 slots. The cost is set mostly by
+    `WvHiCOffD` = 2ωp; we kept the current cut-offs, the same as the old runs
+    (`~/OpenFAST_Simulations/ofpipe/second_order_wave_hydrodynamics.md`, corrected the same day).
+  - **`Wave1Elev1` is not `Full.Elev` sample by sample.** SeaState pads the record with zeros
+    to 62832 samples, treats it as periodic and zeroes the FFT bins outside
+    `WvLowCOff`–`WvHiCOff` (0.196–3.34 rad/s) and the mean. Reproducing that outside
+    OpenFAST matches `Wave1Elev1` to 3e-4 m (single precision). Against `Full.Elev`: rms 0.007 m
+    in the interior, isolated differences up to 0.17 m near steep crests, 0.0 % of the variance
+    removed, no lag; wrap-around ringing above 0.2 m only in the last second (0.82 m at the
+    final sample). The archived run shows the same.
+  - **Response.** FAIRTEN2 after 128 s: std 87.43 against 87.48 kN, max 1341.6 against 1349.7 kN.
+    7 peaks above the old threshold (1020.8 kN) in both runs, at the same times within 0.25 s;
+    the 4 archived CWEs were all recovered, with peaks shifted by up to ≈ 10 kN.
+  - **Start-up transient, kept.** The platform starts at rest with the waves at full amplitude
+    (no ramp), so surge swings about ±4.5 m in the first ~70 s (std 1.15 m later) and decays
+    over ~300 s, partly past the 128 s clip. No threshold peak fell there in this run.
+- [ ] **E. Full rerun**: `ofpipe full` for the 7 cases, with
+  `~/OpenFAST_Simulations/full_calibration.fish` (started 2026-12-11 under
+  `systemd-inhibit --what=sleep:idle … fish full_calibration.fish run`; 5 slots, about 2 h per
+  run, about 56 h in all; LAE runs 1–10 were done by the evening of 2026-12-11). Each run
+  writes `library/SE/<case>/d100m/<run>/0/postOFAST/1_OC4Semi/{outD_, dataHdr}`. While it
+  runs, the 5 OpenFAST processes use 9–11 GB of the 16 GB: keep Julia sessions light.
 - [ ] **F. `BatchPostOFast`**: thresholds and extremes from the new runs; nonlinear η from
-  `Decomp_<case>.db`; check per run that `Wave1Elev1` equals the stored linear elevation
-  (OpenFAST reads the samples in row order from t = 0) and stop if not.
+  `Decomp_<case>.db`; check per run that `Wave1Elev1` matches the stored linear elevation
+  (OpenFAST reads the samples in row order from t = 0) and stop if not. This is a tolerance
+  check, not an equality: compare with the stored `lin` passed through OpenFAST's processing
+  (zero-pad to its FFT length, band-pass `WvLowCOff`–`WvHiCOff`, no mean).
+  - [x] Code *(2026-12-11)*: `seastate_elev`, `openfast_psf`, `echo_check` in
+    `func/decomposition.jl` reproduce SeaState's processing (`UserWaves.f90`: FFT length
+    `2·PSF(⌈WaveTMax/dt⌉/2, 9)`, bin frequencies `k·2π/WaveTMax` from the input `WaveTMax`;
+    `Waves.f90`: cut-offs). On the LAE run 1 pilot `Wave1Elev1` matches to 6.7e-5 m over the
+    whole record, ends included; a one-sample shift gives 0.49 m. `BatchPostOFast` reads `nln`
+    and `lin` from `Decomp_<case>.db`, runs `echo_check` per run (tolerance 2e-3 m) and stops if
+    `outD_` is missing; the old block that moved `postOFAST/*` into `postOFAST/<FOWT>/` is gone.
+    Tests in `test_decomposition.jl` (49 pass).
+  - [x] Thresholds and CETs, before the first real run *(decided and coded 2026-12-11; tests
+    in `test_database.jl`, 80 pass, schema snapshot regenerated)*:
+    - One CET registry, `func/cet.jl` (`CETS`, `cet_info`, `cet_response`):
+      1 = MaxFair (fairlead tension), 2 = MaxPitch, 3 = MaxHeave. No CoM or wave CET.
+      Used by `BatchPostOFast`, `Events`, `BatchERGEEs`, `BatchReEvent`; `BatchDatabases`
+      and `PostOpenFast` (legacy) are left, see `issues.md`.
+    - Threshold sources: Empirical and Weibull in `thres_peaks_dist`, as now. Weibull is the
+      default for every CET, changeable per CET in the registry. GPD postponed to the
+      tail-distribution study (next to the GEVs): a GPD is only useful above a high threshold,
+      where wave- and low-frequency peaks mix.
+    - One extremes table `resp_extremes` keyed by `(CET, run_id, cwe_id)`, replacing
+      `fairten_extremes` and the per-CET tables; no threshold key, since Empirical and Weibull
+      are expected to pick the same CWEs in nearly every run. `ext_resp_stats` stays keyed by
+      `CET` and records `thr_source` and the threshold used. `BatchPostOFast` also reports the
+      peaks between the two 99th percentiles, to check that expectation. `Events.jl` reads one
+      chosen CET (confirmed).
+  - [ ] **Next.** Remove the mean of pitch and heave before the threshold statistics *(agreed
+    2026-12-11, not coded)*. Every CET stays on the rms threshold (no comparison between CETs
+    is needed), but for the motions the rms is taken about the case mean, so a static offset
+    (initial pitch of another FOWT, set-down from the mooring weight) or a wave-induced mean
+    does not enter it. On LAE runs 1–3 the heave mean is +0.136 m against std 0.13 m (rms
+    0.19 m); the pitch mean is 0.02–0.08° against std 0.55°; both start at ~0. Fairlead tension
+    is unchanged (its mean is the load level; `init_ref` = Fᵢʳᵉᶠ is stored for it only).
+    Suggested: a field in `CETS` (e.g. `demean = false` for MaxFair, `true` for the others);
+    in `BatchPostOFast` μ = mean of the case's response (after the transient clip), `RefVar =
+    rms(resp .- μ)`, peaks above μ + `RefVar`, `SampVar = (peaks .- μ) ./ RefVar .- 1`,
+    threshold in response units `X₉₉ = μ + (X̅₉₉ + 1)·RefVar`; the stored extremes stay in
+    absolute units. Decide where μ is stored (e.g. a new column of `thres_peaks_dist`, not
+    `init_ref`, whose meaning is the tension reference), update the schema snapshot, tests
+    and `scripts.md`.
+  - [ ] Run end to end once RAM is free (not while the OpenFAST campaign runs), first on the
+    LAE pilot in a scratch mirror of `library/`: symlink each run's `postOFAST/<FOWT>/` and
+    copy `Decomp_Hs5_Tp8.db`, so no partial `OFastResp_*.db` is left in `library/`. Use
+    `cases = ([5.0 8.0],)` and `NoRuns` = the runs done; check the echo per run (≈ 7e-5 m on
+    run 1), the figures, and the rows of `thres_peaks_dist`, `resp_extremes`,
+    `ext_resp_stats` (`Np_diff`). Then all 7 cases after step E.
 - [ ] **G. `Events.jl`** reads the linear elevation and the components from `Decomp_<case>.db`
   instead of calling `decompose_run`; rebuild the `CWEs_*.db` files.
 - [ ] **H.** Continue with item 1 (`BatchERGEEs`, `BatchReEvent`). The baseline of item 2 is
   recorded after this rerun: the old outputs rest on the old inputs. FOWT 2 and d200m
   (FOWTs 3, 4) are rerun later.
+- Loose ends *(2026-12-11)*:
+  - Which other batch scripts switch to GR with `.svg` only, like `BatchPostOFast`
+    (`decisions.md`, Repository and workflow): not decided yet.
+  - `~/OpenFAST_Simulations/full_calibration.fish`: its header comment still says 10 slots
+    (it runs 5). Not to be touched while the campaign runs.
+  - `ofpipe` could copy each run's edited `SeaState.dat` into its output folder, as a record
+    of the band and cut-offs used (after the campaign).
+  - Methodology caveat for the write-up: the CWE is identified on the first-order sea the
+    model saw (`Wave1Elev1`, the band-passed `lin`) but described with the OW3D nonlinear
+    sea, which the FOWT did not experience (OpenFAST adds its own 2nd order).
 
 Then, in order:
 

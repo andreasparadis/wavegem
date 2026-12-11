@@ -12,6 +12,7 @@ include("WAVEGEM.jl");  import .WAVEGEM         # ERGEEs settings
 include("ERGEEs.jl");   import .ERGEEs          # loaded once
 include("func/directories.jl")
 include("func/SQLiteQueries.jl")
+include("func/cet.jl")
 
 const pdir::String = "SE" # Parent directory in library folder
 const γ::Float64 = 3.3  # JONSWAP peakedness
@@ -31,15 +32,7 @@ fdisp = false   # Display the figures
 
 # Critical event type, as in Events.jl (folder name of the events)
 CET = WAVEGEM.CET
-if CET == 1        # Fairlead tension critical event
-    case_str = "MaxFair"
-elseif CET == 2    # Pitch critical event
-    case_str = "MaxPitch"
-elseif CET == 3    # CoM extreme displacement event
-    case_str = "MaxCoM"
-else                # Response to extreme wave event
-    case_str = "MaxWave"
-end
+case_str = cet_info(CET).label   # func/cet.jl
 
 # ERGEEs settings from WAVEGEM.jl
 ergees_kw = (inp = WAVEGEM.ERGEEsInp, fcut = WAVEGEM.fcut, frec = WAVEGEM.ERGEEflags,

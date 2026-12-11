@@ -1,9 +1,11 @@
-# Database layer: src/func/SQLiteQueries.jl (SQLiteSchemas, SQLitePopulate, SQLiteQuery).
+# Database layer: src/func/SQLiteQueries.jl (SQLiteSchemas, SQLitePopulate, SQLiteQuery),
+# and the CET registry src/func/cet.jl whose labels key the OFastResp tables.
 module TestDatabase
 
 using Test, SQLite, DataFrames
 
 include(joinpath(@__DIR__, "..", "src", "func", "SQLiteQueries.jl"))
+include(joinpath(@__DIR__, "..", "src", "func", "cet.jl"))
 
 const INITS = [init_reevent_db, init_ofastresp_db, init_cwes_db, init_decomp_db, init_clean_db,
                init_allclean_db, init_ergees_stats_db, init_dhgs_post_db]
@@ -111,13 +113,31 @@ mktempdir() do dir
         @test query(p, "SELECT Qp, nu FROM inp_sea_state WHERE source = 'nln'") |> Matrix == [2.1 0.45]
 
         db = SQLite.DB(p)
-        add_fairten_extremes(db, 3, [10.0, 20.0], [1.5, 2.5])
-        add_fairten_extremes(db, 3, [10.0, 20.0], [1.5, 2.6])   # same keys: replaced
-        @test add_fairten_extremes(db, 4, Float64[], Float64[]) === nothing
-        @test_throws DimensionMismatch add_fairten_extremes(db, 5, [1.0], [1.0, 2.0])
+        add_resp_extremes(db, "MaxFair", 3, [10.0, 20.0], [1.5, 2.5])
+        add_resp_extremes(db, "MaxFair", 3, [10.0, 20.0], [1.5, 2.6])   # same keys: replaced
+        @test add_resp_extremes(db, "MaxFair", 4, Float64[], Float64[]) === nothing
+        @test_throws DimensionMismatch add_resp_extremes(db, "MaxFair", 5, [1.0], [1.0, 2.0])
+        add_resp_extremes(db, "MaxFair", 6, [5.0, 6.0, 7.0], [1.0, 2.0, 3.0])
+        add_resp_extremes(db, "MaxFair", 6, [5.5], [1.1])       # rerun with fewer events: no stale rows
+        add_resp_extremes(db, "MaxFair", 7, [8.0], [4.0])
+        add_resp_extremes(db, "MaxFair", 7, Float64[], Float64[])   # rerun with none: the run's rows go
+        add_resp_extremes(db, "MaxPitch", 3, [12.0], [0.1])     # another CET, same run: kept apart
         close(db)
-        ext = read_extremes(p, 3, "fairten_extremes")
-        @test ext.cwe_id == [1, 2] && ext.F == [1.5, 2.6]
+        ext = read_extremes(p, "MaxFair", 3)
+        @test ext.cwe_id == [1, 2] && ext.value == [1.5, 2.6]
+        ext6 = read_extremes(p, "MaxFair", 6)
+        @test ext6.cwe_id == [1] && ext6.t == [5.5] && ext6.value == [1.1]
+        @test isempty(read_extremes(p, "MaxFair", 7).cwe_id)
+        extp = read_extremes(p, "MaxPitch", 3)
+        @test extp.cwe_id == [1] && extp.value == [0.1]
+        @test isempty(read_extremes(p, "MaxHeave", 3).cwe_id)
+
+        stats = (20, 7680.0, 5000, 50, 30, 0.03, 0.01, 0.6, 0.0002)
+        add_ext_resp_stats(p, "MaxFair", "Weibull", 1020.8, 2, stats)
+        add_ext_resp_stats(p, "MaxFair", "Empirical", 1018.0, 2, stats)   # same CET: replaced
+        r = query(p, "SELECT CET, thr_source, threshold, Np_diff, Ncwe FROM ext_resp_stats")
+        @test nrow(r) == 1 && r.thr_source == ["Empirical"] && r.threshold == [1018.0] &&
+              r.Np_diff == [2] && r.Ncwe == [30]
 
         add_dhg_resp(p, "dhg_nln_resp", "LAE", ntuple(_ -> [1.0, 2.0, 3.0], 8), (1.0, 2, 3, 4, 5, 6))
         r = query(p, "SELECT dhg_id, Fi_nrm, Cs_NW FROM dhg_nln_resp ORDER BY dhg_id")
@@ -276,6 +296,18 @@ mktempdir() do dir
         add_NewWave(p, (1, "LAE"), 10.0, 1000, 1.0, 0.5, 0.2, 0.9)
         add_long_stats(p, (1, "LAE"), 5.0, 8.0, 0.05, 1.2, 1000.0)
         @test all(nrows(p, t) == 1 for t in ("E1_power_law", "breaking", "NewWave", "long_stats"))
+    end
+
+    @testset "CET registry (labels of the CET columns)" begin
+        @test [c.label for c in CETS] == ["MaxFair", "MaxPitch", "MaxHeave"]
+        @test all(c.thr_source ∈ ("Weibull", "Empirical") for c in CETS)
+        @test_throws ArgumentError cet_info(0)
+        @test_throws ArgumentError cet_info(4)
+        ch = (FAIRTEN1 = [1.0], FAIRTEN2 = [2.0], Pitch = [3.0], Heave = [4.0])
+        @test cet_response(1, 1; ch...) == [2.0]
+        @test cet_response(1, 4; ch...) == [1.0]
+        @test cet_response(2, 1; ch...) == [3.0]
+        @test cet_response(3, 1; ch...) == [4.0]
     end
 
 end

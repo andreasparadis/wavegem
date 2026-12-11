@@ -138,6 +138,19 @@ code. Review and correct as needed.
   code that made it. Not tracked in git (≈ 6 MB per run, rebuilt from `eta0`–`eta3`).
   Checked on LEH run 1: components sum to η within 2·10⁻⁵ m, the stored spectrum rebuilds lin
   within 3·10⁻¹² m, BLOBs read back exactly. *(2026-12-11)*
+- **Response extremes in one table, `resp_extremes`, keyed by `(CET, run_id, cwe_id)`**
+  (`OFastResp_<case>.db`), with `CET` the label from the registry `func/cet.jl` (1 = MaxFair,
+  2 = MaxPitch, 3 = MaxHeave; no CoM or wave CET). Replaces `fairten_extremes` and the
+  per-CET tables `Events.jl` expected. No threshold-source key: the Empirical and Weibull
+  99th percentiles are expected to pick the same CWEs in nearly every run, so the extremes
+  are stored once, from the CET's source (`thr_source` in `CETS`, Weibull for all three).
+  `ext_resp_stats` (one row per CET) records `thr_source`, the threshold value and `Np_diff`,
+  the peaks between the two 99th percentiles, which checks that expectation; both 99th
+  percentiles stay in `thres_peaks_dist`. `Events.jl` processes one CET. — Adding a CET needs
+  no schema change, and the extremes say which threshold chose them. A generalized Pareto
+  threshold was considered and postponed to the tail-distribution study: a GPD needs a high
+  threshold, where wave- and low-frequency peaks mix, and at u = rms it is just another
+  2-parameter fit. *(2026-12-11)*
 - **`query_table` also takes an open `SQLite.DB`** (left open), besides a path (opened and
   closed per call). — Loops over runs and events open the database once. Measured on a CWEs
   database: 0.23 ms per query with a path against 0.05 ms with an open connection and a prepared
@@ -261,3 +274,9 @@ code. Review and correct as needed.
   generated is written into the repository. *(2026-12-10; `docs/`)*
 - **Code style:** Unicode identifiers for physical quantities. Ternaries `cond ? a : b` are
   allowed (relaxed on 2026-12-10; plain `if ... end` blocks were preferred before).
+- **Batch scripts plot with GR and save quick-look figures as `.svg` only, without
+  `display()`; publication figures are made separately with PGFPlotsX from the stored data.**
+  Measured (2026-12-11): a GR `.svg` save takes 0.02–0.1 s; a PGFPlotsX `.svg`/`.png` save runs
+  lualatex, about 3 s per figure and format, and fails for long records (62815 points zoomed
+  with `xlim`). A PGFPlotsX `.tex` save costs no more than a GR `.svg` but cannot be viewed
+  without compiling. Applied to `BatchPostOFast.jl` first. *(2026-12-11)*
