@@ -38,15 +38,17 @@ push!(PGFPlotsX.CUSTOM_PREAMBLE, "\\usepackage{amsmath}")
 cb = darkrainbow
 ## ###########################################################################################
 # Import Global Variables & Module specific inputs
-const ρ, g::Float64 = 1025.0, 9.81  # Sea water density [kg/m³], Accel. of gravity [m/s²]
+# Settings (FOWT, depth, ρ, g, Tₑ, fₛ, natural periods, reference tension, library paths)
+# come from WAVEGEM.jl, and what depends on the case (γ, fcut, case names, paths) from
+# WAVEGEM.case(Hₛ, Tₚ). Only the choices and case data of this script are here.
+const ρ, g = WAVEGEM.ρ, WAVEGEM.g   # globals read by wave_theory.jl (NewWave, …)
 Wave = WAVEGEM.Wave
 T₀ₛ, T₀ₕ, T₀ₚ = WAVEGEM.FOWT[:]
 
-const whichFOWT::Int8 = 1   # 1: OC4 semi-sub, 2: Mikes, 3: NREL OC4 semi-sub, 4: IEA Semi-sub
-const d, Ldom::Float64 = 100.0, 2000    # depth [m], Domain length [m]
+const whichFOWT = WAVEGEM.whichFOWT
+const d = WAVEGEM.d
+const Fᵢʳᵉᶠ = WAVEGEM.Fᵢʳᵉᶠ
 const case_no::Int64 = 6
-γ = 3.3     # JONSWAP peakedness parameter
-fcut = 2^-5 + 2^-1  # Cut-off frequency
 
 # FLAGS
 wt_type::Int = 1 # Type of wave train? 0: DHG, 1: ReFoGWs, 2: ReFoGWs_P1
@@ -56,7 +58,7 @@ fsave = true   # Flag to save plots
 
 ## ###########################################################################################
 # Nominal JONSWAP Hs, Tp
-cases_d100m = ([5.0 8.0], [6.0 8.0], [6.0 10.0], [7.0 10.0], [8.0 10.0], [7.0 12.0], [8.0 12.0])  
+cases_d100m = WAVEGEM.cases   # Calibration cases
 cases_d200m = ([6.0 12.0], [10.0 14.0], [12.0 16.0])
 cases = (cases_d100m, cases_d200m) 
 # Actual Hs, Tp (20-run medians)
@@ -69,12 +71,13 @@ case_F₉₉ₜₕ_Mikes = (NaN, NaN, NaN, NaN, NaN, NaN, NaN)
 case_F₉₉ₜₕ_OC4_OG =  (1.437e3, 2.213e3, 2.614e3)
 case_F₉₉ₜₕ_IEA15MW =  (2.666e3, 2.882e3, 3.046e3)
 case_F₉₉ₜₕ = (case_F₉₉ₜₕ_OC4, case_F₉₉ₜₕ_OC4_OG, case_F₉₉ₜₕ_IEA15MW)
-Fᵢʳᵉᶠ = (611.389, NaN, 1108.576, 2417.5748)
-FOWTs = ("1_OC4Semi","2_Mikes","3_OC4Semi_OG","4_IEA_UMaineSemi")
 
 F₉₉ₜₕ = case_F₉₉ₜₕ[whichFOWT][case_no]
-Hₛⱼ, Tₚⱼ = cases[whichFOWT][case_no]   
-Hₛᴿ, Tₚᴿ = actual[whichFOWT][case_no] 
+Hₛⱼ, Tₚⱼ = cases[whichFOWT][case_no]
+Hₛᴿ, Tₚᴿ = actual[whichFOWT][case_no]
+cs = WAVEGEM.case(Hₛⱼ, Tₚⱼ)   # γ, fcut, case names and paths of the nominal case
+γ = cs.γ        # JONSWAP peakedness parameter (γ₀, or DNV for fgamma or d = 200 m)
+fcut = cs.fcut  # Cut-off frequency
 # γ = DNV_gamma(Hₛᴿ,Tₚᴿ)
 
 JP = (Hₛᴿ, Tₚᴿ, γ, 1/fcut, WAVEGEM.Tₑ, d, g) # JONSWAP parameters
@@ -82,16 +85,13 @@ F̅ⁱ₉₉ₜₕ = F₉₉ₜₕ/Fᵢʳᵉᶠ[whichFOWT]-1   # Normalised 99th
 
 ## ###########################################################################################
 ## Paths
-libpath = joinpath(pwd(),"library","SE")
-case_id = js_case(Hₛⱼ, Tₚⱼ, 3.3, true)
-casedir = joinpath(libpath,case_id)
-case_label = "Hs$(Int(Hₛⱼ))_Tp$(Int(Tₚⱼ))"
+tot_dir = WAVEGEM.stats_path   # library/SE/TotStatsV02
+case_id, case_label = cs.case_id, cs.case_label
 case_info = (case_no, case_id)
 case_str = "MaxFair"
-dstr = "d" * string(Int(d)) * "m"
 
 # For long simulations
-CasePath = joinpath(libpath, case_id, dstr, "0", FOWTs[whichFOWT])
+CasePath = joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl)   # <case>/<dstr>/0/<FOWT>
 VersionPath = joinpath(CasePath,"V02")
 stats_path = joinpath(VersionPath,"P$(fgee)")
 clean_db_path = joinpath(stats_path,"CleanDsets_$(case_label).db") # CleanDsets db path
@@ -104,14 +104,14 @@ response_path = joinpath(VersionPath,"postOFAST","MaxFair")
 if wt_type == 0
     db_path = joinpath(CasePath, "OFastResp_$(case_label).db")
     res_path = response_path
-    tot_stats_db = joinpath(libpath,"TotStatsV02","P$(fgee)","DHGs_post.db")
+    tot_stats_db = joinpath(tot_dir,"P$(fgee)","DHGs_post.db")
     if screen == 0 || screen == 1
         db_path = joinpath(CasePath, "OFastResp_$(case_label)_NCDHGs.db")
         res_path = joinpath(response_path,"NonCondDHGs")
         if screen == 0
-            tot_stats_db = joinpath(libpath,"TotStatsV02","P$(fgee)","NCDHGs_post.db")
+            tot_stats_db = joinpath(tot_dir,"P$(fgee)","NCDHGs_post.db")
         else
-            tot_stats_db = joinpath(libpath,"TotStatsV02","P$(fgee)","NCDHGs_F99_post.db")
+            tot_stats_db = joinpath(tot_dir,"P$(fgee)","NCDHGs_F99_post.db")
         end
     end
     fname_prefix = "outD_HG"
@@ -119,13 +119,13 @@ if wt_type == 0
 elseif wt_type == 1
     db_path = joinpath(CasePath, "OFastResp_$(case_label)_ReFoGWs.db")
     res_path = joinpath(response_path,"ReFoGWs")
-    tot_stats_db = joinpath(libpath,"TotStatsV02","P$(fgee)","ReFoGWs_post.db")
+    tot_stats_db = joinpath(tot_dir,"P$(fgee)","ReFoGWs_post.db")
     fname_prefix = "outD_EV"
     fname_suffix = "_ReFoGWs"
 elseif wt_type == 2
     db_path = joinpath(CasePath, "OFastResp_$(case_label)_ReFoGWs_P1.db")
     res_path = joinpath(response_path,"ReFoGWs_P1")
-    tot_stats_db = joinpath(libpath,"TotStatsV02","P$(fgee)","ReFoGWs_P1_post.db")
+    tot_stats_db = joinpath(tot_dir,"P$(fgee)","ReFoGWs_P1_post.db")
     fname_prefix = "outD_EV"
     fname_suffix = "_ReFoGWs_P1"
 else
@@ -154,7 +154,7 @@ Hᵣₑₘ = Hₛᴿ * sqrt(log(Nwaves)/2) # Rayleigh distribution extreme
 # Hᵣₑₘ = Hₛᴿ
 
 ## Equivalent NewWave
-ηᴺᵂ, tᴺᵂ, _, NW_spec = NewWave(Hᵣₑₘ, collect(fⱼ), Sⱼ, 2^3, d)
+ηᴺᵂ, tᴺᵂ, _, NW_spec = NewWave(Hᵣₑₘ, collect(fⱼ), Sⱼ, WAVEGEM.fₛ, d)
 _, NW_abs_quants,_ = spec_pars_NW_norm(ηᴺᵂ, tᴺᵂ, JP)
 Eᴺᵂ, Sᴺᵂₘₐₓ, Cₛᴺᵂ = NW_abs_quants[4:6]
 _,_, Hᴺᵂ, _ = max_wave_height(ηᴺᵂ, tᴺᵂ)

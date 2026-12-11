@@ -310,6 +310,10 @@ with `correct` = 0, 1, 2, …
   Post-processes OpenFAST responses of FOWT 1 on the calibration cases to a set of wave trains:
   `wt_type` 0 DHGs, 1 ReFoGWs, 2 ReFoGWs_P1; `screen` selects the DHG screening. Response and
   wave statistics, GEV fits, power laws, breaking criteria and the NewWave comparison.
+- **Inputs:** `WAVEGEM.jl` (ρ, g, `whichFOWT`, d, `Fᵢʳᵉᶠ`, `cases`, `fₛ`, natural periods,
+  `stats_path`) and `WAVEGEM.case` of the nominal case (γ, fcut, names, `CasePath`); its own
+  `case_no`, case data (20-run median Hₛ/Tₚ, `case_F₉₉ₜₕ`), `wt_type`, `screen`, `fgee`,
+  `fsave`.
 - **Outputs:** `OFastResp_<case>[_NCDHGs|_ReFoGWs|_ReFoGWs_P1].db` (`dhg_nln_resp`,
   `dhg_lin_resp`); `TotStatsV02/P<fgee>/<set>_post.db`; `NewWave.Elev`; figures.
 

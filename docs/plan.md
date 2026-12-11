@@ -276,8 +276,20 @@ all). Open: FOWT 2 (same d100m
       path and the case list equal the old values. Not run on data (no ReEvent databases
       until step H). Open: `RefVar` = Fᵢʳᵉᶠ here, while `BatchPostOFast` normalises the
       peaks by the rms (`resp_reference`); to be reconciled when these scripts are reworked.
-    - [ ] `PostOFastCalibration` (γ, fcut, `FOWTs`, `Fᵢʳᵉᶠ`), to be checked for unchanged
-      outputs.
+    - [x] `PostOFastCalibration` *(2026-12-11)*: ρ, g, `whichFOWT`, d, `Fᵢʳᵉᶠ`, the
+      calibration cases, `fₛ` (NewWave) and the `TotStatsV02` folder from `WAVEGEM.jl`; γ,
+      fcut, case names and `CasePath` from `WAVEGEM.case` of the nominal case. Keeps its
+      case data (`actual_*` medians, `case_F₉₉ₜₕ_*`, the d200m cases) and flags. Checked: the
+      values equal the old ones for the 7 cases. Not run (needs the DHG/ReFoGWs responses).
+      Pre-existing, not changed: `cases[whichFOWT]` and `actual[whichFOWT]` index the depth
+      groups (d100m, d200m) and `case_F₉₉ₜₕ[whichFOWT]` the tuple (OC4, OC4_OG, IEA), so
+      only FOWT 1 picks the right entries.
+    - [ ] Outside the list above, literal copies remain in `BatchDatabases`, `DHGen_IO`,
+      `PostDHGsCalibration`, `PostDHGsValidation`, `PostOFastValidation`, a `FOWTs` tuple in
+      `PostOpenFast`, and older one-off scripts (`DecompCustom`, `DecompFOWT`,
+      `EventCorrect`, `EventRecreat`, `ExpFOWTEvents`, `HGCorrect`, `HGRecreate`,
+      `IdentEvent`, `SpCrtFcsd`, `SpecCorrect`, `TemporalProcess`, `custom_plots`). To
+      decide: which to switch in R1 and which to leave (or retire).
   - [x] **R2. `case_setup(Hₛ, Tₚ; FOWT, …)`** *(done 2026-12-11 as `case_setup(Hₛ, Tₚ, S;
     run_id)` in `func/case_setup.jl`, called through `WAVEGEM.case`; tests in
     `test_wave_theory.jl`)* (e.g. in `func/directories.jl`): one function
