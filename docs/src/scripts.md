@@ -192,7 +192,9 @@ with `correct` = 0, 1, 2, …
   and the linear event, rebuilds the event as ReFoGWs (1-pass and 2-pass), measures
   reconstruction quality (NMSE, CCR, …) and peak intervals, stores them in a database and
   writes OpenFAST `.Elev` wave files.
-- **Inputs:** Globals `cases`, `fcut = 17/32`, `CET`, `frec`, `fplots`, `fig_fmt`.
+- **Inputs:** `WAVEGEM.jl` (`g`, FOWT natural periods, `CET`, `fₛ`, FOWT model) and
+  `WAVEGEM.case(Hₛ, Tₚ)` per case (fcut, case names, paths); its own `cases`, `frec`,
+  `fplots`, `fsvfgs`, `fig_fmt`.
   Reads `Decomposition/{eta_nln, eta_lin}`, `postOFAST/{outD_, MaxFair_tinsts_1ptile}`,
   `EV<n>/{event_lin, ERGEEs_V02/{GEE_norm_pars, G_pars}}`.
 - **Outputs:** `<case>/<d>/0/<FOWT>/V02/ReEvent_<case>.db` (`recon_stats*`, `GEE_*norm_pars`,

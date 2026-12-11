@@ -25,23 +25,22 @@ include("func/gausgress.jl");  include("func/directories.jl")
 include("func/wave_theory.jl");  include("func/jonswap.jl")
 include("func/event_proc.jl");  include("func/SQLiteQueries.jl")
 include("func/peak_detect.jl"); include("func/cet.jl")
+include("WAVEGEM.jl")              # Settings (docs/plan.md, step R1)
+import .WAVEGEM
 
 #############################################################################################
 # INPUT
-const ρ, g, d, Ldom::Float64 = 1025.0, 9.81, 100.0, 2000.0  # density [kg/m³], gravity [m/s²], depth [m], domain length [m]
-const T₀ₛ, T₀ₚ, T₀ₕ::Float64 = 102.388, 26.253, 17.354 # FOWT eigenfrequencies (surge, pitch, heave)
-const pdir::String = "SE" # Parent directory in library folder
-const phi_id::Int8 = 0    # Phase shift for decomposition: 0, 1, 2 , 3 == rand(), +π/2, +π, +3π/2
-const prb_id::Int8 = 4    # ID No of probe from OW3D simulations
-const γ::Float64 = 3.3  # JONSWAP peakedness
-const fcut::Float64 = 17/32 # Cut-off frequency
-const CET::Int = 1        # Critical event type: 1 MaxFair, 2 MaxPitch, 3 MaxHeave (func/cet.jl)
-whichFOWT::Int8 = 1   # 1: OC4 semi-sub, 2: Mikes, 3: NREL OC4 semi-sub, 4: IEA Semi-sub
-FOWTs = ("1_OC4Semi","2_Mikes","3_OC4Semi_OG","4_IEA_UMaineSemi")
-FOWTs_Elev = ("OC4Semi","Mikes","OC4Semi_OG","IEA_UMaineSemi")
+# Settings (FOWT, depth, library paths, g, natural periods, CET, …) come from WAVEGEM.jl,
+# and what depends on the case (γ, fcut, case names, paths) from WAVEGEM.case(Hₛ, Tₚ).
+# Only the choices of this script are here.
+const g = WAVEGEM.g
+const T₀ₛ, T₀ₕ, T₀ₚ = WAVEGEM.FOWT   # FOWT natural periods [s] (surge, heave, pitch)
+const CET = WAVEGEM.CET   # Critical event type: 1 MaxFair, 2 MaxPitch, 3 MaxHeave (func/cet.jl)
+const whichFOWT = WAVEGEM.whichFOWT
+# FOWT folder name under ExtElev/<case>/<d>/<run>/: the model name without its number
+FOWT_elev = split(WAVEGEM.FOWT_mdl, "_"; limit = 2)[2]
 cb = darkrainbow
 
-flong = true # Long simulation? Set true or false
 fplots = false      # Display plots
 fsvfgs = false    # Save plots (choose format below)
 frec = true        # Write to database and output txt files
@@ -53,23 +52,19 @@ Nc = size(cases)[1]
 
 case_str = cet_info(CET).label   # func/cet.jl
 
-libpath::String = joinpath(pwd(),"library","SE") 
-dstr = "d" * string(Int(d)) * "m" 
-
 #############################################################################################
 for i ∈ 1:Nc
-    global Hₛ = cases[i,1]
-    global Tₚ = cases[i,2]
+    cs = WAVEGEM.case(cases[i,1], cases[i,2])   # γ, fcut, case names and paths
+    global Hₛ, Tₚ, fcut = cs.Hₛ, cs.Tₚ, cs.fcut
 
-    case_id = js_case(Hₛ, Tₚ, γ, flong) # Case of JONSWAP realisation
-    case_label = "Hs$(Int(Hₛ))_Tp$(Int(Tₚ))"
-    db_path = joinpath(libpath,case_id,dstr,"0",FOWTs[whichFOWT],"V02","ReEvent_$(case_label).db")
+    case_id, case_label, dstr = cs.case_id, cs.case_label, cs.dstr # Case of JONSWAP realisation
+    db_path = joinpath(cs.summ_dir,WAVEGEM.FOWT_mdl,"V02","ReEvent_$(case_label).db")
     init_reevent_db(db_path)
 
     CaseEv = 0
 
     for run_id ∈ 1:20
-        GlobPaths = paths(pdir, run_id, phi_id, prb_id, flong, whichFOWT, Hₛ, Tₚ, Ldom)
+        GlobPaths = WAVEGEM.case(Hₛ, Tₚ; run_id).paths
         rundir = GlobPaths[4]
         Decpath, _, DecFigs, postOFpath, _, OFASTpath = GlobPaths[9:end]
         println(Decpath)
@@ -170,7 +165,7 @@ for i ∈ 1:Nc
             Nₛ = Int(tₑ/2)  # No of frequency components
             df = 1/tₑ       # Frequency resolution
             # fₛ = (Nₛ-1)/tₑ  # [Hz] Sampling frequency
-            fₛ = 2^3  # [Hz] Sampling frequency
+            fₛ = WAVEGEM.fₛ  # [Hz] Sampling frequency
 
             # Read parameters of Gaussian Regression of wave event
             cont = parse_fxw(fid_pEWG, 1)   # Read EWGs parameters
@@ -422,7 +417,7 @@ for i ∈ 1:Nc
                 writedlm(fid, wcont, '\t')
 
                 # OpenFAST elevation input files
-                OFElev = joinpath(OFASTpath,"ExtElev","$(case_id)",dstr,"$(run_id)",FOWTs_Elev[whichFOWT])
+                OFElev = joinpath(OFASTpath,"ExtElev","$(case_id)",dstr,"$(run_id)",FOWT_elev)
 
                 if !isdir(joinpath(OFElev,case_str))
                     mkdir(joinpath(OFElev,case_str))

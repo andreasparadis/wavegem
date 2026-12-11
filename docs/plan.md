@@ -258,8 +258,13 @@ all). Open: FOWT 2 (same d100m
       the 7 cases γ, fcut, Tᵢ, tstart, tend, case names, depth folder, the database and
       OpenFAST paths, the 20 runs' `Decpath` and `nperseg` equal the old values, types
       included. Not rerun on data (its outputs exist and feed the running campaign).
-    - [ ] The batch scripts that still define their own copies: `BatchReEvent`,
-      `CleanDatasets` and
+    - [x] `BatchReEvent` *(2026-12-11)*: reads `WAVEGEM.jl` and calls `WAVEGEM.case` per
+      case (and per run for the paths); keeps `cases` and its output flags. Only the settings
+      are switched; the rework in the R3 pattern is step H. The ExtElev FOWT folder name
+      (`OC4Semi`) is `WAVEGEM.FOWT_mdl` without its number. Checked: for the 7 cases fcut,
+      case names, depth folder, the `ReEvent_<case>.db` path, the 20 runs' paths, the
+      natural periods, `g`, `fₛ` and the CET equal the old values. Not run on data.
+    - [ ] The batch scripts that still define their own copies: `CleanDatasets` and
       `StatsERGEEs` (611.389 hard-coded as `RefVar`), `PostOFastCalibration` (γ, fcut,
       `FOWTs`, `Fᵢʳᵉᶠ`). Each to be checked for unchanged outputs.
   - [x] **R2. `case_setup(Hₛ, Tₚ; FOWT, …)`** *(done 2026-12-11 as `case_setup(Hₛ, Tₚ, S;
