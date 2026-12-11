@@ -322,6 +322,10 @@ with `correct` = 0, 1, 2, …
   Post-processes the OpenFAST responses to the DHGs for any FOWT and depth (`whichFOWT`,
   `depth`, 10 cases at d100m and 4 at d200m; fcut = 5/Tₚ, DNV γ), writing to
   `TotStats/<FOWT>/DHGs_post.db`.
+- **Inputs:** `WAVEGEM.jl` (ρ, g, `fₛ`, `Tₑ`, `whichFOWT` and its depth, `Fᵢʳᵉᶠ`) and
+  `WAVEGEM.case_setup` with the validation settings (`fcoff = false`, `fgamma = true`) for
+  fcut, names and paths; its own `case_no`, case tables (20-run medians, `case_F₉₉ₜₕ`),
+  `fgee`, `fsave`.
 
 ### `PostDHGsCalibration.jl` and `PostDHGsValidation.jl`
 - **Purpose:** Validation figures for the DHGs (conditioned vs non-conditioned): exceedance,

@@ -16,6 +16,8 @@ include("func/stat_process.jl")
 include("func/wave_theory.jl")
 include("func/jonswap.jl")
 include("func/SQLiteQueries.jl")
+include("WAVEGEM.jl")              # Settings (docs/plan.md, step R1)
+import .WAVEGEM
 
 import ColorSchemes.darkrainbow
 gr(fontfamily = "Computer Modern", titlefont = (11, "New Century Schoolbook Bold"))
@@ -36,11 +38,17 @@ cb = darkrainbow
 
 ## ###########################################################################################
 # Global Variables
-const whichFOWT::Int8 = 1   # 1: OC4 semi-sub, 2: Mikes, 3: NREL OC4 semi-sub, 4: IEA Semi-sub
-const depth::Int8 = 1    # depth [m]: 1 -> 100 m, 2 -> 200 m
+# Settings (FOWT and its depth, ρ, g, fₛ, Tₑ, reference tension, library paths) come from
+# WAVEGEM.jl; fcut, case names and paths from case_setup with the validation settings
+# (fcut = 5/Tₚ). Only the choices and case data of this script are here.
+const VSETTINGS = merge(WAVEGEM.SETTINGS, (fcoff = false, fgamma = true))  # Validation cases
+const ρ, g = WAVEGEM.ρ, WAVEGEM.g   # globals read by wave_theory.jl (NewWave, …)
+const fₛ, Tₑ = WAVEGEM.fₛ, WAVEGEM.Tₑ
+const whichFOWT = WAVEGEM.whichFOWT # 1: OC4 semi-sub, 2: Mikes, 3: NREL OC4 semi-sub, 4: IEA Semi-sub
+const d = WAVEGEM.d                 # depth [m]: follows the FOWT
+const depth = d == 100 ? 1 : 2      # depth group of the case tables: 1 -> 100 m, 2 -> 200 m
+const Fᵢʳᵉᶠ = WAVEGEM.Fᵢʳᵉᶠ
 const case_no::Int64 = 10
-const ρ, g::Float64 = 1025.0, 9.81  # Sea water density [kg/m³], Accel. of gravity [m/s²]
-fₛ, Tₑ::Float64 = 2^3, 2^5           # Sampling frequency and return period 
 
 # FLAGS
 fgee::Int = 1    # flag for GEEs - fgee=1 : 1st pass only, =2 : 2nd pass only, =12 : all GEEs
@@ -61,46 +69,35 @@ case_F₉₉ₜₕ_Mikes = (NaN, NaN, NaN, NaN, NaN, NaN, NaN)
 case_F₉₉ₜₕ_OC4_OG =  (1.431e3, 1.423e3, 2.252e3, 2.814e3)
 case_F₉₉ₜₕ_IEA15MW =  (2.755e3, 2.678e3, 2.897e3, 3.043e3)
 case_F₉₉ₜₕ = (case_F₉₉ₜₕ_OC4, case_F₉₉ₜₕ_Mikes, case_F₉₉ₜₕ_OC4_OG, case_F₉₉ₜₕ_IEA15MW)
-Fᵢʳᵉᶠ = (611.389, NaN, 1108.576, 2417.5748)
-FOWTs = ("1_OC4Semi","2_Mikes","3_OC4Semi_OG","4_IEA_UMaineSemi")
 
 F₉₉ₜₕ = case_F₉₉ₜₕ[whichFOWT][case_no]
-Hₛⱼ, Tₚⱼ = cases[depth][case_no]   
-Hₛᴿ, Tₚᴿ = actual[depth][case_no] 
+Hₛⱼ, Tₚⱼ = cases[depth][case_no]
+Hₛᴿ, Tₚᴿ = actual[depth][case_no]
 
-fcut = 5/Tₚⱼ
-d = 0.0
-if depth == 1
-    d = 100.0
-elseif depth == 2
-    d = 200.0
-else
-    println("No cases at this depth.")
-end
-γ = DNV_gamma(Hₛᴿ,Tₚᴿ)
+cs = WAVEGEM.case_setup(Hₛⱼ, Tₚⱼ, VSETTINGS)   # fcut, case names and paths of the nominal case
+fcut = cs.fcut              # 5/Tₚ
+γ = DNV_gamma(Hₛᴿ,Tₚᴿ)       # DNV γ of the 20-run medians (not cs.γ, from the nominal Hₛ, Tₚ)
 
 JP = (Hₛᴿ, Tₚᴿ, γ, 1/fcut, Tₑ, d, g) # JONSWAP parameters
 F̅ⁱ₉₉ₜₕ = F₉₉ₜₕ/Fᵢʳᵉᶠ[whichFOWT].-1   # Normalised 99th threshold of sea-state case
 
 ## ###########################################################################################
 ## Paths
-libpath = joinpath(pwd(),"library","SE")
-case_id = js_case(Hₛⱼ, Tₚⱼ, 3.3, true)
-casedir = joinpath(libpath,case_id)
-case_label = "Hs$(Int(Hₛⱼ))_Tp$(Int(Tₚⱼ))"
+libpath = joinpath(pwd(),"library",WAVEGEM.pdir)
+case_id, case_label = cs.case_id, cs.case_label
+casedir = cs.paths[3]
 case_info = (case_no, case_id)
 case_str = "MaxFair"
-dstr = "d" * string(Int(d)) * "m"
 
 # For long simulations
-CasePath = joinpath(libpath, case_id,dstr,"0", FOWTs[whichFOWT])
+CasePath = joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl)   # <case>/<dstr>/0/<FOWT>
 VersionPath = joinpath(CasePath,"V02")
 stats_path = joinpath(VersionPath,"P$(fgee)")
 clean_db_path = joinpath(stats_path,"CleanDsets_$(case_label).db") # CleanDsets db path
 # For DHGs
 db_path = joinpath(CasePath, "OFastResp_$(case_label).db")
 res_path = joinpath(CasePath, "V02","postOFAST","MaxFair")
-tot_stats_db = joinpath(libpath,"TotStats","$(FOWTs[whichFOWT])","DHGs_post.db")
+tot_stats_db = joinpath(libpath,"TotStats",WAVEGEM.FOWT_mdl,"DHGs_post.db")
 # For HGs
 # db_path = joinpath(casedir,"10","0", "postOFAST", "MaxFair", "HG_Resp_P1.db")
 # res_path = joinpath(casedir,"10","0","postOFAST","MaxFair")
@@ -120,7 +117,7 @@ Hᵣₑₘ = Hₛᴿ * sqrt(log(Nwaves)/2) # Rayleigh distribution extreme
 # Hᵣₑₘ = Hₛᴿ
 
 # Equivalent NewWave
-ηᴺᵂ, tᴺᵂ, _, NW_spec = NewWave(Hᵣₑₘ, collect(fⱼ), Sⱼ, 2^3, d)
+ηᴺᵂ, tᴺᵂ, _, NW_spec = NewWave(Hᵣₑₘ, collect(fⱼ), Sⱼ, fₛ, d)
 _, NW_abs_quants,_ = spec_pars_NW_norm(ηᴺᵂ, tᴺᵂ, JP)
 Eᴺᵂ, Sᴺᵂₘₐₓ, Cₛᴺᵂ = NW_abs_quants[4:6]
 _,_, Hᴺᵂ, _ = max_wave_height(ηᴺᵂ, tᴺᵂ)

@@ -284,8 +284,17 @@ all). Open: FOWT 2 (same d100m
       Pre-existing, not changed: `cases[whichFOWT]` and `actual[whichFOWT]` index the depth
       groups (d100m, d200m) and `case_F₉₉ₜₕ[whichFOWT]` the tuple (OC4, OC4_OG, IEA), so
       only FOWT 1 picks the right entries.
+    - [x] `PostOFastValidation` *(2026-12-11)*: ρ, g, `fₛ`, `Tₑ`, `whichFOWT`, d,
+      `Fᵢʳᵉᶠ`, the FOWT name and `pdir` from `WAVEGEM.jl`; fcut (5/Tₚ), case names and paths
+      from `WAVEGEM.case_setup(Hₛⱼ, Tₚⱼ, VSETTINGS)`, with `VSETTINGS` =
+      `merge(WAVEGEM.SETTINGS, (fcoff = false, fgamma = true))`. γ stays DNV of the 20-run
+      medians (Hₛᴿ, Tₚᴿ), not `cs.γ` (nominal). The `depth` selector now follows the FOWT's
+      depth (`case_setup` requires them to match). Keeps its case tables and flags. Checked
+      for the 10 d100m cases (FOWT 1) and the 4 d200m cases (FOWTs 3, 4): case names and paths
+      equal the old values; fcut differs by 1 ulp for Tₚ = 12, 14 s (`5*(1/Tₚ)` in
+      `time_lims` against `5/Tₚ`), with the same spectrum length `Nₛⱼ`. Not run.
     - [ ] Outside the list above, literal copies remain in `BatchDatabases`, `DHGen_IO`,
-      `PostDHGsCalibration`, `PostDHGsValidation`, `PostOFastValidation`, a `FOWTs` tuple in
+      `PostDHGsCalibration`, `PostDHGsValidation`, a `FOWTs` tuple in
       `PostOpenFast`, and older one-off scripts (`DecompCustom`, `DecompFOWT`,
       `EventCorrect`, `EventRecreat`, `ExpFOWTEvents`, `HGCorrect`, `HGRecreate`,
       `IdentEvent`, `SpCrtFcsd`, `SpecCorrect`, `TemporalProcess`, `custom_plots`). To
