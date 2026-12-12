@@ -1,495 +1,115 @@
-# Load necessary modules
-using Plots, LaTeXStrings, LinearAlgebra, DelimitedFiles, Printf
-using FFTW, DSP, Statistics, BSplineKit, PGFPlotsX
-using SQLite, DataFrames
-import ColorSchemes.darkrainbow
+# BatchReEvent.jl: rebuilds every stored critical wave event of the selected cases, for the
+# critical event type WAVEGEM.CET, as hyper-groups of focused wave groups from its ERGEEs GEEs
+# (src/ReEvent.jl): with all GEEs (ReFoGWs) and with the 1st-pass GEEs only (ReFoGWs_P1).
+# Inputs, per case, under library/SE/<case>/d<depth>m/0/<FOWT>/CWEs/:
+#   CWEs_<case>.db                  events, their 1st-order elevation and band (Events.jl)
+#   <CET label>/ERGEEs_<case>.db    GEEs in physical units, gee_pars_dim (BatchERGEEs.jl)
+# Outputs:
+#   <CET label>/ReEvent_<case>.db   time histories and reconstruction errors (init_reevent_db;
+#                                   this script is its only writer)
+#   <CET label>/EV_<run_id>_<local_id>/ReEvent/   .fronts spectra and figures
+#   <OpenFAST>/ExtElev/<case>/<d>/<run_id>/<FOWT>/<CET label>/EV<local_id>/
+#       event.Elev, ReFoGWs.Elev, ReFoGWs_P1.Elev   (OpenFAST input, read by ofpipe)
+# Settings come from WAVEGEM.jl (fₛ, FOWT, CET) and WAVEGEM.case (fcut, paths).
+using SQLite, DataFrames, DelimitedFiles
 
-# gr(fontfamily = "Computer Modern", titlefont = (11, "New Century Schoolbook Bold"))
+include("WAVEGEM.jl");   import .WAVEGEM         # settings
+include("ReEvent.jl");   import .ReEvent         # loaded once
+include("func/SQLiteQueries.jl")
+include("func/cet.jl")
 
-push!(PGFPlotsX.CUSTOM_PREAMBLE, "\\usepackage{amsmath}")
-pgfplotsx()
-# Global defaults for PGFPlotsX
-default(
-    size = (630, 540),
-    titlefontsize = 11,
-    guidefontsize = 11,
-    tickfontsize = 11,
-    legendfontsize = 10,
-    legend_position = :topright,
-    fontfamily = "serif"
-)
+Nruns = 20   # Runs per case
 
-# Include necessary scripts for functions
-include("func/text_process.jl"); include("func/signal_processing.jl")
-include("func/gausgress.jl");  include("func/directories.jl")
-include("func/wave_theory.jl");  include("func/jonswap.jl")
-include("func/event_proc.jl");  include("func/SQLiteQueries.jl")
-include("func/peak_detect.jl"); include("func/cet.jl")
-include("WAVEGEM.jl")              # Settings (docs/plan.md, step R1)
-import .WAVEGEM
+# cases = WAVEGEM.cases   # all calibration cases
+cases = ([8.0 12.0],)
 
-#############################################################################################
-# INPUT
-# Settings (FOWT, depth, library paths, g, natural periods, CET, …) come from WAVEGEM.jl,
-# and what depends on the case (γ, fcut, case names, paths) from WAVEGEM.case(Hₛ, Tₚ).
-# Only the choices of this script are here.
-const g = WAVEGEM.g
-const T₀ₛ, T₀ₕ, T₀ₚ = WAVEGEM.FOWT   # FOWT natural periods [s] (surge, heave, pitch)
-const CET = WAVEGEM.CET   # Critical event type: 1 MaxFair, 2 MaxPitch, 3 MaxHeave (func/cet.jl)
-const whichFOWT = WAVEGEM.whichFOWT
+# Flags
+fsave = false   # Save the figures of each event
+fdisp = false   # Display the figures
+felev = true    # Write the .Elev files for OpenFAST and the .fronts files
+
+CET = WAVEGEM.CET
+case_str = cet_info(CET).label   # func/cet.jl
 # FOWT folder name under ExtElev/<case>/<d>/<run>/: the model name without its number
 FOWT_elev = split(WAVEGEM.FOWT_mdl, "_"; limit = 2)[2]
-cb = darkrainbow
 
-fplots = false      # Display plots
-fsvfgs = false    # Save plots (choose format below)
-frec = true        # Write to database and output txt files
-fig_fmt = ".pdf"    # Format for figures to be saved
+"""
+    write_fronts(path, f, mag, ϕ)
 
-# cases = [5.0 8.0; 6.0 8.0; 6.0 10.0; 7.0 10.0; 8.0 10.0; 7.0 12.0; 8.0 12.0]
-cases = [5.0 8.0]
-Nc = size(cases)[1]
+One-sided spectrum as a `.fronts` file: three header rows (name; f a angle phase; units),
+then one row per frequency with a zero `angle` (unidirectional).
+"""
+function write_fronts(path, f, mag, ϕ)
+    head = [basename(path) "" "" ""; "f" "a" "angle" "phase"; "Hz" "m" "rad" "rad"]
+    writedlm(path, [head; f mag zeros(length(f)) ϕ], '\t')
+end
 
-case_str = cet_info(CET).label   # func/cet.jl
+EvCnt = 0
 
-#############################################################################################
-for i ∈ 1:Nc
-    cs = WAVEGEM.case(cases[i,1], cases[i,2])   # γ, fcut, case names and paths
-    global Hₛ, Tₚ, fcut = cs.Hₛ, cs.Tₚ, cs.fcut
+for case ∈ cases
+    cs = WAVEGEM.case(case[1], case[2])   # case-dependent settings (func/case_setup.jl)
+    case_id, case_label, dstr = cs.case_id, cs.case_label, cs.dstr
+    CWE_dir = joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl, "CWEs")
+    CET_dir = joinpath(CWE_dir, case_str)
+    OFASTpath = cs.paths[end]
 
-    case_id, case_label, dstr = cs.case_id, cs.case_label, cs.dstr # Case of JONSWAP realisation
-    db_path = joinpath(cs.summ_dir,WAVEGEM.FOWT_mdl,"V02","ReEvent_$(case_label).db")
-    init_reevent_db(db_path)
+    # Events, their elevation and band (CWEs DB), GEEs (ERGEEs DB of the CET)
+    cwe_db = SQLite.DB(joinpath(CWE_dir, "CWEs_$(case_label).db"))
+    lin_stmt = SQLite.Stmt(cwe_db, "SELECT time, lin AS elev FROM time_histories WHERE CET = ? AND run_id = ? AND local_id = ?")
+    band_stmt = SQLite.Stmt(cwe_db, "SELECT t_lb, t_ub FROM time_histories WHERE CET = ? AND run_id = ? AND local_id = ?")
+    ergees_path = joinpath(CET_dir, "ERGEEs_$(case_label).db")
+    isfile(ergees_path) || error("$(ergees_path) not found: run BatchERGEEs.jl first")
+    ergees_db = SQLite.DB(ergees_path)
+    gees_stmt = gees_dim_stmt(ergees_db)
 
-    CaseEv = 0
+    # The case's ReEvent database of this CET (results of this script)
+    reevent_path = joinpath(CET_dir, "ReEvent_$(case_label).db")
+    init_reevent_db(reevent_path)
+    reevent_db = SQLite.DB(reevent_path)
+    reevent_st = reevent_stmts(reevent_db)
 
-    for run_id ∈ 1:20
-        GlobPaths = WAVEGEM.case(Hₛ, Tₚ; run_id).paths
-        rundir = GlobPaths[4]
-        Decpath, _, DecFigs, postOFpath, _, OFASTpath = GlobPaths[9:end]
-        println(Decpath)
-        println(postOFpath)
-        println(OFASTpath)
+    try
+        for run_id ∈ 1:Nruns
+            # Events of the run with an ERGEEs regression
+            evs, _ = query_table(ergees_db, "cwe_pars"; cols="local_id", cond="run_id = ?",
+                                 params=(run_id,), order="local_id")
+            println("$(case_id), run $(run_id): $(nrow(evs)) events")
 
-        ReEvpath = joinpath(Decpath,"ReEvent_V02") 
-        fid_ss = joinpath(Decpath,"eta_nln") # Path to truncated full nln sea-state
-        OFASTout = joinpath(postOFpath,"outD_")   # OpenFAST output file
-        f_tinst = joinpath(postOFpath,case_str*"_tinsts_1ptile")   # OpenFAST events timestamps
+            for local_id ∈ evs.local_id
+                tᵢ, ηᵢ = read_lin_elev(lin_stmt, case_str, run_id, local_id)
+                band = read_cwe_band(band_stmt, case_str, run_id, local_id)
+                gees = read_gees_dim(gees_stmt, run_id, local_id)
+                out_dir = joinpath(CET_dir, "EV_$(run_id)_$(local_id)", "ReEvent")
 
-        if !isdir(ReEvpath)
-            mkdir(ReEvpath)
-        end
+                res = ReEvent.reevent_event(tᵢ, ηᵢ, band, gees; fₛ = WAVEGEM.fₛ, fcut = cs.fcut,
+                                            out_dir, fsave, fdisp)
+                add_reevent_event!(reevent_db, reevent_st, run_id, local_id, res)
 
-        cont_OF = parse_fxw(OFASTout, 5)
-        FAIRTEN2 = cont_OF[:,8]
+                if felev
+                    # .fronts spectra of the whole record
+                    mkpath(out_dir)
+                    write_fronts(joinpath(out_dir, "resamp_FR.fronts"), res.fr, res.mag_η, res.ϕ_η)
+                    write_fronts(joinpath(out_dir, "ReFoGWs_FR.fronts"), res.fr, res.mag, res.ϕ)
+                    write_fronts(joinpath(out_dir, "ReFoGWs_P1_FR.fronts"), res.fr, res.mag₁ₚ, res.ϕ₁ₚ)
 
-        cont_tinst = parse_fxw(f_tinst, 0)                        # Read timestamps file
-        tinst = cont_tinst[:,1]                                   # Vector of time instances
-        Finst = cont_tinst[:,2]                                   # Vector of corresponding force
-        Nₑᵥ = length(tinst)
-        CaseEv += Nₑᵥ
-
-        cont_nln = parse_fxw(fid_ss, 0)
-        tₙₗₙ = cont_nln[:,1]
-        ηₙₗₙ = cont_nln[:,2]
-        dtₙₗₙ = round((tₙₗₙ[2] - tₙₗₙ[1])*1000)/1000
-        nₜ = length(tₙₗₙ)
-
-        cont_lin = parse_fxw(joinpath(Decpath,"eta_lin"), 0)     # 1st order component
-        ηₗᵢₙ = cont_lin[:,2]
-
-        ## Instantaneous frequency of the 1st order component and its mean (CWE boundaries)
-        u, θ, ωᴴ, _, ω̄ = instant_freq(ηₗᵢₙ,tₙₗₙ)
-
-        for evID ∈ 1:Nₑᵥ
-            evdir = joinpath(case_str,"EV$evID")
-            Eventpath = joinpath(Decpath,evdir)
-            GRrespath = joinpath(Eventpath,"ERGEEs_V02")
-            fid = joinpath(Eventpath,"event_lin") # Event filename of 1st order elevation
-            fid_pEWG = joinpath(GRrespath,"GEE_norm_pars")
-            fid_pG = joinpath(GRrespath,"G_pars")
-            CWE_Plots = Array{Any}(undef,0)
-            fig_names = Array{String}(undef,0)
-
-            # Global event ID
-            glob_evID = CaseEv - Nₑᵥ + evID
-
-            # Read event 1st order elevation
-            cont = parse_fxw(fid, 0)
-            tᵢ = (cont[:,1] .- cont[1,1])   # Event time vector
-            ηᵢ = cont[:,2]      # Surface elevation
-            uᵢ, θᵢ, ωᴴᵢ,_ = instant_freq(ηᵢ,tᵢ)
-
-            # Shift zero time at critical peak
-            lb, ub = cwe_bounds(ωᴴ, ω̄, Int(floor(tinst[evID]/dtₙₗₙ)+1))
-
-            # Define truncated vector in correspondence with the ERGEEs module
-            lbₜ = lb
-            ubₜ = ub
-
-            ## Extend event by one up- and one down-crossing prior to lb and after ub
-            while sign(ηₙₗₙ[lb-1])-sign(ηₙₗₙ[lb]) ≠ -2 && lb > 2
-                lb -= 1
-            end
-            while sign(ηₙₗₙ[lb-1])-sign(ηₙₗₙ[lb]) ≠ 2 && lb > 2
-                lb -= 1
-            end
-            while sign(ηₙₗₙ[ub+1])-sign(ηₙₗₙ[ub]) ≠ 2 && ub < (nₜ-1)
-                ub += 1
-            end
-            while sign(ηₙₗₙ[ub+1])-sign(ηₙₗₙ[ub]) ≠ -2 && ub < (nₜ-1)
-                ub += 1
-            end
-
-            tₑᵥ = tₙₗₙ[lb:ub] .- tₙₗₙ[lb]
-            ηₑᵥ = ηₙₗₙ[lb:ub]
-            FT2ₑᵥ = FAIRTEN2[lb:ub]
-            FT2ₑᵥ⁺, i⁺ = findmax(FT2ₑᵥ);   tₘ⁺ = tₑᵥ[i⁺]
-            H, tᴴ, _ = max_wave_height(ηₑᵥ,tₑᵥ)
-                        
-            tdist = tₘ⁺ .- tᴴ
-            tdist_min, i_match = findmin(abs.(tdist))
-            t₀ = tᴴ[i_match]
-
-            # Highest peak
-            ηHP = findmax(ηᵢ)[1]   
-            iHP = findmax(ηᵢ)[2]
-            tHP = tᵢ[iHP]
-
-            tᶜₛ = t₀-tHP
-            println("tᶜʳ-tᴴᴾ=", tᶜₛ)
-            tᵢ = tᵢ .- t₀
-
-            Tₑ = nextpow(2,tᵢ[end]-tᵢ[1])    # Maximum period / Return period
-            tₑ = Tₑ    # [s] Simulation duration
-            Nₛ = Int(tₑ/2)  # No of frequency components
-            df = 1/tₑ       # Frequency resolution
-            # fₛ = (Nₛ-1)/tₑ  # [Hz] Sampling frequency
-            fₛ = WAVEGEM.fₛ  # [Hz] Sampling frequency
-
-            # Read parameters of Gaussian Regression of wave event
-            cont = parse_fxw(fid_pEWG, 1)   # Read EWGs parameters
-            t̅ᶜ, T̅, A̅, Ωₙ, ϕ̃ₙ = cont[:,1], cont[:,2], cont[:,3], cont[:,4], cont[:,5]
-            Nᴳᴱᴱ = length(t̅ᶜ)
-
-            cont = parse_fxw(fid_pG, 1)     # Read event and GR parameters
-            Hₛᴿ, Tₚᴿ, Ω, ϕ̃ = cont[1:4]
-            t̅ᶜ .-= tᶜₛ/Tₚᴿ   # Shift temporal locations of GEEs
-            A = A̅ * Hₛᴿ
-            T = T̅ * Tₚᴿ
-            tᶜ = t̅ᶜ * Tₚᴿ
-            ωₚᴿ = 2π/Tₚᴿ
-            ω̃ₙ = Ωₙ * ωₚᴿ
-
-            # Read event parameters from file
-            fpar = joinpath(Eventpath,"ev_pars")
-            cont = parse_fxw(fpar, 1)  
-            Hₛᵉᵛ, Tₚᵉᵛ, T₂₋, ΔTₑᵥ = cont[2:5]
-
-            # Alternative non-dimensionalisations
-            ϵₛₛ = Hₛᴿ / Tₚᴿ^2 * 2π/g  # Effective steepness
-            ΔT̅ₑᵥ = ΔTₑᵥ / (ϵₛₛ*T₀ₛ)
-            T̅₂₋ = T₂₋ / Tₚᴿ
-            t̅ᶜᵣ = tᶜ ./ T₀ₚ
-            t̅ᶜₑ = tᶜ ./ nextpow(2,ΔTₑᵥ)
-            T̅ᵣ = T ./ T₀ₚ
-            T̅ₑ = T ./ nextpow(2,ΔTₑᵥ)
-            N̅ᴳᴱᴱ = Nᴳᴱᴱ / (ΔTₑᵥ/T₀ₛ)
-            maxA̅ = maximum(A̅)
-
-            # Peak instance intervals
-            Δt̅ᶜ = diff(sort(t̅ᶜ))
-            Δt̅ᶜᵣ = diff(sort(t̅ᶜᵣ))
-            Δt̅ᶜₑ = diff(sort(t̅ᶜₑ))
-
-            # Find maxima to allow identification of 1st and 2nd pass peaks
-            fₛˡᵖ = round(1/(tᵢ[2]-tᵢ[1]))
-            fcˡᵖ = 0.5*fcut
-            Ntaps = nextpow(2,fₛˡᵖ/fcˡᵖ)   # No of taps
-            uᶠˡᵗ = low_pass_filter(uᵢ, fcˡᵖ,fₛˡᵖ,Ntaps)
-            MinPeakVal = 0
-            MinPeakDist = 4/fcut
-            a₁ₚ, t₁ₚ, _ = peaks_max_ext(uᶠˡᵗ,tᵢ, MinPeakVal, MinPeakDist, true)
-            t̅₁ₚ = t₁ₚ./Tₚᴿ
-
-            # Distinguish between 1st and 2nd pass GEEs
-            Nᴳᴱᴱ₁ₚ = 0
-            for i ∈ 1:Nᴳᴱᴱ
-                tmp_var = round.(abs.(t̅ᶜ[i].-t̅₁ₚ) .*100)./100
-                # println(tmp_var)
-                imat = findall(x -> x<=0.125, tmp_var)
-                if length(imat) == 1
-                    Nᴳᴱᴱ₁ₚ += 1
-                elseif length(imat) > 1
-                    println("Something's wrong. Check the peak margin.")
-                end
-            end
-            # Assign 1st pass parameters
-            t̅ᶜ₁ₚ, t̅ᶜᵣ₁ₚ, t̅ᶜₑ₁ₚ = t̅ᶜ[1:Nᴳᴱᴱ₁ₚ], t̅ᶜᵣ[1:Nᴳᴱᴱ₁ₚ], t̅ᶜₑ[1:Nᴳᴱᴱ₁ₚ]
-            T̅₁ₚ, T̅ᵣ₁ₚ, T̅ₑ₁ₚ = T̅[1:Nᴳᴱᴱ₁ₚ], T̅ᵣ[1:Nᴳᴱᴱ₁ₚ], T̅ₑ[1:Nᴳᴱᴱ₁ₚ]
-            A̅₁ₚ, Ωₙ₁ₚ, ϕ̃ₙ₁ₚ = A̅[1:Nᴳᴱᴱ₁ₚ], Ωₙ[1:Nᴳᴱᴱ₁ₚ], ϕ̃ₙ[1:Nᴳᴱᴱ₁ₚ]
-            N̅ᴳᴱᴱ₁ₚ = Nᴳᴱᴱ₁ₚ / (ΔTₑᵥ/T₀ₛ)
-
-            # 1st pass peak instances intervals
-            Δt̅ᶜ₁ₚ = diff(sort(t̅ᶜ₁ₚ))
-            Δt̅ᶜᵣ₁ₚ = diff(sort(t̅ᶜᵣ₁ₚ))
-            Δt̅ᶜₑ₁ₚ = diff(sort(t̅ᶜₑ₁ₚ))
-
-            # Assign 2nd pass parameters
-            t̅ᶜ₂ₚ, t̅ᶜᵣ₂ₚ, t̅ᶜₑ₂ₚ = t̅ᶜ[Nᴳᴱᴱ₁ₚ+1:end], t̅ᶜᵣ[Nᴳᴱᴱ₁ₚ+1:end], t̅ᶜₑ[Nᴳᴱᴱ₁ₚ+1:end]
-            T̅₂ₚ, T̅ᵣ₂ₚ, T̅ₑ₂ₚ = T̅[Nᴳᴱᴱ₁ₚ+1:end], T̅ᵣ[Nᴳᴱᴱ₁ₚ+1:end], T̅ₑ[Nᴳᴱᴱ₁ₚ+1:end]
-            A̅₂ₚ, Ωₙ₂ₚ, ϕ̃ₙ₂ₚ = A̅[Nᴳᴱᴱ₁ₚ+1:end], Ωₙ[Nᴳᴱᴱ₁ₚ+1:end], ϕ̃ₙ[Nᴳᴱᴱ₁ₚ+1:end]
-
-            # 2nd pass peak instances intervals
-            Δt̅ᶜ₂ₚ = diff(sort(t̅ᶜ₂ₚ))
-            Δt̅ᶜᵣ₂ₚ = diff(sort(t̅ᶜᵣ₂ₚ))
-            Δt̅ᶜₑ₂ₚ = diff(sort(t̅ᶜₑ₂ₚ))
-
-            plt_passes = plot(xlab=L"\mathrm{\overline{t}~[s]}", ylab="A [m]", palette=[cb[8];cb[11];cb[4]])
-            plot!(plt_passes, tᵢ./Tₚᴿ,uᶠˡᵗ,lab="Envelope", lw=2)
-            plot!(plt_passes, t̅ᶜ₁ₚ,A̅₁ₚ.*Hₛᴿ, seriestype=:scatter, lab="1st pass")
-            plot!(plt_passes, t̅ᶜ₂ₚ,A̅₂ₚ.*Hₛᴿ, seriestype=:scatter, lab="2nd pass")
-            push!(CWE_Plots,plt_passes);    push!(fig_names,"passes")
-
-            #############################################################################################
-            # Propagation of individual EWGs
-            ## Sampling frequency fs>=2*fcut=fnyq
-            ωcut = 2π*fcut #  [rad/s] Cut-off frequency for JONSWAP spectrum
-            Tᵢ = 1/fcut    # [s]
-            dt = 1/fₛ
-            Nₜ = Int64(round(tₑ/dt))
-
-            ## Initialize vectors
-            t = zeros(Float64,Nₜ)
-            [t[i] = (i-1)*dt for i ∈ 1:Nₜ]
-            t = t .- (Tₑ - (tᵢ[end]-tᵢ[1]))/2 .- t₀ 
-
-            # Re-sampling event
-            itp_ηᵢ = interpolate(tᵢ, ηᵢ, BSplineOrder(4))
-            η = itp_ηᵢ.(t)
-
-            itp_uᵢ = interpolate(tᵢ, uᵢ, BSplineOrder(4))
-            uₑᵥ = itp_uᵢ.(t)
-
-            ## Generate surface elevation
-            ηᵣ = zeros(Float64, Nₜ)  # Total surface elevation
-            η₁ₚ = zeros(Float64, Nₜ)  # Total surface elevation
-            Nₛ₂ = Int(nextpow(2,Nₜ)/2)
-
-            plt_gn = plot(title="Gaussian Elementary Envelopes (GEEs)", ylab = "A [m]", palette=:darkrainbow)
-            pltEWG = plot(title="Focused Wave Groups (FWGs)", xlab = "t [s]", ylab = "η [m]", palette=:darkrainbow)
-            pltSPEC = plot(title="Amplitude spectra of FWGs",palette=:darkrainbow)
-            
-            for n ∈ 1:Nᴳᴱᴱ
-                # Propagated Focused WGs
-                gₙ = gauss_envelope(t, A[n], tᶜ[n], T[n])
-                ηᶜⁿ = gₙ.*η
-                ηᶜ = exp.(-1im * ω̃ₙ[n] * t)
-                FR, MAG, ang, df,_ = one_side_asp(real(gₙ.*ηᶜ),t)
-                ηₙ, η̂ = fcsd_wg(FR, MAG, t, A[n], tᶜ[n], ϕ̃ₙ[n])
-                
-                ηᵣ[:] = ηᵣ[:] .+ ηₙ
-
-                if n == Nᴳᴱᴱ₁ₚ
-                    η₁ₚ = ηᵣ[:]
+                    # OpenFAST elevation input files, time from 0
+                    OFElev = joinpath(OFASTpath, "ExtElev", "$(case_id)", dstr, "$(run_id)", FOWT_elev,
+                                      case_str, "EV$(local_id)")
+                    mkpath(OFElev)
+                    tₒ = res.t .- res.t[1]
+                    writedlm(joinpath(OFElev, "event.Elev"), [tₒ res.η], '\t')
+                    writedlm(joinpath(OFElev, "ReFoGWs.Elev"), [tₒ res.ηᵣ], '\t')
+                    writedlm(joinpath(OFElev, "ReFoGWs_P1.Elev"), [tₒ res.η₁ₚ], '\t')
                 end
 
-                plot!(plt_gn, t, gₙ, lab = L"g_{%$(n)}", lw=2, legend=:outerright, legendcolumns=1)
-                plot!(pltEWG, t, ηₙ, lab = L"\eta_{%$(n)}", lw=2, legend=:outerright, legendcolumns=1)
-                plot!(pltSPEC, FR, MAG, xlab = "f [Hz]", ylab = "A [m]", lab = L"g_{%$(n)}", lw=2, legend=:outerright, legendcolumns=1)
-                plot!(pltSPEC, xlim=(0,fcut))                       
-            end
-
-            G = gauss_fun(t, A̅*Hₛᴿ, t̅ᶜ*Tₚᴿ, T̅*Tₚᴿ)
-            G₁ₚ = gauss_fun(t, A̅₁ₚ*Hₛᴿ, t̅ᶜ₁ₚ*Tₚᴿ, T̅₁ₚ*Tₚᴿ)
-
-            plot!(plt_gn, t, G, lab="G(t)", lw=2, lc=:gray)
-            plt_GEEs = plot(plt_gn, pltEWG, layout=@layout [a;b])
-            push!(CWE_Plots,plt_GEEs);    push!(fig_names,"GEEs")
-
-            # fr_η, mag_η, ϕ_η, df_η, _ = one_side_asp(ηᵢ, tᵢ)
-
-            # Statistical measures
-            ## Truncate time related vectors to correctly calculate statistical measures
-            uₑᵥ_tr = uₑᵥ[lbₜ-lb+1:end-(ub-ubₜ)]
-            G_tr = G[lbₜ-lb+1:end-(ub-ubₜ)]
-            G₁ₚ_tr = G₁ₚ[lbₜ-lb+1:end-(ub-ubₜ)]
-            t_tr = t[lbₜ-lb+1:end-(ub-ubₜ)]
-            η_tr = η[lbₜ-lb+1:end-(ub-ubₜ)]
-            ηᵣ_tr = ηᵣ[lbₜ-lb+1:end-(ub-ubₜ)]
-            η₁ₚ_tr = η₁ₚ[lbₜ-lb+1:end-(ub-ubₜ)]
-            L_tr = length(uₑᵥ_tr)
-
-            freq, mag_η, ϕ_η, df_η, _ = one_side_asp(η_tr, t_tr)
-            _, mag, ϕ, df, _ = one_side_asp(ηᵣ_tr, t_tr)
-            _, mag₁ₚ, ϕ₁ₚ, _, _ = one_side_asp(η₁ₚ_tr, t_tr)
-
-            ## Mean Square Errors
-            MSEᵤ = sum((uₑᵥ_tr .- G_tr).^2) / L_tr
-            NMSEᵤ = MSEᵤ/var(uₑᵥ)
-            MSEₜ = sum((η_tr .- ηᵣ_tr).^2) / L_tr 
-            NMSEₜ = MSEₜ/var(η_tr)
-            MSEₛ = sum((mag_η.-mag).^2) / Nₛ₂
-            NMSEₛ = MSEₛ/var(mag_η)
-            ## Cross-correlation
-            CCRₜ = maximum(xcorr(η_tr, ηᵣ_tr)/ (std(η_tr) * std(ηᵣ_tr) * L_tr))
-            CCRₛ = maximum(xcorr(mag_η, mag)/ (std(mag_η) * std(mag) * Nₛ₂))
-            ## Cosine Similarity
-            Na = sqrt(sum(η_tr.^2));   Nb = sqrt(sum(ηᵣ_tr.^2))
-            CSₜ = dot(η_tr, ηᵣ_tr) / (Na*Nb) 
-            Na = sqrt(sum(mag_η.^2));   Nb = sqrt(sum(mag.^2))
-            CSₛ = dot(mag_η, mag) / (Na*Nb) 
-            
-            ## 1st pass statistical measures
-            MSEᵤ = sum((uₑᵥ_tr .- G₁ₚ_tr).^2) / L_tr
-            NMSEᵤ₁ₚ = MSEᵤ/var(uₑᵥ)
-            MSEₜ = sum((η_tr .- η₁ₚ_tr).^2) / L_tr 
-            NMSEₜ₁ₚ = MSEₜ/var(η₁ₚ_tr)
-            MSEₛ = sum((mag_η.-mag₁ₚ).^2) / Nₛ₂
-            NMSEₛ₁ₚ = MSEₛ/var(mag_η)
-            ## Cross-correlation
-            CCRₜ₁ₚ = maximum(xcorr(η_tr, η₁ₚ_tr)/ (std(η_tr) * std(η₁ₚ_tr) * L_tr))
-            CCRₛ₁ₚ = maximum(xcorr(mag_η, mag₁ₚ)/ (std(mag_η) * std(mag₁ₚ) * Nₛ₂))
-            ## Cosine Similarity
-            Na = sqrt(sum(η_tr.^2));   Nb = sqrt(sum(η₁ₚ_tr.^2))
-            CSₜ₁ₚ = dot(η_tr, η₁ₚ_tr) / (Na*Nb) 
-            Na = sqrt(sum(mag_η.^2));   Nb = sqrt(sum(mag₁ₚ.^2))
-            CSₛ₁ₚ = dot(mag_η, mag₁ₚ) / (Na*Nb) 
-
-            # Plot original and reconstructed signals
-            plt_eta = plot(title="Reconstruction of Critical Wave Event (CWE)", xlab="t [s]", ylab=L"\eta ~[m]", palette=[cb[4];cb[11];cb[8]]) 
-            # plot!(tᵢ,ηᵢ, lab = L"\eta(t)",lw=2)
-            plot!(t,η, lab = L"\eta(t)",lw=3)
-            plot!(t, ηᵣ, lab = L"\sum \eta_n", lw=2)
-            plot!(t, η₁ₚ, lab = L"\eta_{1p}", lw=1.5, line=:dot)
-            plot!(t,uₑᵥ, lab=L"u", line=:dash)
-            plot!(t,G, lab=L"G", line=:dash)
-            plot!(t,G₁ₚ, lab=L"G_{1p}", line=:dash)
-            # plot!(xlim=(tᵢ[1]-tₑ/50,tᵢ[end]+tₑ/50))
-            # plot!(xlim=(-100,100))
-
-            # Spectra of resulting signals
-            plt_spec = plot(xlab = "f [Hz]", ylab = "S [m]", palette=[cb[4];cb[11];cb[8];cb[1]], legend=:topright)
-            plot!(freq, mag_η,  lab = L"S_{ev}", lw=3)
-            plot!(freq, mag, lab = L"S_G(f)", lw=2)
-            plot!(freq, mag₁ₚ, lab = L"S_G^{1p}(f)", lw=1.5, line=:dot)
-            plot!(xlim=(0,fcut))
-
-            plt_recon = plot(plt_eta, plt_spec, layout=@layout [a;b])
-            push!(CWE_Plots,plt_recon);    push!(fig_names,"reconstruction")
-
-            if fplots
-                for i ∈ CWE_Plots
-                    display(i)
-                end
-            end
-
-            if fsvfgs || frec
-                if !isdir(joinpath(ReEvpath,case_str))
-                    mkdir(joinpath(ReEvpath,case_str))
-                    mkdir(joinpath(ReEvpath,evdir))
-                elseif !isdir(joinpath(ReEvpath,evdir))
-                    mkdir(joinpath(ReEvpath,evdir))
-                end
-            end
-
-            if fsvfgs
-                for i ∈ eachindex(CWE_Plots)
-                    savefig(CWE_Plots[i],joinpath(ReEvpath,evdir,fig_names[i]*fig_fmt))
-                end
-            end
-
-            if frec 
-                fid = joinpath(ReEvpath,evdir,"event.Elev")
-                open(fid, "w")
-                writedlm(fid, [(t.+ (Tₑ - (tᵢ[end]-tᵢ[1]))/2 .+ t₀) η], '\t')
-                 
-                freq, mag_η, ϕ_η, df_η, _ = one_side_asp(η, t)
-                _, mag, ϕ, df, _ = one_side_asp(ηᵣ, t)
-                
-                suffix = "resamp_FR.fronts"
-                fid = joinpath(ReEvpath,evdir,suffix)
-                open(fid, "w")
-                head0 = [suffix "" "" ""]
-                head1 = ["f" "a" "angle" "phase"]
-                head2 = ["Hz" "m" "rad" "rad"]
-                wcont = [head0; head1; head2; freq mag_η zeros(Float64,Nₛ₂) ϕ_η]
-                writedlm(fid, wcont, '\t')
-
-                # OpenFAST elevation input files
-                OFElev = joinpath(OFASTpath,"ExtElev","$(case_id)",dstr,"$(run_id)",FOWT_elev)
-
-                if !isdir(joinpath(OFElev,case_str))
-                    mkdir(joinpath(OFElev,case_str))
-                    mkdir(joinpath(OFElev,evdir))
-                elseif !isdir(joinpath(OFElev,evdir))
-                    mkdir(joinpath(OFElev,evdir))
-                end
-                
-                # CWE
-                fid = joinpath(OFElev,evdir,"event.Elev")
-                open(fid, "w")
-                writedlm(fid, [(t.+ (Tₑ - (tᵢ[end]-tᵢ[1]))/2 .+ t₀) η], '\t')
-                # HG
-                fid = joinpath(OFElev,evdir,"ReFoGWs.Elev")
-                open(fid, "w")
-                writedlm(fid, [(t.+ (Tₑ - (tᵢ[end]-tᵢ[1]))/2 .+ t₀) ηᵣ], '\t')
-                # HG-P1
-                fid = joinpath(OFElev,evdir,"ReFoGWs_P1.Elev")
-                open(fid, "w")
-                writedlm(fid, [(t.+ (Tₑ - (tᵢ[end]-tᵢ[1]))/2 .+ t₀) η₁ₚ], '\t')
-
-                # HG spectrum (front)
-                suffix = "ReFoGWs_FR.fronts"
-                fid = joinpath(ReEvpath,evdir,suffix)
-                open(fid, "w")
-                head0 = [suffix "" "" ""]
-                head1 = ["f" "a" "angle" "phase"]
-                head2 = ["Hz" "m" "rad" "rad"]
-                wcont = [head0; head1; head2; freq mag zeros(Float64,Nₛ₂) ϕ]
-                writedlm(fid, wcont, '\t')
-
-                # HG-P1 spectrum (front)
-                suffix = "ReFoGWs_P1_FR.fronts"
-                fid = joinpath(ReEvpath,evdir,suffix)
-                open(fid, "w")
-                head0 = [suffix "" "" ""]
-                head1 = ["f" "a" "angle" "phase"]
-                head2 = ["Hz" "m" "rad" "rad"]
-                wcont = [head0; head1; head2; freq mag zeros(Float64,Nₛ₂) ϕ]
-                writedlm(fid, wcont, '\t')
-
-                # Write SQLite tables
-                # Insert MaxFair_99th
-                pars_max_fair = [Hₛᴿ; Tₚᴿ; ϵₛₛ; tinst[evID]; Finst[evID]]
-                add_maxfair_99th(db_path, run_id, evID, glob_evID, pars_max_fair)
-
-                # Insert ev_pars
-                pars_event = [ΔT̅ₑᵥ; N̅ᴳᴱᴱ; N̅ᴳᴱᴱ₁ₚ; Ω; ϕ̃; maxA̅; Hₛᵉᵛ/Hₛᴿ; Tₚᵉᵛ/Tₚᴿ; T̅₂₋]
-                add_ev_pars(db_path, run_id, evID, glob_evID, pars_event)
-
-                # Insert recon_stats
-                stats = [NMSEᵤ; NMSEₜ; CCRₜ; CSₜ; NMSEₛ; CCRₛ; CSₛ]
-                add_recon_stats(db_path, "recon_stats", run_id, evID, glob_evID, stats)
-                stats = [NMSEᵤ₁ₚ; NMSEₜ₁ₚ; CCRₜ₁ₚ; CSₜ₁ₚ; NMSEₛ₁ₚ; CCRₛ₁ₚ; CSₛ₁ₚ]
-                add_recon_stats(db_path, "recon_stats_1p", run_id, evID, glob_evID, stats)
-
-                # Insert GEE_norm_pars
-                pars_gees = [t̅ᶜ t̅ᶜᵣ t̅ᶜₑ T̅ T̅ᵣ T̅ₑ A̅ Ωₙ ϕ̃ₙ]
-                add_gee_norm_pars(db_path, "GEE_norm_pars", run_id, evID, glob_evID, pars_gees)
-                pars_gees = [t̅ᶜ₁ₚ t̅ᶜᵣ₁ₚ t̅ᶜₑ₁ₚ T̅₁ₚ T̅ᵣ₁ₚ T̅ₑ₁ₚ A̅₁ₚ Ωₙ₁ₚ ϕ̃ₙ₁ₚ]
-                add_gee_norm_pars(db_path, "GEE_1p_norm_pars", run_id, evID, glob_evID, pars_gees)
-                pars_gees = [t̅ᶜ₂ₚ t̅ᶜᵣ₂ₚ t̅ᶜₑ₂ₚ T̅₂ₚ T̅ᵣ₂ₚ T̅ₑ₂ₚ A̅₂ₚ Ωₙ₂ₚ ϕ̃ₙ₂ₚ]
-                add_gee_norm_pars(db_path, "GEE_2p_norm_pars", run_id, evID, glob_evID, pars_gees)
-
-                # Insert peak instance intervals
-                pars_intervals = [Δt̅ᶜ Δt̅ᶜᵣ Δt̅ᶜₑ]
-                add_peak_intervals(db_path, "peak_intervals",run_id, evID, glob_evID, pars_intervals)
-                pars_intervals = [Δt̅ᶜ₁ₚ Δt̅ᶜᵣ₁ₚ Δt̅ᶜₑ₁ₚ]
-                add_peak_intervals(db_path, "peak_interv_1p",run_id, evID, glob_evID, pars_intervals)
-                pars_intervals = [Δt̅ᶜ₂ₚ Δt̅ᶜᵣ₂ₚ Δt̅ᶜₑ₂ₚ]
-                add_peak_intervals(db_path, "peak_interv_2p",run_id, evID, glob_evID, pars_intervals)
+                global EvCnt += 1
             end
         end
+    finally
+        close(cwe_db)
+        close(ergees_db)
+        close(reevent_db)
     end
 end
+
+println("Events reconstructed: $(EvCnt)")

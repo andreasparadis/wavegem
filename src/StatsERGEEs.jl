@@ -48,7 +48,7 @@ Nbins::Int = 2^9
 cs = WAVEGEM.case(Hₛⱼ, Tₚⱼ)
 
 # FLAGS
-fgee::Int = 1    # flag for GEEs - fgee=1 : 1st pass only, =2 : 2nd pass only, =12 : all GEEs
+fgee::Int = 1    # GEEs of the 1st (1) or the 2nd (2) pass; statistics treat the passes apart
 wtot = true      # Write total stats - Use to store the summarised datasets from multiple cases
 fplot = true    # Save plots
 
@@ -112,9 +112,9 @@ end
 #############################################################################################
 # FITTING STATISTICAL DISTRIBUTIONS
 ## Clean datasets
-A̅, T̅, T̅ᵣ, T̅ₑ, t̅ᶜ, t̅ᶜᵣ, t̅ᶜₑ, Ωₙ, ϕₙ = [GEE_dsets_clean[:,i] for i ∈ 1:9]
+A̅, T̅, T̅ᵣ, t̅ᶜ, t̅ᶜᵣ, Ωₙ, ϕₙ = [GEE_dsets_clean[:,i] for i ∈ 1:7]
 Ω, ϕ̃, ΔT̅ₑᵥ, N̅ᴳᴱᴱ, maxA̅_cl = [CWE_dsets_clean[:,i] for i ∈ 1:5]
-Δt̅ᶜ, Δt̅ᶜᵣ, Δt̅ᶜₑ = [Δt_datasets[:,i] for i ∈ 1:3]
+Δt̅ᶜ, Δt̅ᶜᵣ = [Δt_datasets[:,i] for i ∈ 1:2]
 
 # Express ϕ̃ ∈ [0,1] for Beta fit
 CWE_dsets_clean[:,2] = (CWE_dsets_clean[:,2] .+ π) ./ (2π)
@@ -171,7 +171,7 @@ end
 
 ## Student's distribution fit for t̅ᶜᵣ
 if wtot
-    SampVar = all_GEE_dsets[:,6]
+    SampVar = all_GEE_dsets[:,5]
 else
     SampVar = t̅ᶜᵣ[:]
 end
@@ -210,7 +210,7 @@ FitPlot = plot(StatPlots[1], StatPlots[2], StatPlots[3], layout = @layout[a; b c
 #### Shifting of high regime to enable the fit
 Δt̅ᶜᵣ₂_shift = floor(minimum(Δt̅ᶜᵣ₂), digits=3) 
 Δt̅ᶜᵣ₂ = Δt̅ᶜᵣ₂ .- Δt̅ᶜᵣ₂_shift
-Δt_datasets_append = (Δt̅ᶜ, Δt̅ᶜᵣ, Δt̅ᶜₑ, Δt̅ᶜᵣ₁, Δt̅ᶜᵣ₂)
+Δt_datasets_append = (Δt̅ᶜ, Δt̅ᶜᵣ, Δt̅ᶜᵣ₁, Δt̅ᶜᵣ₂)
 
 GMMPlots = []
 GMM_img_names = []
@@ -228,7 +228,7 @@ all_Δt_dsets_append = if wtot
     Δt̅ᶜᵣ₂_shift = floor(minimum(Δt̅ᶜᵣ₂), digits=3)
     println("Δt̅ᶜᵣ₂_shift = ", Δt̅ᶜᵣ₂_shift)
     Δt̅ᶜᵣ₂ = Δt̅ᶜᵣ₂ .- Δt̅ᶜᵣ₂_shift
-    (Δt̅ᶜₛ, Δt̅ᶜᵣₛ, all_Δt_dsets[:,3], Δt̅ᶜᵣ₁, Δt̅ᶜᵣ₂)
+    (Δt̅ᶜₛ, Δt̅ᶜᵣₛ, Δt̅ᶜᵣ₁, Δt̅ᶜᵣ₂)
 end
 
 ## Rest of fits
@@ -236,19 +236,19 @@ Nvar_GEE = size(GEE_dsets_clean)[2]
 Nvar_CWE = size(CWE_dsets_clean)[2]
 
 ## Variable labels for LaTeX notation
-GEE_fvars = (raw"\overline{A}", raw"\overline{T}",raw"\overline{T}_d",raw"\overline{T}_{ev}",
-    raw"\overline{t}^c",raw"\overline{t^c}_d",raw"\overline{t^c}_{ev}", raw"\Omega_n", raw"\phi_n")
+GEE_fvars = (raw"\overline{A}", raw"\overline{T}",raw"\overline{T}_d",
+    raw"\overline{t}^c",raw"\overline{t^c}_d", raw"\Omega_n", raw"\phi_n")
 CWE_fvars = (raw"\Omega", raw"\tilde{\phi}", raw"\Delta\overline{T}_{ev}", raw"\overline{N}", raw"\overline{A}_{max}")
-Δt_fvars = (raw"(\overline{\Delta t^c})_s", raw"(\overline{\Delta t^c}_d)_s", raw"\overline{\Delta t^c}_{ev}", 
+Δt_fvars = (raw"(\overline{\Delta t^c})_s", raw"(\overline{\Delta t^c}_d)_s",
             raw"\overline{\Delta t^c}_{d1})", raw"(\overline{\Delta t^c}_{d2})_s")
 ## Filenames of figures to save
-GEE_ffnames = ("A_dist2","T_dist","Td_dist","Te_dist","tc_dist","tcd_dist","tce_dist","Omn_dist","phin_dist")
+GEE_ffnames = ("A_dist2","T_dist","Td_dist","tc_dist","tcd_dist","Omn_dist","phin_dist")
 CWE_ffnames = ("Om_dist","phi_tld_dist","DTev_dist","N_dist","maxA_dist2")
-Δt_ffnames = ("Dtc_dist_shift", "Dtcd_dist_shift","Dtce_dist", "Dtcd_dist_1_map", "Dtcd_dist_2_shift")
+Δt_ffnames = ("Dtc_dist_shift", "Dtcd_dist_shift", "Dtcd_dist_1_map", "Dtcd_dist_2_shift")
 
-GEE_dist_types = (Weibull, InverseGaussian, InverseGaussian, InverseGaussian, Normal, Normal, Normal, Gamma, Uniform)
+GEE_dist_types = (Weibull, InverseGaussian, InverseGaussian, Normal, Normal, Gamma, Uniform)
 CWE_dist_types = (LogNormal, Beta, Gamma, Normal, Normal)
-Δt_dist_types = (Weibull, Weibull, InverseGaussian, Uniform, Weibull)
+Δt_dist_types = (Weibull, Weibull, Uniform, Weibull)
 
 IndexFitVar = 0
 NoFitVars = length(GEE_fvars) + length(CWE_fvars) + length(Δt_fvars)
@@ -278,7 +278,7 @@ for i ∈ 1:Nvar_GEE
     Dist_stats[IndexFitVar,:] = extract_fit_summary(fit_dist, metrics)
     push!(GEE_fit_dist, fit_dist)
 end
-Aₒ_Fit, Tₒ_Fit, Tₒᵣ_Fit, tᶜ_Fit, tᶜᵣ_Fit, tᶜₑ_Fit = [GEE_fit_dist[i] for i ∈ 1:6]
+Aₒ_Fit, Tₒ_Fit, Tₒᵣ_Fit, tᶜ_Fit, tᶜᵣ_Fit = [GEE_fit_dist[i] for i ∈ 1:5]
 
 for i ∈ 1:Nvar_CWE
     global IndexFitVar += 1
@@ -318,9 +318,9 @@ for i ∈ 1:length(Δt_fvars)
     Dist_stats[IndexFitVar,:] = extract_fit_summary(fit_dist, metrics)
     push!(Δt_fit_dist, fit_dist)
 end
-Δtᶜ_Fit, Δtᶜᵣ_Fit, Δtᶜₑ_Fit, Δtᶜᵣ_Fit_1, Δtᶜᵣ_Fit_2 = [Δt_fit_dist[i] for i ∈ 1:5]
+Δtᶜ_Fit, Δtᶜᵣ_Fit, Δtᶜᵣ_Fit_1, Δtᶜᵣ_Fit_2 = [Δt_fit_dist[i] for i ∈ 1:4]
 
-rhead_D = ["A";"T";"Td";"Te";"tc";"tcd";"tce";"Om_n";"phi_n";"Om"; "phi_tld";"DTev";"N";"maxA";"Dtc";"Dtcd";"Dtce";"Dtcd_1"; "Dtcd_2"]  # Row header
+rhead_D = ["A";"T";"Td";"tc";"tcd";"Om_n";"phi_n";"Om"; "phi_tld";"DTev";"N";"maxA";"Dtc";"Dtcd";"Dtcd_1"; "Dtcd_2"]  # Row header
 DistRes = (rhead_D, DistTypes, round.(Dist_stats, digits=3))
 
 if wtot
@@ -329,9 +329,9 @@ else
     add_distributions(ergeestats_db_path, DistRes)
 end
 
-## Pearsons correlation coefficient
-cvar = cov(hcat(GEE_dsets_clean[:,4],GEE_dsets_clean[:,1]))
-sigA = std(GEE_dsets_clean[:,4])
+## Pearsons correlation coefficient (T̅_d, A̅)
+cvar = cov(hcat(GEE_dsets_clean[:,3],GEE_dsets_clean[:,1]))
+sigA = std(GEE_dsets_clean[:,3])
 sigB = std(GEE_dsets_clean[:,1])
 rho = cvar ./ (sigA * sigB)
 
@@ -348,10 +348,10 @@ t̅ = zeros(Float64,Nₜ)   # Initialise
 hplt_TdA, _ = joint_pdf_hmap(all_GEE_dsets[:,3], all_GEE_dsets[:,1], 1)
 plot!(xlab = L"\overline{T}_d", ylab = L"\overline{A}")
 ### tᶜᵣ-Aₒ
-hplt_tdA, probabs, etc, eA, Wᴴ = joint_pdf_hmap(all_GEE_dsets[:,6], all_GEE_dsets[:,1], 1)
+hplt_tdA, probabs, etc, eA, Wᴴ = joint_pdf_hmap(all_GEE_dsets[:,5], all_GEE_dsets[:,1], 1)
 plot!(xlab = L"\overline{t}_d", ylab = L"\overline{A}")
 ### tᶜᵣ-T
-hplt_tdTd, _ = joint_pdf_hmap(all_GEE_dsets[:,6], all_GEE_dsets[:,3], 1)
+hplt_tdTd, _ = joint_pdf_hmap(all_GEE_dsets[:,5], all_GEE_dsets[:,3], 1)
 plot!(xlab = L"\overline{t}_d", ylab = L"\overline{T}_d")
 
 # Interpolation of most probable envelope shape from t-A heatmap

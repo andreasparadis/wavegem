@@ -75,7 +75,7 @@ if !conditioned
 end
 
 GEE_dsets, _ = read_combined_clean_db(allclean_db_path)
-allA̅, allT̅, allT̅ᵣ, allT̅ₑ, allt̅ᶜ, allt̅ᶜᵣ,  allt̅ᶜₑ, allΩₙ, allϕₙ = [GEE_dsets[:,i] for i ∈ 1:9]
+allA̅, allT̅, allT̅ᵣ, allt̅ᶜ, allt̅ᶜᵣ, allΩₙ, allϕₙ = [GEE_dsets[:,i] for i ∈ 1:7]
 
 Nc = length(cases)
 

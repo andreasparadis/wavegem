@@ -48,7 +48,7 @@ include("func/SQLiteQueries.jl")
 
 #############################################################################################
 # Global Variables
-fgee::Int = 1  # flag for GEEs - fgee=1 : 1st pass only, =2 : 2nd pass only, =12 : all GEEs
+fgee::Int = 1  # GEEs of the 1st (1) or the 2nd (2) pass; statistics treat the passes apart
 ## Paths
 case_id, _, rundir = SingleRun.GlobPaths[2:4]
 OFASTpath = SingleRun.GlobPaths[end]
@@ -77,9 +77,9 @@ log_file_path = joinpath(stats_path,"HyperGroup","logfile.txt")
 
 GEE_dsets, CWE_dsets, Δt_dsets, Fmoor = read_combined_clean_db(allclean_db_path)
 
-allA̅, allT̅, allT̅ᵣ, allT̅ₑ, allt̅ᶜ, allt̅ᶜᵣ,  allt̅ᶜₑ, allΩₙ, allϕₙ = [GEE_dsets[:,i] for i ∈ 1:9]
+allA̅, allT̅, allT̅ᵣ, allt̅ᶜ, allt̅ᶜᵣ, allΩₙ, allϕₙ = [GEE_dsets[:,i] for i ∈ 1:7]
 allΩ, allϕ̃, allΔT̅ₑᵥ, allN̅ᴳᴱᴱ, maxA̅ = [CWE_dsets[:,i] for i ∈ 1:5]
-allΔt̅ᶜ, allΔt̅ᶜᵣ, allΔt̅ᶜₑ = [Δt_dsets[:,i] for i ∈ 1:3]
+allΔt̅ᶜ, allΔt̅ᶜᵣ = [Δt_dsets[:,i] for i ∈ 1:2]
 maxA̅ = maximum(allA̅);   maxT̅ᵣ = maximum(allT̅ᵣ) 
 
 # Read Distribution parameters
@@ -91,14 +91,11 @@ tdist_map = read_TDist(allergees_db_path)
 # A̅_Fit = GeneralizedExtremeValue(GEV_pars[2,3],GEV_pars[2,2], GEV_pars[2,1])
 t̅ᶜ_Fit = LocationScale(tdist_map["tc"][1],  tdist_map["tc"][2],  TDist(tdist_map["tc"][3]))
 t̅ᶜᵣ_Fit = LocationScale(tdist_map["tcd"][1],  tdist_map["tcd"][2],  TDist(tdist_map["tcd"][3]))
-t̅ᶜₑ_Fit = LocationScale(tdist_map["tce"][1],  tdist_map["tce"][2],  TDist(tdist_map["tce"][3]))
 
 info = dist2p_map["A"]
 A̅_Fit = string_to_distribution(info.distribution, info.par1, info.par2)
 info = dist2p_map["Td"]
 T̅ᵣ_Fit = string_to_distribution(info.distribution, info.par1, info.par2)
-info = dist2p_map["Te"]
-T̅ₑ_Fit = string_to_distribution(info.distribution, info.par1, info.par2)
 info = dist2p_map["Om_n"]
 Ωₙ_Fit = string_to_distribution(info.distribution, info.par1, info.par2)
 info = dist2p_map["phi_n"]
@@ -214,20 +211,10 @@ println("P(t̅,A̅)")
 hemp_tA,_ = joint_pdf_hmap(allt̅ᶜ, allA̅, 1) 
 plot!(hemp_tA, xlab = L"\overline{t}", ylab = L"\overline{A}", xlim=(-t̅ₑ/2*T₀ₚ/Tₚⱼ, t̅ₑ/2*T₀ₚ/Tₚⱼ), ylim=(minimum(allA̅),1))
 
-## 8: P(t̅ₑ,A̅)
-println("P(t̅ₑ,A̅)")
-hemp_tₑA,_ = joint_pdf_hmap(allt̅ᶜₑ, allA̅, 1) 
-plot!(hemp_tₑA,xlab = L"\overline{t}_{ev}", ylab = L"\overline{A}", xlim=(-1/2,1/2), ylim=(minimum(allA̅),1))
-
 ## 9: P(t̅,T̅ᵣ)
 println("P(t̅,T̅ᵣ)")
 hemp_tTᵣ,_ = joint_pdf_hmap(allt̅ᶜ, allT̅ᵣ, 1)
 plot!(hemp_tTᵣ, xlab = L"\overline{t}", ylab = L"\overline{T}_d", xlim=(-t̅ₑ/2*T₀ₚ/Tₚⱼ,t̅ₑ/2*T₀ₚ/Tₚⱼ), ylim=(minimum(allT̅ᵣ),maximum(allT̅ᵣ)))
-
-## 10: P(t̅ₑ,T̅ᵣ)
-println("P(t̅ₑ,T̅ᵣ)")
-hemp_tₑTᵣ,_ = joint_pdf_hmap(allt̅ᶜₑ, allT̅ᵣ, 1)
-plot!(hemp_tₑTᵣ, xlab = L"\overline{t}_{ev}", ylab = L"\overline{T}_d", xlim=(-1/2,1/2), ylim=(minimum(allT̅ᵣ),maximum(allT̅ᵣ)))
 
 ## 11: P(t̅ᵣ,Ωₙ)
 println("P(t̅ᵣ,Ωₙ)")
@@ -496,7 +483,6 @@ end
 t̅ᶜᵣ = sort(t̅ᶜᵣ)
 t̅ᶜ = t̅ᶜᵣ.*(T₀ₚ./Tₚⱼ)
 tᶜ = t̅ᶜ.*Tₚⱼ
-t̅ᶜₑ = tᶜ/(ΔTₑᵥᴴ * ϵₛₛ*T₀ₛ)
 
 #############################################################################################
 # Conditional sampling for A̅
@@ -672,10 +658,10 @@ push!(AllPlots,mplt_emp);    push!(plt_img_names,"multi_hmap_emp")
 mplt_emp2 = plot(hemp_tᵣTᵣ, hplt_TᵣΩₙ, hemp_ATᵣ, hplt_ΔT̅ₑᵥN̅, layout=@layout[a b; c d], size = (630, 540))
 push!(AllPlots,mplt_emp2);    push!(plt_img_names,"multi_hmap_emp2")
 
-mplt_tA = plot(hemp_tA, hemp_tᵣA, hemp_tₑA, layout=@layout[a; b; c], size = (630, 540))
+mplt_tA = plot(hemp_tA, hemp_tᵣA, layout=@layout[a; b], size = (630, 540))
 # push!(AllPlots,mplt_tA);    push!(plt_img_names,"multi_tA")
 
-mplt_tT = plot(hemp_tTᵣ, hemp_tᵣTᵣ, hemp_tₑTᵣ, layout=@layout[a; b; c], size = (630, 540))
+mplt_tT = plot(hemp_tTᵣ, hemp_tᵣTᵣ, layout=@layout[a; b], size = (630, 540))
 # push!(AllPlots,mplt_tT);    push!(plt_img_names,"multi_tT")
 
 # # Copulas

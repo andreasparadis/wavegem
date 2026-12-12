@@ -19,4 +19,5 @@ using Test
     include("test_signal_processing.jl")
     include("test_decomposition.jl")
     include("test_ergees.jl")
+    include("test_reevent.jl")
 end

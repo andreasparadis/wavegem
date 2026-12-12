@@ -1,136 +1,27 @@
 ## init_reevent_db
-CREATE TABLE GEE_1p_norm_pars (
-    run_id INTEGER,
-    evID INTEGER,
-    glb_evID INTEGER,
-    n INTEGER,
-    t_c REAL,
-    t_c_r REAL,
-    t_c_e REAL,
-    T REAL,
-    T_r REAL,
-    T_e REAL,
-    A REAL,
-    Om_n REAL,
-    phi_n REAL,
-    PRIMARY KEY (glb_evID, n)
-)
-CREATE TABLE GEE_2p_norm_pars (
-    run_id INTEGER,
-    evID INTEGER,
-    glb_evID INTEGER,
-    n INTEGER,
-    t_c REAL,
-    t_c_r REAL,
-    t_c_e REAL,
-    T REAL,
-    T_r REAL,
-    T_e REAL,
-    A REAL,
-    Om_n REAL,
-    phi_n REAL,
-    PRIMARY KEY (glb_evID, n)
-)
-CREATE TABLE GEE_norm_pars (
-    run_id INTEGER,
-    evID INTEGER,
-    glb_evID INTEGER,
-    n INTEGER,
-    t_c REAL,
-    t_c_r REAL,
-    t_c_e REAL,
-    T REAL,
-    T_r REAL,
-    T_e REAL,
-    A REAL,
-    Om_n REAL,
-    phi_n REAL,
-    PRIMARY KEY (glb_evID, n)
-)
-CREATE TABLE MaxFair_99th (
-    run_id INTEGER,
-    evID INTEGER,
-    glb_evID INTEGER PRIMARY KEY,
-    Hs_run REAL,
-    Tp_run REAL,
-    eps_ss REAL,
-    t REAL,
-    F REAL
-)
-CREATE TABLE event_pars (
-    run_id INTEGER,
-    evID INTEGER,
-    glb_evID INTEGER PRIMARY KEY,
-    DelT_norm REAL,
-    N_gee_norm REAL,
-    N_gee_1p_norm REAL,
-    Om REAL,
-    phi_tld REAL,
-    maxA REAL,
-    Hs_norm REAL,
-    Tp_norm REAL,
-    T2m_norm REAL
-)
-CREATE TABLE peak_interv_1p (
-    run_id INTEGER,
-    evID INTEGER,
-    glb_evID INTEGER,
-    n INTEGER,
-    Delta_t_c REAL,
-    Delta_t_c_r REAL,
-    Delta_t_c_e REAL,
-    PRIMARY KEY (glb_evID, n)
-)
-CREATE TABLE peak_interv_2p (
-    run_id INTEGER,
-    evID INTEGER,
-    glb_evID INTEGER,
-    n INTEGER,
-    Delta_t_c REAL,
-    Delta_t_c_r REAL,
-    Delta_t_c_e REAL,
-    PRIMARY KEY (glb_evID, n)
-)
-CREATE TABLE peak_intervals (
-    run_id INTEGER,
-    evID INTEGER,
-    glb_evID INTEGER,
-    n INTEGER,
-    Delta_t_c REAL,
-    Delta_t_c_r REAL,
-    Delta_t_c_e REAL,
-    PRIMARY KEY (glb_evID, n)
-)
 CREATE TABLE recon_stats (
-    run_id INTEGER,
-    evID INTEGER,
-    glb_evID INTEGER PRIMARY KEY,
-    u_NMSE REAL,
-    t_NMSE REAL,
-    t_CCR REAL,
-    t_CS REAL,
-    s_NMSE REAL,
-    s_CCR REAL,
-    s_CS REAL
-)
-CREATE TABLE recon_stats_1p (
-    run_id INTEGER,
-    evID INTEGER,
-    glb_evID INTEGER PRIMARY KEY,
-    u_NMSE REAL,
-    t_NMSE REAL,
-    t_CCR REAL,
-    t_CS REAL,
-    s_NMSE REAL,
-    s_CCR REAL,
-    s_CS REAL
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    recon TEXT NOT NULL CHECK (recon IN ('ReFoGWs', 'ReFoGWs_P1')),
+    t_NMSE REAL NOT NULL,
+    t_CCR REAL NOT NULL,
+    t_CS REAL NOT NULL,
+    s_NMSE REAL NOT NULL,
+    s_CCR REAL NOT NULL,
+    s_CS REAL NOT NULL,
+    PRIMARY KEY (run_id, local_id, recon)
 )
 missing
 missing
-missing
-missing
-missing
-missing
+CREATE TABLE time_histories (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    time BLOB NOT NULL,
+    event BLOB NOT NULL,
+    ReFoGWs BLOB NOT NULL,
+    ReFoGWs_P1 BLOB NOT NULL,
+    PRIMARY KEY (run_id, local_id)
+)
 ## init_ofastresp_db
 CREATE TABLE dhg_lin_resp (
     case_id TEXT,
@@ -469,7 +360,6 @@ CREATE TABLE Dt_clean (
     id INTEGER,
     Dtc REAL,
     Dtcd REAL,
-    Dtce REAL,
     PRIMARY KEY (glb_evID, id)
 )
 CREATE TABLE Fmoor_clean (
@@ -481,10 +371,8 @@ CREATE TABLE GEE_clean (
     A REAL,
     T REAL,
     Td REAL,
-    Te REAL,
     tc REAL,
-    tcr REAL,
-    tce REAL,
+    tcd REAL,
     Om_n REAL,
     phi_n REAL
 )
@@ -511,8 +399,7 @@ CREATE TABLE CWE_clean (
 CREATE TABLE Dt_clean (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     Dtc REAL,
-    Dtcd REAL,
-    Dtce REAL
+    Dtcd REAL
 )
 CREATE TABLE Fmoor_clean (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -523,10 +410,8 @@ CREATE TABLE GEE_clean (
     A REAL,
     T REAL,
     Td REAL,
-    Te REAL,
     tc REAL,
-    tcr REAL,
-    tce REAL,
+    tcd REAL,
     Om_n REAL,
     phi_n REAL
 )

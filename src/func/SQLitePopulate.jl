@@ -23,8 +23,8 @@ The column names are checked against the table schema, and each row must have `l
 
 # Examples
 ```julia
-insert_rows(db, "event_pars", ["run_id", "evID", "glb_evID", "DelT_norm"], (1, 3, 42, 0.8))
-insert_rows(db, "Dt_clean", [:Dtc, :Dtcd, :Dtce], dt_matrix; on_conflict=:ignore)
+insert_rows(db, "cwe_pars", ["run_id", "local_id", "Om"], (1, 3, 0.8))
+insert_rows(db, "Dt_clean", [:Dtc, :Dtcd], dt_matrix; on_conflict=:ignore)
 ```
 """
 function insert_rows(db_path::AbstractString, table::AbstractString, cols, data; on_conflict=nothing)
@@ -82,115 +82,47 @@ function insert_rows(db_path::AbstractString, table::AbstractString, cols, data;
 end
 
 #############################################################################################
-# ReEvent_* database
+# Per case and CET reconstruction database: ReEvent_*.db
 """
-    add_recon_stats(db_path, tab_name, run_id, evID, glb_evID, stats)
+    reevent_stmts(db)
 
-Write the reconstruction errors of one event to `tab_name` (`recon_stats` or `recon_stats_1p`)
-of a ReEvent database. `stats = [u_NMSE, t_NMSE, t_CCR, t_CS, s_NMSE, s_CCR, s_CS]`: NMSE of
-the envelope, and NMSE, correlation and cosine similarity of the time series and the
-spectrum. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+Prepared statements for [`add_reevent_event!`](@ref) on the **open** ReEvent database `db`
+(`init_reevent_db`): build them once per database, outside the event loop.
 """
-function add_recon_stats(db_path::String, tab_name::String, run_id::Int, evID::Int, glb_evID::Int, stats::Vector{Float64})
-    db = SQLite.DB(db_path)
-    # stats = [u_NMSE, t_NMSE, t_CCR, t_CS, s_NMSE, s_CCR, s_CS]
-    SQLite.DBInterface.execute(db, """
-        INSERT OR REPLACE INTO $tab_name (run_id, evID, glb_evID, u_NMSE, t_NMSE, t_CCR, t_CS, s_NMSE, s_CCR, s_CS)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, [run_id, evID, glb_evID, stats...])
-    close(db)
+function reevent_stmts(db::SQLite.DB)
+    return (th = SQLite.Stmt(db, """
+                INSERT OR REPLACE INTO time_histories (run_id, local_id, time, event, ReFoGWs, ReFoGWs_P1)
+                VALUES (?, ?, ?, ?, ?, ?)"""),
+            stats = SQLite.Stmt(db, """
+                INSERT OR REPLACE INTO recon_stats (run_id, local_id, recon, t_NMSE, t_CCR, t_CS,
+                                                    s_NMSE, s_CCR, s_CS)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"""))
 end
 
 """
-    add_gee_norm_pars(db_path, tab_name, run_id, evID, glb_evID, pars_gees)
+    add_reevent_event!(db, st, run_id, local_id, res)
 
-Write the normalised GEE parameters of one event to `tab_name` (`GEE_norm_pars`,
-`GEE_1p_norm_pars` or `GEE_2p_norm_pars`): one row per row of `pars_gees`, numbered
-n = 1, 2, …; columns `[t_c, t_c_r, t_c_e, T, T_r, T_e, A, Om_n, phi_n]`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+Write the reconstruction of one event to a ReEvent database (`init_reevent_db`) through the
+**open** connection `db` and its statements `st` = [`reevent_stmts`](@ref)`(db)`. `res` is the
+named tuple of `ReEvent.reevent_event`: `t`, `η`, `ηᵣ`, `η₁ₚ` fill `time_histories` (Float64
+BLOBs), `stats` and `stats₁ₚ` the rows 'ReFoGWs' and 'ReFoGWs_P1' of `recon_stats`. Rows of the
+same key are replaced. One transaction per event. Returns `nothing`.
 """
-function add_gee_norm_pars(db_path::String, tab_name::String, run_id::Int, evID::Int, glb_evID::Int, pars_gees::Matrix{Float64})
-    db = SQLite.DB(db_path)
-    # pars_gees is a matrix where each row represents a Gaussian envelope
-    # and each column represents a parameter: [t_c, t_c_r, t_c_e, T, T_r, T_e, A, Om_n, phi_n]
-    N_gee = size(pars_gees, 1)  # Number of Gaussian envelopes
+function add_reevent_event!(db::SQLite.DB, st, run_id::Integer, local_id::Integer, res)
+    key = (Int64(run_id), Int64(local_id))
+    n = length(res.t)
+    all(length(v) == n for v ∈ (res.η, res.ηᵣ, res.η₁ₚ)) ||
+        throw(DimensionMismatch("Event $key: time histories of different lengths"))
+    row(s) = Float64.((s.t_NMSE, s.t_CCR, s.t_CS, s.s_NMSE, s.s_CCR, s.s_CS))
 
-    for n in 1:N_gee
-        t_c = pars_gees[n, 1]
-        t_c_r = pars_gees[n, 2]
-        t_c_e = pars_gees[n, 3]
-        T = pars_gees[n, 4]
-        T_r = pars_gees[n, 5]
-        T_e = pars_gees[n, 6]
-        A = pars_gees[n, 7]
-        Om_n = pars_gees[n, 8]
-        phi_n = pars_gees[n, 9]
-
-        SQLite.DBInterface.execute(db, """
-            INSERT OR REPLACE INTO $tab_name (run_id, evID, glb_evID, n, t_c, t_c_r, t_c_e, T, T_r, T_e, A, Om_n, phi_n)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, [run_id, evID, glb_evID, n, t_c, t_c_r, t_c_e, T, T_r, T_e, A, Om_n, phi_n])
+    SQLite.transaction(db) do
+        DBInterface.execute(st.th, (key..., f64_blob(res.t), f64_blob(res.η), f64_blob(res.ηᵣ),
+                                    f64_blob(res.η₁ₚ)))
+        DBInterface.execute(st.stats, (key..., "ReFoGWs", row(res.stats)...))
+        DBInterface.execute(st.stats, (key..., "ReFoGWs_P1", row(res.stats₁ₚ)...))
     end
-    close(db)
-end
 
-"""
-    add_ev_pars(db_path, run_id, evID, glb_evID, pars_event)
-
-Write the normalised parameters of one event to `event_pars`.
-`pars_event = [DelT_norm, N_gee_norm, N_gee_1p_norm, Om, phi_tld, maxA, Hs_norm, Tp_norm,
-T2m_norm]` (9 values; the comment in the code lists 8). Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
-"""
-function add_ev_pars(db_path::String, run_id::Int, evID::Int, glb_evID::Int, pars_event::Vector{Float64})
-    db = SQLite.DB(db_path)
-    # pars_event = [DelT_norm, N_gee, Om, phi_tld, maxA, Hs_norm, Tp_norm, T2m_norm]
-    SQLite.DBInterface.execute(db, """
-        INSERT OR REPLACE INTO event_pars (run_id, evID, glb_evID, DelT_norm, N_gee_norm, N_gee_1p_norm, Om, phi_tld, maxA, Hs_norm, Tp_norm, T2m_norm)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, [run_id, evID, glb_evID, pars_event...])
-    close(db)
-end
-
-"""
-    add_maxfair_99th(db_path, run_id, evID, glb_evID, pars_max_fair)
-
-Write the response peak of one event to `MaxFair_99th`:
-`pars_max_fair = [Hs_run, Tp_run, eps_ss, t, F]`, the run's sea state and steepness, and the
-time and value of the peak. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
-"""
-function add_maxfair_99th(db_path::String, run_id::Int, evID::Int, glb_evID::Int, pars_max_fair::Vector{Float64})
-    db = SQLite.DB(db_path)
-    # pars_max_fair = [Hs_run, Tp_run, eps_ss, t, F]
-    SQLite.DBInterface.execute(db, """
-        INSERT OR REPLACE INTO MaxFair_99th (run_id, evID, glb_evID, Hs_run, Tp_run, eps_ss, t, F)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    """, [run_id, evID, glb_evID, pars_max_fair...])
-    close(db)
-end
-
-"""
-    add_peak_intervals(db_path, tab_name, run_id, evID, glb_evID, pars_intervals)
-
-Write the intervals between successive GEE centres of one event to `tab_name`
-(`peak_intervals`, `peak_interv_1p` or `peak_interv_2p`): one row per row of
-`pars_intervals` (N_gee − 1 rows), numbered n = 1, 2, …; columns
-`[Delta_t_c, Delta_t_c_r, Delta_t_c_e]`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
-"""
-function add_peak_intervals(db_path::String, tab_name::String, run_id::Int, evID::Int, glb_evID::Int, pars_intervals::Matrix{Float64})
-    db = SQLite.DB(db_path)
-    # pars_intervals is a matrix with N_gee-1 rows and 3 columns: [Δt̅ᶜ, Δt̅ᶜᵣ, Δt̅ᶜₑ]
-    N_intervals = size(pars_intervals, 1)  # Number of intervals (N_gee-1)
-
-    for n in 1:N_intervals
-        Delta_t_c = pars_intervals[n, 1]
-        Delta_t_c_r = pars_intervals[n, 2]
-        Delta_t_c_e = pars_intervals[n, 3]
-
-        SQLite.DBInterface.execute(db, """
-            INSERT OR REPLACE INTO $tab_name (run_id, evID, glb_evID, n, Delta_t_c, Delta_t_c_r, Delta_t_c_e)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, [run_id, evID, glb_evID, n, Delta_t_c, Delta_t_c_r, Delta_t_c_e])
-    end
-    close(db)
+    return nothing
 end
 
 #############################################################################################
@@ -784,8 +716,7 @@ end
     add_gee_clean(db_path, data)
 
 Write the cleaned GEE parameters to `GEE_clean`: `data = (glb_n, stats)`, one row per GEE,
-`stats` with 9 columns in the order `[A, T, Td, Te, tc, tcr, tce, Om_n, phi_n]` (the order
-of the insert; the assert message lists them in another order). Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+`stats` with 7 columns `[A, T, Td, tc, tcd, Om_n, phi_n]`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
 """
 function add_gee_clean(db_path::String, data::Tuple{Vector{Int}, Matrix{Float64}})
     db = SQLite.DB(db_path)
@@ -793,18 +724,18 @@ function add_gee_clean(db_path::String, data::Tuple{Vector{Int}, Matrix{Float64}
 
     # Check dimensions
     @assert size(stats_matrix, 1) == length(glb_num) "Number of rows in stats_matrix must match length of glb_evIDs."
-    @assert size(stats_matrix, 2) == 9 "stats_matrix must have 9 columns (tc, tcr, tce, T, Td, Te, A, Om_n, phi_n)."
+    @assert size(stats_matrix, 2) == 7 "stats_matrix must have 7 columns (A, T, Td, tc, tcd, Om_n, phi_n)."
 
     # Insert one row per glb_n
     for i in eachindex(glb_num)
-        # Extract the row for this glb_evID (all 9 columns)
+        # Extract the row for this glb_n (all 7 columns)
         row_data = stats_matrix[i, :]
 
         # Insert into the database
         SQLite.DBInterface.execute(db, """
-            INSERT OR REPLACE INTO GEE_clean (glb_n, A, T, Td, Te, tc, tcr, tce, Om_n, phi_n)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, [glb_num[i], row_data...])  # row_data... unpacks all 9 columns
+            INSERT OR REPLACE INTO GEE_clean (glb_n, A, T, Td, tc, tcd, Om_n, phi_n)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, [glb_num[i], row_data...])  # row_data... unpacks all 7 columns
     end
 
     close(db)
@@ -838,7 +769,7 @@ end
     add_dt_clean(db_path, data)
 
 Write the cleaned intervals between GEE centres to `Dt_clean`: `data = (evIDs, dt)`, `dt`
-with 3 columns `[Dtc, Dtcd, Dtce]`. The interval number `id` restarts at 1 for each event,
+with 2 columns `[Dtc, Dtcd]`. The interval number `id` restarts at 1 for each event,
 so rows of the same event must be consecutive. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
 """
 function add_dt_clean(db_path::String, data::Tuple{Vector{Int}, Matrix{Float64}})
@@ -847,10 +778,10 @@ function add_dt_clean(db_path::String, data::Tuple{Vector{Int}, Matrix{Float64}}
     tmp_id = 1
 
     @assert size(dt_vals, 1) == length(evIDs) "Number of rows in matrix must match length of evIDs."
-    @assert size(dt_vals, 2) == 3 "Input matrix must have 3 columns (Dtc, Dtcd, Dtce)."
+    @assert size(dt_vals, 2) == 2 "Input matrix must have 2 columns (Dtc, Dtcd)."
 
     for i in eachindex(evIDs)
-        Dtc, Dtcd, Dtce = dt_vals[i, :]
+        Dtc, Dtcd = dt_vals[i, :]
         if (i > 1) && (evIDs[i] != evIDs[i-1])
             tmp_id = 1
         elseif (i > 1) && (evIDs[i] == evIDs[i-1])
@@ -858,9 +789,9 @@ function add_dt_clean(db_path::String, data::Tuple{Vector{Int}, Matrix{Float64}}
         end
 
         SQLite.DBInterface.execute(db, """
-            INSERT OR REPLACE INTO Dt_clean (glb_evID, id, Dtc, Dtcd, Dtce)
-            VALUES (?, ?, ?, ?, ?)
-        """, [evIDs[i], tmp_id, Dtc, Dtcd, Dtce])
+            INSERT OR REPLACE INTO Dt_clean (glb_evID, id, Dtc, Dtcd)
+            VALUES (?, ?, ?, ?)
+        """, [evIDs[i], tmp_id, Dtc, Dtcd])
     end
 
     close(db)
@@ -906,15 +837,15 @@ function combine_clean_dbs(case_db_path::String, combined_db_path::String)
 
     # Copy GEE_clean data (exclude glb_n)
     gee_data = DBInterface.execute(case_db, """
-        SELECT A, T, Td, Te, tc, tcr, tce, Om_n, phi_n
+        SELECT A, T, Td, tc, tcd, Om_n, phi_n
         FROM GEE_clean
     """) |> DataFrame
 
     for row in eachrow(gee_data)
         SQLite.DBInterface.execute(combined_db, """
-            INSERT OR IGNORE INTO GEE_clean (A, T, Td, Te, tc, tcr, tce, Om_n, phi_n)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, [row.A, row.T, row.Td, row.Te, row.tc, row.tcr, row.tce, row.Om_n, row.phi_n])
+            INSERT OR IGNORE INTO GEE_clean (A, T, Td, tc, tcd, Om_n, phi_n)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, [row.A, row.T, row.Td, row.tc, row.tcd, row.Om_n, row.phi_n])
     end
 
     # Copy CWE_clean data (exclude glb_evID)
@@ -932,15 +863,15 @@ function combine_clean_dbs(case_db_path::String, combined_db_path::String)
 
     # Copy Dt_clean data (all columns)
     dt_data = DBInterface.execute(case_db, """
-        SELECT Dtc, Dtcd, Dtce
+        SELECT Dtc, Dtcd
         FROM Dt_clean
     """) |> DataFrame
 
     for row in eachrow(dt_data)
         SQLite.DBInterface.execute(combined_db, """
-            INSERT OR IGNORE INTO Dt_clean (Dtc, Dtcd, Dtce)
-            VALUES (?, ?, ?)
-        """, [row.Dtc, row.Dtcd, row.Dtce])
+            INSERT OR IGNORE INTO Dt_clean (Dtc, Dtcd)
+            VALUES (?, ?)
+        """, [row.Dtc, row.Dtcd])
     end
 
     # Copy Fmoor_clean data (all columns)

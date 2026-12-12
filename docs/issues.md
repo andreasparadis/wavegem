@@ -117,15 +117,12 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   `spec_pars_NW_norm` have drifted. Fixes made in one place do not reach the other.
   *(2026-12-10)*
 
-- **`src/func/SQLitePopulate.jl`** · Messages and comments out of step with the code: `add_gee_clean`'s assert
-  lists the columns as (tc, tcr, tce, T, Td, Te, A, …) but they are inserted as
-  (A, T, Td, Te, tc, tcr, tce, …), the order `CleanDatasets.jl` passes; `add_ev_pars`'s
-  comment lists 8 values, the insert takes 9 (`N_gee_1p_norm`); `add_lin_elev!` checks only that `nln` matches the time length.
-  *(2026-12-10)*
+- **`src/func/SQLitePopulate.jl` — `add_lin_elev!`** · Checks only that `nln` matches the
+  time length. *(2026-12-10)* (`add_gee_clean`'s assert message and `add_ev_pars` were
+  corrected or removed on 2026-12-12.)
 
-- **`src/func/SQLiteQuery.jl:398` — `read_tcr_dom`** · Never closes its connection (as
-  `init_ofastresp_db`). **`src/func/SQLiteQuery.jl:520` — `read_extremes`** · Leftover
-  `@show db.file` prints on every call. *(2026-12-10)*
+- **`src/func/SQLiteQuery.jl` — `read_extremes`** · Leftover `@show db.file` prints on
+  every call. *(2026-12-10)* (`read_tcr_dom` closes its connection since 2026-12-12.)
 - **`src/func/SQLiteQuery.jl:715` — `read_GEV_distros`** · Returns the variable name of the
   first row only, but the parameters of every row (reproduced with two fits); correct only
   while `GEV_Distros` holds one fit. **`src/func/SQLiteQuery.jl:803` — `read_dhg_pars`** · Takes the
@@ -136,9 +133,12 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   IncWaveType = 2: the OW3D logs of the SE runs show id 2 means "incident wave read from file",
   so it prints "Stream Function" for every SE input. *(2026-12-10)*
 
-- **`src/BatchReEvent.jl:472`** · Writes `mag`, not `mag₁ₚ`, to `ReFoGWs_P1_FR.fronts`. The
-  zeros column there has length `nextpow(2,Nₜ)/2`, which matches the spectrum only while
-  `one_side_asp` returns (Nfft − 1)/2 bins. *(2026-12-10)*
+- **`src/ReEvent.jl` — `recon_stats`, CCR** · `t_CCR`, `s_CCR` = max(xcorr(a, b))/(std(a)
+  std(b) n), as in the old BatchReEvent: `xcorr` does not remove the means and `std` divides
+  by n − 1, so CCR is not 1 for identical signals (0.997 for a sine) and exceeds 1 for
+  amplitude spectra (non-zero mean; 1.007 on the synthetic test event). Read it as a
+  relative measure; `t_CS`, `s_CS` are exact. `@test_broken` in `test/test_reevent.jl`.
+  *(2026-12-12)*
 - **`src/DHGFunctions.jl:578` — `one_side_asp`** · Own copy (used by `DHGenerator.jl`): even
   Nfft, correct frequency axis, amplitudes divided by Nfft (low by L/Nfft for true component
   amplitudes; see `one_side_asp` in `signal_processing.jl`, which now takes `norm`).
@@ -182,8 +182,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 
 - **`src/func/stat_process.jl:1100` — `compare_jpmds`** · Keyword `ϵ` is not used.
   *(2026-12-10)*
-- **`src/func/stat_process.jl:1550` — `read_reevent_db`** · Arguments `case_str` and `case_id`
-  are not used. *(2026-12-10)*
 - **`src/func/stat_process.jl:2365` — `string_to_distribution`** · `par2` is silently ignored
   for `Exponential` and `Rayleigh`. *(2026-12-10)*
 
@@ -207,26 +205,30 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 - **`src/func/stat_process.jl:1619` — `mean_spectra`**, **`:2185` — `poly_from_maxima`**,
   **`:2283` — `fit_quadratic_polynomial`**, **`:2340` — `fourier_regression`** · Not called
   in `src/`. `mean_spectra` also uses the old folder layout (no depth folder), the globals
-  `libpath`, `case_str`, `Tcut`, `Øˢ`, and a hard-coded dt = 0.125 s. *(2026-12-10)*
+  `libpath`, `case_str`, `Tcut`, `Øˢ`, and a hard-coded dt = 0.125 s. *(2026-12-10)* It can
+  no longer run: its readers `read_reeventdb_stats` and `read_max_fair_99th` were removed with
+  the old ReEvent schema (2026-12-12); rewrite it on `CWEs_<case>.db` or retire it.
 
 - **`src/func/SQLitePopulate.jl:30` — `insert_rows`**, **`src/func/SQLiteQuery.jl:32` — `query_table`** · Generic writer and
   reader added with the split; not used by any script yet. *(2026-12-10)*
 
 ## Portability and data flow
 
-- **Main route depends on `src/PostOpenFast.jl` text outputs** · `BatchReEvent.jl:90` reads
-  `postOFAST/MaxFair_tinsts_1ptile` (`BatchERGEEs.jl` no longer does), written only by the
-  V01 per-run `PostOpenFast.jl`, so the route cannot be rebuilt from `BatchPostOFast.jl`
-  alone. *(2026-12-10)* `resp_stats` no longer depends on it: `BatchPostOFast.jl` computes
-  it from `outD_` (2026-12-11; `BatchDatabases.jl` retired).
+- **Main route depended on `src/PostOpenFast.jl` text outputs** · Resolved in the code on
+  2026-12-12: `BatchReEvent.jl` takes its events from `CWEs_<case>.db` and the ERGEEs
+  results from `ERGEEs_<case>.db` (it read `postOFAST/MaxFair_tinsts_1ptile` and the run
+  folders' `eta_nln`, `eta_lin`); `resp_stats` comes from `BatchPostOFast.jl` (2026-12-11).
+  Still to do: the baseline check of plan item 3, then decide whether to retire
+  `PostOpenFast.jl`. Off the route, `TemporalProcess`, `DecompCustom`, `EventCorrect`,
+  `EventRecreat`, `HGCorrect`, `HGRecreate` still read its outputs. *(2026-12-10)*
 - **`kurt` in `RespStats` / `resp_stats` written before 2026-12-11 is excess kurtosis − 3** ·
   StatsBase's `kurtosis` is already the excess kurtosis, and `PostOpenFast.jl` subtracted 3
   again. Fixed in `resp_channel_stats` (`src/func/openfast.jl`) on 2026-12-11; older files
   and rows are off by −3 (≈ −3 for a Gaussian record) until regenerated. *(2026-12-11)*
 - **`src/IdentEvent.jl:31`, `:100`** · Absolute paths `/home/andreasp/WAVEGEM/…` instead of
   `pwd()`; fails on another machine. *(2026-12-10)*
-- **`event_lin` files** · Read by `BatchReEvent.jl`,
-  `TemporalProcess.jl` and others, but no script in `src/` writes them any more. *(2026-12-10)*
+- **`event_lin` files** · Read by `TemporalProcess.jl` and others off the route (no longer by
+  `BatchReEvent.jl`, 2026-12-12), but no script in `src/` writes them any more. *(2026-12-10)*
 - **`Decomposition/eta0`–`eta3`** · The step that writes them from the OceanWave3D output is
   not in `src/`. *(2026-12-10)*
 - **`src/DHGen_IO.jl`** · Fitted distribution parameters are a hard-coded transcription of

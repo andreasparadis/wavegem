@@ -38,7 +38,7 @@ import .WAVEGEM
 const ρ, g, d = WAVEGEM.ρ, WAVEGEM.g, WAVEGEM.d   # ρ, g: globals read by wave_energy
 
 Hₛⱼ, Tₚⱼ::Float64 = 8.0, 12.0    # Significant wave height [m], Peak wave period [m]
-fgee::Int = 1    # flag for GEEs - fgee=1 : 1st pass only, =2 : 2nd pass only, =12 : all GEEs
+fgee::Int = 1    # GEEs of the 1st (1) or the 2nd (2) pass; statistics treat the passes apart
 wtot = true    # Write total stats - Use to store the summarised datasets from multiple cases
 
 cs = WAVEGEM.case(Hₛⱼ, Tₚⱼ)
@@ -52,46 +52,44 @@ case_str = cet_info(WAVEGEM.CET).label
 case_str == "MaxFair" || error("CleanDatasets normalises by the initial fairlead tension: set WAVEGEM.CET = 1 (MaxFair)")
 ## Database paths
 FOWTsumm(c) = joinpath(c.summ_dir, WAVEGEM.FOWT_mdl)   # <case>/<dstr>/0/<FOWT>
+CETpath(c) = joinpath(FOWTsumm(c), "CWEs", case_str)    # ERGEEs and ReEvent DBs of the CET
 CasePath = FOWTsumm(cs)
 VersionPath = joinpath(CasePath,"V02")
 stats_path = joinpath(VersionPath,"P$(fgee)")
 tot_path = joinpath(WAVEGEM.stats_path,"P$(fgee)")
 ### Input databases
-reevent_db_path = joinpath(VersionPath,"ReEvent_$(case_label).db")    # ReEvent db path
+ergees_db_path = joinpath(CETpath(cs),"ERGEEs_$(case_label).db")    # ERGEEs db path
+reevent_db_path = joinpath(CETpath(cs),"ReEvent_$(case_label).db")  # ReEvent db path
 ofast_db_path = joinpath(CasePath,"OFastResp_$(case_label).db")  # OFastResp db path
 ### Output Databases
 clean_db_path = joinpath(stats_path,"CleanDsets_$(case_label).db") # CleanDsets db path
 allclean_db_path = joinpath(tot_path,"CleanDsets.db")
 
 #############################################################################################
-# Read OpenFAST simulation results, event and Gaussian Elementary Envelopes' (GEEs) parameters
-CWE_datasets, GEE_datasets, Δt_datasets, recon_stats, Δt_evID, ScatterPlots = read_reevent_db(reevent_db_path,case_str,case_id, fgee)
-Nᴿ, Nᶜʷᵉ, TotGEEs, TotGEEs_1p, TotGEEs_2p, CWEsPerRun, GEEsPerCWE, GEEsPerCWE_1p, GEEsPerCWE_2p = read_reeventdb_stats(reevent_db_path)
-Hₛᴿ, Tₚᴿ, ϵₛₛ, tᶠ, FairTen = read_max_fair_99th(reevent_db_path)  # OpenFAST peak stats
+# Read event and Gaussian Elementary Envelopes' (GEEs) parameters (ERGEEs), reconstruction
+# errors (ReEvent) and the response peaks of the events (OFastResp)
+ds = read_ergees_datasets(ergees_db_path, reevent_db_path; pass = fgee)
+CWE_datasets, GEE_datasets, Δt_datasets, recon_stats, Δt_evID = ds.CWE, ds.GEE, ds.Dt, ds.recon, ds.Dt_ev
+Nᶜʷᵉ = size(CWE_datasets, 1)
 
-# Δt_pairs = zeros(length(Δt_evID),2)
-# cnt_gees = 1
-# cnt_diff = 1
-# for i ∈ 1:Nᶜʷᵉ
-#     L = GEEsPerCWE_1p[i]
-#     tc = GEE_datasets[cnt_gees:cnt_gees+L-1,6]
-#     tc_sorted = sort(tc)
-#     Δt_pairs[cnt_diff:cnt_diff+L-2,1] = tc_sorted[2:end]
-#     Δt_pairs[cnt_diff:cnt_diff+L-2,2] = Δt_datasets[cnt_diff:cnt_diff+L-2,2]
-#     cnt_gees += L
-#     cnt_diff += L-1
-# end
+## Response peak of each event (resp_extremes, keyed by run and cwe_id = local_id)
+ext, _ = query_table(ofast_db_path, "resp_extremes"; cols=["run_id", "cwe_id", "value"],
+                     cond="CET = ?", params=(case_str,))
+ext = leftjoin(ds.keys, rename(ext, :cwe_id => :local_id), on = [:run_id, :local_id])
+sort!(ext, [:run_id, :local_id])
+any(ismissing, ext.value) && error("Events without a response peak in resp_extremes of $(ofast_db_path)")
+FairTen = Vector{Float64}(ext.value)   # [kN]
 
-# plot(xlab = L"\overline{t}^c_d", ylab = L"\Delta \overline{t}^c_d", legend=:false)
-# plot!(Δt_pairs[:,1], Δt_pairs[:,2], seriestype=:scatter, ms=1, mc=:grey)
+## Reference sea state of the case (as in BatchERGEEs.jl: normalisation of the parameters)
+Hₛᴿ, Tₚᴿ, _ = read_sea_state(ofast_db_path, "Wave1Elev1")
 
-# ratios = calculate_ratios(reevent_db_path)
-# plot(ratios[:,2], ratios[:,3], seriestype=:scatter)
-# plot(ratios[:,2], ratios[:,4], seriestype=:scatter)
+# ratios = calculate_ratios(ergees_db_path)
+# plot(ratios[:,1], ratios[:,2], seriestype=:scatter)
+# plot(ratios[:,1], ratios[:,3], seriestype=:scatter)
 
 # Normalisations 
 ## Energy
-E̅,_ = wave_energy(median(Hₛᴿ), median(Tₚᴿ),d)
+E̅,_ = wave_energy(Hₛᴿ, Tₚᴿ, d)
 ## Mooring line tension
 F̅ₘ = FairTen ./ (E̅/1e3) 
 RMSvals = read_fairten2_rms(ofast_db_path)  # RMS values of case runs
@@ -110,8 +108,8 @@ Fmoor_stats = sample_stats(F̅ₘₒₒᵣ)
 
 ## Summarise sample statistics (pre-cleaning) & write to database
 samp_stats = round.(1000*[Fmoor_stats; CWE_stats; GEE_stats; Δt_stats; refog_stats])./1000
-rhead = ["Fi_norm";"Om"; "phi_tld";"DTev";"N";"max_A";"A";"T";"Td";"Te";"tc";"tcd";"tce";"Om_n";"phi_n";
-            "Dtc";"Dtcd";"Dtce"; "u_NMSE"; "t_NMSE"; "t_CCR"; "t_CS"; "s_NMSE"; "s_CS"]  # Row header
+rhead = ["Fi_norm";"Om"; "phi_tld";"DTev";"N";"max_A";"A";"T";"Td";"tc";"tcd";"Om_n";"phi_n";
+            "Dtc";"Dtcd"; "u_NMSE"; "t_NMSE"; "t_CCR"; "t_CS"; "s_NMSE"; "s_CS"]  # Row header
 samp_data = (rhead, samp_stats)
 
 # Create Clean Database
@@ -120,9 +118,9 @@ add_samples(clean_db_path, samp_data)
 
 #############################################################################################
 # DATASET CLEANING 
-allA̅, allT̅, allT̅ᵣ, allT̅ₑ, allt̅ᶜ, allt̅ᶜᵣ, allt̅ᶜₑ, allΩₙ, allϕₙ = [GEE_datasets[:,i] for i ∈ 1:9]
+allA̅, allT̅, allT̅ᵣ, allt̅ᶜ, allt̅ᶜᵣ, allΩₙ, allϕₙ = [GEE_datasets[:,i] for i ∈ 1:7]
 allΩ, allϕ̃, allΔT̅ₑᵥ, allN̅ᴳᴱᴱ, maxA̅ = [CWE_datasets[:,i] for i ∈ 1:5]
-allΔt̅ᶜ, allΔt̅ᶜᵣ, allΔt̅ᶜₑ = [Δt_datasets[:,i] for i ∈ 1:3]
+allΔt̅ᶜ, allΔt̅ᶜᵣ = [Δt_datasets[:,i] for i ∈ 1:2]
 
 # Clean GEE_datasets based on outliers of T̅ᵣ, t̅ᶜᵣ and Ωₙ
 _, T_in_id = remove_outliers_iqr(allT̅ᵣ)
@@ -146,7 +144,7 @@ println("$CleanNoCWEs out of $Nᶜʷᵉ CWEs retained")
 
 # Clean Δt_datasets based on outliers of Δt̅ᶜ
 _, Δt_in1_id = remove_outliers_iqr(allΔt̅ᶜ)
-Δt_in_id2 = findall(x -> x >= 4*Tcut/Tₚⱼ, allΔt̅ᶜ)
+Δt_in_id2 = findall(x -> x >= 4*Tcut/Tₚᴿ, allΔt̅ᶜ)
 Δt_in_id = intersect(Δt_in1_id, Δt_in_id2)
 # Indices that should remain in CWE_datasets
 Δt_dsets_clean = Δt_datasets[Δt_in_id,:]
@@ -154,9 +152,9 @@ CleanNoΔt = length(Δt_in_id)
 println("$CleanNoΔt out of $(length(allΔt̅ᶜ)) Δt retained")
 
 FairTen_clean = F̅ₘₒₒᵣ[CWE_in_id]
-A̅, T̅, T̅ᵣ, T̅ₑ, t̅ᶜ, t̅ᶜᵣ, t̅ᶜₑ, Ωₙ, ϕₙ = [GEE_dsets_clean[:,i] for i ∈ 1:9]
+A̅, T̅, T̅ᵣ, t̅ᶜ, t̅ᶜᵣ, Ωₙ, ϕₙ = [GEE_dsets_clean[:,i] for i ∈ 1:7]
 Ω, ϕ̃, ΔT̅ₑᵥ, N̅ᴳᴱᴱ, maxA̅_cl = [CWE_dsets_clean[:,i] for i ∈ 1:5]
-Δt̅ᶜ, Δt̅ᶜᵣ, Δt̅ᶜₑ = [Δt_dsets_clean[:,i] for i ∈ 1:3]
+Δt̅ᶜ, Δt̅ᶜᵣ = [Δt_dsets_clean[:,i] for i ∈ 1:2]
 
 # Add clean datasets
 gee_data = (GEE_in_id, GEE_dsets_clean)
@@ -204,16 +202,10 @@ end
 ## Create box plots
 run_lab = L"H^j_s,T^j_p= (%$(Hₛⱼ),%$(Tₚⱼ))"
 
-if !@isdefined(box_Hs)
-    global box_Hs, box_Tp, box_steep, box_FairTen
-    box_Hs = plot(ylabel=L"H_s~[m]")
-    box_Tp = plot(ylabel=L"T_p~[s]")
-    box_steep = plot(ylabel=L"\epsilon_{ss}")
+if !@isdefined(box_FairTen)
+    global box_FairTen
     box_FairTen = plot(ylabel=L"F_{moor}~[kN]")
 end
-boxplot!(box_Hs, Hₛᴿ, label=run_lab, leg=:outerright)
-boxplot!(box_Tp, Tₚᴿ, label=run_lab, leg=:outerright)
-boxplot!(box_steep, ϵₛₛ, label=run_lab, leg=:outerright)
 boxplot!(box_FairTen, FairTen, label=run_lab, leg=:outerright)
 
 # Create box plots
@@ -250,14 +242,14 @@ boxplot!(box_Δtᶜᵣ, allΔt̅ᶜᵣ, label=run_lab, leg=:outerright)
 boxplot!(box_NMSEu, recon_stats[:,1], label=run_lab, leg=:outerright)
 boxplot!(box_CSt, recon_stats[:,4], label=run_lab, leg=:outerright)
 boxplot!(box_NMSEs, recon_stats[:,5], label=run_lab, leg=:outerright)
-box_t = boxplot(GEE_datasets[:,5:7], label=[L"\overline{t^c}" L"\overline{t^c}_d" L"\overline{t^c}_{ev}"], ylab="Dimensionless time")
+box_t = boxplot(GEE_datasets[:,4:5], label=[L"\overline{t^c}" L"\overline{t^c}_d"], ylab="Dimensionless time")
 
-AllBoxPlots = (box_Hs, box_Tp, box_steep, box_FairTen, 
+AllBoxPlots = (box_FairTen, 
                 box_A, box_T, box_Tᵣ, box_Ωₙ, box_ϕₙ, 
                 box_Ω, box_ϕ, box_ΔTₑᵥ, box_N, box_Δtᶜ, box_Δtᶜᵣ, 
                 box_NMSEu, box_NMSEs, box_CSt, box_t)
 
-BoxPlotNames = ("box_Hs", "box_Tp", "box_steep", "box_Fair", 
+BoxPlotNames = ("box_Fair", 
                 "box_A", "box_T", "box_Tr", "box_Ωn", "box_phin", 
                 "box_Ω", "box_betadot", "box_DTev", "box_N", "box_Dtc", "box_Dtcr", 
                 "box_NMSE_u", "box_NMSE_s", "box_CS_t", "box_t")
@@ -269,9 +261,15 @@ if wtot
     end
 end
 
-pltFair = plot(xlab = L"max(\overline{A})", ylab = L"\overline{F}^i_{moor}", legend=:false)
-plot!(pltFair, maxA̅, F̅ₘₒₒᵣ, seriestype=:scatter, ms=1, mc=:grey)
-push!(ScatterPlots, pltFair)
+# Scatter plots of the main pairs (grey: all, red: cleaned)
+sc(x, y, xl, yl) = plot(x, y, xlab = xl, ylab = yl, legend=:false, seriestype=:scatter, ms=1, mc=:grey)
+ScatterPlots = [sc(allT̅ᵣ, allA̅, L"\overline{T}_d", L"\overline{A}"),
+                sc(allt̅ᶜᵣ, allT̅ᵣ, L"\overline{t}^c_d", L"\overline{T}_d"),
+                sc(allt̅ᶜᵣ, allA̅, L"\overline{t}^c_d", L"\overline{A}"),
+                sc(allA̅, allΩₙ, L"\overline{A}", L"\Omega_n"),
+                sc(allΔT̅ₑᵥ, allN̅ᴳᴱᴱ, L"\overline{\Delta T}_{ev}", L"\overline{N}"),
+                sc(allΔT̅ₑᵥ, allΩ, L"\overline{\Delta T}_{ev}", L"\Omega"),
+                sc(maxA̅, F̅ₘₒₒᵣ, L"max(\overline{A})", L"\overline{F}^i_{moor}")]
 
 ScatterPlotsNames = ["sc_Td_A" "sc_tcd_Td" "sc_tcd_A" "sc_A_Omn" "sc_DT_N" "sc_DT_Om" "sc_maxA_Fimoor"]
 plot!(ScatterPlots[1], T̅ᵣ, A̅, seriestype=:scatter, ms=2, mc=:transparent, markerstrokecolor=:red)
@@ -296,12 +294,12 @@ Dtcr_pre = Array{Float64}(undef,0)
 
 for c ∈ WAVEGEM.cases
     local csᵢ = WAVEGEM.case(c[1], c[2])
-    local reevent_db_path = joinpath(FOWTsumm(csᵢ),"V02","ReEvent_$(csᵢ.case_label).db")
+    local ergees_db_path = joinpath(CETpath(csᵢ),"ERGEEs_$(csᵢ.case_label).db")
 
-    tcr_case = read_tcr_dom(reevent_db_path)
+    tcr_case = read_tcr_dom(ergees_db_path)
     tcr = vcat(tcr,tcr_case)
 
-    Dtcr_pre_case = extract_preceding_intervals(reevent_db_path)
+    Dtcr_pre_case = extract_preceding_intervals(ergees_db_path)
     Dtcr_pre = vcat(Dtcr_pre,Dtcr_pre_case)
 end
 

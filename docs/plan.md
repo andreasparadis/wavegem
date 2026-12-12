@@ -349,7 +349,7 @@ all). Open: FOWT 2 (same d100m
     | PostOFast | `run_response` (read, echo check, transient clip); `case_thresholds` (statistics, fit, threshold) | run / case |
     | Events | `cwe_event` (bounds, window, parameters); the run loop moves to a new `BatchEvents.jl` | event |
     | ERGEEs | `ergees_event` (exists) | event |
-    | ReEvent | `reevent_event` | event |
+    | ReEvent | `reevent_event` (exists, 2026-12-12) | event |
     | CleanDatasets, StatsERGEEs | `clean_case`, `stats_case` | case |
     | HyperGroup, DHGenerator | later, with phase 5 item 2 (database-driven model) | model |
 
@@ -390,10 +390,10 @@ Then, in order:
      `Tcut` as a keyword (it read a hidden global). Checked: on LEH run 1, events 1 and 2, the
      five result files are byte-identical to the old code's (with only the event read
      changed) and `Lᵢₜₑᵣ` is the same; `test/test_ergees.jl` added. *(2026-12-10)*
-   - [ ] `BatchReEvent`: read the event from `CWEs_<case>.db` (not `event_lin`), loop over the
-     events of `time_histories` (not `MaxFair_tinsts_1ptile`), read the ERGEEs results from
-     `CWEs/<case_str>/EV_<run>_<id>/ERGEEs/`, and write its own per-event output to
-     `EV_<run>_<id>/ReEvent/`. Until then, BatchReEvent reads the old run-folder `EV<n>/` data,
+   - [x] `BatchReEvent`: read the event from `CWEs_<case>.db` (not `event_lin`), loop over the
+     events of `ERGEEs_<case>.db` (not `MaxFair_tinsts_1ptile`), read the GEEs from
+     `gee_pars_dim`, and write its own per-event output to `EV_<run>_<id>/ReEvent/`
+     (done in step 3 below, 2026-12-12). Until then, BatchReEvent reads the old run-folder `EV<n>/` data,
      so run the new `BatchERGEEs` and `BatchReEvent` together, after this step.
      Pin: drop BatchReEvent's after-the-fact time alignment (`BatchReEvent.jl:157-174`: `tₘ⁺`,
      `tᴴ`, `t₀`, `tᶜₛ`, `tᵢ .- t₀`, which snapped to the zero-crossing wave nearest the response
@@ -420,7 +420,7 @@ Then, in order:
        `gee_intervals`, pass 12 and the `ERGEEflags` setting dropped. Checked: tests, and
        the loop body of `BatchERGEEs` on a synthetic stored event (values checked by hand).
        *(2026-12-12)*
-     - [ ] **Step 3.** Downstream, with the `BatchReEvent` rework: drop the `_ev`
+     - [x] **Step 3.** Downstream, with the `BatchReEvent` rework: drop the `_ev`
        normalisations (ReEvent and CleanDsets schemas, `read_reevent_db`, `CleanDatasets`,
        `StatsERGEEs` `Te`/`tce`/`Dtce`, `HyperGroup` `tce` fit and the (t̅ᶜ_ev, ·) joint
        PDFs, `PostDHGsCalibration`); BatchReEvent reads `ERGEEs_<case>.db` (drop its pass
@@ -428,6 +428,16 @@ Then, in order:
        ReFoGWs_P1 in a database table as well as the `ExtElev` files; the readers of the
        interval and GEE tables switch to `ERGEEs_<case>.db`; drop `Hs_norm`, `Tp_norm`,
        `T2m_norm` (unused). Paper: drop the ΔT_HG normalisation.
+       Done *(2026-12-12)*: `ReEvent.jl` (`reevent_event`, `recon_stats`) and a new
+       `BatchReEvent.jl`; `ReEvent_<case>.db` per CET (`time_histories`, `recon_stats`);
+       `read_ergees_datasets` replaces `read_reevent_db` and the old ReEvent readers;
+       `read_tcr_dom`, `extract_preceding_intervals`, `calculate_ratios` read `gee_pars`
+       (pass 1, `t_c_d`); CleanDsets columns, `StatsERGEEs`, `HyperGroup`,
+       `PostDHGsCalibration` re-indexed. Fixed on the way: errors over the band, NMSEₜ of
+       ReFoGWs_P1 by var(η), the P1 `.fronts` spectrum, open file handles. Checked: tests
+       (`test_reevent.jl`, database tests), and Events→ERGEEs→ReEvent→CleanDatasets inputs on
+       a synthetic stored event; parse of the batch scripts. Not run on data (no current
+       `CWEs_*.db`; rebuilt in step G). Paper still to edit (the ΔT_HG normalisation).
 2. **Record the pipeline baseline** (once item 1 runs). Pick one calibration case (e.g. `LAE`,
    d100m, FOWT 1; one or two runs). First copy its current outputs outside `library/` (case
    databases, its rows in the combined `TotStatsV02` databases, a few `ERGEEs_V02/` and
@@ -436,8 +446,9 @@ Then, in order:
    values within a tolerance). Every later fix and phase 4 is checked against this baseline.
 3. **Remove the dependency on `PostOpenFast.jl` text outputs** (`docs/issues.md`, "Main route
    depends on `src/PostOpenFast.jl` text outputs").
-   - `BatchReEvent`: take the events from `CWEs_<case>.db` (`time_histories`), as
-     `BatchERGEEs` now does, instead of `postOFAST/MaxFair_tinsts_1ptile` (covered by item 1).
+   - [x] `BatchReEvent`: take the events from `CWEs_<case>.db` (`time_histories`), as
+     `BatchERGEEs` now does, instead of `postOFAST/MaxFair_tinsts_1ptile` (item 1,
+     2026-12-12).
    - [x] `resp_stats` (read by `CleanDatasets` through `read_fairten2_rms`): `BatchPostOFast`
      computes and stores it *(2026-12-11, step R1)*. `peak_exp_dist` dropped (no reader).
    - Check against the baseline: the event list and all later outputs should be unchanged. If
@@ -448,8 +459,8 @@ Then, in order:
 4. **Reruns duplicate data**: `combine_clean_dbs` (`CleanDatasets`), `add_gev_quantiles`
    (`StatsERGEEs`): clear the tables, or delete and recreate the combined databases, at the
    start of a run.
-5. **Connections left open**: `init_ofastresp_db` (`BatchPostOFast`, `PostOFastCalibration`),
-   `read_tcr_dom` (`CleanDatasets`).
+5. **Connections left open**: `init_ofastresp_db` (`BatchPostOFast`, `PostOFastCalibration`);
+   `read_tcr_dom` closes its connection since 2026-12-12.
 6. **Hidden global**: `extreme_event_process` writes `enrg_2nd` (`PostOFastCalibration`); pass it
    in.
 7. [x] **Regression scaling**: `gausgress.jl` now weights the descent rate with `dt`, as

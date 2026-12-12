@@ -20,14 +20,14 @@ Keywords:
 - `cols`   : a String/Symbol or a vector of them. Checked against the table schema.
 - `cond`   : optional SQL condition, inserted after `WHERE`. Use `?` placeholders for values.
 - `params` : values bound to the `?` placeholders in `cond`.
-- `order`  : optional ORDER BY clause, e.g. "run_id, glb_evID".
+- `order`  : optional ORDER BY clause, e.g. "run_id, local_id".
 
 `cond` and `order` are inserted as raw SQL, so write them yourself; never build them from untrusted input.
 
 # Examples
 ```julia
-df, colnames = query_table(db, "event_pars")
-df, _ = query_table(db, "event_pars"; cols=["DelT_norm", "Om"], order="run_id, glb_evID")
+df, colnames = query_table(db, "cwe_pars")
+df, _ = query_table(db, "cwe_pars"; cols=["DelT_norm", "Om"], order="run_id, local_id")
 df, _ = query_table(db, "resp_stats"; cols=:rms, cond="RespVar = ?", params=("FAIRTEN2",),
                     order="case_id, run_id")
 ```
@@ -72,364 +72,121 @@ function query_table(db_path::AbstractString, table::AbstractString; kwargs...)
 end
 
 #############################################################################################
-# ReEvent_* database
+# Per case and CET ERGEEs and ReEvent databases: datasets for the statistics
 """
-    read_gee_norm_pars(db_path, tab_name)
+    read_ergees_datasets(ergees_path, reevent_path; pass = 1)
 
-Read the normalised GEE parameters from `tab_name` (`GEE_norm_pars`, `GEE_1p_norm_pars` or
-`GEE_2p_norm_pars`) of a ReEvent database, ordered by event and GEE number.
+The normalised datasets of one case and CET for the statistics (`CleanDatasets.jl`), from
+`ERGEEs_<case>.db` (`cwe_pars`, `gee_pars`, `peak_intervals`) and `ReEvent_<case>.db`
+(`recon_stats`). `pass` (1 or 2) selects the GEEs and intervals of that pass, the matching
+N̅ (`N_1p`, `N_2p`), envelope error (`NMSE_u_1p`, `NMSE_u`) and reconstruction
+(`ReFoGWs_P1`, `ReFoGWs`). Events without a 1st-pass GEE (`maxA` NULL) are left out of the
+event datasets, with a warning.
 
-Returns 9 column vectors: `t_c, t_c_r, t_c_e, T, T_r, T_e, A, Om_n, phi_n`.
+Returns a named tuple, rows ordered by `(run_id, local_id)` (and pass, n):
+- `keys`: `DataFrame` of `run_id, local_id`, one row per event (the rows of `CWE` and `recon`);
+- `CWE`: columns `[Om phi_tld DelT_norm N maxA]`;
+- `GEE`: columns `[A T T_d t_c t_c_d Om_n phi_n]`, one row per GEE of the pass;
+- `Dt`: columns `[Delta_t_c Delta_t_c_d]`, one row per interval, and `Dt_ev`, the row of
+  `keys` of each interval's event (0 if that event is not in `keys`);
+- `recon`: columns `[NMSE_u t_NMSE t_CCR t_CS s_NMSE s_CS]`.
+Throws an `ArgumentError` for another `pass`, an error if an event lacks its reconstruction.
 """
-function read_gee_norm_pars(db_path::String, tab_name::String)
-    db = SQLite.DB(db_path)
+function read_ergees_datasets(ergees_path::AbstractString, reevent_path::AbstractString; pass::Integer = 1)
+    pass ∈ (1, 2) || throw(ArgumentError("pass = $pass: choose 1 or 2"))
+    N, NMSE_u, recon = pass == 1 ? ("N_1p", "NMSE_u_1p", "ReFoGWs_P1") : ("N_2p", "NMSE_u", "ReFoGWs")
 
-    gee_df = DBInterface.execute(db, """
-        SELECT t_c, t_c_r, t_c_e, T, T_r, T_e, A, Om_n, phi_n
-        FROM $tab_name
-        ORDER BY glb_evID, n
-    """) |> DataFrame
+    cwe, gee, dt = SQLite.DB(ergees_path) |> db -> try
+        (DBInterface.execute(db, """
+             SELECT run_id, local_id, Om, phi_tld, DelT_norm, $N AS N, maxA, $NMSE_u AS NMSE_u
+             FROM cwe_pars ORDER BY run_id, local_id""") |> DataFrame,
+         DBInterface.execute(db, """
+             SELECT A, T, T_d, t_c, t_c_d, Om_n, phi_n FROM gee_pars WHERE pass = ?
+             ORDER BY run_id, local_id, n""", (Int64(pass),)) |> DataFrame,
+         DBInterface.execute(db, """
+             SELECT run_id, local_id, Delta_t_c, Delta_t_c_d FROM peak_intervals WHERE pass = ?
+             ORDER BY run_id, local_id, n""", (Int64(pass),)) |> DataFrame)
+    finally
+        close(db)
+    end
 
-    close(db)
+    nA = count(ismissing, cwe.maxA)
+    nA > 0 && @warn "$nA event(s) without a 1st-pass GEE left out of the event datasets"
+    cwe = cwe[.!ismissing.(cwe.maxA), :]
 
-    # Return results
-    return (
-        gee_df.t_c,
-        gee_df.t_c_r,
-        gee_df.t_c_e,
-        gee_df.T,
-        gee_df.T_r,
-        gee_df.T_e,
-        gee_df.A,
-        gee_df.Om_n,
-        gee_df.phi_n
-    )
-end
+    rs = SQLite.DB(reevent_path) |> db -> try
+        DBInterface.execute(db, """
+            SELECT run_id, local_id, t_NMSE, t_CCR, t_CS, s_NMSE, s_CS FROM recon_stats
+            WHERE recon = ?""", (recon,)) |> DataFrame
+    finally
+        close(db)
+    end
+    rs = leftjoin(cwe[:, [:run_id, :local_id, :NMSE_u]], rs, on = [:run_id, :local_id])
+    sort!(rs, [:run_id, :local_id])
+    any(ismissing, rs.t_NMSE) && error("Events of $(ergees_path) without a reconstruction in $(reevent_path): run BatchReEvent.jl")
 
-"""
-    read_max_fair_99th(db_path)
-
-Read the response peaks of the events from `MaxFair_99th` of a ReEvent database, ordered by
-run and event.
-
-Returns 5 column vectors: `Hs_run, Tp_run, eps_ss, t, F`.
-"""
-function read_max_fair_99th(db_path::String)
-    db = SQLite.DB(db_path)
-
-    maxfair_df = DBInterface.execute(db, """
-        SELECT Hs_run, Tp_run, eps_ss, t, F
-        FROM MaxFair_99th
-        ORDER BY run_id, glb_evID
-    """) |> DataFrame
-
-    close(db)
-
-    return (
-        maxfair_df.Hs_run,
-        maxfair_df.Tp_run,
-        maxfair_df.eps_ss,
-        maxfair_df.t,
-        maxfair_df.F
-    )
-end
-
-"""
-    read_event_pars(db_path)
-
-Read the normalised event parameters from `event_pars` of a ReEvent database, ordered by run
-and event.
-
-Returns 9 column vectors: `DelT_norm, N_gee_norm, N_gee_1p_norm, Om, phi_tld, maxA, Hs_norm,
-Tp_norm, T2m_norm`.
-"""
-function read_event_pars(db_path::String)
-    db = SQLite.DB(db_path)
-
-    # Query to extract T2 and DeltaT columns
-    event_df = DBInterface.execute(db, """
-        SELECT DelT_norm, N_gee_norm, N_gee_1p_norm, Om, phi_tld, maxA, Hs_norm, Tp_norm, T2m_norm
-        FROM event_pars
-        ORDER BY run_id, glb_evID
-    """) |> DataFrame
-
-    close(db)
-
-    return (
-        event_df.DelT_norm, 
-        event_df.N_gee_norm, 
-        event_df.N_gee_1p_norm,
-        event_df.Om, 
-        event_df.phi_tld, 
-        event_df.maxA,
-        event_df.Hs_norm,
-        event_df.Tp_norm,   
-        event_df.T2m_norm,
-    )
-end
-
-"""
-    read_recon_stats(db_path, tab_name)
-
-Read the reconstruction errors from `tab_name` (`recon_stats` or `recon_stats_1p`) of a
-ReEvent database, ordered by event.
-
-Returns 7 column vectors: `u_NMSE, t_NMSE, t_CCR, t_CS, s_NMSE, s_CCR, s_CS`.
-"""
-function read_recon_stats(db_path::String, tab_name::String)
-    db = SQLite.DB(db_path)
-
-    # Query to extract columns
-    rec_stats = DBInterface.execute(db, """
-        SELECT u_NMSE, t_NMSE, t_CCR, t_CS, s_NMSE, s_CCR, s_CS
-        FROM $tab_name
-        ORDER BY glb_evID
-    """) |> DataFrame
-
-    close(db)
-
-    return (
-        rec_stats.u_NMSE, 
-        rec_stats.t_NMSE, 
-        rec_stats.t_CCR, 
-        rec_stats.t_CS, 
-        rec_stats.s_NMSE, 
-        rec_stats.s_CCR, 
-        rec_stats.s_CS
-    )
-end
-
-"""
-    read_peak_intervals(db_path, tab_name)
-
-Read the intervals between successive GEE centres from `tab_name` (`peak_intervals`,
-`peak_interv_1p` or `peak_interv_2p`) of a ReEvent database, ordered by event and interval.
-
-Returns 4 column vectors: `glb_evID, Delta_t_c, Delta_t_c_r, Delta_t_c_e`.
-"""
-function read_peak_intervals(db_path::String, tab_name::String)
-    db = SQLite.DB(db_path)
-
-    intervals_df = DBInterface.execute(db, """
-        SELECT glb_evID, Delta_t_c, Delta_t_c_r, Delta_t_c_e
-        FROM $tab_name
-        ORDER BY glb_evID, n
-    """) |> DataFrame
-
-    close(db)
-
-    return (
-        intervals_df.glb_evID,
-        intervals_df.Delta_t_c, 
-        intervals_df.Delta_t_c_r, 
-        intervals_df.Delta_t_c_e
-    )
-end
-
-"""
-    read_reeventdb_stats(db_path)
-
-Counts from a ReEvent database.
-
-Returns `num_runs, num_events, total_gees, total_gees_1p, total_gees_2p, events_per_run,
-gees_per_event, gees_1p_per_event, gees_2p_per_event`: the numbers of runs and events, the
-total numbers of GEEs (all, 1st pass, 2nd pass), and the vectors of events per run and of
-GEEs per event (ordered by run and by event).
-"""
-function read_reeventdb_stats(db_path::String)
-    db = SQLite.DB(db_path)
-
-    # Total number of runs
-    num_runs = DBInterface.execute(db, """
-        SELECT COUNT(DISTINCT run_id)
-        FROM event_pars
-    """) |> first |> first
-
-    # Total number of events
-    num_events = DBInterface.execute(db, """
-        SELECT COUNT(DISTINCT glb_evID)
-        FROM event_pars
-    """) |> first |> first
-
-    # Total number of GEEs (number of rows in GEE_norm_pars)
-    total_gees = DBInterface.execute(db, """
-        SELECT COUNT(*)
-        FROM GEE_norm_pars
-    """) |> first |> first
-
-    # Total number of 1st pass GEEs (number of rows in GEE_1p_norm_pars)
-    total_gees_1p = DBInterface.execute(db, """
-        SELECT COUNT(*)
-        FROM GEE_1p_norm_pars
-    """) |> first |> first
-
-    # Total number of 2nd pass GEEs (number of rows in GEE_2p_norm_pars)
-    total_gees_2p = DBInterface.execute(db, """
-        SELECT COUNT(*)
-        FROM GEE_2p_norm_pars
-    """) |> first |> first
-
-    # Number of events per run
-    events_per_run_df = DBInterface.execute(db, """
-        SELECT run_id, COUNT(glb_evID) as num_events
-        FROM event_pars
-        GROUP BY run_id
-        ORDER BY run_id
-    """) |> DataFrame
-
-    # Number of GEEs per event (from GEE_norm_pars, grouped by glb_evID)
-    gees_per_event_df = DBInterface.execute(db, """
-        SELECT glb_evID, COUNT(*) as N_gee
-        FROM GEE_norm_pars
-        GROUP BY glb_evID
-        ORDER BY glb_evID
-    """) |> DataFrame
-
-    # Number of 1st pass GEEs per event (from GEE_1p_norm_pars, grouped by glb_evID)
-    gees_1p_per_event_df = DBInterface.execute(db, """
-        SELECT glb_evID, COUNT(*) as N_gee
-        FROM GEE_1p_norm_pars
-        GROUP BY glb_evID
-        ORDER BY glb_evID
-    """) |> DataFrame
-
-    # Number of 2nd pass GEEs per event (from GEE_2p_norm_pars, grouped by glb_evID)
-    gees_2p_per_event_df = DBInterface.execute(db, """
-        SELECT glb_evID, COUNT(*) as N_gee
-        FROM GEE_2p_norm_pars
-        GROUP BY glb_evID
-        ORDER BY glb_evID
-    """) |> DataFrame
-
-    close(db)
-
-    return (
-        num_runs,
-        num_events,
-        total_gees,
-        total_gees_1p,
-        total_gees_2p,
-        events_per_run_df.num_events,
-        gees_per_event_df.N_gee,
-        gees_1p_per_event_df.N_gee,
-        gees_2p_per_event_df.N_gee  
-    )
+    row = Dict((k.run_id, k.local_id) => i for (i, k) ∈ enumerate(eachrow(cwe)))
+    M(df, cols) = Matrix{Float64}(df[:, cols])
+    return (keys = cwe[:, [:run_id, :local_id]],
+            CWE = M(cwe, [:Om, :phi_tld, :DelT_norm, :N, :maxA]),
+            GEE = M(gee, [:A, :T, :T_d, :t_c, :t_c_d, :Om_n, :phi_n]),
+            Dt = M(dt, [:Delta_t_c, :Delta_t_c_d]),
+            Dt_ev = [get(row, (r.run_id, r.local_id), 0) for r ∈ eachrow(dt)],
+            recon = M(rs, [:NMSE_u, :t_NMSE, :t_CCR, :t_CS, :s_NMSE, :s_CS]))
 end
 
 """
     calculate_ratios(db_path)
 
-For the 1st-pass GEEs of each event in a ReEvent database, the ratios of consecutive widths
-T_r and amplitudes A, paired with the interval Δt̅ᶜᵣ between them
-(`peak_interv_1p`, `GEE_1p_norm_pars`). Events without matching GEEs, or whose GEE count is
-not the interval count + 1, are skipped with a warning.
+For the 1st-pass GEEs of each event in an ERGEEs database (`gee_pars`), in time order, the
+interval Δt̅ᶜ_d between consecutive GEEs and the ratios of their widths T_d and amplitudes A
+(later over earlier).
 
-Returns a matrix with one row per interval: `[glb_evID, Delta_t_c_r, T_r ratio, A ratio]`
-(n+1 over n).
+Returns a matrix with one row per interval: `[Delta_t_c_d, T_d ratio, A ratio]`.
 """
 function calculate_ratios(db_path::String)
     db = SQLite.DB(db_path)
-
-    # Read Delta_t_c_r values grouped by glb_evID from peak_interv_1p
-    interv_data = DBInterface.execute(db, """
-        SELECT glb_evID, Delta_t_c_r
-        FROM peak_interv_1p
-        ORDER BY glb_evID, n
-    """) |> DataFrame
-
-    # Read T_r and A values grouped by glb_evID from GEE_1p_norm_pars
-    gee_data = DBInterface.execute(db, """
-        SELECT glb_evID, T_r, A
-        FROM GEE_1p_norm_pars
-        ORDER BY glb_evID, n
-    """) |> DataFrame
-
-    # Group Delta_t_c_r by glb_evID
-    interv_grouped = groupby(interv_data, :glb_evID)
-
-    # Group T_r and A by glb_evID
-    gee_grouped = groupby(gee_data, :glb_evID)
-
-    # Convert grouped DataFrames to dictionaries for easier access
-    # Key: glb_evID, Value: DataFrame subgroup
-    gee_dict = Dict{Int, DataFrame}()
-    for subdf in gee_grouped
-        glb_evID = subdf[1, :glb_evID]
-        gee_dict[glb_evID] = subdf
+    df = try
+        DBInterface.execute(db, """
+            SELECT run_id, local_id, t_c_d, T_d, A FROM gee_pars WHERE pass = 1
+            ORDER BY run_id, local_id, t_c""") |> DataFrame
+    finally
+        close(db)
     end
 
-    # Initialize result matrix: [glb_evID, Delta_t_c_r, T_r_ratio, A_ratio]
-    result_matrix = Matrix{Union{Int, Float64}}(undef, 0, 4)
-
-    # Iterate over each group in interv_grouped
-    for interv_subdf in interv_grouped
-        glb_evID = interv_subdf[1, :glb_evID]  # Get glb_evID from the first row of the subgroup
-
-        # Get the corresponding subgroup from gee_dict
-        gee_subdf = get(gee_dict, glb_evID, nothing)
-        if gee_subdf === nothing
-            @warn "No matching glb_evID=$glb_evID in GEE_1p_norm_pars"
-            continue
-        end
-
-        Delta_t_c_r_values = interv_subdf.Delta_t_c_r
-        T_r_values = gee_subdf.T_r
-        A_values = gee_subdf.A
-
-        # Check that T_r and A have one more entry than Delta_t_c_r
-        if length(T_r_values) != length(Delta_t_c_r_values) + 1 ||
-           length(A_values) != length(Delta_t_c_r_values) + 1
-            @warn "Mismatched lengths for glb_evID=$glb_evID: " *
-                  "Delta_t_c_r=$(length(Delta_t_c_r_values)), " *
-                  "T_r=$(length(T_r_values)), A=$(length(A_values))"
-            continue
-        end
-
-        # Calculate ratios for consecutive T_r and A values
-        for i in 1:length(Delta_t_c_r_values)
-            T_r_ratio = T_r_values[i+1] / T_r_values[i]
-            A_ratio = A_values[i+1] / A_values[i]
-
-            # Append to result matrix: [glb_evID, Delta_t_c_r, T_r_ratio, A_ratio]
-            result_matrix = vcat(result_matrix, [glb_evID Delta_t_c_r_values[i] T_r_ratio A_ratio])
+    R = Matrix{Float64}(undef, 0, 3)
+    for g ∈ groupby(df, [:run_id, :local_id])
+        for i ∈ 1:nrow(g)-1
+            R = vcat(R, [g.t_c_d[i+1]-g.t_c_d[i]  g.T_d[i+1]/g.T_d[i]  g.A[i+1]/g.A[i]])
         end
     end
-
-    close(db)
-    return result_matrix
+    return R
 end
 
 """
     read_tcr_dom(db_path)
 
-Read the relative centre time `t_c_r` of the first 1st-pass GEE (`n = 1`, the dominant one)
-of every event from `GEE_1p_norm_pars` of a ReEvent database.
-
-Returns a `Vector{Float64}`. Does not close the connection (see the known issues).
+The centre t̅ᶜ_d = tᶜ/T₀ᵍ of the dominant GEE (1st pass, `n = 1`) of every event in an
+ERGEEs database (`gee_pars`), ordered by event. Returns a `Vector{Float64}`.
 """
 function read_tcr_dom(db_path::String)
     db = SQLite.DB(db_path)
-
-    stmt = SQLite.Stmt(db, """
-        SELECT t_c_r 
-        FROM GEE_1p_norm_pars 
-        WHERE n = 1
-    """)
-    
-    q_res = SQLite.DBInterface.execute(stmt)
-    
-    tcr_values = map(row -> Float64(row.t_c_r), q_res)
-    
-    return tcr_values
+    try
+        df = DBInterface.execute(db, """
+            SELECT t_c_d FROM gee_pars WHERE pass = 1 AND n = 1
+            ORDER BY run_id, local_id""") |> DataFrame
+        return Vector{Float64}(df.t_c_d)
+    finally
+        close(db)
+    end
 end
 
 """
     extract_preceding_intervals(db_path)
 
-For each event in a ReEvent database with at least two 1st-pass GEEs, the interval in
-`t_c_r` between the dominant GEE (`n = 1`) and the GEE immediately before it in time; events
-where the dominant GEE comes first are skipped. Intervals above 5 are reported with a
-warning.
+For each event in an ERGEEs database with at least two 1st-pass GEEs, the interval in
+t̅ᶜ_d between the dominant GEE (`n = 1`) and the GEE just before it in time; events whose
+dominant GEE comes first are skipped. Intervals above 5 are reported with a warning.
 
 Returns a `Vector{Float64}`; empty, with a warning, if the file does not exist.
 """
@@ -440,57 +197,21 @@ function extract_preceding_intervals(db_path::String)
     end
 
     db = SQLite.DB(db_path)
-    
-    # Explicitly pull t_c (raw time) alongside t_c_r to verify
-    query = """
-    SELECT glb_evID, n, t_c, t_c_r 
-    FROM GEE_1p_norm_pars
-    WHERE t_c_r IS NOT NULL
-    """
-    
-    df = DBInterface.execute(db, query) |> DataFrame
-    close(db)
-
-    if isempty(df)
-        return Float64[]
+    df = try
+        DBInterface.execute(db, """
+            SELECT run_id, local_id, n, t_c_d FROM gee_pars WHERE pass = 1
+            ORDER BY run_id, local_id, t_c""") |> DataFrame
+    finally
+        close(db)
     end
 
     preceding_intervals = Float64[]
-
-    grouped = groupby(df, :glb_evID)
-
-    for sub_df in grouped
-        if nrow(sub_df) < 2
-            continue
-        end
-
-        # Find the dominant peak (n = 1)
-        idx_n1 = findfirst(==(1), sub_df.n)
-        
-        if isnothing(idx_n1)
-            continue
-        end
-
-        # Sort the sub_df BY TIME (t_c or t_c_r) to establish physical temporal sequence
-        sorted_sub = sort(sub_df, :t_c_r)
-
-        # Find where n = 1 ended up in the time-sorted sequence
-        pos_n1 = findfirst(==(1), sorted_sub.n)
-
-        # If n=1 is NOT the first peak in chronological order, get the peak immediately before it!
-        if pos_n1 > 1
-            t_c_r_dom = sorted_sub.t_c_r[pos_n1]
-            t_c_r_prev = sorted_sub.t_c_r[pos_n1 - 1] # Strictly the adjacent previous peak in time!
-
-            dt_prec = t_c_r_dom - t_c_r_prev
-            
-            # Diagnostic check if value is absurdly large
-            if dt_prec > 5.0
-                @warn "Unusually large interval detected!" glb_evID=sorted_sub.glb_evID[1] dt_prec=dt_prec t_dom=t_c_r_dom t_prev=t_c_r_prev
-            end
-
-            push!(preceding_intervals, dt_prec)
-        end
+    for g ∈ groupby(df, [:run_id, :local_id])
+        k = findfirst(==(1), g.n)          # dominant GEE, in time order
+        (isnothing(k) || k == 1) && continue
+        dt_prec = g.t_c_d[k] - g.t_c_d[k-1]
+        dt_prec > 5.0 && @warn "Unusually large interval detected!" run_id=g.run_id[1] local_id=g.local_id[1] dt_prec
+        push!(preceding_intervals, dt_prec)
     end
 
     return preceding_intervals
@@ -605,6 +326,47 @@ function read_cwe_band(stmt::SQLite.Stmt, CET::AbstractString, run_id::Integer, 
 end
 
 #############################################################################################
+# Per case and CET ERGEEs and ReEvent databases: ERGEEs_*.db, ReEvent_*.db
+"""
+    gees_dim_stmt(db)
+
+Prepared statement for [`read_gees_dim`](@ref) on the **open** ERGEEs database `db`.
+"""
+gees_dim_stmt(db::SQLite.DB) = SQLite.Stmt(db, """
+    SELECT pass, n, t_c, T, A, omega_n, phi_n FROM gee_pars_dim
+    WHERE run_id = ? AND local_id = ? ORDER BY pass, n""")
+
+"""
+    read_gees_dim(stmt, run_id, local_id)
+
+Read the GEEs of one event in physical units (`gee_pars_dim` of `ERGEEs_<case>.db`) with the
+statement `stmt` = [`gees_dim_stmt`](@ref)`(db)`, ordered by pass and number. Throws a
+`KeyError` if the event has no GEE. Returns a `DataFrame` with columns `pass`, `n`, `t_c` [s],
+`T` [s], `A` [m], `omega_n` [rad/s], `phi_n` [rad], the input of `ReEvent.reevent_event`.
+"""
+function read_gees_dim(stmt::SQLite.Stmt, run_id::Integer, local_id::Integer)
+    df = DBInterface.execute(stmt, (Int64(run_id), Int64(local_id))) |> DataFrame
+    isempty(df) && throw(KeyError((run_id, local_id)))
+    return df
+end
+
+"""
+    read_reevent_elev(db, run_id, local_id)
+
+Read the hyper-group record of one event from `time_histories` of a `ReEvent_<case>.db` (open
+connection `db`). Throws a `KeyError` if the event is not there. Returns a named tuple of
+`Float64` vectors `(time, event, ReFoGWs, ReFoGWs_P1)`.
+"""
+function read_reevent_elev(db::SQLite.DB, run_id::Integer, local_id::Integer)
+    df = DBInterface.execute(db, """
+        SELECT time, event, ReFoGWs, ReFoGWs_P1 FROM time_histories
+        WHERE run_id = ? AND local_id = ?""", (Int64(run_id), Int64(local_id))) |> DataFrame
+    isempty(df) && throw(KeyError((run_id, local_id)))
+    return (time = blob_f64(df.time[1]), event = blob_f64(df.event[1]),
+            ReFoGWs = blob_f64(df.ReFoGWs[1]), ReFoGWs_P1 = blob_f64(df.ReFoGWs_P1[1]))
+end
+
+#############################################################################################
 # Decomp_* database
 """
     blob_f64(b)
@@ -660,14 +422,14 @@ end
 Read the cleaned data of one case from `CleanDsets_<case>.db`.
 
 Returns `gee, cwe, dt, Fi_norm`: matrices with the columns
-`[A, T, Td, Te, tc, tcr, tce, Om_n, phi_n]`, `[Om, phi_tld, DTev, N, max_A]` and
-`[Dtc, Dtcd, Dtce]`, and the vector of normalised mooring responses.
+`[A, T, Td, tc, tcd, Om_n, phi_n]`, `[Om, phi_tld, DTev, N, max_A]` and
+`[Dtc, Dtcd]`, and the vector of normalised mooring responses.
 """
 function read_clean_dbs(case_db_path::String)
     case_db = SQLite.DB(case_db_path)
 
     gee_data = DBInterface.execute(case_db, """
-        SELECT A, T, Td, Te, tc, tcr, tce, Om_n, phi_n
+        SELECT A, T, Td, tc, tcd, Om_n, phi_n
         FROM GEE_clean
     """) |> DataFrame
 
@@ -677,7 +439,7 @@ function read_clean_dbs(case_db_path::String)
     """) |> DataFrame
 
     dt_data = DBInterface.execute(case_db, """
-        SELECT Dtc, Dtcd, Dtce
+        SELECT Dtc, Dtcd
         FROM Dt_clean
     """) |> DataFrame
 
@@ -700,9 +462,9 @@ columns and return values.
 function read_combined_clean_db(db_path::String)
     db = SQLite.DB(db_path)
 
-    # Read GEE_clean table (9 columns)
+    # Read GEE_clean table (7 columns)
     gee_df = DBInterface.execute(db, """
-        SELECT A, T, Td, Te, tc, tcr, tce, Om_n, phi_n
+        SELECT A, T, Td, tc, tcd, Om_n, phi_n
         FROM GEE_clean
     """) |> DataFrame
     all_gee_data = Matrix(gee_df)  # Convert DataFrame to matrix
@@ -714,9 +476,9 @@ function read_combined_clean_db(db_path::String)
     """) |> DataFrame
     all_cwe_data = Matrix(cwe_df)  # Convert DataFrame to matrix
 
-    # Read Dt_clean table (3 columns)
+    # Read Dt_clean table (2 columns)
     dt_df = DBInterface.execute(db, """
-        SELECT Dtc, Dtcd, Dtce
+        SELECT Dtc, Dtcd
         FROM Dt_clean
     """) |> DataFrame
     all_Dt_data = Matrix(dt_df)  # Convert DataFrame to matrix

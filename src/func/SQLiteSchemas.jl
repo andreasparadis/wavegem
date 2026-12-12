@@ -7,199 +7,50 @@
 """
     init_reevent_db(db_path)
 
-Create the tables of an event-reconstruction database, `ReEvent_Hs<H>_Tp<T>.db`, written by
-`BatchReEvent.jl` (one row per critical wave event `glb_evID`, or per event and Gaussian
-elementary envelope `n`):
-- `recon_stats`, `recon_stats_1p`: reconstruction errors (NMSE, correlation, cosine
-  similarity) of the envelope, time series and spectrum, for all GEEs and for the 1st pass only;
-- `GEE_norm_pars`, `GEE_1p_norm_pars`, `GEE_2p_norm_pars`: normalised GEE parameters (centre,
-  width, amplitude, carrier frequency, phase), for all GEEs and for the 1st and 2nd passes;
-- `event_pars`: normalised event parameters (duration, number of GEEs, sea state);
-- `MaxFair_99th`: the response peak of each event and its run's sea state;
-- `peak_intervals`, `peak_interv_1p`, `peak_interv_2p`: intervals between successive GEE
-  centres.
+Create the tables of a CWE-reconstruction database, `CWEs/<CET label>/ReEvent_<case>.db`, one
+per critical event type, written by `BatchReEvent.jl` (`ReEvent.reevent_event`). Events are
+keyed by `(run_id, local_id)`, as in `CWEs_<case>.db` and `ERGEEs_<case>.db` of the same CET.
+- `time_histories`: the hyper-group record of each event: `time` [s] on the response-peak axis
+  of the CWE (the `.Elev` files start it from 0), the resampled CWE `event`, its
+  reconstruction from all GEEs `ReFoGWs` and from the 1st-pass GEEs `ReFoGWs_P1`, in m
+  (Float64 BLOBs of equal length);
+- `recon_stats`: errors of each reconstruction (`recon` = 'ReFoGWs' or 'ReFoGWs_P1'), over the
+  band of the CWE (`ReEvent.recon_stats`): NMSE, maximum normalised cross-correlation and
+  cosine similarity, in time (`t_`) and of the one-sided amplitude spectrum (`s_`).
 
-The 1st pass holds the GEEs at the maxima of the low-pass-filtered envelope, the 2nd pass the
-rest.
+The errors of the envelope fit (NMSE_u, NMSE_u_1p) are in `cwe_pars` of `ERGEEs_<case>.db`.
 
 Creates the file if needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing
 tables and their rows are kept, and a changed schema is not applied to an existing file:
-delete it and regenerate. The full column lists are on the Database tables page. Closes the connection and returns `nothing`.
+delete it and regenerate. Closes the connection and returns `nothing`.
 """
 function init_reevent_db(db_path::String)
-    # ReEvent.db schema
     db = SQLite.DB(db_path)
 
-    # Table names
-    tab_recon = "recon_stats"
-    tab_recon_1p = "recon_stats_1p"
-    tab_gee = "GEE_norm_pars"
-    tab_gee_1p = "GEE_1p_norm_pars"
-    tab_gee_2p = "GEE_2p_norm_pars"
-    tab_ev = "event_pars"
-    tab_maxfair = "MaxFair_99th"
-    tab_intervals = "peak_intervals"
-    tab_interv_1p = "peak_interv_1p"
-    tab_interv_2p = "peak_interv_2p"
-
-    # Create tables
     SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS $tab_recon (
-        run_id INTEGER,
-        evID INTEGER,
-        glb_evID INTEGER PRIMARY KEY,
-        u_NMSE REAL,
-        t_NMSE REAL,
-        t_CCR REAL,
-        t_CS REAL,
-        s_NMSE REAL,
-        s_CCR REAL,
-        s_CS REAL
-    )
-    """)
-
-    # Create reconstruction stats table for 1st pass
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS $tab_recon_1p (
-        run_id INTEGER,
-        evID INTEGER,
-        glb_evID INTEGER PRIMARY KEY,
-        u_NMSE REAL,
-        t_NMSE REAL,
-        t_CCR REAL,
-        t_CS REAL,
-        s_NMSE REAL,
-        s_CCR REAL,
-        s_CS REAL
+    CREATE TABLE IF NOT EXISTS time_histories (
+        run_id INTEGER NOT NULL,
+        local_id INTEGER NOT NULL,
+        time BLOB NOT NULL,
+        event BLOB NOT NULL,
+        ReFoGWs BLOB NOT NULL,
+        ReFoGWs_P1 BLOB NOT NULL,
+        PRIMARY KEY (run_id, local_id)
     )
     """)
 
     SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS $(tab_gee) (
-        run_id INTEGER,
-        evID INTEGER,
-        glb_evID INTEGER,
-        n INTEGER,
-        t_c REAL,
-        t_c_r REAL,
-        t_c_e REAL,
-        T REAL,
-        T_r REAL,
-        T_e REAL,
-        A REAL,
-        Om_n REAL,
-        phi_n REAL,
-        PRIMARY KEY (glb_evID, n)
-    )
-    """)
-
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS $(tab_gee_1p) (
-        run_id INTEGER,
-        evID INTEGER,
-        glb_evID INTEGER,
-        n INTEGER,
-        t_c REAL,
-        t_c_r REAL,
-        t_c_e REAL,
-        T REAL,
-        T_r REAL,
-        T_e REAL,
-        A REAL,
-        Om_n REAL,
-        phi_n REAL,
-        PRIMARY KEY (glb_evID, n)
-    )
-    """)
-
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS $(tab_gee_2p) (
-        run_id INTEGER,
-        evID INTEGER,
-        glb_evID INTEGER,
-        n INTEGER,
-        t_c REAL,
-        t_c_r REAL,
-        t_c_e REAL,
-        T REAL,
-        T_r REAL,
-        T_e REAL,
-        A REAL,
-        Om_n REAL,
-        phi_n REAL,
-        PRIMARY KEY (glb_evID, n)
-    )
-    """)
-
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS $tab_ev (
-        run_id INTEGER,
-        evID INTEGER,
-        glb_evID INTEGER PRIMARY KEY,
-        DelT_norm REAL,
-        N_gee_norm REAL,
-        N_gee_1p_norm REAL,
-        Om REAL,
-        phi_tld REAL,
-        maxA REAL,
-        Hs_norm REAL,
-        Tp_norm REAL,
-        T2m_norm REAL
-    )
-    """)
-
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS $tab_maxfair (
-        run_id INTEGER,
-        evID INTEGER,
-        glb_evID INTEGER PRIMARY KEY,
-        Hs_run REAL,
-        Tp_run REAL,
-        eps_ss REAL,
-        t REAL,
-        F REAL
-    )
-    """)
-
-    # Create peak_intervals table
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS $tab_intervals (
-        run_id INTEGER,
-        evID INTEGER,
-        glb_evID INTEGER,
-        n INTEGER,
-        Delta_t_c REAL,
-        Delta_t_c_r REAL,
-        Delta_t_c_e REAL,
-        PRIMARY KEY (glb_evID, n)
-    )
-    """)
-
-    # Create peak_intervals table for 1st pass
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS $tab_interv_1p (
-        run_id INTEGER,
-        evID INTEGER,
-        glb_evID INTEGER,
-        n INTEGER,
-        Delta_t_c REAL,
-        Delta_t_c_r REAL,
-        Delta_t_c_e REAL,
-        PRIMARY KEY (glb_evID, n)
-    )
-    """)
-
-    # Create peak_intervals table for 2nd pass
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS $tab_interv_2p (
-        run_id INTEGER,
-        evID INTEGER,
-        glb_evID INTEGER,
-        n INTEGER,
-        Delta_t_c REAL,
-        Delta_t_c_r REAL,
-        Delta_t_c_e REAL,
-        PRIMARY KEY (glb_evID, n)
+    CREATE TABLE IF NOT EXISTS recon_stats (
+        run_id INTEGER NOT NULL,
+        local_id INTEGER NOT NULL,
+        recon TEXT NOT NULL CHECK (recon IN ('ReFoGWs', 'ReFoGWs_P1')),
+        t_NMSE REAL NOT NULL,
+        t_CCR REAL NOT NULL,
+        t_CS REAL NOT NULL,
+        s_NMSE REAL NOT NULL,
+        s_CCR REAL NOT NULL,
+        s_CS REAL NOT NULL,
+        PRIMARY KEY (run_id, local_id, recon)
     )
     """)
 
@@ -831,10 +682,8 @@ function init_clean_db(db_path::String)
         A REAL,
         T REAL,
         Td REAL,
-        Te REAL,
         tc REAL,
-        tcr REAL,
-        tce REAL,
+        tcd REAL,
         Om_n REAL,
         phi_n REAL
     )
@@ -857,7 +706,6 @@ function init_clean_db(db_path::String)
         id INTEGER,
         Dtc REAL,
         Dtcd REAL,
-        Dtce REAL,
         PRIMARY KEY (glb_evID, id)
     )
     """)
@@ -910,10 +758,8 @@ function init_allclean_db(db_path::String)
         A REAL,
         T REAL,
         Td REAL,
-        Te REAL,
         tc REAL,
-        tcr REAL,
-        tce REAL,
+        tcd REAL,
         Om_n REAL,
         phi_n REAL
     )
@@ -936,8 +782,7 @@ function init_allclean_db(db_path::String)
     CREATE TABLE IF NOT EXISTS Dt_clean (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         Dtc REAL,
-        Dtcd REAL,
-        Dtce REAL
+        Dtcd REAL
     )
     """)
 

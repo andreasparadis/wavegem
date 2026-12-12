@@ -173,6 +173,28 @@ code. Review and correct as needed.
   itself stays where `DHGenerator` sets the length of a generated train. The pass of each
   GEE comes from `ergees_event`, which carries it through the `Tcut` filter of the joint
   fit (BatchReEvent's after-the-fact guess fails when a 1st-pass GEE is dropped).
+- **Reconstructions: one database per CET, `CWEs/<CET label>/ReEvent_<case>.db`, written only
+  by `BatchReEvent.jl`** (2026-12-12; `ReEvent.reevent_event`, `init_reevent_db`). It holds
+  what the reconstruction produces and nothing ERGEEs already stores: `time_histories` (the
+  hyper-group record: resampled CWE, ReFoGWs from all GEEs, ReFoGWs_P1 from the 1st pass; the
+  same arrays as the `ExtElev/…/EV<local_id>/*.Elev` files for OpenFAST, which keep their
+  folder pattern for ofpipe) and `recon_stats` (one row per event and reconstruction). The
+  GEEs come from `gee_pars_dim` with their pass; the old pass guess, time alignment and the
+  `GEE_*`, `event_pars`, `peak_interv*`, `MaxFair_99th` tables are gone. The errors are
+  computed over the band (the old code sliced the resampled record with indices of the
+  original record), the time NMSE of ReFoGWs_P1 is normalised by var(η) like that of ReFoGWs
+  (was var(η₁ₚ)), the spectral MSE divides by the number of bins, and the P1 `.fronts` file
+  holds the P1 spectrum (was the full one). `u_NMSE` is not repeated: `CleanDatasets` takes
+  `NMSE_u_1p` or `NMSE_u` from `cwe_pars`.
+- **`CleanDatasets` reads `ERGEEs_<case>.db` and `ReEvent_<case>.db` of the CET, for one pass**
+  (`fgee` = 1 or 2; `read_ergees_datasets`): pass 1 pairs the 1st-pass GEEs and intervals with
+  `N_1p`, `NMSE_u_1p` and ReFoGWs_P1; pass 2 with `N_2p`, `NMSE_u` and ReFoGWs. The response
+  peak of each event comes from `resp_extremes` (OFastResp, keyed by run and `cwe_id` =
+  `local_id`), Hₛ and Tₚ for the energy from the reference sea state (`Wave1Elev1`, as in
+  `BatchERGEEs`); the per-run Hₛ, Tₚ and steepness box plots are dropped (no per-run values
+  are stored any more). The CleanDsets tables lose `Te`, `tce`, `Dtce`; `tcr` is renamed
+  `tcd` (GEE columns A, T, Td, tc, tcd, Om_n, phi_n; interval columns Dtc, Dtcd), and
+  `StatsERGEEs`, `HyperGroup`, `PostDHGsCalibration` are re-indexed to match (2026-12-12).
 - **`Decomp_<case>.db` holds each run's decomposition** (`library/SE/<case>/<d>/0/`, written
   by `BatchDecomposition.jl`, which also writes `Full.Elev` from the same arrays): tables
   `elev_decomp` (time and the five elevations, `Float64` BLOBs), `comp_pars` (keyed by run and

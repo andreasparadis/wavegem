@@ -25,16 +25,17 @@ probabilistic DHG generation.
 ## Main pipeline (database route)
 `BatchPostOFast` → `Events` → `BatchERGEEs` (calls the function `ERGEEs.ergees_event` per
 stored CWE of `CWEs_<case>.db`: Gaussian regression of the event envelope into GEEs; writes
-`ERGEEs_<case>.db`) → `BatchReEvent` (takes the regression parameters and builds the
-reconstruction hyper-groups, ReFoGWs) → `CleanDatasets` → `StatsERGEEs` → `HyperGroup` (joint
+`ERGEEs_<case>.db`) → `BatchReEvent` (calls `ReEvent.reevent_event` per event: builds the
+reconstruction hyper-groups, ReFoGWs and ReFoGWs_P1; writes `ReEvent_<case>.db` and the
+`.Elev` files) → `CleanDatasets` → `StatsERGEEs` → `HyperGroup` (joint
 distributions and surrogate models; coefficients currently hard-coded in `DHGen_IO.jl`) →
 `DHGenerator` → `PostOFastCalibration`. OW3D and OpenFAST run outside Julia before and between
 these. DHG post-processing has a **calibration chain** (`PostOFastCalibration` →
 `PostDHGsCalibration`, FOWT 1 on the calibration cases) and a **validation chain**
 (`PostOFastValidation` → `PostDHGsValidation`, other FOWTs, depths and sea states).
-`PostOpenFast` (V01, per run) is still needed: `BatchReEvent` reads its text output
-`MaxFair_tinsts_1ptile`. Stages are being turned into functions that the batch scripts call (plan,
-phase 5; `ERGEEs` is done): pass data and settings as arguments, not globals.
+`PostOpenFast` (V01, per run) is no longer read by the route (2026-12-12); retiring it waits for
+the baseline check. Stages are being turned into functions that the batch scripts call (plan,
+phase 5; `ERGEEs` and `ReEvent` are done): pass data and settings as arguments, not globals.
 Each stage has one script; the old V01 versions are in `sandbox/retired_src/`. Data folders
 keep their versioned names (`ERGEEs_V02/`, `V02/`, `TotStatsV02/`) until phase 4 of the plan,
 except the new per-event outputs (see Data layout).
@@ -61,7 +62,7 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 - `test/` is the test suite: `julia --project=. test/runtests.jl` from the repo root (about
   30 s, no simulation data needed; there is no `Pkg.test` setup and no CI). One file per area
   (`test_database.jl`, `test_wave_theory.jl`, `test_regression.jl`,
-  `test_signal_processing.jl`), each loading its helpers into its own module.
+  `test_signal_processing.jl`, `test_decomposition.jl`, `test_ergees.jl`, `test_reevent.jl`), each loading its helpers into its own module.
 - Known bugs from `docs/issues.md` are `@test_broken`; when a fix makes one pass, the suite
   reports "Unexpected Pass": turn it into `@test`. Add a test for each fixed issue.
 - `test/data/schemas.txt` is a snapshot of all database schemas; after an intended schema
@@ -71,9 +72,9 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 ## Data layout (`library/`)
 - Folder hierarchy: `library/SE/<case>/d<depth>m/<run>/<phi_id>/{postOW3D,postOFAST/<FOWT>}`
   and `<run>/Decomposition/`. Run `0` is the case summary folder:
-  `<case>/d100m/0/<FOWT>/` holds `OFastResp_*.db`, `CWEs/` (`CWEs_*.db`; `<CET label>/ERGEEs_*.db`) and `V02/` (`ReEvent_*.db`,
-  `P1`, `P2`, `P12`). Per-event outputs: `CWEs/<case_str>/EV_<run_id>_<local_id>/<module>/`
-  (`ERGEEs/` so far), keyed like the CWEs database; the old run-folder `EV<n>/` numbering differs. Combined databases: `library/SE/TotStatsV02/P<fgee>/`.
+  `<case>/d100m/0/<FOWT>/` holds `OFastResp_*.db`, `CWEs/` (`CWEs_*.db`; `<CET label>/ERGEEs_*.db`,
+  `ReEvent_*.db`) and `V02/` (`P1`, `P2`; old `ReEvent_*.db`, `P12`). Per-event outputs:
+  `CWEs/<case_str>/EV_<run_id>_<local_id>/<module>/` (`ERGEEs/`, `ReEvent/`), keyed like the CWEs database; the old run-folder `EV<n>/` numbering differs. Combined databases: `library/SE/TotStatsV02/P<fgee>/`.
   The pipeline uses runs 1–20. See `library/README.md` (layout, case names, OW3D files,
   acronyms).
 - Case codes come from `js_case` (`src/func/directories.jl`): `L` (long run), a letter for Tₚ

@@ -57,52 +57,6 @@ mktempdir() do dir
         @test nrows(p, "TDist") == 1
     end
 
-    @testset "ReEvent: writers and readers" begin
-        p = fresh(dir, init_reevent_db)
-        # Event 1: three 1st-pass GEEs; the dominant one (n = 1) is in the middle in time.
-        # Columns: t_c, t_c_r, t_c_e, T, T_r, T_e, A, Om_n, phi_n
-        G1 = [0.0 0.0 0 2 2.0 0 1.0 1 0;
-              -1.0 -1.0 0 1 1.0 0 0.5 1 0;
-              2.0 2.0 0 4 4.0 0 0.25 1 0]
-        G2 = [0.0 0.0 0 1 1.0 0 1.0 1 0]
-        add_gee_norm_pars(p, "GEE_1p_norm_pars", 1, 1, 1, G1)
-        add_gee_norm_pars(p, "GEE_1p_norm_pars", 1, 2, 2, G2)
-        add_gee_norm_pars(p, "GEE_norm_pars", 1, 1, 1, G1)
-        add_gee_norm_pars(p, "GEE_2p_norm_pars", 1, 1, 1, G2)
-        add_peak_intervals(p, "peak_interv_1p", 1, 1, 1, [1.0 1.0 0; 2.0 2.0 0])
-        for e in 1:2
-            add_ev_pars(p, 1, e, e, collect(1.0:9) .+ e)
-            add_maxfair_99th(p, 1, e, e, [5.0, 8.0, 0.05, 10.0 * e, 100.0 * e])
-            add_recon_stats(p, "recon_stats", 1, e, e, fill(0.1 * e, 7))
-        end
-
-        t_c, = read_gee_norm_pars(p, "GEE_1p_norm_pars")
-        @test t_c == [0.0, -1.0, 2.0, 0.0]          # ordered by event, then GEE number
-        @test read_event_pars(p)[1] == [2.0, 3.0]
-        @test read_max_fair_99th(p)[5] == [100.0, 200.0]
-        @test read_recon_stats(p, "recon_stats")[1] == [0.1, 0.2]
-        @test read_peak_intervals(p, "peak_interv_1p")[2] == [1.0, 2.0]
-
-        stats = read_reeventdb_stats(p)
-        @test stats[1:5] == (1, 2, 3, 4, 1)          # runs, events, GEEs (all, 1p, 2p)
-        @test stats[6] == [2]                        # events per run
-        @test stats[8] == [3, 1]                     # 1st-pass GEEs per event
-
-        # Ratios of consecutive widths and amplitudes (next over previous), per interval
-        R = calculate_ratios(p)
-        @test size(R) == (2, 4)
-        @test R[:, 3] ≈ [0.5, 4.0]
-        @test R[:, 4] ≈ [0.5, 0.5]
-        # Interval between the dominant GEE and the one just before it in time
-        @test extract_preceding_intervals(p) == [1.0]
-        @test extract_preceding_intervals(joinpath(dir, "missing.db")) == Float64[]
-        @test read_tcr_dom(p) == [0.0, 0.0]
-
-        # Writing the same keys again replaces rows
-        add_recon_stats(p, "recon_stats", 1, 1, 1, fill(0.9, 7))
-        @test nrows(p, "recon_stats") == 2
-    end
-
     @testset "OFastResp: writers and readers" begin
         p = fresh(dir, init_ofastresp_db)
         src = ("JONSWAP", "nln", "W1E", "lin")
@@ -209,6 +163,69 @@ mktempdir() do dir
         @test_throws DimensionMismatch add_ergees_event!(db, st, 3, 1, res(3), nrm(2))
         @test nrow(query_table(db, "cwe_pars"; cond = "run_id = 3")[1]) == 0
         close(db)
+    end
+
+    @testset "ERGEEs and ReEvent: datasets for the statistics" begin
+        pe = fresh(dir, init_ergees_db)
+        pr = fresh(dir, init_reevent_db)
+        db = SQLite.DB(pe)
+        st = ergees_stmts(db)
+        # Three events; event (1,2): the dominant 1st-pass GEE (n = 1) is the later one in time;
+        # event (2,1): no 1st-pass GEE (maxA NULL), left out of the event datasets
+        cwe(maxA) = (Om = 1.0, phi_tld = 0.1, DelT_norm = 20.0, N_1p = 2.0, N_2p = 1.0, maxA = maxA,
+                     NMSE_u = 0.01, NMSE_u_1p = 0.03, N_iter_1p = 10, N_iter_2p = 5)
+        ev(pass, n, tc, A, T) = (res = (tᶜ = tc, T = T, A = A, ω̃ₙ = fill(0.6, length(tc)), ϕ̃ₙ = zeros(length(tc))),
+                                 gee = (pass = pass, n = n, A = A ./ 4, T = T ./ 10, T_d = T ./ 25, t_c = tc ./ 10,
+                                        t_c_d = tc ./ 25, Om_n = fill(1.0, length(tc)), phi_n = zeros(length(tc))))
+        e = ev([1, 1, 2], [1, 2, 1], [0.0, -50.0, 20.0], [2.0, 1.0, 0.4], [20.0, 10.0, 5.0])
+        add_ergees_event!(db, st, 1, 2, e.res, (cwe(0.5), e.gee))
+        e = ev([1, 1], [1, 2], [-10.0, 40.0], [2.0, 0.5], [20.0, 5.0])
+        add_ergees_event!(db, st, 1, 1, e.res, (cwe(0.6), e.gee))
+        e = ev([2], [1], [0.0], [0.3], [4.0])
+        add_ergees_event!(db, st, 2, 1, e.res, (cwe(missing), e.gee))
+
+        # GEEs in physical units for ReEvent
+        g = read_gees_dim(gees_dim_stmt(db), 1, 2)
+        @test g.pass == [1, 1, 2] && g.t_c == [0.0, -50.0, 20.0] && g.A == [2.0, 1.0, 0.4]
+        @test_throws KeyError read_gees_dim(gees_dim_stmt(db), 3, 1)
+        close(db)
+
+        # Reconstructions: time histories and errors of both
+        rdb = SQLite.DB(pr)
+        rst = reevent_stmts(rdb)
+        stats(x) = (t_NMSE = x, t_CCR = 0.9, t_CS = 0.8, s_NMSE = 2x, s_CCR = 0.7, s_CS = 0.6)
+        r(x) = (t = collect(0.0:0.5:2.0), η = fill(x, 5), ηᵣ = fill(2x, 5), η₁ₚ = fill(3x, 5),
+                stats = stats(x), stats₁ₚ = stats(10x))
+        for (k, x) ∈ (((1, 1), 0.1), ((1, 2), 0.2), ((2, 1), 0.3))
+            add_reevent_event!(rdb, rst, k..., r(x))
+        end
+        add_reevent_event!(rdb, rst, 1, 1, r(0.1))     # a rerun replaces the rows
+        @test nrows(pr, "recon_stats") == 6 && nrows(pr, "time_histories") == 3
+        h = read_reevent_elev(rdb, 1, 2)
+        @test h.time == 0.0:0.5:2.0 && h.event == fill(0.2, 5) && h.ReFoGWs_P1 ≈ fill(0.6, 5)
+        @test_throws KeyError read_reevent_elev(rdb, 9, 9)
+        @test_throws DimensionMismatch add_reevent_event!(rdb, rst, 3, 1, merge(r(0.1), (η₁ₚ = [1.0],)))
+        close(rdb)
+
+        # 1st pass: events (1,1), (1,2) in order; event (2,1) left out with a warning
+        ds = @test_logs (:warn, r"1 event") read_ergees_datasets(pe, pr; pass = 1)
+        @test ds.keys.run_id == [1, 1] && ds.keys.local_id == [1, 2]
+        @test ds.CWE[:, 4] == [2.0, 2.0] && ds.CWE[:, 5] == [0.6, 0.5]
+        @test size(ds.GEE) == (4, 7) && ds.GEE[:, 4] == [-1.0, 4.0, 0.0, -5.0]   # t_c, by event and n
+        @test ds.Dt ≈ [50 2; 50 2] ./ [10 1; 10 1] && ds.Dt_ev == [1, 2]
+        @test ds.recon[:, 1] == [0.03, 0.03] && ds.recon[:, 2] ≈ [1.0, 2.0]       # NMSE_u_1p; ReFoGWs_P1
+        # 2nd pass: N_2p, NMSE_u, ReFoGWs; the 2nd-pass GEE of the left-out event is kept
+        ds2 = read_ergees_datasets(pe, pr; pass = 2)
+        @test ds2.CWE[:, 4] == [1.0, 1.0] && ds2.recon[:, 1] == [0.01, 0.01] && ds2.recon[:, 2] ≈ [0.1, 0.2]
+        @test size(ds2.GEE, 1) == 2 && isempty(ds2.Dt)
+        @test_throws ArgumentError read_ergees_datasets(pe, pr; pass = 12)
+
+        # Dominant GEE (pass 1, n = 1) and the interval to the GEE before it in time
+        @test read_tcr_dom(pe) ≈ [-10.0, 0.0] ./ 25
+        @test extract_preceding_intervals(pe) ≈ [50.0 / 25]       # only event (1,2)
+        @test extract_preceding_intervals(joinpath(dir, "missing.db")) == Float64[]
+        R = calculate_ratios(pe)
+        @test size(R) == (2, 3) && R[:, 1] ≈ [2.0, 2.0] && R[:, 2] ≈ [0.25, 2.0] && R[:, 3] ≈ [0.25, 2.0]
     end
 
     @testset "CET registry: normalising periods" begin
@@ -323,15 +340,16 @@ mktempdir() do dir
 
     @testset "CleanData: per case and combined" begin
         c = fresh(dir, init_clean_db)
-        add_gee_clean(c, ([1, 2], [1.0 2 3 4 5 6 7 8 9; 11 12 13 14 15 16 17 18 19]))
+        add_gee_clean(c, ([1, 2], [1.0 2 3 4 5 6 7; 11 12 13 14 15 16 17]))
         add_cwe_clean(c, ([10, 11], [1.0 2 3 4 5; 6 7 8 9 10]))
-        add_dt_clean(c, ([10, 10, 11], [1.0 2 3; 4 5 6; 7 8 9]))
+        add_dt_clean(c, ([10, 10, 11], [1.0 2; 4 5; 7 8]))
         add_fmoor_clean(c, ([10, 11], [0.5, 0.7]))
         add_samples(c, (["A"], [1.0 2 3 4 5 6]))
         @test query(c, "SELECT glb_evID, id FROM Dt_clean ORDER BY glb_evID, id") |> Matrix == [10 1; 10 2; 11 1]
-        # GEE columns are stored in the order A, T, Td, Te, tc, tcr, tce, Om_n, phi_n
+        # GEE columns are stored in the order A, T, Td, tc, tcd, Om_n, phi_n
         gee, cwe, dt, F = read_clean_dbs(c)
-        @test gee[1, :] == 1.0:9.0 && size(cwe) == (2, 5) && size(dt) == (3, 3) && F == [0.5, 0.7]
+        @test gee[1, :] == 1.0:7.0 && size(cwe) == (2, 5) && size(dt) == (3, 2) && F == [0.5, 0.7]
+        @test_throws AssertionError add_gee_clean(c, ([3], [1.0 2 3 4 5 6 7 8 9]))
 
         a = fresh(dir, init_allclean_db)
         combine_clean_dbs(c, a)
