@@ -24,7 +24,8 @@ probabilistic DHG generation.
 
 ## Main pipeline (database route)
 `BatchPostOFast` → `Events` → `BatchERGEEs` (calls the function `ERGEEs.ergees_event` per
-stored CWE of `CWEs_<case>.db`: Gaussian regression of the event envelope into GEEs) → `BatchReEvent` (takes the regression parameters and builds the
+stored CWE of `CWEs_<case>.db`: Gaussian regression of the event envelope into GEEs; writes
+`ERGEEs_<case>.db`) → `BatchReEvent` (takes the regression parameters and builds the
 reconstruction hyper-groups, ReFoGWs) → `CleanDatasets` → `StatsERGEEs` → `HyperGroup` (joint
 distributions and surrogate models; coefficients currently hard-coded in `DHGen_IO.jl`) →
 `DHGenerator` → `PostOFastCalibration`. OW3D and OpenFAST run outside Julia before and between
@@ -70,7 +71,7 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 ## Data layout (`library/`)
 - Folder hierarchy: `library/SE/<case>/d<depth>m/<run>/<phi_id>/{postOW3D,postOFAST/<FOWT>}`
   and `<run>/Decomposition/`. Run `0` is the case summary folder:
-  `<case>/d100m/0/<FOWT>/` holds `OFastResp_*.db`, `CWEs/` and `V02/` (`ReEvent_*.db`,
+  `<case>/d100m/0/<FOWT>/` holds `OFastResp_*.db`, `CWEs/` (`CWEs_*.db`; `<CET label>/ERGEEs_*.db`) and `V02/` (`ReEvent_*.db`,
   `P1`, `P2`, `P12`). Per-event outputs: `CWEs/<case_str>/EV_<run_id>_<local_id>/<module>/`
   (`ERGEEs/` so far), keyed like the CWEs database; the old run-folder `EV<n>/` numbering differs. Combined databases: `library/SE/TotStatsV02/P<fgee>/`.
   The pipeline uses runs 1–20. See `library/README.md` (layout, case names, OW3D files,
@@ -127,4 +128,4 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   fixes, versionless role-based data layout). Read it when starting work and tick items off.
   Where work stands: phase 3, item 0 (FOWT 1 calibration rerun). Steps F (LAE pilot run) and
   G (CWEs rebuild) wait for the OpenFAST campaign (step E); meanwhile step R (settings
-  frontend and stage functions) is under way, starting with R1.
+  frontend and stage functions) is under way: R1 and R2 are done (2026-12-11), R3 is next.

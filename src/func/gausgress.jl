@@ -213,6 +213,8 @@ function regress_gauss_fun(t,u,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ; Tcut)
     #   ϵ,Nτ,dτ,Tlb,Tub: Runge-Kutta solution parameters = accuracy, max. No of iterations, step of fictitious time, constraints for T
     #   Tcut (keyword): only Gaussians with optimal width Tₙ > Tcut [s] are kept (ERGEEs: Tcut = 1/fcut)
     #   Convergence: stops when every free width has |dTₙ/dτ|/Tₙ ≤ ϵ (see RK4_nln_sys)
+    # Returns Tₒ, Aₒ, tᶜₒ, i⁺ₒ (kept Gaussians, input order), G, Lᵢₜₑᵣ, pltCONV, and kₒ: the
+    # indices of the kept Gaussians in the input vectors (e.g. to carry their regression pass)
     Tlb > 0 || error("Tlb must be positive: a Gaussian of zero width is undefined (got Tlb = $Tlb).")
     dt = (t[end]-t[1])/(length(t)-1)    # Time step of the envelope (integration weight)
 
@@ -220,7 +222,8 @@ function regress_gauss_fun(t,u,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ; Tcut)
     Ø = Array{Float64}(undef,0)
     Tₒ, Aₒ, tᶜₒ = [Ø[:] for _ = 1:3]
     i⁺ₒ = Array{Int64}(undef,0)
-    N = length(tᶜ) 
+    kₒ = Array{Int64}(undef,0)
+    N = length(tᶜ)
 
     # Definition of the ODE's dLₘ 
     τ = zeros(Float64,Nτ)
@@ -243,6 +246,7 @@ function regress_gauss_fun(t,u,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ; Tcut)
             push!(Aₒ, A[n])
             push!(tᶜₒ, tᶜ[n])
             push!(i⁺ₒ,i⁺[n])
+            push!(kₒ, n)
         end
     end
 
@@ -255,5 +259,5 @@ function regress_gauss_fun(t,u,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ; Tcut)
     Tₒₚₜ = nothing  # Explicitly clear the large object
     GC.gc()          # Force garbage collection
 
-    return Tₒ, Aₒ, tᶜₒ, i⁺ₒ, G, Lᵢₜₑᵣ, pltCONV
+    return Tₒ, Aₒ, tᶜₒ, i⁺ₒ, G, Lᵢₜₑᵣ, pltCONV, kₒ
 end

@@ -105,7 +105,7 @@ for run_id ∈ 1:Nruns
         ## Event limits
         ## (coherence band 0 < ωᴴ < 2ω̄ of the 1st order elevation around the response peak)
         lb, ub = cwe_bounds(ωᴴ, ω̄, Int(tᵢ[evID]/dt+1))
-        # Event exact duration
+        # CWE limits (the frequency band) and duration; the window is padded below
         lbₑₓ, ubₑₓ = lb, ub
         ΔTₑᵥ = tOG[ubₑₓ] - tOG[lbₑₓ]
 
@@ -168,8 +168,11 @@ for run_id ∈ 1:Nruns
             insert_stmt = stmt_th
         end
         # Stored time is relative to the extreme response: t = 0 at the response peak
-        # (absolute time = stored time + resp_extremes.t)
-        add_lin_elev!(insert_stmt, run_id, evID, tOG[lb:ub] .- tᵢ[evID], Aₑₑ, Aₑₑ¹, minus_2nd, plus_2nd, third)
+        # (absolute time = stored time + resp_extremes.t). The CWE limits (frequency band,
+        # lbₑₓ:ubₑₓ) are stored on the same axis; the window lb:ub pads them on each side.
+        t_lb, t_ub = tOG[lbₑₓ] - tᵢ[evID], tOG[ubₑₓ] - tᵢ[evID]
+        add_lin_elev!(insert_stmt, case_str, run_id, evID, t_lb, t_ub, tOG[lb:ub] .- tᵢ[evID],
+                      Aₑₑ, Aₑₑ¹, minus_2nd, plus_2nd, third)
 
         #############################################################################################
         ## PLOTS 
@@ -264,7 +267,7 @@ for run_id ∈ 1:Nruns
         # Store nonlinear elevation parameters in the "params_nln" table of CWEs_*.db
         # Time lag between the crest of the maximum wave and the response peak (< 0: crest first)
         Δtᶜʳ = tOG[lb] + t⁺ₘₐₓ - tᵢ[evID]
-        add_cwe_params!(cwe_db, "params_nln", run_id, evID, Hₘₐₓ, H₁₃, GFˢ, Ēˢ, ΔTₑᵥ, Δtᶜʳ, norm_nln, JS_out, run_stats)
+        add_cwe_params!(cwe_db, "params_nln", case_str, run_id, evID, Hₘₐₓ, H₁₃, GFˢ, Ēˢ, ΔTₑᵥ, Δtᶜʳ, norm_nln, JS_out, run_stats)
 
         # 1st order elevation: wave heights and SIWEH from Aₑₑ¹
         H¹, _, H¹ₘₐₓ, _, t¹⁺ₘₐₓ, _ = max_wave_height(Aₑₑ¹, tₑₑ)
@@ -278,7 +281,7 @@ for run_id ∈ 1:Nruns
         run_stats¹ = (N¹ʰⁱ, length(runs¹), j¹ₘₐₓ)
         # Store 1st order elevation parameters in the "params_lin" table of CWEs_*.db
         Δt¹ᶜʳ = tOG[lb] + t¹⁺ₘₐₓ - tᵢ[evID]          # crest of the maximum 1st order wave
-        add_cwe_params!(cwe_db, "params_lin", run_id, evID, H¹ₘₐₓ, H¹₁₃, GF¹ˢ, Ē¹ˢ, ΔTₑᵥ, Δt¹ᶜʳ, norm_lin, JS_out, run_stats¹)
+        add_cwe_params!(cwe_db, "params_lin", case_str, run_id, evID, H¹ₘₐₓ, H¹₁₃, GF¹ˢ, Ē¹ˢ, ΔTₑᵥ, Δt¹ᶜʳ, norm_lin, JS_out, run_stats¹)
     end
 end
 

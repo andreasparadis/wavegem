@@ -570,22 +570,38 @@ end
 #############################################################################################
 # Per case Critical Wave Events database: CWEs_*.db
 """
-    read_lin_elev(stmt, run_id, local_id)
+    read_lin_elev(stmt, CET, run_id, local_id)
 
 Read one event's time history with the prepared statement `stmt`, which must select the
 columns `time` and `elev` (BLOBs of `Float64`, as written by `add_lin_elev!`) for a
-`(run_id, local_id)`. Throws a `KeyError` if there is no such event.
+`(CET, run_id, local_id)`, with `CET` the label of the critical event type (e.g.
+`"MaxFair"`), in that order of placeholders. Throws a `KeyError` if there is no such event.
 
 Returns `t, elev`. The current CWEs schema has no `elev` column; select e.g.
 `lin AS elev` from `time_histories` (see the known issues).
 """
-function read_lin_elev(stmt::SQLite.Stmt, run_id::Integer, local_id::Integer)
-    df = DBInterface.execute(stmt, (Int64(run_id), Int64(local_id))) |> DataFrame
-    isempty(df) && throw(KeyError((run_id, local_id)))
+function read_lin_elev(stmt::SQLite.Stmt, CET::AbstractString, run_id::Integer, local_id::Integer)
+    df = DBInterface.execute(stmt, (String(CET), Int64(run_id), Int64(local_id))) |> DataFrame
+    isempty(df) && throw(KeyError((CET, run_id, local_id)))
 
     t = copy(reinterpret(Float64, df.time[1]))
     elev = copy(reinterpret(Float64, df.elev[1]))
     return t, elev
+end
+
+"""
+    read_cwe_band(stmt, CET, run_id, local_id)
+
+Read the limits of one CWE (the frequency band; `t_lb`, `t_ub` of `time_histories` or
+`skipped`, on the stored time axis) with the prepared statement `stmt`, which must select
+`t_lb, t_ub` for a `(CET, run_id, local_id)`, in that order of placeholders. Throws a
+`KeyError` if there is no such event. Returns `(t_lb, t_ub)`; the CWE duration ΔTₑᵥ is
+`t_ub − t_lb`.
+"""
+function read_cwe_band(stmt::SQLite.Stmt, CET::AbstractString, run_id::Integer, local_id::Integer)
+    df = DBInterface.execute(stmt, (String(CET), Int64(run_id), Int64(local_id))) |> DataFrame
+    isempty(df) && throw(KeyError((CET, run_id, local_id)))
+    return Float64(df.t_lb[1]), Float64(df.t_ub[1])
 end
 
 #############################################################################################

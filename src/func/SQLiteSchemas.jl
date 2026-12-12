@@ -403,13 +403,17 @@ end
     init_cwes_db(db_path)
 
 Create the tables of a critical-wave-event database, `CWEs_<case>.db`, written by
-`Events.jl` (one row per event, keyed by `run_id` and the event number within the run
-`local_id`):
+`Events.jl` (one row per event, keyed by the critical event type `CET`, the label of
+`func/cet.jl` as in `resp_extremes`, the run `run_id` and the event number within the run
+`local_id`, the `cwe_id` of `resp_extremes`; each CET has its own events):
 - `time_histories`: the time vector and the nonlinear, linear, 2nd-order difference and sum,
   and 3rd-order elevations of the event, each stored as a `BLOB` of raw `Float64` values
   (see `add_lin_elev!` and `read_lin_elev`). The time is relative to the extreme response
   (t = 0 at the response peak; absolute time = `time` + `resp_extremes.t` of the OFastResp
-  database; `fairten_extremes.t` before 2026-12-11). Databases written before 2026-12-10 store it from 0 at the window start;
+  database). `t_lb`, `t_ub`: the limits of the CWE, the frequency band of the 1st-order
+  elevation, on the same time axis; they are samples of `time` (stored unrounded). The
+  stored window extends one up- and one down-crossing beyond them on each side (padding for
+  the envelope edges and the reconstruction), and the CWE duration `dT_ev` = `t_ub − t_lb`;
 - `skipped`: the same, for events not processed further (e.g. fewer than two zero
   down-crossings);
 - `params_nln`, `params_lin`: wave parameters of the nonlinear and linear elevations: Hmax,
@@ -426,30 +430,36 @@ function init_cwes_db(db_path::String)
     # Create "time_histories" table
     SQLite.DBInterface.execute(db, """
     CREATE TABLE IF NOT EXISTS time_histories (
+        CET TEXT NOT NULL,
         run_id INTEGER NOT NULL,
         local_id INTEGER NOT NULL,
+        t_lb REAL NOT NULL,
+        t_ub REAL NOT NULL,
         time BLOB NOT NULL,
         nln BLOB NOT NULL,
         lin BLOB NOT NULL,
         minus_2nd BLOB NOT NULL,
         plus_2nd BLOB NOT NULL,
         third BLOB NOT NULL,
-        PRIMARY KEY (run_id, local_id)
+        PRIMARY KEY (CET, run_id, local_id)
     )
     """)
 
     # Create "skipped" table
     SQLite.DBInterface.execute(db, """
     CREATE TABLE IF NOT EXISTS skipped (
+        CET TEXT NOT NULL,
         run_id INTEGER NOT NULL,
         local_id INTEGER NOT NULL,
+        t_lb REAL NOT NULL,
+        t_ub REAL NOT NULL,
         time BLOB NOT NULL,
         nln BLOB NOT NULL,
         lin BLOB NOT NULL,
         minus_2nd BLOB NOT NULL,
         plus_2nd BLOB NOT NULL,
         third BLOB NOT NULL,
-        PRIMARY KEY (run_id, local_id)
+        PRIMARY KEY (CET, run_id, local_id)
     )
     """)
 
@@ -458,7 +468,7 @@ function init_cwes_db(db_path::String)
     #   H13      : mean of the highest 1/3 of the event's wave heights [m]
     #   GF_siweh : SIWEH-based groupiness factor (Funke & Mansard) [-]
     #   E_siweh  : mean SIWEH energy, ≈ variance of η [m²]
-    #   dT_ev    : exact event duration ΔTₑᵥ [s]
+    #   dT_ev    : CWE duration ΔTₑᵥ = t_ub − t_lb of time_histories (the frequency band) [s]
     #   dt_crest : crest time of the maximum wave minus response peak time [s] (< 0: crest precedes the peak)
     # JONSWAP-normalised quantities (from spectral_parameters, cf. dhg_nln_resp/dhg_lin_resp):
     #   E_nrm    : E / E_JS, with E = H₁₃²/16 (H₁₃ from Hs13) [-]
@@ -475,6 +485,7 @@ function init_cwes_db(db_path::String)
     #   j_max    : length of the longest run [-]
     SQLite.DBInterface.execute(db, """
     CREATE TABLE IF NOT EXISTS params_nln (
+        CET TEXT NOT NULL,
         run_id INTEGER NOT NULL,
         local_id INTEGER NOT NULL,
         Hmax REAL NOT NULL,
@@ -492,13 +503,14 @@ function init_cwes_db(db_path::String)
         N_high INTEGER NOT NULL,
         N_runs INTEGER NOT NULL,
         j_max INTEGER NOT NULL,
-        PRIMARY KEY (run_id, local_id)
+        PRIMARY KEY (CET, run_id, local_id)
     )
     """)
 
     # Create "params_lin" table: same columns for the linear (1st order) elevation
     SQLite.DBInterface.execute(db, """
     CREATE TABLE IF NOT EXISTS params_lin (
+        CET TEXT NOT NULL,
         run_id INTEGER NOT NULL,
         local_id INTEGER NOT NULL,
         Hmax REAL NOT NULL,
@@ -516,8 +528,124 @@ function init_cwes_db(db_path::String)
         N_high INTEGER NOT NULL,
         N_runs INTEGER NOT NULL,
         j_max INTEGER NOT NULL,
+        PRIMARY KEY (CET, run_id, local_id)
+    )
+    """)
+
+    close(db)
+
+    return nothing
+end
+
+#############################################################################################
+# Per case and CET ERGEEs results database: ERGEEs_*.db
+"""
+    init_ergees_db(db_path)
+
+Create the tables of an ERGEEs database, `ERGEEs_<case>.db`, one per critical event type
+(CET), in `<case>/<d>/0/<FOWT>/CWEs/<CET label>/`, written only by `BatchERGEEs.jl`: the
+envelope regression of each CWE of that CET in `CWEs_<case>.db`, keyed like it by `run_id`
+and `local_id` (the CET is given by the folder).
+- `cwe_pars`: one row per event, normalised (see `ERGEEs.ergees_norm`);
+- `gee_pars`: one row per GEE, keyed by its regression `pass` (1: peaks of the envelope,
+  2: peaks of the 1st-pass remainder) and its number `n` within the pass, normalised;
+- `gee_pars_dim`: the same GEEs in physical units, the deterministic record of the
+  regression (reproduction of the event, `BatchReEvent.jl`);
+- `peak_intervals` (a view over `gee_pars`): intervals between successive GEE centres of
+  the same pass, sorted in time.
+
+Normalising quantities (not stored here): Hₛ, Tₚ (ωₚ = 2π/Tₚ) of the case's reference sea
+state (Hm0, Tp of `Wave1Elev1` in `inp_sea_state` of `OFastResp_<case>.db`), ϵₛₛ =
+2πHₛ/(gTₚ²); the CWE duration ΔTₑᵥ = `t_ub − t_lb` of `time_histories` in `CWEs_<case>.db`;
+the FOWT's natural periods T₀ᵉᵛ (event level) and T₀ᵍ (group level) chosen by the CET
+(`cet_periods` in `func/cet.jl`: MaxFair T₀ˢ and T₀ᵖ, MaxPitch T₀ᵖ, MaxHeave T₀ʰ), from
+`WAVEGEM.FOWT`.
+
+Creates the file if needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing
+tables and their rows are kept, and a changed schema is not applied to an existing file:
+delete it and regenerate. The full column lists are on the Database tables page. Closes the connection and returns `nothing`.
+"""
+function init_ergees_db(db_path::String)
+    db = SQLite.DB(db_path)
+
+    # "cwe_pars": one row per event [-]
+    #   Om        : ω̃/ωₚ, carrier frequency of the linear fit of the Hilbert angle (in the band)
+    #   phi_tld   : ϕ̃, intercept of that fit, in [−π, π) [rad]
+    #   DelT_norm : ΔTₑᵥ/(ϵₛₛ·T₀ᵉᵛ)
+    #   N_1p, N_2p: N/(ΔTₑᵥ/T₀ᵉᵛ), N the number of GEEs of the 1st, 2nd pass
+    #   maxA      : max A/Hₛ of the 1st-pass GEEs (NULL without any)
+    #   NMSE_u    : NMSE of the envelope fit with all GEEs, over the band
+    #   NMSE_u_1p : the same with the 1st-pass GEEs only (as fitted jointly with the 2nd pass)
+    #   N_iter_1p, N_iter_2p : Runge–Kutta iterations of the 1st and 2nd pass (0: no 2nd pass)
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS cwe_pars (
+        run_id INTEGER NOT NULL,
+        local_id INTEGER NOT NULL,
+        Om REAL NOT NULL,
+        phi_tld REAL NOT NULL,
+        DelT_norm REAL NOT NULL,
+        N_1p REAL NOT NULL,
+        N_2p REAL NOT NULL,
+        maxA REAL,
+        NMSE_u REAL NOT NULL,
+        NMSE_u_1p REAL NOT NULL,
+        N_iter_1p INTEGER NOT NULL,
+        N_iter_2p INTEGER NOT NULL,
         PRIMARY KEY (run_id, local_id)
     )
+    """)
+
+    # "gee_pars": one row per GEE, normalised [-]; n = 1, 2, … within the pass, in the order
+    # of ergees_event (decreasing initial amplitude)
+    #   A = A/Hₛ, T = T/Tₚ, T_d = T/T₀ᵍ, t_c = tᶜ/Tₚ, t_c_d = tᶜ/T₀ᵍ (tᶜ relative to the
+    #   response peak), Om_n = ω̃ₙ/ωₚ, phi_n = ϕ̃ₙ [rad]
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS gee_pars (
+        run_id INTEGER NOT NULL,
+        local_id INTEGER NOT NULL,
+        pass INTEGER NOT NULL,
+        n INTEGER NOT NULL,
+        A REAL NOT NULL,
+        T REAL NOT NULL,
+        T_d REAL NOT NULL,
+        t_c REAL NOT NULL,
+        t_c_d REAL NOT NULL,
+        Om_n REAL NOT NULL,
+        phi_n REAL NOT NULL,
+        PRIMARY KEY (run_id, local_id, pass, n)
+    )
+    """)
+
+    # "gee_pars_dim": the same GEEs in physical units
+    #   t_c [s] (relative to the response peak), T [s], A [m], omega_n [rad/s], phi_n [rad]
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS gee_pars_dim (
+        run_id INTEGER NOT NULL,
+        local_id INTEGER NOT NULL,
+        pass INTEGER NOT NULL,
+        n INTEGER NOT NULL,
+        t_c REAL NOT NULL,
+        T REAL NOT NULL,
+        A REAL NOT NULL,
+        omega_n REAL NOT NULL,
+        phi_n REAL NOT NULL,
+        PRIMARY KEY (run_id, local_id, pass, n)
+    )
+    """)
+
+    # "peak_intervals" (view): Δt̅ᶜ = Δtᶜ/Tₚ, Δt̅ᶜ_d = Δtᶜ/T₀ᵍ between successive GEE centres
+    # of one event and pass, sorted in time; n = 1, 2, … (a pass with one GEE has none)
+    SQLite.DBInterface.execute(db, """
+    CREATE VIEW IF NOT EXISTS peak_intervals AS
+    SELECT run_id, local_id, pass, n, Delta_t_c, Delta_t_c_d FROM (
+        SELECT run_id, local_id, pass,
+               ROW_NUMBER() OVER w - 1 AS n,
+               t_c - LAG(t_c) OVER w AS Delta_t_c,
+               t_c_d - LAG(t_c_d) OVER w AS Delta_t_c_d
+        FROM gee_pars
+        WINDOW w AS (PARTITION BY run_id, local_id, pass ORDER BY t_c)
+    )
+    WHERE n >= 1
     """)
 
     close(db)

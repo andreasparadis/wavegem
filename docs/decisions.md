@@ -133,6 +133,46 @@ code. Review and correct as needed.
 
 ## Database
 
+- **`CWEs_<case>.db` holds the events of every CET, with `CET` (the label of `func/cet.jl`)
+  leading the key of all four tables, `(CET, run_id, local_id)`.** — Each CET has its own
+  extremes and `local_id` is their `cwe_id`, so without it a second CET overwrote the first
+  one's rows. A key column, as in `resp_extremes`, rather than one table per CET: the
+  database has four kinds of table (twelve per-CET tables), and adding a CET needs no schema
+  change. *(2026-12-12; `Events.jl`, `SQLiteSchemas.jl`)*
+- **There is one CWE duration, the frequency band ΔTₑᵥ (`dT_ev`); the band limits are stored
+  as `t_lb`, `t_ub` in `time_histories`/`skipped`,** on the stored time axis, unrounded
+  (samples of `time`). The stored window adds one up- and one down-crossing on each side:
+  padding only, so the envelope is not distorted at the edges and the ReFoGWs have room at
+  both ends. ERGEEs needs the limits to search for envelope peaks inside the band.
+  *(2026-12-12; `Events.jl`)*
+- **ERGEEs results: one database per CET, `CWEs/<CET label>/ERGEEs_<case>.db`, written only
+  by `BatchERGEEs.jl`** (agreed and implemented 2026-12-12; `ERGEEs.ergees_norm`,
+  `init_ergees_db`). ϵₛₛ = 2πHₛ/(gTₚ²) is computed from the same Hm0 and Tp that normalise
+  the GEEs (the `eps_ss` column of `inp_sea_state` uses Hₛ = 4σ; see issues.md).
+  Tables: `cwe_pars` (per event: Ω, ϕ̃, ΔT̅ₑᵥ, N̅ per pass, max A̅ of the 1st pass, NMSE of
+  the envelope fit with both passes and with the 1st pass only, Runge–Kutta iterations);
+  `gee_pars` (per GEE, keyed by pass and number within the pass: A̅, T̅, T̅_d, t̅ᶜ, t̅ᶜ_d, Ωₙ,
+  ϕₙ, normalised only; the schema comments say by what); `gee_pars_dim` (the same GEEs in
+  physical units: the deterministic record, for reproduction in a wave tank and for
+  `BatchReEvent`); `peak_intervals` as a view over `gee_pars` per pass. The normalising
+  quantities are not stored: Hₛ, Tₚ, ϵₛₛ are in `OFastResp`, ΔTₑᵥ in `CWEs`, the natural
+  periods in `WAVEGEM.jl`; each CET names its event-level and group-level periods in
+  `func/cet.jl` (MaxFair: T₀ˢ and T₀ᵖ, as in the paper; MaxPitch: T₀ᵖ, T₀ᵖ; MaxHeave: T₀ʰ,
+  T₀ʰ). The ERGEEs text files are no longer written (figures stay). — Considered and
+  rejected: tables in `CWEs_<case>.db` (two writers; a schema change would mean rerunning
+  `Events.jl`) and `ReEvent_<case>.db` (two writers, misleading name). The event and GEE
+  parameters describe the CWE and its regression, not the reconstruction, so they move
+  from `ReEvent` to ERGEEs.
+- **Methodology agreed with the ERGEEs database (2026-12-12):** envelope peaks of both passes,
+  the fit objective, NMSEᵤ and the Hilbert-angle fit (Ω, ϕ̃) are confined to the band; the
+  padding is used only for the Hilbert transform and the low-pass filter. The 2nd pass serves
+  the reconstruction (WaveGEn's first purpose); the DHG framework uses the 1st pass only,
+  and the statistics treat each pass on its own, so the all-GEEs set (pass 12, `P12`) is
+  dropped; N in the paper is the 1st-pass count. The normalisations by the hyper-group
+  duration ΔT_HG (t̅ᶜ_ev, T̅_ev, Δt̅ᶜ_ev) are dropped from the code and the paper; ΔT_HG
+  itself stays where `DHGenerator` sets the length of a generated train. The pass of each
+  GEE comes from `ergees_event`, which carries it through the `Tcut` filter of the joint
+  fit (BatchReEvent's after-the-fact guess fails when a 1st-pass GEE is dropped).
 - **`Decomp_<case>.db` holds each run's decomposition** (`library/SE/<case>/<d>/0/`, written
   by `BatchDecomposition.jl`, which also writes `Full.Elev` from the same arrays): tables
   `elev_decomp` (time and the five elevations, `Float64` BLOBs), `comp_pars` (keyed by run and

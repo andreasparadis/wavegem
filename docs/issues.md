@@ -9,6 +9,11 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 
 ## Likely bugs: wrong results or errors
 
+- **`src/BatchPostOFast.jl:184` — `inp_sea_state.eps_ss`** · The steepness of the
+  measured sources is 2πHₛ/(gTₚ²) with Hₛ = 4σ (`Hₛᴿ`), while the reference sea state that
+  normalises the CWE and GEE parameters is Hm0 (`read_sea_state`); it is also rounded to 5
+  digits. `ERGEEs.ergees_norm` computes ϵₛₛ from Hm0 itself, so the stored column is not
+  the ϵₛₛ of ΔT̅ₑᵥ. Decide which Hₛ the column should use. *(2026-12-12)*
 - **`src/PostOFastCalibration.jl:59-78`** (was `PostOpenFastSimple.jl`) · `cases`, `actual`
   and `case_F₉₉ₜₕ` are indexed by `whichFOWT`, but `cases`/`actual` are grouped by depth
   (d100m, d200m) and `case_F₉₉ₜₕ` has no Mikes entry (3 groups for FOWTs 1, 3, 4). Values are

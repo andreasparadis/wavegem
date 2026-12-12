@@ -226,7 +226,7 @@ all). Open: FOWT 2 (same d100m
   `FOWTs` tuple (≥ 5 scripts), `Fᵢʳᵉᶠ` (2, plus 611.389 hard-coded as `RefVar` in
   `CleanDatasets` and `StatsERGEEs`), `T₀ₛ` (`WAVEGEM.jl`, `BatchPostOFast`), fcut as `17/32`,
   `2^-5 + 2^-1` and `1/Tcut`, γ = 3.3 (~5 scripts), the case lists (~12).
-  - [ ] **R1. Settings without case-dependent values.** `WAVEGEM.jl` keeps only constants and
+  - [x] **R1. Settings without case-dependent values.** *(done 2026-12-11)* `WAVEGEM.jl` keeps only constants and
     choices: physics (ρ, g, Ldom); one FOWT table (name, depth, T₀ₛ, T₀ₕ, T₀ₚ, Fᵢʳᵉᶠ); the
     case lists (brought forward from 4c; the calibration/validation roles stay in 4c); ERGEEs
     and RK solver settings; `CET`; flags. Drop `Hₛ`, `Tₚ`, `run_id`, `evID`, `GlobInp*`,
@@ -320,10 +320,15 @@ all). Open: FOWT 2 (same d100m
       differs from the archived files by +3.
     - `DHGen_IO` stays as it is (decided 2026-12-11): it belongs with `DHGenerator` and
       `DHGFunctions`, a self-contained group that does not read `WAVEGEM.jl`.
-    - [ ] Older one-off scripts with literal copies (`DecompCustom`, `DecompFOWT`,
-      `EventCorrect`, `EventRecreat`, `ExpFOWTEvents`, `HGCorrect`, `HGRecreate`,
-      `IdentEvent`, `SpCrtFcsd`, `SpecCorrect`, `TemporalProcess`, `custom_plots`). To
-      decide: which to switch in R1 and which to leave (or retire).
+    - [x] Older one-off scripts with literal copies (decided 2026-12-11):
+      - Left as they are: the experimental-data scripts `DecompCustom`, `DecompFOWT`,
+        `ExpFOWTEvents`, `IdentEvent`, `SpCrtFcsd`, `SpecCorrect` (their settings describe
+        the experiments, e.g. Ldom = 20 m, d = 1 m; grouped in phase 5), and `custom_plots`
+        (hard-coded counts).
+      - Optional, switch when next used: the OW3D re-simulation scripts `EventRecreat`,
+        `EventCorrect`, `HGRecreate`, `HGCorrect` (one case and event: would read
+        `SingleRun.jl`), and `TemporalProcess` (reads `MaxFair_tinsts_1ptile`; with the
+        `CWEs_<case>.db` events item of step H / phase 4).
   - [x] **R2. `case_setup(Hₛ, Tₚ; FOWT, …)`** *(done 2026-12-11 as `case_setup(Hₛ, Tₚ, S;
     run_id)` in `func/case_setup.jl`, called through `WAVEGEM.case`; tests in
     `test_wave_theory.jl`)* (e.g. in `func/directories.jl`): one function
@@ -399,14 +404,30 @@ Then, in order:
      exactly. *(2026-12-10)*
    - [x] Rerun `Events.jl` for every case (the 7 `CWEs_*.db` files now store time from the
      response peak). *(2026-12-10)* They are rebuilt again in item 0, step G.
-   - [ ] Pin: compute the GEE peak intervals (`peak_intervals`, `peak_interv_1p`,
-     `peak_interv_2p`) in `BatchERGEEs`, not `BatchReEvent`. ERGEEs should return the pass of
-     each GEE; `BatchReEvent.jl:218-259` now guesses it by re-detecting peaks on another
-     filtered envelope and matching within 0.125·Tₚ, then assumes the 1st-pass GEEs come
-     first. The intervals themselves do not depend on the time shifts. Open: where to store
-     them, keyed by (run_id, local_id): tables in `CWEs_<case>.db` with the other ERGEEs
-     outputs (GEE parameters with a `pass` column, `G_pars`; one writer per database), or
-     `ReEvent_<case>.db` with its schema moved off `glb_evID`. *(2026-12-10)*
+   - ERGEEs database and normalisations, agreed 2026-12-12 (decisions.md, Database and the
+     methodology entry after it). A first version (2026-12-12: pass from `ergees_event`
+     through the kept indices of `regress_gauss_fun`, `gee_intervals`, `ERGEEs_<case>.db`
+     with `G_pars`, `GEE_pars`, `peak_intervals` tables) is replaced by steps 2–3.
+     - [x] **Step 1.** `CWEs_<case>.db`: `CET` in the keys of all tables, CWE limits `t_lb`,
+       `t_ub` in `time_histories`/`skipped` (`Events.jl`, writers, `read_lin_elev`,
+       `BatchERGEEs` queries). Checked: tests, parse of `Events.jl`; the 7 databases are
+       rebuilt in step G anyway. *(2026-12-12)*
+     - [x] **Step 2.** ERGEEs: peaks, fit, NMSEᵤ and the Hilbert-angle fit inside the band
+       (`band` keyword of `ergees_event`; Hilbert transform and filters on the padded
+       window; ω̃ₙ, ϕ̃ₙ on the padded window, where each FWG's Gaussian extends); `NMSE_u_1p`;
+       `cet_periods` in `func/cet.jl`; `ergees_norm`; `ERGEEs_<case>.db` per CET with
+       `cwe_pars`, `gee_pars`, `gee_pars_dim` and the `peak_intervals` view; text files,
+       `gee_intervals`, pass 12 and the `ERGEEflags` setting dropped. Checked: tests, and
+       the loop body of `BatchERGEEs` on a synthetic stored event (values checked by hand).
+       *(2026-12-12)*
+     - [ ] **Step 3.** Downstream, with the `BatchReEvent` rework: drop the `_ev`
+       normalisations (ReEvent and CleanDsets schemas, `read_reevent_db`, `CleanDatasets`,
+       `StatsERGEEs` `Te`/`tce`/`Dtce`, `HyperGroup` `tce` fit and the (t̅ᶜ_ev, ·) joint
+       PDFs, `PostDHGsCalibration`); BatchReEvent reads `ERGEEs_<case>.db` (drop its pass
+       guess and `GEE_*`, `event_pars`, `peak_interv*` tables) and stores ReFoGWs and
+       ReFoGWs_P1 in a database table as well as the `ExtElev` files; the readers of the
+       interval and GEE tables switch to `ERGEEs_<case>.db`; drop `Hs_norm`, `Tp_norm`,
+       `T2m_norm` (unused). Paper: drop the ΔT_HG normalisation.
 2. **Record the pipeline baseline** (once item 1 runs). Pick one calibration case (e.g. `LAE`,
    d100m, FOWT 1; one or two runs). First copy its current outputs outside `library/` (case
    databases, its rows in the combined `TotStatsV02` databases, a few `ERGEEs_V02/` and

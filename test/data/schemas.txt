@@ -264,6 +264,7 @@ CREATE TABLE thres_peaks_dist (
 )
 ## init_cwes_db
 CREATE TABLE params_lin (
+    CET TEXT NOT NULL,
     run_id INTEGER NOT NULL,
     local_id INTEGER NOT NULL,
     Hmax REAL NOT NULL,
@@ -281,9 +282,10 @@ CREATE TABLE params_lin (
     N_high INTEGER NOT NULL,
     N_runs INTEGER NOT NULL,
     j_max INTEGER NOT NULL,
-    PRIMARY KEY (run_id, local_id)
+    PRIMARY KEY (CET, run_id, local_id)
 )
 CREATE TABLE params_nln (
+    CET TEXT NOT NULL,
     run_id INTEGER NOT NULL,
     local_id INTEGER NOT NULL,
     Hmax REAL NOT NULL,
@@ -301,34 +303,95 @@ CREATE TABLE params_nln (
     N_high INTEGER NOT NULL,
     N_runs INTEGER NOT NULL,
     j_max INTEGER NOT NULL,
-    PRIMARY KEY (run_id, local_id)
+    PRIMARY KEY (CET, run_id, local_id)
 )
 CREATE TABLE skipped (
+    CET TEXT NOT NULL,
     run_id INTEGER NOT NULL,
     local_id INTEGER NOT NULL,
+    t_lb REAL NOT NULL,
+    t_ub REAL NOT NULL,
     time BLOB NOT NULL,
     nln BLOB NOT NULL,
     lin BLOB NOT NULL,
     minus_2nd BLOB NOT NULL,
     plus_2nd BLOB NOT NULL,
     third BLOB NOT NULL,
-    PRIMARY KEY (run_id, local_id)
+    PRIMARY KEY (CET, run_id, local_id)
 )
 missing
 missing
 missing
 missing
 CREATE TABLE time_histories (
+    CET TEXT NOT NULL,
     run_id INTEGER NOT NULL,
     local_id INTEGER NOT NULL,
+    t_lb REAL NOT NULL,
+    t_ub REAL NOT NULL,
     time BLOB NOT NULL,
     nln BLOB NOT NULL,
     lin BLOB NOT NULL,
     minus_2nd BLOB NOT NULL,
     plus_2nd BLOB NOT NULL,
     third BLOB NOT NULL,
+    PRIMARY KEY (CET, run_id, local_id)
+)
+## init_ergees_db
+CREATE TABLE cwe_pars (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    Om REAL NOT NULL,
+    phi_tld REAL NOT NULL,
+    DelT_norm REAL NOT NULL,
+    N_1p REAL NOT NULL,
+    N_2p REAL NOT NULL,
+    maxA REAL,
+    NMSE_u REAL NOT NULL,
+    NMSE_u_1p REAL NOT NULL,
+    N_iter_1p INTEGER NOT NULL,
+    N_iter_2p INTEGER NOT NULL,
     PRIMARY KEY (run_id, local_id)
 )
+CREATE TABLE gee_pars (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    pass INTEGER NOT NULL,
+    n INTEGER NOT NULL,
+    A REAL NOT NULL,
+    T REAL NOT NULL,
+    T_d REAL NOT NULL,
+    t_c REAL NOT NULL,
+    t_c_d REAL NOT NULL,
+    Om_n REAL NOT NULL,
+    phi_n REAL NOT NULL,
+    PRIMARY KEY (run_id, local_id, pass, n)
+)
+CREATE TABLE gee_pars_dim (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    pass INTEGER NOT NULL,
+    n INTEGER NOT NULL,
+    t_c REAL NOT NULL,
+    T REAL NOT NULL,
+    A REAL NOT NULL,
+    omega_n REAL NOT NULL,
+    phi_n REAL NOT NULL,
+    PRIMARY KEY (run_id, local_id, pass, n)
+)
+CREATE VIEW peak_intervals AS
+SELECT run_id, local_id, pass, n, Delta_t_c, Delta_t_c_d FROM (
+    SELECT run_id, local_id, pass,
+           ROW_NUMBER() OVER w - 1 AS n,
+           t_c - LAG(t_c) OVER w AS Delta_t_c,
+           t_c_d - LAG(t_c_d) OVER w AS Delta_t_c_d
+    FROM gee_pars
+    WINDOW w AS (PARTITION BY run_id, local_id, pass ORDER BY t_c)
+)
+WHERE n >= 1
+missing
+missing
+missing
 ## init_decomp_db
 CREATE TABLE comp_pars (
     run_id INTEGER NOT NULL,

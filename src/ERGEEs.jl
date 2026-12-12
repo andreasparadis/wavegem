@@ -32,25 +32,25 @@ default(
 )
 const cb = darkrainbow
 
-export ergees_event
+export ergees_event, ergees_norm
 
 """
-    ergees_event(tᵢ, ηᵢ, Hₛ, Tₚ, out_dir; inp, fcut, frec=true, fsave=true, fdisp=false)
+    ergees_event(tᵢ, ηᵢ, Tₚ, out_dir; inp, fcut, band, fsave=true, fdisp=false)
 
-Regress the envelope of one critical wave event onto Gaussian elementary envelopes (GEEs) in
-two passes (Runge–Kutta in fictitious time, `gausgress.jl`), find the phase of each focused
-wave group by maximising the cosine similarity, and rebuild the event as the sum of the
-focused wave groups (ReFoGWs).
+Regress the envelope of one critical wave event (CWE) onto Gaussian elementary envelopes
+(GEEs) in two passes (Runge–Kutta in fictitious time, `gausgress.jl`), find the carrier
+frequency and phase of each focused wave group (FWG), and rebuild the event as their sum
+(ReFoGWs, for the figures).
 
 Arguments:
-- `tᵢ`, `ηᵢ`: time [s] and 1st-order surface elevation [m] of the event, e.g. from
+- `tᵢ`, `ηᵢ`: time [s] and 1st-order surface elevation [m] of the stored window, e.g. from
   `read_lin_elev` on `CWEs_<case>.db`. The time must be relative to the extreme response
   (t = 0 at the response peak, as `Events.jl` stores it), so `tᵢ[1] < 0 < tᵢ[end]`; it is used
-  as given, and all times in the results (`tᶜ`, `etaG`, `ReFoGWs`) are on this axis.
-- `Hₛ`, `Tₚ`: significant wave height [m] and peak period [s] that normalise the GEE
-  parameters: the case's reference sea state, Hm0 and Tp of the 1st-order elevation
-  (`read_sea_state(<OFastResp_<case>.db>, "Wave1Elev1")`).
-- `out_dir`: folder for the results (created if needed), e.g. `CWEs/MaxFair/EV_<run>_<id>/ERGEEs`.
+  as given, and all times in the results are on this axis.
+- `Tₚ`: peak period [s] of the case's reference sea state (`read_sea_state(<OFastResp>,
+  "Wave1Elev1")`); used only for the time axis of figures (t/Tₚ).
+- `out_dir`: folder for the figures (created if `fsave`), e.g.
+  `CWEs/MaxFair/EV_<run>_<id>/ERGEEs`.
 
 Keywords:
 - `inp`: `(fcˡᵖ, std_fac, MinPeakDist, ϵ, Nτ, dτ, Tlb, Tub)` = `WAVEGEM.ergees_inp(cs)`: envelope
@@ -58,26 +58,36 @@ Keywords:
   Runge–Kutta accuracy, maximum iterations, step and bounds of T [s].
 - `fcut` (required): cut-off frequency [Hz] (`cs.fcut`, from `WAVEGEM.case`). Sets `Tcut = 1/fcut`, the
   minimum width of a GEE kept by the regression, and the spectrum plot limits.
-- `frec`: write the text results `etaG`, `ReFoGWs`, `GEE_pars`, `GEE_norm_pars`, `G_pars`
-  (`WAVEGEM.ERGEEflags`).
+- `band` (required): `(t_lb, t_ub)`, the limits of the CWE (the frequency band, `t_lb`, `t_ub`
+  of `time_histories`) on the axis of `tᵢ`.
 - `fsave`: save the figures (PDF via PGFPlotsX and two SVG panels); `fdisp`: display them.
 
-The event is analysed from its first to its last up-crossing.
+The window beyond the band is padding. The Hilbert transform and the low-pass filters of the
+envelope and of the 1st-pass remainder run from the first to the last up-crossing of the
+window, so their edge effects fall outside the band. Everything that defines the CWE's
+parameters is confined to the band: the envelope peaks of both passes, the regression (its
+least-squares objective), NMSEᵤ and the linear fit of the Hilbert angle (ω̃, ϕ̃). The carrier
+frequency ω̃ₙ and phase ϕ̃ₙ of each FWG are found on the whole analysed window, where its
+Gaussian window extends. Throws an `ArgumentError` if the band holds no envelope peak.
 
-Returns a named tuple: `Lᵢₜₑᵣ` and `L²ᵢₜₑᵣ` (Runge–Kutta iterations of the 1st and 2nd pass;
-0 if there is no 2nd pass), `NMSEᵤ` (NMSE of the envelope fit), the GEE parameters `tᶜ`, `T`,
-`A` [s, s, m], carrier frequencies `ω̃ₙ` [rad/s] and phases `ϕ̃ₙ` [rad], and the event's
-normalised carrier frequency `Ω` and phase `ϕ̃` [rad] from the linear fit of the Hilbert angle.
+Returns a named tuple, not normalised (see [`ergees_norm`](@ref)): `Lᵢₜₑᵣ` and `L²ᵢₜₑᵣ`
+(Runge–Kutta iterations of the 1st and 2nd pass; 0 if there is no 2nd pass); `NMSEᵤ`, the NMSE
+of the envelope fit with all GEEs, and `NMSEᵤ₁ₚ`, with the 1st-pass GEEs only (as fitted
+jointly with the 2nd pass; equal to `NMSEᵤ` without a 2nd pass), both over the band; the GEE
+parameters `tᶜ`, `T`, `A` [s, s, m], carrier frequencies `ω̃ₙ` [rad/s], phases `ϕ̃ₙ` [rad] and
+the regression pass of each GEE `pass` (1 or 2); the event's carrier frequency `ω̃` [rad/s]
+and phase `ϕ̃` [rad] (in [−π, π)) from the linear fit of the Hilbert angle. The GEEs are
+ordered by pass, then by decreasing initial amplitude (the peak detection order).
 """
-function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Hₛ::Real, Tₚ::Real,
-                      out_dir::AbstractString; inp, fcut::Real,
-                      frec::Bool=true, fsave::Bool=true, fdisp::Bool=false)
+function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Tₚ::Real,
+                      out_dir::AbstractString; inp, fcut::Real, band,
+                      fsave::Bool=true, fdisp::Bool=false)
     #############################################################################################
     # Inputs
-    ωₚ = 2π/Tₚ
     Tcut = 1/fcut   # GEEs with width T ≤ Tcut are discarded in the regression
     fcˡᵖ, std_fac, MinPeakDist, ϵ, Nτ, dτ, Tlb, Tub = inp
-    if frec || fsave
+    t_lb, t_ub = band
+    if fsave
         mkpath(out_dir)
     end
 
@@ -89,77 +99,82 @@ function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Hₛ::Real, T
         error("Event time must be relative to the extreme response (tᵢ[1] < 0 < tᵢ[end]); " *
               "got $(tᵢ[1]) … $(tᵢ[end]) s. Regenerate the CWEs database with Events.jl.")
     end
+    t_lb < t_ub || throw(ArgumentError("band = $(band): t_lb must be below t_ub"))
     tᵢ = collect(Float64, tᵢ)
     ηᵢ = collect(Float64, ηᵢ)  # Surface elevation
-    Lᵢ = length(tᵢ)
-    ηHP = maximum(ηᵢ)   # Highest crest [m] (reported in G_pars)
-    t = tᵢ
 
-    # Event from the 1st to the last up-crossing of the surface elevation
+    # Analysed window: from the 1st to the last up-crossing of the surface elevation
     iDᵤ = findall(diff(sign.(ηᵢ)) .== 2) # Up-crossings of surface elevation
     istart, iend = iDᵤ[1], iDᵤ[end]
-
-    ## Truncate event
-    t = t[istart:iend]
+    t = tᵢ[istart:iend]
     η = ηᵢ[istart:iend]
     M = length(t)
     dt = (t[end]-t[1])/(M-1)
+
+    # The CWE (band) inside the analysed window
+    i₁, i₂ = findfirst(≥(t_lb), t), findlast(≤(t_ub), t)
+    (i₁ === nothing || i₂ === nothing || i₂ - i₁ < 2) && throw(ArgumentError(
+        "band = $(band) does not lie inside the analysed window $(t[1]) … $(t[end]) s"))
+    ib = i₁:i₂
+    tb = t[ib]
 
     ## Event spectral analysis and peak frequency
     fr_η, mag_η, ϕ_η,_ = one_side_asp(η, t)
 
     #############################################################################################
     # Original Envelope
-    ## Hilbert transform and envelope of surface elevation
+    ## Hilbert transform and envelope of surface elevation (whole analysed window)
     uᵢ, θ, ωᴴ, ω̅ᵢₙₛₜ,_ = inst_freq_extra(η,t)
 
     ## Low-pass filtering of envelope
     fₛˡᵖ = round(1/dt)
     Ntaps = nextpow(2,fₛˡᵖ/fcˡᵖ)   # No of taps
     u = low_pass_filter(uᵢ,fcˡᵖ,fₛˡᵖ,Ntaps)
+    ub = u[ib]   # envelope of the CWE
 
     plt_upass = plot(xlab=L"t~[s]", ylab=L"[m]", palette=[cb[11];cb[4];cb[4];cb[8];cb[8];cb[1];cb[1]])
     plot!(plt_upass, t, u, lw=2, lab=L"u_{flt}")
+    vline!(plt_upass, [t_lb, t_ub], lc=:gray, ls=:dash, lab=:false)
 
     Ø = Array{Float64}(undef,0)
-    Aₒ, Tₒ, tᶜₒ, i⁺ₒ = [Ø[:] for _ = 1:4]
 
     #############################################################################################
-    # 1st PASS
+    # 1st PASS (peaks and fit inside the band)
     ## Peak detection based on 2nd derivative of signal (the "true" argument sorts in descending order based on A)
-    MinPeakVal = std_fac*std(η)
-    A, tᶜ, i⁺,_, uₜₜ = peaks_max_ext(u,t, MinPeakVal, MinPeakDist,true)
+    MinPeakVal = std_fac*std(η[ib])
+    A, tᶜ, i⁺,_, uₜₜ = peaks_max_ext(ub, tb, MinPeakVal, MinPeakDist, true)
+    isempty(A) && throw(ArgumentError("No envelope peak inside the band $(band)"))
 
     ## Initial condition for T based on ∂ₜ²g(tᶜ) = ∂ₜ²u(tᶜ)
     T = sqrt.(2*A./abs.(uₜₜ[i⁺]))
 
     ## Perform the least squares fitting of the envelope
-    T₁ₚ, A₁ₚ, tᶜ₁ₚ, i⁺₁ₚ, G₁ₚ, Lᵢₜₑᵣ, pltCONV = regress_gauss_fun(t,u,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ; Tcut)
+    T₁ₚ, A₁ₚ, tᶜ₁ₚ, i⁺₁ₚ, _, Lᵢₜₑᵣ, pltCONV = regress_gauss_fun(tb,ub,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ; Tcut)
 
-    G₁ₚ = gauss_fun(t, A₁ₚ, tᶜ₁ₚ, T₁ₚ) # Resulting regression
+    # Sum of Gaussians on the whole window (no GEE kept: zero)
+    Gsum(tv, a, c, w) = isempty(a) ? zeros(Float64, length(tv)) : gauss_fun(tv, a, c, w)
+    G₁ₚ = Gsum(t, A₁ₚ, tᶜ₁ₚ, T₁ₚ) # Resulting regression
     plot!(plt_upass, t, G₁ₚ, lw=2, lab=L"G_{1p}")
 
-    # Compute remainder envelope
+    # Remainder envelope, filtered on the whole window
     u₁ₚ = low_pass_filter(u.-G₁ₚ,0.5*fcˡᵖ,fₛˡᵖ,Ntaps)
     plot!(plt_upass, t, u₁ₚ, ls=:dot, lw=2, lab=L"u-G_{1p}")
 
     #############################################################################################
-    # 2nd PASS
+    # 2nd PASS (peaks of the remainder inside the band)
     ## Check if a 2nd pass is needed
     A₂ₚ, T₂ₚ, tᶜ₂ₚ, i⁺₂ₚ = [Ø[:] for _ = 1:4]
     L²ᵢₜₑᵣ = 0
-    # L, _ = maxima(u₁ₚ,t, A₁ₚ[end])    # Option 1: 2nd pass MinPeakValue = A₁ₚ[end]
-    L, _ = maxima(u₁ₚ,t, minimum(u))    # Option 2: 2nd pass MinPeakValue = minimum(u)
+    L, _ = maxima(u₁ₚ[ib], tb, minimum(ub))    # 2nd pass MinPeakValue = minimum(u) in the band
 
     if L > 0
         ## Peak detection based on 2nd derivative of signal (the "true" argument sorts in descending order based on A)
-        # A₂ₚ, tᶜ₂ₚ, i⁺₂ₚ, _, uₜₜ = peaks_max_ext(u₁ₚ,t, A₁ₚ[end], MinPeakDist,true)
-        A₂ₚ, tᶜ₂ₚ, i⁺₂ₚ, _, uₜₜ = peaks_max_ext(u₁ₚ,t, minimum(u), MinPeakDist,true)
+        A₂ₚ, tᶜ₂ₚ, i⁺₂ₚ, _, uₜₜ = peaks_max_ext(u₁ₚ[ib], tb, minimum(ub), MinPeakDist, true)
 
         ## Initial condition for T based on ∂ₜ²g(tᶜ) = ∂ₜ²u(tᶜ)
         T₂ₚ = sqrt.(2*A₂ₚ ./ abs.(uₜₜ[i⁺₂ₚ]))
 
-        G₂ₚ = gauss_fun(t, A₂ₚ, tᶜ₂ₚ, T₂ₚ) # Resulting regression
+        G₂ₚ = Gsum(t, A₂ₚ, tᶜ₂ₚ, T₂ₚ) # Initial 2nd-pass Gaussians
         plot!(plt_upass, t, G₂ₚ, lw=2, lab=L"G_{2p}")
 
         A = vcat(A₁ₚ, A₂ₚ)
@@ -167,14 +182,22 @@ function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Hₛ::Real, T
         tᶜ = vcat(tᶜ₁ₚ,tᶜ₂ₚ)
         i⁺ = vcat(i⁺₁ₚ,i⁺₂ₚ)
 
-        ## Perform the least squares fitting of the envelope
-        Tₒ, Aₒ, tᶜₒ, i⁺ₒ, G, L²ᵢₜₑᵣ, pltCONV = regress_gauss_fun(t,u,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ; Tcut)
+        ## Perform the least squares fitting of the envelope (both passes, inside the band)
+        Tₒ, Aₒ, tᶜₒ, _, _, L²ᵢₜₑᵣ, pltCONV, kₒ = regress_gauss_fun(tb,ub,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ; Tcut)
+        ## Pass of each kept GEE: the joint fit may drop GEEs of either pass (T ≤ Tcut)
+        pass = vcat(fill(1, length(A₁ₚ)), fill(2, length(A₂ₚ)))[kₒ]
     else
-        G, Tₒ, Aₒ, tᶜₒ, i⁺ₒ = G₁ₚ, T₁ₚ[:], A₁ₚ[:], tᶜ₁ₚ[:], i⁺₁ₚ[:]
+        Tₒ, Aₒ, tᶜₒ = T₁ₚ[:], A₁ₚ[:], tᶜ₁ₚ[:]
+        pass = fill(1, length(Tₒ))
     end
-    MSEᵤ = sum((u.-G).^2) / length(t)
-    NMSEᵤ = MSEᵤ/var(u)
-    println("NMSEᵤ: $(NMSEᵤ)")
+    G = Gsum(t, Aₒ, tᶜₒ, Tₒ)      # all GEEs
+    p₁ = pass .== 1
+    Gᵖ¹ = Gsum(t, Aₒ[p₁], tᶜₒ[p₁], Tₒ[p₁])   # 1st-pass GEEs only (joint fit)
+
+    ## Fit errors over the band
+    NMSEᵤ = sum((ub .- G[ib]).^2) / length(ib) / var(ub)
+    NMSEᵤ₁ₚ = sum((ub .- Gᵖ¹[ib]).^2) / length(ib) / var(ub)
+    println("NMSEᵤ: $(NMSEᵤ), 1st pass only: $(NMSEᵤ₁ₚ)")
 
     #############################################################################################
     # Calculate phase information for the focused wave groups
@@ -203,8 +226,9 @@ function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Hₛ::Real, T
     end
 
     #############################################################################################
-    # Linear fit of Hilbert angle
-    th_fit = polyfit(t,unwrap(θ), 1)
+    # Linear fit of Hilbert angle, inside the band
+    θᵘ = unwrap(θ)
+    th_fit = polyfit(tb, θᵘ[ib], 1)
     ω̃ = th_fit.coeffs[2]  # slope
     ϕ̃ = th_fit.coeffs[1]  # intercept
 
@@ -248,18 +272,8 @@ function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Hₛ::Real, T
     if fdisp
         display(plt_IWG)
     end
-    # Shifted surface elevations (starting from 0 s)
-    etaG = zeros(Float64, Lᵢ)
-    etaG[istart:iend] = real(ηᴴ)[:]
 
-    EWGsum = zeros(Float64, Lᵢ)
-    EWGsum[istart:iend] = ηᵣ[:]
-
-    #############################################################################################
-    # Normalization
-    Ω = ω̃/ωₚ;   Ωₙ = ω̃ₙ./ωₚ
-    t̅ = t ./ Tₚ
-    T̅ₒ = Tₒ ./ Tₚ;     A̅ₒ = Aₒ ./ Hₛ;     t̅ᶜ = tᶜₒ ./ Tₚ
+    t̅ = t ./ Tₚ   # figure axis
 
     #############################################################################################
     # PLOTS
@@ -273,25 +287,26 @@ function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Hₛ::Real, T
     plot!(t, ηᴴ, lab = L"\eta^H", lw=2)
 
     plt_ang_un = plot(xlab=L"t/T_p", ylab=L"\angle ~[rad]", palette=[cb[11];cb[4];cb[8]])
-    plot!(plt_ang_un, t̅, unwrap(θ), lab=L"\theta (t)", lw=2)
+    plot!(plt_ang_un, t̅, θᵘ, lab=L"\theta (t)", lw=2)
     plot!(plt_ang_un, t̅, ω̃*t .+ ϕ̃, lab=L"\tilde{\theta} (t)", lw=2)
 
     # Filtered vs initial envelope
     plt_env = plot(xlab=L"t~[s]", ylab=L"[m]", palette=[cb[4];cb[8]])
     plot!(t, [uᵢ u], lab=[L"u(t)" L"u_{flt}(t)"], lw=[3 2])
 
-    # Gaussian approximation against envelope and scatter plot of peaks
+    # Gaussian approximation against envelope and scatter plot of peaks; the band dashed
     plt_G = plot(xlab = L"t~[s]", ylab = L"[m]", palette=[cb[4];cb[8];cb[11];cb[1]], legend=:outertop, legendcolumns=4)
     plot!(t, [u G], lab = [L"u_{flt}(t)" L"G(t)"], lw=[2 2])
     plot!(tᶜ₁ₚ, A₁ₚ, seriestype=:scatter, ms=3, lab = "Pass 1")
-    if maximum(u₁ₚ) > minimum(u)
+    if L > 0
         plot!(tᶜ₂ₚ, A₂ₚ, seriestype=:scatter, ms=3, lab = "Pass 2")
     end
+    vline!(plt_G, [t_lb, t_ub], lc=:gray, ls=:dash, lab=:false)
 
     # Plot original and reconstructed signals
     plt_eta1 = plot(xlab=L"t~[s]", ylab=L"\eta ~[m]", palette=[cb[11];cb[8]])
     plot!(t,η, lab = L"\eta(t)",lw=2)
-    plot!(t̅*Tₚ, ηᵣ, lab = L"\sum \eta_n", lw=2)
+    plot!(t, ηᵣ, lab = L"\sum \eta_n", lw=2)
 
     # Spectra of resulting signals
     plt_spec = plot(palette=[cb[11];cb[4];cb[8];cb[1]], legend=:topright)
@@ -307,7 +322,7 @@ function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Hₛ::Real, T
     plot!(Tₒ, 2π./ω̃ₙ, seriestype=:scatter, ms=5, mc=:red, lab=:false)
     plot!(Tₒ, 2π/ω̃*ones(Float64,lenT), ls=:dot, lab=:false)
 
-    ϕ̃ = mod.(ϕ̃ .+ π, 2π) .- π
+    ϕ̃ = mod(ϕ̃ + π, 2π) - π
     plt_pars_beta = plot(xlab = L"\mathrm{t~[s]}", ylab = L"\mathrm{\tilde{\phi}~[rad]}")
     plot!(tᶜₒ,ϕ̃ₙ, seriestype=:scatter, ms=5, mc=:red, lab=:false)
     plot!(tᶜₒ, ϕ̃*ones(Float64,lenT), ls=:dot, lab=:false)
@@ -345,34 +360,40 @@ function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Hₛ::Real, T
         savefig(plt_not2,joinpath(out_dir,"notation_2.svg"))
     end
 
-    # Results (before the rounding for the text files below)
-    res = (; Lᵢₜₑᵣ, L²ᵢₜₑᵣ, NMSEᵤ, tᶜ = tᶜₒ, T = Tₒ, A = Aₒ, ω̃ₙ, ϕ̃ₙ, Ω, ϕ̃)
+    return (; Lᵢₜₑᵣ, L²ᵢₜₑᵣ, NMSEᵤ, NMSEᵤ₁ₚ, tᶜ = tᶜₒ, T = Tₒ, A = Aₒ, ω̃ₙ, ϕ̃ₙ, pass, ω̃, ϕ̃)
+end
 
-    #############################################################################################
-    if frec
-        # Write results in text files
-        tᶜₒ = round.(tᶜₒ*1e6)./1e6
-        Aₒ = round.(Aₒ*1e6)./1e6
-        Tₒ = round.(Tₒ*1e6)./1e6
-        ω̃ₙ = round.(ω̃ₙ*1e6)./1e6
-        ϕ̃ₙ = round.(ϕ̃ₙ*1e6)./1e6
+"""
+    ergees_norm(res; Hₛ, Tₚ, g, T₀ᵉᵛ, T₀ᵍ, ΔTₑᵥ)
 
-        writedlm(joinpath(out_dir,"etaG"), [tᵢ etaG], '\t')
-        writedlm(joinpath(out_dir,"ReFoGWs"), [tᵢ EWGsum], '\t')
+Normalised parameters of one event from the results `res` of [`ergees_event`](@ref), as
+stored in `ERGEEs_<case>.db` (`init_ergees_db`). `Hₛ`, `Tₚ`: the case's reference sea state
+(Hm0, Tp of `Wave1Elev1`); `g` [m/s²]; `T₀ᵉᵛ`, `T₀ᵍ`: the natural periods of the FOWT that
+normalise the event and the GEEs, chosen by the CET (`cet_periods` in `func/cet.jl`;
+MaxFair: surge and pitch); `ΔTₑᵥ`: the CWE duration (the band, `t_ub − t_lb`).
 
-        head = ["tᶜₒ [s]" "Tₒ [s]" "Aₒ [m]" "ω̃ₙ [rad/s]" "ϕ̃ₙ [rad]"]
-        writedlm(joinpath(out_dir,"GEE_pars"), [head; tᶜₒ Tₒ Aₒ ω̃ₙ ϕ̃ₙ], '\t')
-
-        head = ["t̅ᶜ [-]" "T̅ₒ [-]" "A̅ₒ [-]" "Ωₙ [-]" "ϕ̃ₙ [rad]"]
-        row = round.([t̅ᶜ T̅ₒ A̅ₒ Ωₙ ϕ̃ₙ]*1e6)./1e6
-        writedlm(joinpath(out_dir,"GEE_norm_pars"), [head; row], '\t')
-
-        head = ["Hₛ [m]" "Tₚ [s]" "Ω [-]" "ϕ̃ [rad]" "$std_fac*σₙ" "ηₘₐₓ [m]" "uₘₐₓ [m]" "t̅ₑᵥ [-]"]
-        row = round.([Hₛ Tₚ Ω ϕ̃ MinPeakVal ηHP maximum(u) t̅[end]-t̅[1]]*1e6)./1e6
-        writedlm(joinpath(out_dir,"G_pars"), [head; row], '\t')
-    end
-
-    return res
+With ωₚ = 2π/Tₚ and ϵₛₛ = 2πHₛ/(gTₚ²), returns `(cwe, gee)`:
+- `cwe`, one event: `Om` = ω̃/ωₚ, `phi_tld` = ϕ̃, `DelT_norm` = ΔTₑᵥ/(ϵₛₛT₀ᵉᵛ),
+  `N_1p`, `N_2p` = N/(ΔTₑᵥ/T₀ᵉᵛ) with N the GEEs of the pass, `maxA` = max A/Hₛ of the 1st
+  pass (`missing` without 1st-pass GEEs), `NMSE_u`, `NMSE_u_1p`, `N_iter_1p`, `N_iter_2p`;
+- `gee`, one entry per GEE in the order of `res`: `pass`, `n` (1, 2, … within the pass),
+  `A` = A/Hₛ, `T` = T/Tₚ, `T_d` = T/T₀ᵍ, `t_c` = tᶜ/Tₚ, `t_c_d` = tᶜ/T₀ᵍ, `Om_n` = ω̃ₙ/ωₚ,
+  `phi_n` = ϕ̃ₙ.
+"""
+function ergees_norm(res; Hₛ::Real, Tₚ::Real, g::Real, T₀ᵉᵛ::Real, T₀ᵍ::Real, ΔTₑᵥ::Real)
+    ωₚ = 2π/Tₚ
+    ϵₛₛ = 2π*Hₛ/(g*Tₚ^2)
+    p₁ = res.pass .== 1
+    Nₑᵥ = ΔTₑᵥ/T₀ᵉᵛ
+    cwe = (Om = res.ω̃/ωₚ, phi_tld = res.ϕ̃, DelT_norm = ΔTₑᵥ/(ϵₛₛ*T₀ᵉᵛ),
+           N_1p = count(p₁)/Nₑᵥ, N_2p = count(.!p₁)/Nₑᵥ,
+           maxA = any(p₁) ? maximum(res.A[p₁])/Hₛ : missing,
+           NMSE_u = res.NMSEᵤ, NMSE_u_1p = res.NMSEᵤ₁ₚ,
+           N_iter_1p = res.Lᵢₜₑᵣ, N_iter_2p = res.L²ᵢₜₑᵣ)
+    n = [count(==(res.pass[k]), view(res.pass, 1:k)) for k ∈ eachindex(res.pass)]
+    gee = (pass = collect(res.pass), n = n, A = res.A ./ Hₛ, T = res.T ./ Tₚ, T_d = res.T ./ T₀ᵍ,
+           t_c = res.tᶜ ./ Tₚ, t_c_d = res.tᶜ ./ T₀ᵍ, Om_n = res.ω̃ₙ ./ ωₚ, phi_n = collect(res.ϕ̃ₙ))
+    return cwe, gee
 end
 
 end

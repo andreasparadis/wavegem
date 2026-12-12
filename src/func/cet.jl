@@ -25,13 +25,20 @@ Fields:
   statistics (rms, peaks, normalisation; see [`resp_reference`](@ref)). `false` for fairlead
   tension, whose mean is the load level; `true` for pitch and heave, so that a static offset
   or a wave-induced mean does not enter the rms.
+- `T0_ev`, `T0_grp`: the natural mode whose period normalises the event-level (ΔT̅ₑᵥ, N̅) and
+  the group-level (T̅_d, t̅ᶜ_d, Δt̅ᶜ_d) ERGEEs parameters: `:surge`, `:heave` or `:pitch`
+  (see [`cet_periods`](@ref)). MaxFair: surge and pitch, as in the paper (fairlead tension
+  follows surge, which is coupled with pitch); MaxPitch: pitch; MaxHeave: heave.
 
 Use [`cet_info`](@ref) to look one up, so an invalid `CET` stops with a clear message.
 """
 const CETS = (
-    (label = "MaxFair",  name = "Fairlead tension", var = raw"\overline{F}^{rms}",      thr_source = "Weibull", demean = false),
-    (label = "MaxPitch", name = "Pitch",            var = raw"\overline{\theta}^{rms}", thr_source = "Weibull", demean = true),
-    (label = "MaxHeave", name = "Heave",            var = raw"\overline{\zeta}^{rms}",  thr_source = "Weibull", demean = true),
+    (label = "MaxFair",  name = "Fairlead tension", var = raw"\overline{F}^{rms}",      thr_source = "Weibull", demean = false,
+     T0_ev = :surge, T0_grp = :pitch),
+    (label = "MaxPitch", name = "Pitch",            var = raw"\overline{\theta}^{rms}", thr_source = "Weibull", demean = true,
+     T0_ev = :pitch, T0_grp = :pitch),
+    (label = "MaxHeave", name = "Heave",            var = raw"\overline{\zeta}^{rms}",  thr_source = "Weibull", demean = true,
+     T0_ev = :heave, T0_grp = :heave),
 )
 
 """
@@ -45,6 +52,20 @@ function cet_info(CET::Integer)
         "CET = $(CET): valid values are " *
         join(("$(i) ($(c.label))" for (i, c) in enumerate(CETS)), ", ")))
     return CETS[CET]
+end
+
+"""
+    cet_periods(CET, periods)
+
+Return `(T₀ᵉᵛ, T₀ᵍ)`, the natural periods [s] that normalise the event-level and group-level
+ERGEEs parameters of critical event type `CET` (fields `T0_ev`, `T0_grp` of [`CETS`](@ref)),
+taken from `periods = (T₀ₛ, T₀ₕ, T₀ₚ)` (surge, heave, pitch: `WAVEGEM.FOWT`).
+"""
+function cet_periods(CET::Integer, periods)
+    length(periods) == 3 || throw(ArgumentError("periods must be (T₀ₛ, T₀ₕ, T₀ₚ)"))
+    c = cet_info(CET)
+    mode = (surge = 1, heave = 2, pitch = 3)
+    return periods[mode[c.T0_ev]], periods[mode[c.T0_grp]]
 end
 
 """

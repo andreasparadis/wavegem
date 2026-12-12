@@ -65,7 +65,8 @@ unless they start with `library/`.
 | Database | Where | Contents |
 |---|---|---|
 | `OFastResp_Hs<H>_Tp<T>.db` | case folder | Sea-state features (`inp_sea_state`), response statistics, extreme fairlead tensions, DHG responses. Variants `_ReFoGWs`, `_NCDHGs`, `_E15` hold other input sets |
-| `CWEs_<case>.db` | written by `Events.jl` | Critical wave events: time histories, skipped events, parameters of the nonlinear and linear elevations (`params_nln`, `params_lin`) |
+| `CWEs_<case>.db` | written by `Events.jl` | Critical wave events of every CET (`CET` column in the keys): time histories with the CWE limits, skipped events, parameters of the nonlinear and linear elevations (`params_nln`, `params_lin`) |
+| `ERGEEs_<case>.db` | `CWEs/<CET label>/`, written by `BatchERGEEs.jl` | Envelope regression of each CWE of one CET: event (`cwe_pars`) and GEE (`gee_pars`) parameters, normalised; the GEE parameters in physical units (`gee_pars_dim`); intervals between GEE centres (view `peak_intervals`) |
 | `ReEvent_Hs<H>_Tp<T>.db` | `V02/` | Event reconstruction (ERGEEs) parameters and errors |
 | `CleanDsets_*.db` | `V02/P1`, `P2`, `P12` | Cleaned data sets for the statistics (per pass) |
 | `ERGEEsStats_*.db` | `V02/P1`, `P2` | Fitted distributions |

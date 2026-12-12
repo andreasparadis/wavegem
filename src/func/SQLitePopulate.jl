@@ -501,19 +501,21 @@ end
 #############################################################################################
 # Per case Critical Wave Events database: CWEs_*.db
 """
-    add_cwe_params!(db, table, run_id, local_id, Hmax, H13, GF_siweh, E_siweh, dT_ev, dt_crest,
-                    norm_out, JS_out, run_stats; digits = 3)
+    add_cwe_params!(db, table, CET, run_id, local_id, Hmax, H13, GF_siweh, E_siweh, dT_ev,
+                    dt_crest, norm_out, JS_out, run_stats; digits = 3)
 
 Write the wave parameters of one event to `table` (`params_nln` or `params_lin`; any other
-name throws an error) of a CWEs database, through the **open** connection `db`.
+name throws an error) of a CWEs database, through the **open** connection `db`. `CET` is
+the label of the critical event type (`cet_info(CET).label`, e.g. `"MaxFair"`).
 
 From `norm_out` and `JS_out` (as returned by `spectral_parameters`) it stores the normalised
 energy and steepness, and the reference Hₛ, Tₚ, energy and steepness; `run_stats =
 (N_high, N_runs, j_max)` are the wave-run counts. Real values are rounded to `digits`
-decimals. Rows with the same (run_id, local_id) are replaced. Returns `nothing`.
+decimals. Rows with the same (CET, run_id, local_id) are replaced. Returns `nothing`.
 """
 function add_cwe_params!(db::SQLite.DB,
     table::String,
+    CET::AbstractString,
     run_id::Integer,
     local_id::Integer,
     Hmax::Real,
@@ -548,11 +550,11 @@ function add_cwe_params!(db::SQLite.DB,
     N_high, N_runs, j_max = Int64(run_stats[1]), Int64(run_stats[2]), Int64(run_stats[3])
 
     DBInterface.execute(db, """
-        INSERT OR REPLACE INTO $table (run_id, local_id, Hmax, H13, GF_siweh, E_siweh, dT_ev, dt_crest,
-                                       E_nrm, Smax_nrm, Hs_ref, Tp_ref, E_JS, Smax_JS,
+        INSERT OR REPLACE INTO $table (CET, run_id, local_id, Hmax, H13, GF_siweh, E_siweh, dT_ev,
+                                       dt_crest, E_nrm, Smax_nrm, Hs_ref, Tp_ref, E_JS, Smax_JS,
                                        N_high, N_runs, j_max)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (Int64(run_id), Int64(local_id), vals..., N_high, N_runs, j_max))
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (String(CET), Int64(run_id), Int64(local_id), vals..., N_high, N_runs, j_max))
 
     return nothing
 end
@@ -569,23 +571,29 @@ function lin_elev_stmt(db::SQLite.DB, table::String)
     # The table name is interpolated into the SQL (placeholders cannot bind identifiers),
     # so only pass table names defined in the code.
     return SQLite.Stmt(db, """
-        INSERT OR REPLACE INTO $(table) (run_id, local_id, time, nln, lin, minus_2nd, plus_2nd, third)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT OR REPLACE INTO $(table) (CET, run_id, local_id, t_lb, t_ub, time, nln, lin,
+                                         minus_2nd, plus_2nd, third)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """)
 end
 
 """
-    add_lin_elev!(stmt, run_id, local_id, t_vec, nln, lin, minus_2nd, plus_2nd, third)
+    add_lin_elev!(stmt, CET, run_id, local_id, t_lb, t_ub, t_vec, nln, lin, minus_2nd, plus_2nd, third)
 
 Write the time histories of one event with the prepared statement `stmt` from
-[`lin_elev_stmt`](@ref): time, nonlinear, linear, 2nd-order difference and sum, and
-3rd-order elevations, each stored as a `BLOB` of raw `Float64` bytes (read back with
-`read_lin_elev`). Only `t_vec` and `nln` are checked to have the same length. Returns
-`nothing`.
+[`lin_elev_stmt`](@ref), keyed by the critical event type label `CET` (e.g. `"MaxFair"`),
+`run_id` and `local_id`: the CWE limits `t_lb`, `t_ub` (the frequency band, on the axis of
+`t_vec`; stored unrounded), and the time, nonlinear, linear, 2nd-order difference and sum,
+and 3rd-order elevations of the stored window, each stored as a `BLOB` of raw `Float64`
+bytes (read back with `read_lin_elev`). `t_vec` and `nln` must have the same length, and
+`t_lb`, `t_ub` must be samples of `t_vec` with `t_lb < t_ub`. Returns `nothing`.
 """
 function add_lin_elev!(stmt::SQLite.Stmt,
+    CET::AbstractString,
     run_id::Integer, 
     local_id::Integer, 
+    t_lb::Real,
+    t_ub::Real,
     t_vec::AbstractVector{<:Real}, 
     nln::AbstractVector{<:Real},
     lin::AbstractVector{<:Real},
@@ -601,6 +609,9 @@ function add_lin_elev!(stmt::SQLite.Stmt,
         ),
     )
 
+    (t_lb < t_ub && t_lb ∈ t_vec && t_ub ∈ t_vec) || throw(ArgumentError(
+        "Event ($CET, $run_id, $local_id): the CWE limits $t_lb, $t_ub must be samples of the time vector, t_lb < t_ub."))
+
     t_blob = Vector{UInt8}(reinterpret(UInt8, collect(Float64, t_vec)))
     nln_blob = Vector{UInt8}(reinterpret(UInt8, collect(Float64, nln)))
     lin_blob = Vector{UInt8}(reinterpret(UInt8, collect(Float64, lin)))
@@ -608,7 +619,69 @@ function add_lin_elev!(stmt::SQLite.Stmt,
     plus_2nd_blob = Vector{UInt8}(reinterpret(UInt8, collect(Float64, plus_2nd)))
     third_blob = Vector{UInt8}(reinterpret(UInt8, collect(Float64, third)))
 
-    DBInterface.execute(stmt, (Int64(run_id), Int64(local_id), t_blob, nln_blob, lin_blob, minus_2nd_blob, plus_2nd_blob, third_blob))
+    DBInterface.execute(stmt, (String(CET), Int64(run_id), Int64(local_id), Float64(t_lb), Float64(t_ub),
+                               t_blob, nln_blob, lin_blob, minus_2nd_blob, plus_2nd_blob, third_blob))
+    return nothing
+end
+
+#############################################################################################
+# Per case and CET ERGEEs results database: ERGEEs_*.db
+"""
+    ergees_stmts(db)
+
+Prepared statements for [`add_ergees_event!`](@ref) on the **open** ERGEEs database `db`
+(`init_ergees_db`): build them once per database, outside the event loop.
+"""
+function ergees_stmts(db::SQLite.DB)
+    # Table names are fixed here (placeholders cannot bind identifiers)
+    del(tab) = SQLite.Stmt(db, "DELETE FROM $tab WHERE run_id = ? AND local_id = ?")
+    return (del = map(del, ("cwe_pars", "gee_pars", "gee_pars_dim")),
+            cwe = SQLite.Stmt(db, """
+                INSERT INTO cwe_pars (run_id, local_id, Om, phi_tld, DelT_norm, N_1p, N_2p, maxA,
+                                      NMSE_u, NMSE_u_1p, N_iter_1p, N_iter_2p)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""),
+            gee = SQLite.Stmt(db, """
+                INSERT INTO gee_pars (run_id, local_id, pass, n, A, T, T_d, t_c, t_c_d, Om_n, phi_n)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""),
+            dim = SQLite.Stmt(db, """
+                INSERT INTO gee_pars_dim (run_id, local_id, pass, n, t_c, T, A, omega_n, phi_n)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"""))
+end
+
+"""
+    add_ergees_event!(db, st, run_id, local_id, res, nrm)
+
+Write the ERGEEs results of one event to an ERGEEs database (`init_ergees_db`) through the
+**open** connection `db` and its statements `st` = [`ergees_stmts`](@ref)`(db)`: `res`, the
+named tuple of `ERGEEs.ergees_event`, fills `gee_pars_dim`; `nrm = (cwe, gee)` from
+`ERGEEs.ergees_norm(res; …)` fills `cwe_pars` and `gee_pars` and gives the key (`pass`, `n`)
+of each GEE. The event's previous rows are deleted first, so a rerun with fewer GEEs leaves
+none behind. Values are stored unrounded. One transaction per event. Returns `nothing`.
+"""
+function add_ergees_event!(db::SQLite.DB, st, run_id::Integer, local_id::Integer, res, nrm)
+    key = (Int64(run_id), Int64(local_id))
+    cwe, gee = nrm
+    N = length(gee.pass)
+    all(length(getfield(res, k)) == N for k ∈ (:tᶜ, :T, :A, :ω̃ₙ, :ϕ̃ₙ)) &&
+        all(length(v) == N for v ∈ gee) ||
+        throw(DimensionMismatch("Event $key: GEE parameters of different lengths"))
+
+    f(x) = ismissing(x) ? missing : Float64(x)
+    SQLite.transaction(db) do
+        foreach(s -> DBInterface.execute(s, key), st.del)
+
+        DBInterface.execute(st.cwe, (key..., f.((cwe.Om, cwe.phi_tld, cwe.DelT_norm, cwe.N_1p,
+                                     cwe.N_2p, cwe.maxA, cwe.NMSE_u, cwe.NMSE_u_1p))...,
+                                     Int64(cwe.N_iter_1p), Int64(cwe.N_iter_2p)))
+        for k ∈ 1:N
+            gk = (key..., Int64(gee.pass[k]), Int64(gee.n[k]))
+            DBInterface.execute(st.gee, (gk..., Float64.((gee.A[k], gee.T[k], gee.T_d[k], gee.t_c[k],
+                                         gee.t_c_d[k], gee.Om_n[k], gee.phi_n[k]))...))
+            DBInterface.execute(st.dim, (gk..., Float64.((res.tᶜ[k], res.T[k], res.A[k], res.ω̃ₙ[k],
+                                         res.ϕ̃ₙ[k]))...))
+        end
+    end
+
     return nothing
 end
 

@@ -97,8 +97,6 @@ POFflags = (true,false)     # 1: Full simulation?, 2: Partial (event) simulation
 ## ----------------------------------------------------------------------------------------##
 
 ##--------------------------------------- ERGEEs ------------------------------------------##
-ERGEEflags = true    # Record results (text files)?
-
 # Envelope peak detection
 std_fac = 0 # MinPeakVal - std coeff (1.25: >η̅, 2: >Hₛ/2, 0: all)
 # Runge-Kutta solution parameters

@@ -113,8 +113,11 @@ with `correct` = 0, 1, 2, …
   `BatchDecomposition.jl`; time from 0, as OpenFAST's); `OFastResp_<case>.db` tables `resp_extremes` (rows of the `CET`'s label) and
   `inp_sea_state` (row `Wave1Elev1`).
 - **Outputs:** `<…>/<FOWT>/CWEs/CWEs_<case>.db` (`time_histories`, `skipped`, `params_nln`,
-  `params_lin`); per-event figures in `CWEs/<MaxFair|…>/EV_<run>_<ev>/`. The stored `time` is
-  relative to the extreme response (t = 0 at the response peak).
+  `params_lin`, all keyed by `(CET, run_id, local_id)`, `CET` the label of `func/cet.jl`);
+  per-event figures in `CWEs/<MaxFair|…>/EV_<run>_<ev>/`. The stored `time` is relative to
+  the extreme response (t = 0 at the response peak). The stored window is the CWE (the
+  frequency band, `t_lb` to `t_ub`, duration `dT_ev`) padded by one up- and one
+  down-crossing on each side.
 - **Depends on:** `WAVEGEM.jl`, `SingleRun.jl`; `func/{signal_processing, jonswap, peak_detect, directories, wave_theory, event_proc, text_process, SQLiteQueries, cet}.jl`.
 - **Notes:** Events with fewer than two zero down-crossings, or whose window is cut by the
   start or end of the record, go to the `skipped` table. ωᴴ and ω̄ come from the stored
@@ -176,18 +179,25 @@ with `correct` = 0, 1, 2, …
 
 ### `BatchERGEEs.jl`
 - **Purpose:** Loads `ERGEEs.jl` once and calls `ERGEEs.ergees_event` for every stored CWE of
-  the selected cases; reports the mean Runge–Kutta iteration count and how many events hit
-  the iteration limit.
+  the selected cases and the CET `WAVEGEM.CET` (envelope peaks and fit inside the CWE band),
+  then `ERGEEs.ergees_norm` for the normalised parameters; reports the mean Runge–Kutta
+  iteration count and how many events hit the iteration limit.
 - **Inputs:** Globals `cases` (a subset of `WAVEGEM.cases`), `Nruns`, `fsave`, `fdisp`;
-  `WAVEGEM.jl` (FOWT, depth, `ERGEEflags`, `CET`) and, per case, `WAVEGEM.case` (paths,
-  `fcut`) and `WAVEGEM.ergees_inp` (ERGEEs settings).
+  `WAVEGEM.jl` (FOWT and its natural periods, depth, `CET`, `g`) and, per case,
+  `WAVEGEM.case` (paths, `fcut`) and `WAVEGEM.ergees_inp` (ERGEEs settings).
   Reads `<case>/<d>/0/<FOWT>/CWEs/CWEs_<case>.db` (event list per run with `query_table`,
-  1st-order elevation `lin` with `read_lin_elev`; skipped events are not in
-  `time_histories`) and, once per case, the reference sea state for the normalisation (Hm0 and
-  Tp of the `Wave1Elev1` row of `inp_sea_state` in `OFastResp_<case>.db`, `read_sea_state`).
-- **Outputs:** Via `ergees_event`, `<case>/<d>/0/<FOWT>/CWEs/<case_str>/EV_<run>_<id>/ERGEEs/`.
-- **Notes:** The database is opened once per case, with one prepared statement for all
-  events.
+  1st-order elevation `lin` with `read_lin_elev`, CWE limits with `read_cwe_band`; skipped
+  events are not in `time_histories`) and, once per case, the reference sea state for the
+  normalisation (Hm0 and Tp of the `Wave1Elev1` row of `inp_sea_state` in
+  `OFastResp_<case>.db`, `read_sea_state`). The natural periods come from `cet_periods`
+  (`func/cet.jl`).
+- **Outputs:** `CWEs/<CET label>/ERGEEs_<case>.db` (`init_ergees_db`): `cwe_pars`,
+  `gee_pars` (normalised), `gee_pars_dim` (physical units), the view `peak_intervals`, keyed
+  by `(run_id, local_id)` and, per GEE, `(pass, n)`. Figures, if `fsave`, in
+  `CWEs/<CET label>/EV_<run>_<id>/ERGEEs/`. No text files.
+- **Notes:** Both databases are opened once per case, with prepared statements for all
+  events. It is the only writer of `ERGEEs_<case>.db`; a rerun replaces each event's rows.
+  An event whose band holds no envelope peak stops the run with an `ArgumentError`.
 
 ### `BatchReEvent.jl`
 - **Purpose:** Per case, run and event it reads the ERGEEs parameters (`ERGEEs_V02/` folders)
@@ -346,8 +356,6 @@ with `correct` = 0, 1, 2, …
 ### `custom_plots.jl`
 - **Purpose:** Plots the energy-based pre-screening efficiency of the DHGs per FOWT from
   hard-coded counts.
-
-## Database utilities
 
 ## Experimental data
 

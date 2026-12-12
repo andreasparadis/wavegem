@@ -9,8 +9,8 @@ include(joinpath(@__DIR__, "..", "src", "func", "SQLiteQueries.jl"))
 include(joinpath(@__DIR__, "..", "src", "func", "cet.jl"))
 include(joinpath(@__DIR__, "..", "src", "func", "openfast.jl"))
 
-const INITS = [init_reevent_db, init_ofastresp_db, init_cwes_db, init_decomp_db, init_clean_db,
-               init_allclean_db, init_ergees_stats_db, init_dhgs_post_db]
+const INITS = [init_reevent_db, init_ofastresp_db, init_cwes_db, init_ergees_db, init_decomp_db,
+               init_clean_db, init_allclean_db, init_ergees_stats_db, init_dhgs_post_db]
 const SNAPSHOT = joinpath(@__DIR__, "data", "schemas.txt")
 
 # Create a fresh database with `init` in `dir` and return its path
@@ -174,39 +174,100 @@ mktempdir() do dir
         @test_broken init_ofastresp_db(joinpath(dir, "open.db")) === nothing
     end
 
+    @testset "ERGEEs: event results" begin
+        p = fresh(dir, init_ergees_db)
+        db = SQLite.DB(p)
+        st = ergees_stmts(db)
+        # As returned by ERGEEs.ergees_event and ERGEEs.ergees_norm
+        res(N) = (tᶜ = [-20.0, 50.0, 5.0, 30.0][1:N], T = [25.0, 18.0, 6.0, 5.0][1:N],
+                  A = [3.0, 1.5, 0.2, 0.1][1:N], ω̃ₙ = fill(0.63, N), ϕ̃ₙ = [0.1, -0.2, 0.3, 0.4][1:N])
+        nrm(N; maxA = 0.75) = ((Om = 1.01, phi_tld = 0.5, DelT_norm = 20.0, N_1p = 2.0, N_2p = 1.0,
+                                maxA = maxA, NMSE_u = 0.01, NMSE_u_1p = 0.02, N_iter_1p = 120, N_iter_2p = 0),
+                               (pass = [1, 1, 2, 2][1:N], n = [1, 2, 1, 2][1:N], A = res(N).A ./ 4,
+                                T = res(N).T ./ 10, T_d = res(N).T ./ 25, t_c = res(N).tᶜ ./ 10,
+                                t_c_d = res(N).tᶜ ./ 25, Om_n = fill(1.0, N), phi_n = res(N).ϕ̃ₙ))
+        add_ergees_event!(db, st, 1, 4, res(4), nrm(4))
+        add_ergees_event!(db, st, 2, 1, res(3), nrm(3; maxA = missing))
+        dim, _ = query_table(db, "gee_pars_dim"; cond = "run_id = 1 AND local_id = 4", order = "pass, n")
+        @test dim.pass == [1, 1, 2, 2] && dim.t_c == [-20.0, 50.0, 5.0, 30.0] && dim.omega_n == fill(0.63, 4)
+        gee, _ = query_table(db, "gee_pars"; cond = "run_id = 1", order = "pass, n")
+        @test gee.t_c_d == [-20.0, 50.0, 5.0, 30.0] ./ 25
+        c, _ = query_table(db, "cwe_pars"; order = "run_id")
+        @test nrow(c) == 2 && c.NMSE_u_1p == [0.02, 0.02] && c.maxA[1] == 0.75 && ismissing(c.maxA[2])
+        # Intervals (view): per event and pass, centres sorted in time
+        iv, _ = query_table(db, "peak_intervals"; cond = "run_id = 1", order = "pass, n")
+        @test iv.pass == [1, 2] && iv.n == [1, 1]
+        @test iv.Delta_t_c ≈ [70.0, 25.0] ./ 10 && iv.Delta_t_c_d ≈ [70.0, 25.0] ./ 25
+        @test nrow(query_table(db, "peak_intervals"; cond = "run_id = 2 AND pass = 2")[1]) == 0  # one GEE
+        # A rerun of an event replaces all its rows (fewer GEEs: none left behind), not others'
+        add_ergees_event!(db, st, 1, 4, res(2), nrm(2))
+        @test nrow(query_table(db, "gee_pars"; cond = "run_id = 1")[1]) == 2
+        @test nrow(query_table(db, "gee_pars_dim"; cond = "run_id = 1")[1]) == 2
+        @test nrow(query_table(db, "peak_intervals"; cond = "run_id = 1")[1]) == 1
+        @test nrow(query_table(db, "gee_pars"; cond = "run_id = 2")[1]) == 3
+        @test nrow(query_table(db, "cwe_pars")[1]) == 2
+        @test_throws DimensionMismatch add_ergees_event!(db, st, 3, 1, res(3), nrm(2))
+        @test nrow(query_table(db, "cwe_pars"; cond = "run_id = 3")[1]) == 0
+        close(db)
+    end
+
+    @testset "CET registry: normalising periods" begin
+        P = (102.388, 17.354, 26.253)   # FOWT 1: surge, heave, pitch
+        @test cet_periods(1, P) == (102.388, 26.253)   # MaxFair: surge, pitch
+        @test cet_periods(2, P) == (26.253, 26.253)    # MaxPitch
+        @test cet_periods(3, P) == (17.354, 17.354)    # MaxHeave
+        @test_throws ArgumentError cet_periods(4, P)
+    end
+
     @testset "CWEs: time histories and parameters" begin
         p = fresh(dir, init_cwes_db)
         db = SQLite.DB(p)
-        t = collect(0:0.5:2.0)
+        t = collect(-1.0:0.5:2.0)
         stmt = lin_elev_stmt(db, "time_histories")
-        add_lin_elev!(stmt, 1, 7, t, sin.(t), 2 .* t, t, t, t)
+        add_lin_elev!(stmt, "MaxFair", 1, 7, -0.5, 1.5, t, sin.(t), 2 .* t, t, t, t)
         # Time histories are stored as raw Float64 bytes and read back exactly
-        sel = SQLite.Stmt(db, "SELECT time, lin AS elev FROM time_histories WHERE run_id = ? AND local_id = ?")
-        tt, e = read_lin_elev(sel, 1, 7)
+        sel = SQLite.Stmt(db, "SELECT time, lin AS elev FROM time_histories WHERE CET = ? AND run_id = ? AND local_id = ?")
+        tt, e = read_lin_elev(sel, "MaxFair", 1, 7)
         @test tt == t && e == 2 .* t
-        @test_throws KeyError read_lin_elev(sel, 1, 8)
-        @test_throws DimensionMismatch add_lin_elev!(stmt, 1, 9, t, t[1:2], t, t, t, t)
+        @test_throws KeyError read_lin_elev(sel, "MaxFair", 1, 8)
+        @test_throws KeyError read_lin_elev(sel, "MaxPitch", 1, 7)
+        @test_throws DimensionMismatch add_lin_elev!(stmt, "MaxFair", 1, 9, -0.5, 1.5, t, t[1:2], t, t, t, t)
+        # The CWE limits must be samples of the stored time, in order
+        @test_throws ArgumentError add_lin_elev!(stmt, "MaxFair", 1, 9, -0.4, 1.5, t, t, t, t, t, t)
+        @test_throws ArgumentError add_lin_elev!(stmt, "MaxFair", 1, 9, 1.5, -0.5, t, t, t, t, t, t)
+        bsel = SQLite.Stmt(db, "SELECT t_lb, t_ub FROM time_histories WHERE CET = ? AND run_id = ? AND local_id = ?")
+        @test read_cwe_band(bsel, "MaxFair", 1, 7) == (-0.5, 1.5)
+        @test_throws KeyError read_cwe_band(bsel, "MaxHeave", 1, 7)
+
+        # The same (run_id, local_id) of another CET is a different event, kept alongside
+        add_lin_elev!(stmt, "MaxPitch", 1, 7, -1.0, 2.0, t, t, -t, t, t, t)
+        @test read_lin_elev(sel, "MaxFair", 1, 7)[2] == 2 .* t
+        @test read_lin_elev(sel, "MaxPitch", 1, 7)[2] == -t
 
         # query_table on an open connection (left open) and on a path: event list of a run,
         # as in BatchERGEEs.jl
-        add_lin_elev!(stmt, 1, 3, t, t, t, t, t, t)
-        add_lin_elev!(stmt, 2, 1, t, t, t, t, t, t)
-        evs, cols = query_table(db, "time_histories"; cols="local_id", cond="run_id = ?",
-                                params=(1,), order="local_id")
+        add_lin_elev!(stmt, "MaxFair", 1, 3, -0.5, 1.5, t, t, t, t, t, t)
+        add_lin_elev!(stmt, "MaxFair", 2, 1, -0.5, 1.5, t, t, t, t, t, t)
+        evs, cols = query_table(db, "time_histories"; cols="local_id", cond="CET = ? AND run_id = ?",
+                                params=("MaxFair", 1), order="local_id")
         @test evs.local_id == [3, 7]
-        @test cols == ["run_id", "local_id", "time", "nln", "lin", "minus_2nd", "plus_2nd", "third"]
+        @test cols == ["CET", "run_id", "local_id", "t_lb", "t_ub", "time", "nln", "lin",
+                       "minus_2nd", "plus_2nd", "third"]
         @test isopen(db)
         @test_throws ErrorException query_table(db, "time_histories"; cols="elev")   # unknown column
         @test_throws ErrorException query_table(db, "lin_elev")                     # unknown table
 
         norm_out = (0, 0, 0, 1.23456, 0.98765, 0, 0)
         JS_out = (5.0, 8.0, 0, 1.5, 0.2, 0, 0, 0)
-        add_cwe_params!(db, "params_lin", 1, 7, 10.12345, 6.0, 1.1, 2.2, 30.0, -1.0, norm_out, JS_out, (5, 2, 3))
-        @test_throws ErrorException add_cwe_params!(db, "other", 1, 7, 1, 1, 1, 1, 1, 1, norm_out, JS_out, (1, 1, 1))
+        add_cwe_params!(db, "params_lin", "MaxFair", 1, 7, 10.12345, 6.0, 1.1, 2.2, 30.0, -1.0, norm_out, JS_out, (5, 2, 3))
+        add_cwe_params!(db, "params_lin", "MaxPitch", 1, 7, 8.0, 6.0, 1.1, 2.2, 30.0, -1.0, norm_out, JS_out, (5, 2, 3))
+        @test_throws ErrorException add_cwe_params!(db, "other", "MaxFair", 1, 7, 1, 1, 1, 1, 1, 1, norm_out, JS_out, (1, 1, 1))
         close(db)
-        r = query(p, "SELECT Hmax, E_nrm, Smax_nrm, N_high FROM params_lin")
+        r = query(p, "SELECT Hmax, E_nrm, Smax_nrm, N_high FROM params_lin WHERE CET = 'MaxFair'")
         @test (r.Hmax[1], r.E_nrm[1], r.Smax_nrm[1], r.N_high[1]) == (10.123, 1.235, 0.988, 5)  # rounded to 3 digits
-        df, _ = query_table(p, "time_histories"; cols=["run_id", "local_id"], order="run_id, local_id")
+        @test nrows(p, "params_lin") == 2
+        df, _ = query_table(p, "time_histories"; cols=["run_id", "local_id"], cond="CET = 'MaxFair'",
+                            order="run_id, local_id")
         @test (df.run_id, df.local_id) == ([1, 1, 2], [3, 7, 1])
     end
 
