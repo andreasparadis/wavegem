@@ -53,10 +53,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 - **`src/func/openfast.jl:169` — `extreme_event_process`** · Writes to `enrg_2nd`, which is
   not an argument (a global of the calling script), and reads the globals `Hₛᴿ` and `JP`.
   *(2026-12-10)*
-- **`src/func/SQLiteSchemas.jl:234` — `init_ofastresp_db`** · Never closes its connection,
-  unlike the other `init_*_db` functions; it returns the last `CREATE TABLE` query object and
-  leaves the file open until garbage collection. Can conflict with the pre-commit check for
-  open databases or with a writer opened straight after. *(2026-12-10)*
 - **`src/func/SQLitePopulate.jl:747` — `combine_clean_dbs`**, **`src/func/SQLitePopulate.jl:848` —
   `add_gev_quantiles`** · Their tables (combined `CleanDsets.db`, `Fmoor_quants`) number rows
   with an auto-increment id, so `INSERT OR IGNORE`/`OR REPLACE` never matches an existing row:

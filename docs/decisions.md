@@ -125,6 +125,22 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   `recon_err` to 3 significant digits; the record limits, dt, fcut and Tₑ exact, the
   elevations and spectra (BLOBs) and `Full.Elev` not rounded. The Welch segment length is
   one setting, `WAVEGEM.welch_nseg` (4096), shared with `BatchPostOFast`.
+- **The responses to the input wave trains move from `OFastResp_<case>.db` to a dedicated
+  `HyperGroupsResp_<case>[_<set>].db`** (`dhg_nln_resp`, `dhg_lin_resp`, columns unchanged;
+  `init_hypergroupsresp_db`). — `OFastResp` now holds only the long full-sea-state runs and
+  has one writer, `BatchPostOFast`; before, `PostOFastCalibration` wrote into the same file
+  for the DHG set, and the input-set variants (`_NCDHGs`, `_ReFoGWs`, `_ReFoGWs_P1`) carried
+  the whole OFastResp schema for two tables. The file name follows the other per-case
+  databases (`case_label`, `Hs<H>_Tp<T>`). Their new schema is an open decision (`plan.md`).
+  Existing validation-case `OFastResp_*.db` files still hold the old tables until
+  regenerated. *(2026-12-13)*
+- **`OFastResp_<case>.db` loses `proc_stats` and `peak_exp_dist`; `init_ofastresp_db` closes
+  its connection.** — Neither table was written since `BatchDatabases.jl` was retired
+  (2026-12-11) and nothing read them; their writers `add_proc_stats` and `add_peak_exp_dist`
+  are gone too. `init_ofastresp_db` is called once per case (`BatchPostOFast`,
+  `PostOFastCalibration`, `PostOFastValidation`), outside the run loops, so closing costs
+  nothing measurable. Existing files keep the two empty tables until they are regenerated
+  (no migration). *(2026-12-13)*
 - **Response extremes in one table, `resp_extremes`, keyed by `(CET, run_id, cwe_id)`**
   (`OFastResp_<case>.db`), with `CET` the label from the registry `func/cet.jl` (1 = MaxFair,
   2 = MaxPitch, 3 = MaxHeave; no CoM or wave CET). Replaces `fairten_extremes` and the

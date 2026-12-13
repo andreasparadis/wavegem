@@ -23,6 +23,77 @@ CREATE TABLE time_histories (
     PRIMARY KEY (run_id, local_id)
 )
 ## init_ofastresp_db
+CREATE TABLE ext_resp_stats (
+    CET TEXT PRIMARY KEY,
+    thr_source TEXT,
+    threshold REAL,
+    Np_diff INTEGER,
+    Nr INTEGER,
+    Lr REAL,
+    Np_thr INTEGER,
+    Np_99th INTEGER,
+    Ncwe INTEGER,
+    r0 REAL,
+    P99th REAL,
+    Ccwe REAL,
+    rcwe REAL
+)
+CREATE TABLE inp_sea_state (
+    source TEXT PRIMARY KEY,
+    Hs REAL,
+    Hm0 REAL,
+    H13 REAL,
+    Tp REAL,
+    gamma REAL,
+    eps_ss REAL,
+    Esp REAL,
+    Qp REAL,
+    nu REAL
+)
+CREATE TABLE resp_extremes (
+    CET TEXT NOT NULL,
+    run_id INTEGER NOT NULL,
+    cwe_id INTEGER NOT NULL,
+    t REAL,
+    value REAL,
+    PRIMARY KEY (CET, run_id, cwe_id)
+)
+CREATE TABLE resp_stats (
+    case_id TEXT,
+    run_id INTEGER,
+    RespVar TEXT,
+    mean REAL,
+    std REAL,
+    median REAL,
+    rms REAL,
+    skew REAL,
+    kurt REAL,
+    maxval REAL,
+    PRIMARY KEY (case_id, run_id, RespVar)
+)
+missing
+missing
+missing
+missing
+missing
+CREATE TABLE thres_peaks_dist (
+    CET TEXT,
+    source TEXT,
+    Q99th_thr REAL,
+    Qout_thr REAL,
+    Q2_thr REAL,
+    var_thr REAL,
+    threshold REAL,
+    resp_mean REAL,
+    init_ref REAL,
+    par1 REAL,
+    par2 REAL,
+    par3 REAL,
+    NMSE REAL,
+    AIC REAL,
+    PRIMARY KEY (CET, source)
+)
+## init_hypergroupsresp_db
 CREATE TABLE dhg_lin_resp (
     case_id TEXT,
     dhg_id INTEGER,
@@ -61,98 +132,8 @@ CREATE TABLE dhg_nln_resp (
     Cs_NW REAL,
     PRIMARY KEY (case_id, dhg_id)
 )
-CREATE TABLE ext_resp_stats (
-    CET TEXT PRIMARY KEY,
-    thr_source TEXT,
-    threshold REAL,
-    Np_diff INTEGER,
-    Nr INTEGER,
-    Lr REAL,
-    Np_thr INTEGER,
-    Np_99th INTEGER,
-    Ncwe INTEGER,
-    r0 REAL,
-    P99th REAL,
-    Ccwe REAL,
-    rcwe REAL
-)
-CREATE TABLE inp_sea_state (
-    source TEXT PRIMARY KEY,
-    Hs REAL,
-    Hm0 REAL,
-    H13 REAL,
-    Tp REAL,
-    gamma REAL,
-    eps_ss REAL,
-    Esp REAL,
-    Qp REAL,
-    nu REAL
-)
-CREATE TABLE peak_exp_dist (
-    case_id TEXT,
-    run_id INTEGER,
-    lambda REAL,
-    median REAL,
-    var REAL,
-    F1p_norm REAL,
-    RefVar REAL,
-    PRIMARY KEY (case_id, run_id)
-)
-CREATE TABLE proc_stats (
-    case_id TEXT PRIMARY KEY,
-    Hs_50th REAL,
-    Tp_50th REAL,
-    eps_ss_50th REAL,
-    F1p_50th REAL,
-    TotNoEv INTEGER
-)
-CREATE TABLE resp_extremes (
-    CET TEXT NOT NULL,
-    run_id INTEGER NOT NULL,
-    cwe_id INTEGER NOT NULL,
-    t REAL,
-    value REAL,
-    PRIMARY KEY (CET, run_id, cwe_id)
-)
-CREATE TABLE resp_stats (
-    case_id TEXT,
-    run_id INTEGER,
-    RespVar TEXT,
-    mean REAL,
-    std REAL,
-    median REAL,
-    rms REAL,
-    skew REAL,
-    kurt REAL,
-    maxval REAL,
-    PRIMARY KEY (case_id, run_id, RespVar)
-)
 missing
 missing
-missing
-missing
-missing
-missing
-missing
-missing
-missing
-CREATE TABLE thres_peaks_dist (
-    CET TEXT,
-    source TEXT,
-    Q99th_thr REAL,
-    Qout_thr REAL,
-    Q2_thr REAL,
-    var_thr REAL,
-    threshold REAL,
-    resp_mean REAL,
-    init_ref REAL,
-    par1 REAL,
-    par2 REAL,
-    par3 REAL,
-    NMSE REAL,
-    AIC REAL,
-    PRIMARY KEY (CET, source)
-)
 ## init_cwes_db
 CREATE TABLE params_lin (
     CET TEXT NOT NULL,

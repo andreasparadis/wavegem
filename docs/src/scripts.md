@@ -343,8 +343,9 @@ with `correct` = 0, 1, 2, …
   `stats_path`) and `WAVEGEM.case` of the nominal case (γ, fcut, names, `CasePath`); its own
   `case_no`, case data (20-run median Hₛ/Tₚ, `case_F₉₉ₜₕ`), `wt_type`, `screen`, `fgee`,
   `fsave`.
-- **Outputs:** `OFastResp_<case>[_NCDHGs|_ReFoGWs|_ReFoGWs_P1].db` (`dhg_nln_resp`,
-  `dhg_lin_resp`); `TotStatsV02/P<fgee>/<set>_post.db`; `NewWave.Elev`; figures.
+- **Outputs:** `HyperGroupsResp_<case>[_NCDHGs|_ReFoGWs|_ReFoGWs_P1].db` (`dhg_nln_resp`,
+  `dhg_lin_resp`; in `OFastResp_<case>.db` until 2026-12-13);
+  `TotStatsV02/P<fgee>/<set>_post.db`; `NewWave.Elev`; figures.
 
 ### `PostOFastValidation.jl`
 - **Purpose:** Validation chain (formerly `PostOpenFastDHGs.jl`, `module PostOFastValidation`).
@@ -355,6 +356,8 @@ with `correct` = 0, 1, 2, …
   `WAVEGEM.case_setup` with the validation settings (`fcoff = false`, `fgamma = true`) for
   fcut, names and paths; its own `case_no`, case tables (20-run medians, `case_F₉₉ₜₕ`),
   `fgee`, `fsave`.
+- **Outputs:** `HyperGroupsResp_<case>.db` (`dhg_nln_resp`, `dhg_lin_resp`);
+  `TotStats/<FOWT>/DHGs_post.db`; figures.
 
 ### `PostDHGsCalibration.jl` and `PostDHGsValidation.jl`
 - **Purpose:** Validation figures for the DHGs (conditioned vs non-conditioned): exceedance,
@@ -368,7 +371,8 @@ with `correct` = 0, 1, 2, …
   (`fcoff = false`, `fgamma = true`) for fcut, names and paths; its own case tables and
   flags. `PostDHGsCalibration.jl`: `WAVEGEM.jl` (FOWT 1 only; ρ, g, d, `Tₑ`, natural
   periods, `Fᵢʳᵉᶠ`, `cases`, `stats_path`) and `WAVEGEM.case` per case (γ, fcut, names,
-  paths); its own case data (medians, thresholds, counts) and `conditioned`.
+  paths); its own case data (medians, thresholds, counts) and `conditioned`. Both read
+  `dhg_lin_resp` from `HyperGroupsResp_<case>[_NCDHGs].db`.
 
 ### `custom_plots.jl`
 - **Purpose:** Plots the energy-based pre-screening efficiency of the DHGs per FOWT from

@@ -102,11 +102,11 @@ db_path = "";   res_path = "";  tot_stats_db = "";  fname_prefix = ""
 response_path = joinpath(VersionPath,"postOFAST","MaxFair")
 
 if wt_type == 0
-    db_path = joinpath(CasePath, "OFastResp_$(case_label).db")
+    db_path = joinpath(CasePath, "HyperGroupsResp_$(case_label).db")
     res_path = response_path
     tot_stats_db = joinpath(tot_dir,"P$(fgee)","DHGs_post.db")
     if screen == 0 || screen == 1
-        db_path = joinpath(CasePath, "OFastResp_$(case_label)_NCDHGs.db")
+        db_path = joinpath(CasePath, "HyperGroupsResp_$(case_label)_NCDHGs.db")
         res_path = joinpath(response_path,"NonCondDHGs")
         if screen == 0
             tot_stats_db = joinpath(tot_dir,"P$(fgee)","NCDHGs_post.db")
@@ -117,13 +117,13 @@ if wt_type == 0
     fname_prefix = "outD_HG"
     fname_suffix = ""
 elseif wt_type == 1
-    db_path = joinpath(CasePath, "OFastResp_$(case_label)_ReFoGWs.db")
+    db_path = joinpath(CasePath, "HyperGroupsResp_$(case_label)_ReFoGWs.db")
     res_path = joinpath(response_path,"ReFoGWs")
     tot_stats_db = joinpath(tot_dir,"P$(fgee)","ReFoGWs_post.db")
     fname_prefix = "outD_EV"
     fname_suffix = "_ReFoGWs"
 elseif wt_type == 2
-    db_path = joinpath(CasePath, "OFastResp_$(case_label)_ReFoGWs_P1.db")
+    db_path = joinpath(CasePath, "HyperGroupsResp_$(case_label)_ReFoGWs_P1.db")
     res_path = joinpath(response_path,"ReFoGWs_P1")
     tot_stats_db = joinpath(tot_dir,"P$(fgee)","ReFoGWs_P1_post.db")
     fname_prefix = "outD_EV"
@@ -225,7 +225,7 @@ tab_name_GEV_long = "GEV_long_Fi_norm"
 #     println("Choose a valid wave train type.")
 # end
 
-init_ofastresp_db(db_path)
+init_hypergroupsresp_db(db_path)
 ref_vars = (Fᵢʳᵉᶠ[whichFOWT], Hₛᴿ, Tₚᴿ, Eᴺᵂ, Sᴺᵂₘₐₓ, Cₛᴺᵂ)
 
 nln_stats = (F̅ᵢ, H̅ⁿˡⁿₘₐₓ, H̅ⁿˡⁿ₁₃, T̅ⁿˡⁿₚ, ϵ̅ⁿˡⁿₛₛ, E̅ⁿˡⁿ, S̅ⁿˡⁿₘₐₓ, C̅ⁿˡⁿₛ)

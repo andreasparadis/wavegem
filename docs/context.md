@@ -72,7 +72,7 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 ## Data layout (`library/`)
 - Folder hierarchy: `library/SE/<case>/d<depth>m/<run>/<phi_id>/{postOW3D,postOFAST/<FOWT>}`
   and `<run>/Decomposition/`. Run `0` is the case summary folder:
-  `<case>/d100m/0/<FOWT>/` holds `OFastResp_*.db`, `CWEs/` (`CWEs_*.db`; `<CET label>/ERGEEs_*.db`,
+  `<case>/d100m/0/<FOWT>/` holds `OFastResp_*.db`, `HyperGroupsResp_*.db` (DHG chain), `CWEs/` (`CWEs_*.db`; `<CET label>/ERGEEs_*.db`,
   `ReEvent_*.db`) and `V02/` (`P1`, `P2`; old `ReEvent_*.db`, `P12`). Per-event outputs:
   `CWEs/<case_str>/EV_<run_id>_<local_id>/<module>/` (`ERGEEs/`, `ReEvent/`), keyed like the CWEs database; the old run-folder `EV<n>/` numbering differs. Combined databases: `library/SE/TotStatsV02/P<fgee>/`.
   The pipeline uses runs 1–20. See `library/README.md` (layout, case names, OW3D files,

@@ -64,7 +64,8 @@ unless they start with `library/`.
 
 | Database | Where | Contents |
 |---|---|---|
-| `OFastResp_Hs<H>_Tp<T>.db` | case folder | Sea-state features (`inp_sea_state`), response statistics, extreme fairlead tensions, DHG responses. Variants `_ReFoGWs`, `_NCDHGs`, `_E15` hold other input sets |
+| `OFastResp_Hs<H>_Tp<T>.db` | case folder, written by `BatchPostOFast.jl` | Long full-sea-state runs: sea-state features (`inp_sea_state`), response statistics (`resp_stats`), thresholds and peak fits (`thres_peaks_dist`), extremes of each CET (`resp_extremes`, `ext_resp_stats`). Files from before 2026-12-13 also hold the DHG responses; variants `_ReFoGWs`, `_NCDHGs`, `_E15` are old input-set files |
+| `HyperGroupsResp_Hs<H>_Tp<T>[_<set>].db` | case folder, written by `PostOFastCalibration.jl`, `PostOFastValidation.jl` | Responses to input wave trains (`dhg_nln_resp`, `dhg_lin_resp`); `<set>` = `NCDHGs`, `ReFoGWs`, `ReFoGWs_P1`, none for the DHGs. Schema to be revised (`plan.md`) |
 | `CWEs_<case>.db` | written by `Events.jl` | Critical wave events of every CET (`CET` column in the keys): time histories with the CWE limits, skipped events, parameters of the nonlinear and linear elevations (`params_nln`, `params_lin`) |
 | `ERGEEs_<case>.db` | `CWEs/<CET label>/`, written by `BatchERGEEs.jl` | Envelope regression of each CWE of one CET: event (`cwe_pars`) and GEE (`gee_pars`) parameters, normalised; the GEE parameters in physical units (`gee_pars_dim`); intervals between GEE centres (view `peak_intervals`) |
 | `ReEvent_<case>.db` | `CWEs/<CET label>/`, written by `BatchReEvent.jl` | Reconstruction of each CWE of one CET: the hyper-group records (CWE, ReFoGWs, ReFoGWs_P1; `time_histories`) and their errors over the band (`recon_stats`) |

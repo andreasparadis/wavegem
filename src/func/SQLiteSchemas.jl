@@ -62,11 +62,9 @@ end
 """
     init_ofastresp_db(db_path)
 
-Create the tables of an OpenFAST-response database, `OFastResp_Hs<H>_Tp<T>[_<set>].db`, one
-per case, FOWT and input set (`_ReFoGWs`, `_NCDHGs`, …). Written by `BatchPostOFast.jl`
-and `PostOFastCalibration.jl`; read by `Events.jl`, `StatsERGEEs.jl` and `CleanDatasets.jl`.
-`proc_stats` and `peak_exp_dist` were filled by the retired `BatchDatabases.jl` and are no
-longer written.
+Create the tables of an OpenFAST-response database, `OFastResp_Hs<H>_Tp<T>.db`, one per
+case and FOWT, for the long full-sea-state runs. Written by `BatchPostOFast.jl`; read by
+`Events.jl`, `BatchERGEEs.jl`, `CleanDatasets.jl` and `StatsERGEEs.jl`.
 - `inp_sea_state`: sea-state features per elevation source (nominal JONSWAP and the
   OpenFAST elevations): Hₛ, Hₘ₀, H₁₃, Tₚ, γ, steepness, energy, Qp, ν. Holds the reference
   sea state used for normalisation (see `read_sea_state`);
@@ -77,15 +75,14 @@ longer written.
   value that selected the extremes (`thr_source`, `threshold`, in the response's units) and
   `Np_diff`, the number of peaks between the Empirical and Weibull 99th percentiles;
 - `resp_extremes`: time and value of the extreme response of each CWE, per `CET` and run;
-- `resp_stats`, `proc_stats`, `peak_exp_dist`: statistics of the response time series per
-  run, per case, and the exponential fit to the response peaks;
-- `dhg_nln_resp`, `dhg_lin_resp`: normalised response and wave parameters of each input wave
-  train (DHG, ReFoGW) for the nonlinear and 1st-order elevations, with the reference values.
+- `resp_stats`: statistics of each OpenFAST response channel per run.
+
+The responses to the input wave trains (DHGs, ReFoGWs) are in `HyperGroupsResp_<case>.db`
+(`init_hypergroupsresp_db`).
 
 Creates the file if needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing
 tables and their rows are kept, and a changed schema is not applied to an existing file:
-delete it and regenerate. The full column lists are on the Database tables page. Does not close the connection (see the known issues); returns the result of the last
-`CREATE TABLE`.
+delete it and regenerate. The full column lists are on the Database tables page. Closes the connection and returns `nothing`.
 """
 function init_ofastresp_db(db_path::String)
     db = SQLite.DB(db_path)
@@ -175,31 +172,31 @@ function init_ofastresp_db(db_path::String)
     )
     """)
 
-    # Create "proc_stats" table
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS proc_stats (
-        case_id TEXT PRIMARY KEY,
-        Hs_50th REAL,
-        Tp_50th REAL,
-        eps_ss_50th REAL,
-        F1p_50th REAL,
-        TotNoEv INTEGER
-    )
-    """)
+    close(db)
 
-    # Create "peak_exp_dist" table
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS peak_exp_dist (
-        case_id TEXT,
-        run_id INTEGER,
-        lambda REAL,
-        median REAL,
-        var REAL,
-        F1p_norm REAL,
-        RefVar REAL,
-        PRIMARY KEY (case_id, run_id)
-    )
-    """)
+    return nothing
+end
+
+#############################################################################################
+# Per case responses to the input wave trains: HyperGroupsResp_*.db
+"""
+    init_hypergroupsresp_db(db_path)
+
+Create the tables of a database of OpenFAST responses to input wave trains,
+`HyperGroupsResp_Hs<H>_Tp<T>[_<set>].db`, one per case, FOWT and input set (none for the
+DHGs, `_NCDHGs`, `_ReFoGWs`, `_ReFoGWs_P1`), in the case summary folder next to
+`OFastResp_<case>.db`. Written by `PostOFastCalibration.jl` and `PostOFastValidation.jl`
+(`add_dhg_resp`); read by `PostDHGsCalibration.jl` and `PostDHGsValidation.jl`.
+- `dhg_nln_resp`, `dhg_lin_resp`: normalised response and wave parameters of each input wave
+  train (DHG, ReFoGW) for the nonlinear and 1st-order elevations, with the reference values.
+
+The schema is the one these tables had in `OFastResp_<case>.db` until 2026-12-13; changes to
+it are pending (see `docs/plan.md`). Creates the file if needed (`CREATE TABLE IF NOT
+EXISTS`: a changed schema is not applied to an existing file; delete it and regenerate).
+Closes the connection and returns `nothing`.
+"""
+function init_hypergroupsresp_db(db_path::String)
+    db = SQLite.DB(db_path)
 
     # Create "dhg_nln_resp" table
     SQLite.DBInterface.execute(db, """
@@ -246,6 +243,10 @@ function init_ofastresp_db(db_path::String)
         PRIMARY KEY (case_id, dhg_id)
     )
     """)
+
+    close(db)
+
+    return nothing
 end
 
 #############################################################################################

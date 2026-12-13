@@ -9,7 +9,7 @@ include(joinpath(@__DIR__, "..", "src", "func", "SQLiteQueries.jl"))
 include(joinpath(@__DIR__, "..", "src", "func", "cet.jl"))
 include(joinpath(@__DIR__, "..", "src", "func", "openfast.jl"))
 
-const INITS = [init_reevent_db, init_ofastresp_db, init_cwes_db, init_ergees_db, init_decomp_db,
+const INITS = [init_reevent_db, init_ofastresp_db, init_hypergroupsresp_db, init_cwes_db, init_ergees_db, init_decomp_db,
                init_clean_db, init_allclean_db, init_ergees_stats_db, init_dhgs_post_db]
 const SNAPSHOT = joinpath(@__DIR__, "data", "schemas.txt")
 
@@ -95,11 +95,6 @@ mktempdir() do dir
         @test nrow(r) == 1 && r.thr_source == ["Empirical"] && r.threshold == [1018.0] &&
               r.Np_diff == [2] && r.Ncwe == [30]
 
-        add_dhg_resp(p, "dhg_nln_resp", "LAE", ntuple(_ -> [1.0, 2.0, 3.0], 8), (1.0, 2, 3, 4, 5, 6))
-        r = query(p, "SELECT dhg_id, Fi_nrm, Cs_NW FROM dhg_nln_resp ORDER BY dhg_id")
-        @test r.dhg_id == [1, 2, 3] && r.Fi_nrm == [1.0, 2.0, 3.0] && all(r.Cs_NW .== 6.0)
-        @test_throws ErrorException add_dhg_resp(p, "other", "LAE", ntuple(_ -> [1.0], 8), ntuple(_ -> 1.0, 6))
-
         @test_throws ArgumentError add_thres_peaks_dist(p, ("1", "nln", 1.0))
         add_thres_peaks_dist(p, ("MaxFair", "Weibull", 1.2, 1.5, 0.3, 0.1, 1000.0, missing, 950.0,
                                  1.1, 0.4, missing, 0.01, -20.0))
@@ -124,8 +119,19 @@ mktempdir() do dir
         add_respstats(p, "LAE", 3, (["Surge", "FAIRTEN2"], S))
         @test read_fairten2_rms(p) == [4.0, 7.0, S[2, 4]]
 
-        # Known issue: init_ofastresp_db does not close its connection (returns a query)
-        @test_broken init_ofastresp_db(joinpath(dir, "open.db")) === nothing
+        # init_ofastresp_db closes its connection (was left open until 2026-12-13)
+        @test init_ofastresp_db(joinpath(dir, "open.db")) === nothing
+        tables = query(p, "SELECT name FROM sqlite_master WHERE type = 'table'").name
+        @test !any(startswith.(tables, "dhg_"))   # moved to HyperGroupsResp (2026-12-13)
+    end
+
+    @testset "HyperGroupsResp: writer" begin
+        p = fresh(dir, init_hypergroupsresp_db)
+        add_dhg_resp(p, "dhg_nln_resp", "LAE", ntuple(_ -> [1.0, 2.0, 3.0], 8), (1.0, 2, 3, 4, 5, 6))
+        r = query(p, "SELECT dhg_id, Fi_nrm, Cs_NW FROM dhg_nln_resp ORDER BY dhg_id")
+        @test r.dhg_id == [1, 2, 3] && r.Fi_nrm == [1.0, 2.0, 3.0] && all(r.Cs_NW .== 6.0)
+        @test_throws ErrorException add_dhg_resp(p, "other", "LAE", ntuple(_ -> [1.0], 8), ntuple(_ -> 1.0, 6))
+        @test init_hypergroupsresp_db(joinpath(dir, "hg_open.db")) === nothing
     end
 
     @testset "ERGEEs: event results" begin

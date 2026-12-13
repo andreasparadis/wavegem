@@ -540,8 +540,8 @@ Then, in order:
 4. **Reruns duplicate data**: `combine_clean_dbs` (`CleanDatasets`), `add_gev_quantiles`
    (`StatsERGEEs`): clear the tables, or delete and recreate the combined databases, at the
    start of a run.
-5. **Connections left open**: `init_ofastresp_db` (`BatchPostOFast`, `PostOFastCalibration`);
-   `read_tcr_dom` closes its connection since 2026-12-12.
+5. [x] **Connections left open**: `init_ofastresp_db` closes its connection since 2026-12-13
+   (called once per case, so no cost in the loops); `read_tcr_dom` since 2026-12-12.
 6. **Hidden global**: `extreme_event_process` writes `enrg_2nd` (`PostOFastCalibration`); pass it
    in.
 7. [x] **Regression scaling**: `gausgress.jl` now weights the descent rate with `dt`, as
@@ -568,7 +568,7 @@ library/SE/<case>/d<depth>m/0/<FOWT>/CWEs/<case_str>/EV_<run>_<id>/{ERGEEs, ReEv
                                                         module (ERGEEs since 2026-12-10;
                                                         was <run>/Decomposition/<case_str>/
                                                         EV<n>/*_V02)
-library/SE/<case>/d<depth>m/0/<FOWT>/                  OFastResp_*.db, CWEs/, ReEvent_*.db,
+library/SE/<case>/d<depth>m/0/<FOWT>/                  OFastResp_*.db, HyperGroupsResp_*.db, CWEs/,
                                                         stats/P1, P2, P12   (was V02/)
 library/SE/Stats/calibration/P<fgee>/                      CleanDsets.db, ERGEEsStats.db, HyperGroup/
                                                         (was TotStatsV02/)
@@ -641,3 +641,9 @@ Later refactors, after phase 4. To be detailed when started.
 - Whether validation of FOWT 1 on the calibration cases (e.g. NCDHGs, ReFoGWs runs) counts as
   calibration or validation output.
 - Target layout details in 4a.
+- **Schema of `HyperGroupsResp_<case>[_<set>].db`** *(open since 2026-12-13)*. The tables
+  `dhg_nln_resp`, `dhg_lin_resp` were moved out of `OFastResp_<case>.db` into this database
+  (`init_hypergroupsresp_db`; writers `PostOFastCalibration`, `PostOFastValidation`; readers
+  `PostDHGsCalibration`, `PostDHGsValidation`) with their columns unchanged. To decide: their
+  new schema, and whether the input set (DHGs, NCDHGs, ReFoGWs, ReFoGWs_P1) becomes a key
+  column or stays in the file name.

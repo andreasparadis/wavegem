@@ -127,12 +127,12 @@ for i ∈ eachindex(cases)
     append!(eₛₛᴺᵂ, 2π/g * df_NewWave.H13_norm[i] ./ Tₚᴿ^2)
 
     casedir = joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl)   # <case>/<dstr>/0/<FOWT>
-    ofast_db_path = joinpath(casedir, "OFastResp_$(case_label).db")
+    hgresp_db_path = joinpath(casedir, "HyperGroupsResp_$(case_label).db")
     if !conditioned
-        ofast_db_path = joinpath(casedir, "OFastResp_$(case_label)_NCDHGs.db")
+        hgresp_db_path = joinpath(casedir, "HyperGroupsResp_$(case_label)_NCDHGs.db")
     end
 
-    db = SQLite.DB(ofast_db_path)
+    db = SQLite.DB(hgresp_db_path)
     query = "SELECT Fi_nrm, Hmax_nrm, H13_nrm, ess_nrm, E_nrm, Smax_nrm, Smax_NW FROM dhg_lin_resp ORDER BY dhg_id"
     df = DBInterface.execute(db, query) |> DataFrame
     SQLite.close(db)

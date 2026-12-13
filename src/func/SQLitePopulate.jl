@@ -329,50 +329,11 @@ function add_respstats(db_path::String, case::String, run::Int, data::Tuple{Vect
 end
 
 """
-    add_proc_stats(db_path, data)
-
-Write one case's summary to `proc_stats`:
-`data = (case_id, Hs_50th, Tp_50th, eps_ss_50th, F1p_50th, TotNoEv)`, the medians of the sea
-state, steepness and response, and the total number of events. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
-"""
-function add_proc_stats(db_path::String, data::Tuple{String, Float64, Float64, Float64, Float64, Int})
-    db = SQLite.DB(db_path)
-    SQLite.DBInterface.execute(db, """
-        INSERT OR REPLACE INTO proc_stats (case_id, Hs_50th, Tp_50th, eps_ss_50th, F1p_50th, TotNoEv)
-        VALUES (?, ?, ?, ?, ?, ?)
-    """, [data...])
-    close(db)
-end
-
-"""
-    add_peak_exp_dist(db_path, case_id, run_id, stats)
-
-Write the exponential fit to the response peaks of one run to `peak_exp_dist`:
-`stats = [lambda, median, var, F1p_norm, RefVar]` (asserted to have 5 values). Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
-"""
-function add_peak_exp_dist(db_path::String, case_id::String, run_id::Int, stats::Vector{Float64})
-    # Check that stats has the correct length (5 elements: lambda, median, var, F1p_norm, RefVar)
-    @assert length(stats) == 5 "stats must have 5 elements: [lambda, median, var, F1p_norm, RefVar]"
-
-    # Unpack stats for clarity
-    lambda, median, var, F1p_norm, RefVar = stats
-
-    db = SQLite.DB(db_path)
-
-    # Insert the data into the peak_exp_dist table
-    SQLite.DBInterface.execute(db, """
-        INSERT OR REPLACE INTO peak_exp_dist (case_id, run_id, lambda, median, var, F1p_norm, RefVar)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, [case_id, run_id, lambda, median, var, F1p_norm, RefVar])
-
-    close(db)
-end
-
-"""
     add_dhg_resp(db_path, tab_name, case_id, dhg_stats, ref_vars)
 
 Write the normalised response and wave parameters of a set of input wave trains to
-`tab_name` (`dhg_nln_resp` or `dhg_lin_resp`; any other name throws an error).
+`tab_name` (`dhg_nln_resp` or `dhg_lin_resp`; any other name throws an error) of a
+`HyperGroupsResp_<case>.db` (`init_hypergroupsresp_db`).
 
 - `dhg_stats = (Fi_nrm, Hmax_nrm, H13_nrm, Tp_nrm, ess_nrm, E_nrm, Smax_nrm, Cs_nrm)`: vectors
   with one value per wave train; row i gets `dhg_id = i`.
