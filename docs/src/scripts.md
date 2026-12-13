@@ -140,7 +140,8 @@ with `correct` = 0, 1, 2, …
   `Wave1Elev` and `Wave1Elev1` spectra and stores sea-state descriptors (Goda Qp, bandwidth ν,
   …). Fits the distribution of the response peaks of the chosen `CET` (fairlead tension,
   pitch or heave; `func/cet.jl`), finds peaks above the 99th-percentile threshold of the
-  CET's source (Weibull by default) and their CWE timing, and stores the extremes and
+  CET's source (its `peak_fit`: Weibull for tension, the Rayleigh exceedance
+  `RayleighExceedance` for pitch and heave) and their CWE timing, and stores the extremes and
   statistics. Peaks are normalised by the rms; for pitch and heave the case mean is removed
   first (rms about the mean, stored as `resp_mean`), for fairlead tension it is kept.
 - **Inputs:** `WAVEGEM.jl` (`whichFOWT`, `fₛ`, `Tₑ`, `g`, `CET`, `FOWT`, `Fᵢʳᵉᶠ`, `cases`)
@@ -151,10 +152,10 @@ with `correct` = 0, 1, 2, …
   and `lin` from `<case>/<d>/0/Decomp_<case>.db`.
 - **Outputs:** `library/SE/<case>/<d>/0/<FOWT>/OFastResp_<case>.db` (`inp_sea_state`,
   `resp_stats` (statistics of every OpenFAST channel per run, `resp_channel_stats`),
-  `thres_peaks_dist` (Empirical and Weibull), `resp_extremes`, `ext_resp_stats` with the
+  `thres_peaks_dist` (Empirical and the CET's `peak_fit`), `resp_extremes`, `ext_resp_stats` with the
   threshold source and value used and `Np_diff`, the peaks between the two 99th
   percentiles); case figures (GR, `.svg` only, not displayed).
-- **Depends on:** `func/{openfast, signal_processing, text_process, peak_detect, jonswap, event_proc, stat_process, directories, SQLiteQueries, wave_theory, decomposition, cet}.jl`, `WAVEGEM.jl`.
+- **Depends on:** `func/{openfast, signal_processing, text_process, peak_detect, jonswap, event_proc, stat_process, peak_dist, directories, SQLiteQueries, wave_theory, decomposition, cet}.jl`, `WAVEGEM.jl`.
 - **Notes:** Database successor of `PostOpenFast.jl`. Stops for a run whose `outD_` is missing
   or whose `Wave1Elev1` does not match the stored linear elevation as SeaState processes it
   (`echo_check`: zero padding to OpenFAST's FFT length, band-pass, mean removed; to 2e-3 m over

@@ -19,8 +19,12 @@ Fields:
   tables;
 - `name`: readable name, for messages;
 - `var`: LaTeX symbol of the rms-normalised response, for plot labels;
-- `thr_source`: the `thres_peaks_dist` source whose 99th percentile selects the extremes
-  (`"Weibull"` or `"Empirical"`);
+- `peak_fit`: the distribution fitted to the normalised peaks over the rms threshold
+  (stored as a `thres_peaks_dist` source next to `"Empirical"`): `"Weibull"` (2 parameters on
+  y ≥ 0) for fairlead tension; `"Rayleigh"`, the Rayleigh exceedance (`RayleighExceedance`,
+  func/peak_dist.jl), for pitch and heave, whose peaks fit it better (LAE pilot, 2026-12-13);
+- `thr_source`: the `thres_peaks_dist` source whose 99th percentile selects the extremes:
+  `"Empirical"` or the `peak_fit` of the CET;
 - `demean`: whether the case mean μ of the response is removed before the threshold
   statistics (rms, peaks, normalisation; see [`resp_reference`](@ref)). `false` for fairlead
   tension, whose mean is the load level; `true` for pitch and heave, so that a static offset
@@ -33,11 +37,11 @@ Fields:
 Use [`cet_info`](@ref) to look one up, so an invalid `CET` stops with a clear message.
 """
 const CETS = (
-    (label = "MaxFair",  name = "Fairlead tension", var = raw"\overline{F}^{rms}",      thr_source = "Weibull", demean = false,
+    (label = "MaxFair",  name = "Fairlead tension", var = raw"\overline{F}^{rms}",      peak_fit = "Weibull",  thr_source = "Weibull",  demean = false,
      T0_ev = :surge, T0_grp = :pitch),
-    (label = "MaxPitch", name = "Pitch",            var = raw"\overline{\theta}^{rms}", thr_source = "Weibull", demean = true,
+    (label = "MaxPitch", name = "Pitch",            var = raw"\overline{\theta}^{rms}", peak_fit = "Rayleigh", thr_source = "Rayleigh", demean = true,
      T0_ev = :pitch, T0_grp = :pitch),
-    (label = "MaxHeave", name = "Heave",            var = raw"\overline{\zeta}^{rms}",  thr_source = "Weibull", demean = true,
+    (label = "MaxHeave", name = "Heave",            var = raw"\overline{\zeta}^{rms}",  peak_fit = "Rayleigh", thr_source = "Rayleigh", demean = true,
      T0_ev = :heave, T0_grp = :heave),
 )
 

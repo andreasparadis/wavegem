@@ -399,7 +399,8 @@ mktempdir() do dir
 
     @testset "CET registry (labels of the CET columns)" begin
         @test [c.label for c in CETS] == ["MaxFair", "MaxPitch", "MaxHeave"]
-        @test all(c.thr_source ∈ ("Weibull", "Empirical") for c in CETS)
+        @test [c.peak_fit for c in CETS] == ["Weibull", "Rayleigh", "Rayleigh"]
+        @test all(c.thr_source ∈ ("Empirical", c.peak_fit) for c in CETS)
         @test_throws ArgumentError cet_info(0)
         @test_throws ArgumentError cet_info(4)
         ch = (FAIRTEN1 = [1.0], FAIRTEN2 = [2.0], Pitch = [3.0], Heave = [4.0])

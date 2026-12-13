@@ -41,7 +41,7 @@ fforce = false   # Overwrite existing Full.Elev files? (they may already have be
 fplot = true    # Save a PSD figure of the components per run (Decomposition/Figures/)
 
 const Tₑ = WAVEGEM.Tₑ
-nperseg = Int(nextpow(2, 10*WAVEGEM.fₛ*Tₑ))   # Welch segment length for Tp, E and γ fit
+const nperseg = WAVEGEM.welch_nseg   # Welch segment length for Tp, E and γ fit (as BatchPostOFast)
 
 #############################################################################################
 commit, dirty = git_state()
@@ -75,13 +75,17 @@ for case ∈ cases
 
             comps = [dec.A̅00 dec.sig_comps]                          # nln, lin, 2nd−, 2nd+, 3rd
             # Hmax, om_inst, Nw, Nwe only for nln and lin (NULL for the bound components)
-            pars = [comp_pars(comps[:, k], dec.tOG; nperseg = nperseg, waves = k ≤ 2) for k ∈ 1:5]
+            # Stored rounded: comp_pars to 4 significant digits (round_comp_pars)
+            pars = [round_comp_pars(comp_pars(comps[:, k], dec.tOG; nperseg = nperseg, waves = k ≤ 2)) for k ∈ 1:5]
             f, amp, phi = decomp_spectra(dec)
             recon_err = maximum(abs.(sum(dec.sig_comps, dims = 2)[:] .- dec.A̅00))
+            # Provenance: the record limits, dt, fcut and Te stored exactly (settings; e.g.
+            # tend = 8191.75 s); Ti, γ and γ_fit to 3 decimals, recon_err to 3 significant digits
             prov = (tstart = dec.tstart, tend = dec.tend, n = dec.nₜ, dt = dec.dt,
-                    Nfft = dec.Nfft, fcut = fcut, Ti = Tᵢ, Te = Float64(Tₑ), gamma = γ,
-                    gamma_fit = lin_gamma_fit(dec.Val_LNR, dec.tOG; nperseg = nperseg),
-                    welch_nseg = nperseg, recon_err = recon_err, git_commit = commit,
+                    Nfft = dec.Nfft, fcut = fcut, Ti = round(Tᵢ, digits = 3), Te = Float64(Tₑ),
+                    gamma = round(γ, digits = 3),
+                    gamma_fit = round(lin_gamma_fit(dec.Val_LNR, dec.tOG; nperseg = nperseg), digits = 3),
+                    welch_nseg = nperseg, recon_err = round(recon_err, sigdigits = 3), git_commit = commit,
                     git_dirty = dirty, created = string(now()))
 
             add_decomp_run!(db, r, dec.tOG, comps, pars, f, amp, phi, prov)

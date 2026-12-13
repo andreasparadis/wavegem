@@ -92,6 +92,12 @@ quiet(f) = redirect_stdout(f, devnull)    # decomp_3rd prints the peak bin and p
         b = comp_pars(x, t; nperseg = 4096, waves = false)
         @test all(ismissing, (b.Hmax, b.om_inst, b.Nw, b.Nwe))
         @test (b.Hs, b.Tp, b.E, b.kurt) == (p.Hs, p.Tp, p.E, p.kurt)
+        # Stored values: 4 significant digits, counts and missing kept
+        r = round_comp_pars(p)
+        @test keys(r) == keys(p) && r.Nw === p.Nw && r.Nwe === p.Nwe
+        @test r.Hs == round(p.Hs, sigdigits = 4) && abs(r.Hs - p.Hs) ≤ 5e-4 * p.Hs
+        @test r.mean == round(p.mean, sigdigits = 4) && r.mean != 0   # small values kept
+        @test all(ismissing, (round_comp_pars(b).Hmax, round_comp_pars(b).Nw))
     end
 
     @testset "lin_gamma_fit on a JONSWAP sea" begin

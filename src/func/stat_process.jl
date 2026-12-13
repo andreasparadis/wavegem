@@ -169,8 +169,9 @@ function generate_param_label(dist_type, params)
 
     par_rnd = round.(params .* 1e3) ./ 1e3
     
+    # Other types (e.g. RayleighExceedance, func/peak_dist.jl): field names and values
     formatter = get(dist_labels, dist_type) do
-        error("Unsupported distribution type: $dist_type")
+        p -> join(("$(f)=$(v)" for (f, v) in zip(fieldnames(dist_type), p)), ", ")
     end
     
     return "$dist_type : $(formatter(par_rnd))"

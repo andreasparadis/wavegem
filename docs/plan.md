@@ -135,12 +135,13 @@ all). Open: FOWT 2 (same d100m
   - **Start-up transient, kept.** The platform starts at rest with the waves at full amplitude
     (no ramp), so surge swings about ±4.5 m in the first ~70 s (std 1.15 m later) and decays
     over ~300 s, partly past the 128 s clip. No threshold peak fell there in this run.
-- [ ] **E. Full rerun**: `ofpipe full` for the 7 cases, with
+- [x] **E. Full rerun**: `ofpipe full` for the 7 cases, with
   `~/OpenFAST_Simulations/full_calibration.fish` (started 2026-12-11 under
   `systemd-inhibit --what=sleep:idle … fish full_calibration.fish run`; 5 slots, about 2 h per
   run, about 56 h in all; LAE runs 1–10 were done by the evening of 2026-12-11). Each run
   writes `library/SE/<case>/d100m/<run>/0/postOFAST/1_OC4Semi/{outD_, dataHdr}`. While it
   runs, the 5 OpenFAST processes use 9–11 GB of the 16 GB: keep Julia sessions light.
+  Done by 2026-12-13: `outD_` present for runs 1–20 of all 7 cases (140 runs).
 - [ ] **F. `BatchPostOFast`**: thresholds and extremes from the new runs; nonlinear η from
   `Decomp_<case>.db`; check per run that `Wave1Elev1` matches the stored linear elevation
   (OpenFAST reads the samples in row order from t = 0) and stop if not. This is a tolerance
@@ -192,6 +193,52 @@ all). Open: FOWT 2 (same d100m
     `cases = ([5.0 8.0],)` and `NoRuns` = the runs done; check the echo per run (≈ 7e-5 m on
     run 1), the figures, and the rows of `thres_peaks_dist`, `resp_extremes`,
     `ext_resp_stats` (`Np_diff`). Then all 7 cases after step E.
+    LAE pilot done *(2026-12-13)*, all three CETs, 20 runs, ≈ 1.5 min and 1.3 GB per CET.
+    Fixed on the way: `channels` as `String` (`strip` gave `SubString`s, which `add_respstats`
+    refused), `Qout_thr` rounded. Echo 6.4–7.4e-5 m on every run. MaxFair: threshold
+    1020.6 kN (Weibull X̅₉₉ 0.476, rms 691.5 kN), 108 CWEs, `Np_diff` 15 of 228 peaks above
+    the threshold; MaxPitch: μ 0.043°, rms 0.58°, threshold 2.255°, 47 CWEs (none in 2 runs),
+    `Np_diff` 20; MaxHeave: μ 0.136 m, rms 0.132 m, threshold 0.680 m, 67 CWEs, `Np_diff` 25.
+    The stored thresholds equal μ + (X̅₉₉ + 1)·rms. Remaining: the 7 cases into `library/`.
+  - Peak-fit comparison on the LAE pilot *(2026-12-13; open, not a decision yet)*. Models
+    fitted to the normalised peaks over rms y = (x − μ)/ref − 1 (the samples
+    `BatchPostOFast` builds; counts and the MaxFair Weibull AIC reproduced): Weibull (as
+    stored), truncated Normal and Rayleigh exceedance (location and scale fitted), and with
+    no fitted parameter the Normal, Rayleigh and Rice (ε from the counts of maxima and zero
+    up-crossings) of the process mean m and std s. y₉₉, with AIC relative to the Weibull:
+
+    | CET | Empirical | Weibull | Trunc. Normal | Rayleigh | Normal (m, s) | Rice (m, s, ε) |
+    |---|---|---|---|---|---|---|
+    | MaxFair | 0.467 | 0.476 | 0.454 (+105) | 0.452 (+90) | 0.343 (+2561) | 0.359 (+1875) |
+    | MaxPitch | 2.672 | 2.813 | 2.603 (−44) | 2.605 (−47) | 1.950 (+1098) | 2.176 (+229) |
+    | MaxHeave | 2.989 | 3.122 | 2.922 (−41) | 2.924 (−42) | 1.950 (+2428) | 2.195 (+876) |
+
+    - MaxFair: not demeaned and rms ≈ mean, so the cut is at m + 0.07s and the sample is
+      about the peaks above the mean ("top half"), but not of the process's Normal, which
+      gives y₉₉ = 0.343: the tail is much heavier. A truncated Normal fits only with
+      location 509 kN and scale 165 kN (process: 685, 94 kN). The Weibull fits best (KS D
+      0.011 against 0.02).
+    - MaxPitch, MaxHeave (cut at m + s): the fitted truncated Normal and Rayleigh are almost
+      the same and beat the Weibull (KS D 0.007–0.012 against 0.013–0.017), with 1.3–1.6× the
+      process std. The Weibull overestimates the 99th percentile by ≈ 5 % (pitch 2.255°
+      against 2.173° empirical and 2.133° truncated Normal; heave 0.680 against 0.662 and
+      0.654 m), which explains `Np_diff` = 20, 25.
+    - The parameter-free Gaussian-process models (Normal, Rayleigh, Rice) underestimate the
+      tail for all three CETs (y₉₉ 1.95–2.2 against 2.67–2.99 for the motions): the
+      responses are non-Gaussian and the shape has to be fitted. ε from the counts is not
+      reliable for the tension (≈ 6.6 maxima per zero up-crossing, many small ripples).
+    - One case only; MaxPitch has 51 peaks above its 99th percentile. Next: repeat on the 7
+      cases once their `OFastResp_*.db` exist, then decide the threshold source (`thr_source`
+      in `CETS`) for MaxPitch and MaxHeave. Script: `sandbox/peak_fits.jl` (git-ignored,
+      local only; LAE paths, output in `sandbox/peak_fits_out/`). It rebuilds the samples as
+      `BatchPostOFast` does and fits `truncated(Normal(a, b); lower = u)` and the Rayleigh
+      exceedance S(x) = exp(−(((x − ℓ)/σ)² − ((u − ℓ)/σ)²)/2), ℓ ≤ u, by maximum likelihood.
+    - Decided *(2026-12-13, `decisions.md`, Methodology)*: the Rayleigh exceedance sets the
+      threshold of MaxPitch and MaxHeave (`peak_fit = "Rayleigh"` in `CETS`,
+      `RayleighExceedance` in `func/peak_dist.jl`, tests in `test/test_peak_dist.jl`);
+      MaxFair keeps the Weibull. Rerun on the LAE pilot: MaxFair unchanged; MaxPitch 2.134°,
+      79 CWEs, `Np_diff` 13; MaxHeave 0.654 m, 99 CWEs, `Np_diff` 11. Still to do: compare
+      the families on the 7 cases.
 - [ ] **G. `Events.jl`** reads the linear elevation and the components from `Decomp_<case>.db`
   instead of calling `decompose_run`; rebuild the `CWEs_*.db` files.
   - [x] Code *(2026-12-11)*: `read_decomp_elev` (all five elevations, time from 0, stops if
@@ -274,8 +321,9 @@ all). Open: FOWT 2 (same d100m
       had `Tcut = 1.88`, unused) are gone; `CleanDatasets`' `Tcut` is `1/fcut` (32/17, as
       before). Checked: ρ, g, d, `T₀ₚ`, `RefVar`, case names, `Tcut`, the `TotStatsV02`
       path and the case list equal the old values. Not run on data (no ReEvent databases
-      until step H). Open: `RefVar` = Fᵢʳᵉᶠ here, while `BatchPostOFast` normalises the
-      peaks by the rms (`resp_reference`); to be reconciled when these scripts are reworked.
+      until step H). `RefVar` = Fᵢʳᵉᶠ here, while `BatchPostOFast` normalises the peaks by
+      the rms (`resp_reference`): two intended normalisations, not a conflict (settled
+      2026-12-13, `decisions.md`, Methodology).
     - [x] `PostOFastCalibration` *(2026-12-11)*: ρ, g, `whichFOWT`, d, `Fᵢʳᵉᶠ`, the
       calibration cases, `fₛ` (NewWave) and the `TotStatsV02` folder from `WAVEGEM.jl`; γ,
       fcut, case names and `CasePath` from `WAVEGEM.case` of the nominal case. Keeps its
@@ -367,6 +415,19 @@ all). Open: FOWT 2 (same d100m
 - [ ] **H.** Continue with item 1 (`BatchERGEEs`, `BatchReEvent`). The baseline of item 2 is
   recorded after this rerun: the old outputs rest on the old inputs. FOWT 2 and d200m
   (FOWTs 3, 4) are rerun later.
+- Future consideration *(pinned 2026-12-13; not now, the papers focus on mooring tension)*:
+  **Min CETs for pitch and heave** (MinPitch, MinHeave: peaks of −(x − μ), own fit and
+  threshold, signed values in `resp_extremes`). Both signs can be critical (pitch:
+  fore-aft tower-base bending, nacelle accelerations; heave: air gap downward, fairlead
+  geometry and line slack upward). On the LAE pilot the tails are asymmetric: y₉₉ upper
+  2.67 / lower 2.04 (pitch), 2.99 / 1.96 (heave); record extremes +5.4 / −4.0 ref (pitch),
+  +5.9 / −4.4 ref (heave); the lower tail is close to the Rayleigh of the process (heave
+  ℓ ≈ 0, σ ≈ 0.92 ref), the non-Gaussian part is in the upper tail. Pooling |x − μ| gives
+  a mixture (y₉₉ 2.42 pitch, 2.61 heave) whose extremes would be ≈ 88–96 % positive, so
+  separate CETs were preferred to `abs`. The author's hypothesis, to be shown: extreme
+  maxima and minima belong to the same CWE in the vast majority of cases (the CWE
+  de-duplication keeps one event per wave group), so the Max CETs alone may be enough.
+  Check: per CWE of MaxPitch/MaxHeave, whether the minimum exceedances fall inside its band.
 - Loose ends *(2026-12-11)*:
   - Which other batch scripts switch to GR with `.svg` only, like `BatchPostOFast`
     (`decisions.md`, Repository and workflow): not decided yet.

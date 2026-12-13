@@ -137,6 +137,17 @@ function comp_pars(x, t; nperseg, waves = true)
 end
 
 """
+    round_comp_pars(p; sigdigits = 4)
+
+`p` (from [`comp_pars`](@ref)) with its real values rounded to `sigdigits` significant
+digits, for storage in `comp_pars` of `Decomp_<case>.db`. Significant digits rather than
+decimals because the components span orders of magnitude (Hs of nln ~ 5 m, mean of the
+3rd order ~ 1e-3 m). The counts (`Nw`, `Nwe`) and `missing` values are left as they are.
+"""
+round_comp_pars(p; sigdigits = 4) =
+    map(v -> v isa AbstractFloat ? round(v; sigdigits = sigdigits) : v, p)
+
+"""
     lin_gamma_fit(lin, t; nperseg)
 
 JONSWAP peak enhancement factor γ fitted to the Welch PSD of the linear component `lin`, as

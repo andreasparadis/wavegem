@@ -62,7 +62,7 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 - `test/` is the test suite: `julia --project=. test/runtests.jl` from the repo root (about
   30 s, no simulation data needed; there is no `Pkg.test` setup and no CI). One file per area
   (`test_database.jl`, `test_wave_theory.jl`, `test_regression.jl`,
-  `test_signal_processing.jl`, `test_decomposition.jl`, `test_ergees.jl`, `test_reevent.jl`), each loading its helpers into its own module.
+  `test_signal_processing.jl`, `test_decomposition.jl`, `test_ergees.jl`, `test_reevent.jl`, `test_peak_dist.jl`), each loading its helpers into its own module.
 - Known bugs from `docs/issues.md` are `@test_broken`; when a fix makes one pass, the suite
   reports "Unexpected Pass": turn it into `@test`. Add a test for each fixed issue.
 - `test/data/schemas.txt` is a snapshot of all database schemas; after an intended schema
@@ -127,6 +127,7 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 ## Current plan
 - `docs/plan.md`: the agreed order of work (tidy `test/`, definitive script versions, main-route
   fixes, versionless role-based data layout). Read it when starting work and tick items off.
-  Where work stands: phase 3, item 0 (FOWT 1 calibration rerun). Steps F (LAE pilot run) and
-  G (CWEs rebuild) wait for the OpenFAST campaign (step E); meanwhile step R (settings
-  frontend and stage functions) is under way: R1 and R2 are done (2026-12-11), R3 is next.
+  Where work stands: phase 3, item 0 (FOWT 1 calibration rerun). The OpenFAST campaign
+  (step E) is done (2026-12-13); next are step F (`BatchPostOFast` on data, LAE pilot first)
+  and G (CWEs rebuild). Step R (settings frontend and stage functions): R1 and R2 are done
+  (2026-12-11), R3 is next.

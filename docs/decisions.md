@@ -8,6 +8,29 @@ code. Review and correct as needed.
 
 ## Methodology
 
+- **The threshold of pitch and heave is the 99th percentile of a Rayleigh exceedance fitted
+  to the peaks over rms; fairlead tension keeps the Weibull.** Per CET in the registry
+  (`peak_fit`, `thr_source` in `CETS`). For y = (x − μ)/ref − 1 ≥ 0,
+  S(y) = exp(−((y − ℓ)² − ℓ²)/(2σ²)) with location ℓ ≤ 0 and scale σ fitted by maximum
+  likelihood (`RayleighExceedance`, `func/peak_dist.jl`; stored as source `Rayleigh` with
+  par1 = ℓ, par2 = σ). Not `Distributions.Rayleigh`, whose density is 0 at the threshold.
+  — On the LAE pilot (2026-12-13; `plan.md`, step F) the Weibull overestimated the 99th
+  percentile of pitch and heave by ≈ 5 % (y₉₉ 2.813 against 2.672 empirical for pitch);
+  the Rayleigh exceedance and a truncated Normal fit equally well (AIC 44–47 below the
+  Weibull, y₉₉ 2.605 and 2.924). Rayleigh rather than truncated Normal because it is the
+  peak distribution of a narrow-band process (heave ε ≈ 0.45), and a fitted distribution
+  rather than the empirical quantile for cross-case comparison and, later, return periods.
+  The fitted scale is wider than the process's own (the responses are non-Gaussian), so
+  the model is empirical in its parameters. For tension the Weibull fits best (the peaks are
+  about those above the mean, rms ≈ mean). Thresholds on LAE: 2.134° and 0.654 m (were
+  2.255°, 0.680 m), 79 and 99 CWEs (were 47, 67). Only the upper tail is used (Min CETs:
+  `plan.md`, future consideration). *(2026-12-13)*
+- **Two normalisations of the response peaks, both intended.** The threshold statistics of
+  `BatchPostOFast` normalise the peaks over the rms by the rms ((peak − μ)/rms − 1), and its
+  databases store the 99th-percentile threshold in that form. The extreme peaks (above the
+  Weibull 99th percentile) are later normalised by Fᵢʳᵉᶠ, the initial mooring-line
+  pre-tension (`RefVar` = `WAVEGEM.Fᵢʳᵉᶠ` in `CleanDatasets`, `StatsERGEEs`). The 99th
+  threshold can be expressed with either. *(2026-12-13; stated by the author)*
 - **Pitch and heave are taken about their case mean in the threshold statistics; fairlead
   tension is not.** For `demean = true` in `CETS` (MaxPitch, MaxHeave), μ = mean of the
   case's response after the transient clip, the reference is rms(x − μ), the peaks are those
@@ -211,12 +234,17 @@ code. Review and correct as needed.
   code that made it. Not tracked in git (≈ 6 MB per run, rebuilt from `eta0`–`eta3`).
   Checked on LEH run 1: components sum to η within 2·10⁻⁵ m, the stored spectrum rebuilds lin
   within 3·10⁻¹² m, BLOBs read back exactly. *(2026-12-11)*
+  Stored values rounded *(2026-12-13)*: `comp_pars` to 4 significant digits (the components
+  span orders of magnitude; `round_comp_pars`), provenance Tᵢ, γ, γ_fit to 3 decimals and
+  `recon_err` to 3 significant digits; the record limits, dt, fcut and Tₑ exact, the
+  elevations and spectra (BLOBs) and `Full.Elev` not rounded. The Welch segment length is
+  one setting, `WAVEGEM.welch_nseg` (4096), shared with `BatchPostOFast`.
 - **Response extremes in one table, `resp_extremes`, keyed by `(CET, run_id, cwe_id)`**
   (`OFastResp_<case>.db`), with `CET` the label from the registry `func/cet.jl` (1 = MaxFair,
   2 = MaxPitch, 3 = MaxHeave; no CoM or wave CET). Replaces `fairten_extremes` and the
   per-CET tables `Events.jl` expected. No threshold-source key: the Empirical and Weibull
   99th percentiles are expected to pick the same CWEs in nearly every run, so the extremes
-  are stored once, from the CET's source (`thr_source` in `CETS`, Weibull for all three).
+  are stored once, from the CET's source (`thr_source` in `CETS`: Weibull for tension; Rayleigh exceedance for pitch and heave since 2026-12-13).
   `ext_resp_stats` (one row per CET) records `thr_source`, the threshold value and `Np_diff`,
   the peaks between the two 99th percentiles, which checks that expectation; both 99th
   percentiles stay in `thres_peaks_dist`. `Events.jl` processes one CET. — Adding a CET needs

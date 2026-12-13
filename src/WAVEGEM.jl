@@ -16,6 +16,10 @@ include("func/case_setup.jl")
 # Declaration of Global Variables
 fₛ, Tₑ::Float64 = 2^3, 2^5           # Sampling frequency and return period
 # fₛ, Tₑ::Float64 = 10, 25           # Sampling frequency and return period (old simulations)
+# Welch segment length [samples] for the PSDs of the sea states and decomposed components
+# (BatchDecomposition: Tp, E, γ fit; BatchPostOFast: reference JONSWAP): 4096 = 512 s,
+# df = 1/512 Hz. Both scripts used to compute it (10·fₛ·Tₑ and 15·fₛ·Tₑ, both 4096 here)
+welch_nseg::Int = nextpow(2, 10*fₛ*Tₑ)
 const ρ, g::Float64 = 1025.0, 9.81  # Sea water density [kg/m³], Accel. of gravity [m/s²]
 Ldom::Float64 = 2000.0              # [m] Domain length
 γ₀::Float64 = 3.3                   # Nominal JONSWAP peakedness of the calibration cases

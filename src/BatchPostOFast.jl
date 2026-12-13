@@ -12,6 +12,7 @@ include("func/peak_detect.jl")
 include("func/jonswap.jl")
 include("func/event_proc.jl")
 include("func/stat_process.jl")
+include("func/peak_dist.jl")      # RayleighExceedance (peak_fit of pitch and heave)
 include("func/directories.jl")
 include("func/SQLiteQueries.jl")
 include("func/wave_theory.jl")
@@ -52,7 +53,7 @@ const fₛ, Tₑ, g = WAVEGEM.fₛ, WAVEGEM.Tₑ, WAVEGEM.g
 const CET = WAVEGEM.CET     # Critical event type: 1 MaxFair, 2 MaxPitch, 3 MaxHeave (func/cet.jl)
 const T₀ₛ = WAVEGEM.FOWT[1] # Surge natural period [s] of the FOWT: transient range
 
-welch_nseg = nextpow(2,15*fₛ*Tₑ)
+const welch_nseg = WAVEGEM.welch_nseg   # Welch segment length (as BatchDecomposition)
 
 #############################################################################################
 Nc = length(cases)
@@ -107,7 +108,8 @@ for i ∈ 1:Nc
         cont = parse_fxw(OFASTout, 5)
         heads = readdlm(joinpath(postOFpath,"dataHdr"))
         # OpenFAST channel names (column 1 is time; dataHdr ends with a tab, read as "")
-        channels = filter(!isempty, strip.(string.(vec(heads[1, 2:end]))))
+        # (String: strip gives SubStrings, which add_respstats does not take)
+        channels = String.(filter(!isempty, strip.(string.(vec(heads[1, 2:end])))))
         length(channels) == size(cont, 2) - 1 ||
             error("Run $(run_id): $(length(channels)) channel names in dataHdr, $(size(cont, 2) - 1) columns in outD_")
 
@@ -232,7 +234,7 @@ for i ∈ 1:Nc
     Q3 = quantile(SampVar, 0.75);   Q3 = round(Q3, digits=3)
     Q₉₉ = quantile(SampVar, 0.99);  Q₉₉ = round(Q₉₉, digits=3)   # Empirical 99th percentile 
     IQR = Q3 - Q1
-    out_ub = Q3 + 1.5 * IQR # Empirical outlier bound based on IQR (normalised)
+    out_ub = round(Q3 + 1.5 * IQR, digits=3) # Empirical outlier bound based on IQR (normalised)
     emp_var = round(var(SampVar), digits=3)
 
     emp_vals = (case_str, "Empirical", Q₉₉, out_ub, Q2, emp_var, round(RefVar, digits=3), resp_mean, init_ref,
@@ -240,31 +242,36 @@ for i ∈ 1:Nc
     add_thres_peaks_dist(ofast_db_path, emp_vals)
 
     ## Distribution of normalised peaks by the reference value 
-    ### Fit distribution
-    FitFuncs, EmpFuncs, fitted_dist, pars, samp_params, metrics, StatPlots, value_range = dist_fit(SampVar, Weibull, 2^9)
+    ### Fit distribution: the CET's peak_fit (func/cet.jl): Weibull for tension, the Rayleigh
+    ### exceedance for pitch and heave
+    PeakFit = Dict("Weibull" => Weibull, "Rayleigh" => RayleighExceedance)[cet.peak_fit]
+    FitFuncs, EmpFuncs, fitted_dist, pars, samp_params, metrics, StatPlots, value_range = dist_fit(SampVar, PeakFit, 2^9)
     # FitFuncs, EmpFuncs, fitted_dist, pars, samp_params, metrics, StatPlots, value_range = dist_fit(SampVar, Exponential, 2^9)
 
     # 99th percentile of the fitted distribution (normalised)
     F̅₁ₚ = quantile(fitted_dist, 0.99);  F̅₁ₚ = round(F̅₁ₚ, digits=3)
 
     # Threshold that selects the extremes: the 99th percentile of the CET's source
-    # (response units). Np_diff: peaks between the Empirical and Weibull 99th percentiles,
+    # (response units). Np_diff: peaks between the Empirical and the fitted 99th percentiles,
     # i.e. how many extremes the choice of source can change
-    X̅₉₉ = cet.thr_source == "Weibull" ? F̅₁ₚ : Q₉₉
+    cet.thr_source ∈ ("Empirical", cet.peak_fit) ||
+        error("CET $(cet.label): thr_source $(cet.thr_source) is neither Empirical nor its peak_fit $(cet.peak_fit)")
+    X̅₉₉ = cet.thr_source == cet.peak_fit ? F̅₁ₚ : Q₉₉
     X₉₉ = resp_absolute(X̅₉₉, μᴿ, RefVar)    # μ + (X̅₉₉ + 1)·RefVar
     Nₚᵈⁱᶠᶠ = count(x -> min(Q₉₉, F̅₁ₚ) < x ≤ max(Q₉₉, F̅₁ₚ), SampVar)
     println(case_label, ": threshold = ", round(X₉₉, digits=3), " (", cet.thr_source, "); ",
-            Nₚᵈⁱᶠᶠ, " of ", Nₚᵗʰʳ, " peaks lie between the Empirical and Weibull 99th percentiles")
+            Nₚᵈⁱᶠᶠ, " of ", Nₚᵗʰʳ, " peaks lie between the Empirical and ", cet.peak_fit, " 99th percentiles")
 
     # Outliers/Quantiles of fitted distribution
     Q2_fit = quantile(fitted_dist, 0.5);    Q2_fit = round(Q2_fit, digits=3)
     Q1_fit = quantile(fitted_dist, 0.25);   Q1_fit = round(Q1_fit, digits=3)
     Q3_fit = quantile(fitted_dist, 0.75);   Q3_fit = round(Q3_fit, digits=3)
     IQR_fit = Q3_fit - Q1_fit
-    out_ub_fit = Q3_fit + 1.5 * IQR_fit # outlier bound based on IQR (normalised)
+    out_ub_fit = round(Q3_fit + 1.5 * IQR_fit, digits=3) # outlier bound based on IQR (normalised)
     fit_var = round(var(fitted_dist), digits=3)
 
-    fit_vals = (case_str, "Weibull", F̅₁ₚ, out_ub_fit, Q2_fit, fit_var, round(RefVar, digits=3), resp_mean, init_ref,
+    # par1, par2: Weibull shape and scale; Rayleigh exceedance location ℓ and scale σ (normalised)
+    fit_vals = (case_str, cet.peak_fit, F̅₁ₚ, out_ub_fit, Q2_fit, fit_var, round(RefVar, digits=3), resp_mean, init_ref,
                 round(pars[1], digits=3), round(pars[2], digits=3), missing, metrics["NMSE"], metrics["AIC"]) 
     add_thres_peaks_dist(ofast_db_path, fit_vals)
 
@@ -281,7 +288,7 @@ for i ∈ 1:Nc
     
     FitPlot = plot(StatPlots[1], StatPlots[2], StatPlots[3], layout = @layout[a; b c])
     push!(AllCasePlots, FitPlot)
-    push!(CasePlotNames, "$(case_str)_WeibFit_$(case_label)")
+    push!(CasePlotNames, "$(case_str)_$(cet.peak_fit)Fit_$(case_label)")
 
     for i ∈ eachindex(AllCasePlots)
         savefig(AllCasePlots[i],joinpath(figOF,"$(CasePlotNames[i]).svg"))
