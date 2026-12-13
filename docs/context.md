@@ -131,6 +131,7 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 - `docs/plan.md`: the agreed order of work (tidy `test/`, definitive script versions, main-route
   fixes, versionless role-based data layout). Read it when starting work and tick items off.
   Where work stands: phase 3, item 0 (FOWT 1 calibration rerun). The OpenFAST campaign
-  (step E) and `BatchPostOFast` on the 7 cases (step F) are done (2026-12-13); next: rerun
-  `BatchPostOFast` with the empirical threshold, then G (CWEs rebuild). Step R (settings frontend and stage functions): R1 and R2 are done
+  (step E), `BatchPostOFast` on the 7 cases with the empirical threshold (step F) and the
+  CWEs rebuild (step G) are done (2026-12-13, MaxFair); next: H (`BatchERGEEs`,
+  `BatchReEvent` on the new CWEs). Step R (settings frontend and stage functions): R1 and R2 are done
   (2026-12-11), R3 is next.

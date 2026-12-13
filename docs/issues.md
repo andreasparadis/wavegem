@@ -262,3 +262,20 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   (`/run/media/data_storage/OW3D_out_secondary/SE/`) should follow one standing mode, or a
   run with another `Ldom` should move it as 1/L. Analysis scripts:
   `sandbox/lowfreq_*.jl`. *(2026-12-13)*
+
+## Accepted limitations
+
+Known effects that were looked at and left as they are; kept here so they are not
+rediscovered as bugs.
+
+- **`src/func/event_proc.jl:175` — `cwe_bounds`** · Grows the band outward from the response
+  peak i₀ and does not test i₀ itself, so a response peak that falls in a short excursion of
+  ωᴴ out of the band (a phase slip at an envelope node) gets a band of one step, [0, dt]; the
+  window is then only the padding (≈ 20 s) and `Events.jl` skips the event as `fnowave`.
+  Seen in 2 of 171 LCF CWEs (MaxFair, empirical threshold): run 6 event 9 (t = 563 s,
+  ωᴴ/ω̄ ≈ −0.2 for ≈ 1 s, envelope 0.91 m against a record mean of 1.8 m) and run 10 event 4
+  (t = 2296.5 s, ωᴴ/ω̄ ≈ −0.8, envelope 0.29 m); in both a wave group lies just after the
+  slip (band [≈ 1, 46] s, envelope up to 4.2 and 3.1 m). None in the other 6 cases.
+  Accepted: 2 events do not justify changing the rule (methodology §3.1); the fixes
+  considered were starting from the nearest in-band sample or bridging out-of-band gaps
+  shorter than a fraction of Tₚ. *(2026-12-13)*

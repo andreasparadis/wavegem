@@ -253,21 +253,34 @@ all). Open: FOWT 2 (same d100m
       `thres_peaks_dist` and `Np_diff` compares them. Return periods take the counted CWE
       rate (`rcwe`) times a conditional tail (§1.6). Note: the empirical threshold is higher
       than the Weibull one for LCF–LEH (by 1.5–4.8 %), so those cases get fewer tension CWEs.
-      - [ ] Rerun `BatchPostOFast` for the 7 cases with the empirical threshold (MaxFair; the
-        other CETs if wanted) and record the CWE counts here.
+      - [x] Rerun `BatchPostOFast` for the 7 cases with the empirical threshold (MaxFair; the
+        other CETs if wanted) and record the CWE counts here. *(2026-12-13, MaxFair, after the
+        OFastResp schema change; 20 runs each.)* Threshold [kN] and CWEs (Weibull-threshold
+        run in brackets): LAE 1014.4, 113 (108); LAF 1142.8, 105 (106); LCF 959.4, 171 (206);
+        LCG 1087.3, 152 (198); LCH 1234.5, 148 (194); LEG 1107.0, 135 (159); LEH 1249.1,
+        137 (166). `Np_99th` = 1 % of `Np_thr` in every case, as expected.
       - [ ] Compare the families on the 7 cases (descriptive now; for the tail modelling).
 - Methodology log *(2026-12-13)*: methodological decisions moved from `decisions.md` to a new
   `docs/methodology.md`, written in detail (problem, evidence, reasoning, consequences, open
   points); `decisions.md` keeps the coding, data, database and workflow decisions.
-- [ ] **G. `Events.jl`** reads the linear elevation and the components from `Decomp_<case>.db`
+- [x] **G. `Events.jl`** reads the linear elevation and the components from `Decomp_<case>.db`
   instead of calling `decompose_run`; rebuild the `CWEs_*.db` files.
   - [x] Code *(2026-12-11)*: `read_decomp_elev` (all five elevations, time from 0, stops if
     not) and `read_decomp_spectra` (fₚ = largest bin of the nonlinear spectrum, as
     `decomp_3rd`; plot axis only); ωᴴ, ω̄ from `instant_freq` of the stored `lin`, the call
     `decompose_run` makes. Checked the reads on LAE runs 1 and 20 (t from 0, dt 0.125 s,
     n = 62815, components sum to η within 3e-5 m). Not run end to end yet.
-  - [ ] Rebuild the `CWEs_*.db` files after step F (needs the new `OFastResp_*.db`), first on
-    the LAE pilot in the same scratch mirror.
+  - [x] Rebuild the `CWEs_*.db` files after step F (needs the new `OFastResp_*.db`), first on
+    the LAE pilot in the same scratch mirror. *(2026-12-13, MaxFair, empirical threshold; the
+    LAE pilot ran directly in `library/`, since `Events.jl` only reads `OFastResp` and
+    `Decomp`.)* CWEs stored + skipped (median band ΔTₑᵥ): LAE 113 + 0 (106.1 s), LAF 105 + 0
+    (156.8 s), LCF 166 + 5 (77.3 s), LCG 149 + 3 (92.9 s), LCH 146 + 2 (109.6 s), LEG 135 + 0
+    (77.9 s), LEH 136 + 1 (82.2 s). Checked read-only against `OFastResp`: one CWE per
+    `resp_extremes` row (`cwe_id` = `local_id`), `params_nln`/`params_lin` complete and
+    finite, t = 0 strictly inside [`t_lb`, `t_ub`], both limits samples of `time`, dt =
+    0.125 s, components sum to η within 1.3e-4 m (as in `Decomp`). Of the 11 skipped, 9 are
+    truncated by the end of the record (response peak at 7782–7844 s); 2 (LCF) fall in a
+    phase slip of the 1st-order elevation (`issues.md`, accepted).
 - [ ] **R. Settings frontend and stage functions** *(added 2026-12-11; brought forward from
   phase 5, items 1 and 4)*. `WAVEGEM.jl` was meant to hold the settings of every batch script,
   and each batch script to have a function that processes one run or event (as

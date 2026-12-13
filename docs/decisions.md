@@ -118,7 +118,8 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   `SeaStateMetrics` (ηmax, Nqp, Nqe dropped; `SeaStateMetrics` kurtosis was off by 3, since
   StatsBase's `kurtosis` is already excess). The provenance ties each OpenFAST input to the
   code that made it. Not tracked in git (≈ 6 MB per run, rebuilt from `eta0`–`eta3`).
-  Checked on LEH run 1: components sum to η within 2·10⁻⁵ m, the stored spectrum rebuilds lin
+  Checked on LEH run 1: components sum to η within 2·10⁻⁵ m (over all runs of the 7 cases
+  within 1.3·10⁻⁴ m: LEH run 19, LCH run 14 1.0·10⁻⁴ m; checked 2026-12-13), the stored spectrum rebuilds lin
   within 3·10⁻¹² m, BLOBs read back exactly. *(2026-12-11)*
   Stored values rounded *(2026-12-13)*: `comp_pars` to 4 significant digits (the components
   span orders of magnitude; `round_comp_pars`), provenance Tᵢ, γ, γ_fit to 3 decimals and
