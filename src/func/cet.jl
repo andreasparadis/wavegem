@@ -37,11 +37,11 @@ Fields:
 Use [`cet_info`](@ref) to look one up, so an invalid `CET` stops with a clear message.
 """
 const CETS = (
-    (label = "MaxFair",  name = "Fairlead tension", var = raw"\overline{F}^{rms}",      peak_fit = "Weibull",  thr_source = "Weibull",  demean = false,
+    (label = "MaxFair",  name = "Fairlead tension", var = raw"\overline{F}^{rms}",      peak_fit = "Weibull",  thr_source = "Empirical",  demean = false,
      T0_ev = :surge, T0_grp = :pitch),
-    (label = "MaxPitch", name = "Pitch",            var = raw"\overline{\theta}^{rms}", peak_fit = "Rayleigh", thr_source = "Rayleigh", demean = true,
+    (label = "MaxPitch", name = "Pitch",            var = raw"\overline{\theta}^{rms}", peak_fit = "Rayleigh", thr_source = "Empirical", demean = true,
      T0_ev = :pitch, T0_grp = :pitch),
-    (label = "MaxHeave", name = "Heave",            var = raw"\overline{\zeta}^{rms}",  peak_fit = "Rayleigh", thr_source = "Rayleigh", demean = true,
+    (label = "MaxHeave", name = "Heave",            var = raw"\overline{\zeta}^{rms}",  peak_fit = "Rayleigh", thr_source = "Empirical", demean = true,
      T0_ev = :heave, T0_grp = :heave),
 )
 

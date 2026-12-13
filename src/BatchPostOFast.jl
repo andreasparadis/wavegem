@@ -71,7 +71,7 @@ for i ∈ 1:Nc
     WvLowCOff, WvHiCOff = seastate_band(Tₑ, fcut)
 
     case_id, case_label = cs.case_id, cs.case_label   # Case of JONSWAP realisation, db suffix
-    figOF = joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl)   # <case>/<dstr>/0/<FOWT>
+    figOF = mkpath(joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl))   # <case>/<dstr>/0/<FOWT> (created if missing)
     ofast_db_path = joinpath(figOF, "OFastResp_$(case_label).db")  # OFastResp db path
     dec_db_path = joinpath(cs.summ_dir, "Decomp_$(case_label).db")   # BatchDecomposition.jl output
     isfile(dec_db_path) || error("No decomposition database $(dec_db_path): run BatchDecomposition.jl first")

@@ -8,8 +8,8 @@
 #
 # How it works: the pages are assembled in a temporary folder, never in the repository.
 #   - the hand-written pages in docs/src/ are copied as they are;
-#   - docs/decisions.md and docs/issues.md are copied in as the "Decision log" and
-#     "Known issues" pages;
+#   - docs/methodology.md, docs/decisions.md and docs/issues.md are copied in as the
+#     "Methodology", "Decision log" and "Known issues" pages;
 #   - the function reference and the database tables are generated from the source files
 #     by docs/generate.jl (the code is parsed, not loaded, so no project packages are needed);
 #   - the library notes: library/README.md, plus library/databases/var_naming if present.
@@ -26,7 +26,7 @@ const STAGE = mktempdir()
 # 1. Hand-written pages and the decision log
 cp(joinpath(@__DIR__, "src"), STAGE; force = true)
 mkpath(joinpath(STAGE, "api"))
-for page in ("decisions.md", "issues.md")
+for page in ("methodology.md", "decisions.md", "issues.md")
     cp(joinpath(@__DIR__, page), joinpath(STAGE, page); force = true)
 end
 
@@ -124,6 +124,7 @@ makedocs(
         "Pipeline scripts" => "scripts.md",
         "Data layout" => "data.md",
         "Database tables" => "database.md",
+        "Methodology" => "methodology.md",
         "Decision log" => "decisions.md",
         "Known issues" => "issues.md",
         "Function reference" => ["Overview" => "api/index.md", api_pages...],

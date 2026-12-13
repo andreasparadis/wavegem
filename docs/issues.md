@@ -241,3 +241,28 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 - **`~/OW3D_Out/WAVEGEM/ReadKinematics.m`** · The step that turns the OW3D kinematics into
   `postOW3D/<probe>/` files and `Decomposition/eta0`–`eta3` lives outside the repository, so it
   is not versioned. *(2026-12-10)*
+
+## Simulation artifacts (input data)
+
+- **OceanWave3D runs (`src/func/text_process.jl:324` — `write_ow3d_inp`) — standing long wave
+  in the domain** · A narrow spectral line at 0.0099–0.0106 Hz (T ≈ 95–101 s) in `nln` and
+  `minus_2nd` (weaker in `lin`) of every calibration case: the same frequency for Tp 8, 10,
+  12 s and every Hs, 1–3 bins wide at the record resolution (1.3e-4 Hz), 36–350 × the median
+  level of 0.002–0.05 Hz, steady over the record (no growth). Not the analysis: the record
+  means are < 2 mm and the Welch PSD is the same with the mean removed. Likely cause: free
+  long waves from the linear generation (`IncWaveType = 2`) in the fully nonlinear model,
+  poorly absorbed by relaxation zones of λ⁺/2 = 470 m (λ⁺ ≈ 935 m at Tₑ = 32 s) against a
+  ≈ 3.1 km wavelength, so the domain resonates: f₁ = c/2L with c ≈ 31.1 m/s gives
+  L ≈ 1540 m ≈ 2000 − 470 m (the whole 2000 m would give 0.0078 Hz). Its rms grows with Hₛ
+  about as Hₛ², as a second-order wave should. Size (runs 1–20, band 0.0085–0.012 Hz, an
+  upper bound since it includes some bound set-down): rms 2.4 cm (LAE) to 5.8 cm (LCH),
+  median; |η| up to 0.23 m (LCH); 13–23 % (median per case; 6–43 % per run) of the variance
+  of `minus_2nd`. Effect: none on OpenFAST (SeaState zeroes `Wave1Elev1` below `WvLowCOff`
+  = 0.031 Hz, and the input is `lin`; the period near the surge period, 102.4 s, is a
+  coincidence); negligible on the short waves (long-wave current ≤ 0.03 m/s: Doppler shift
+  ≤ 0.25 % of ω, ≤ 0.5 % of c_g; depth modulation 1e-3); it contaminates `minus_2nd` as a
+  measure of the bound set-down and shows as a spike at q = f/fₚ ≈ 0.08–0.12 in the
+  nonlinear spectra. To confirm: its amplitude and phase at the four OW3D probes
+  (`/run/media/data_storage/OW3D_out_secondary/SE/`) should follow one standing mode, or a
+  run with another `Ldom` should move it as 1/L. Analysis scripts:
+  `sandbox/lowfreq_*.jl`. *(2026-12-13)*

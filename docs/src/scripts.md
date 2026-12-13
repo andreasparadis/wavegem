@@ -140,8 +140,9 @@ with `correct` = 0, 1, 2, …
   `Wave1Elev` and `Wave1Elev1` spectra and stores sea-state descriptors (Goda Qp, bandwidth ν,
   …). Fits the distribution of the response peaks of the chosen `CET` (fairlead tension,
   pitch or heave; `func/cet.jl`), finds peaks above the 99th-percentile threshold of the
-  CET's source (its `peak_fit`: Weibull for tension, the Rayleigh exceedance
-  `RayleighExceedance` for pitch and heave) and their CWE timing, and stores the extremes and
+  CET's source (the empirical 99th percentile for every CET; the CET's `peak_fit`, Weibull
+  for tension and the Rayleigh exceedance `RayleighExceedance` for pitch and heave, is fitted
+  and stored alongside) and their CWE timing, and stores the extremes and
   statistics. Peaks are normalised by the rms; for pitch and heave the case mean is removed
   first (rms about the mean, stored as `resp_mean`), for fairlead tension it is kept.
 - **Inputs:** `WAVEGEM.jl` (`whichFOWT`, `fₛ`, `Tₑ`, `g`, `CET`, `FOWT`, `Fᵢʳᵉᶠ`, `cases`)

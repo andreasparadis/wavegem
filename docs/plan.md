@@ -141,8 +141,10 @@ all). Open: FOWT 2 (same d100m
   run, about 56 h in all; LAE runs 1–10 were done by the evening of 2026-12-11). Each run
   writes `library/SE/<case>/d100m/<run>/0/postOFAST/1_OC4Semi/{outD_, dataHdr}`. While it
   runs, the 5 OpenFAST processes use 9–11 GB of the 16 GB: keep Julia sessions light.
-  Done by 2026-12-13: `outD_` present for runs 1–20 of all 7 cases (140 runs).
-- [ ] **F. `BatchPostOFast`**: thresholds and extremes from the new runs; nonlinear η from
+  Done by 2026-12-13: `outD_` present for runs 1–20 of all 7 cases (140 runs). Wall time of
+  the campaign: 2 days 2 h 9 min on 5 workers (≈ 50 h; ≈ 1.8 h of wall time per run and
+  worker), against the ≈ 56 h estimate. For the cost comparison with the DHGs.
+- [x] **F. `BatchPostOFast`**: thresholds and extremes from the new runs; nonlinear η from
   `Decomp_<case>.db`; check per run that `Wave1Elev1` matches the stored linear elevation
   (OpenFAST reads the samples in row order from t = 0) and stop if not. This is a tolerance
   check, not an equality: compare with the stored `lin` passed through OpenFAST's processing
@@ -187,7 +189,7 @@ all). Open: FOWT 2 (same d100m
     absolute units. Decide where μ is stored (e.g. a new column of `thres_peaks_dist`, not
     `init_ref`, whose meaning is the tension reference), update the schema snapshot, tests
     and `scripts.md`.
-  - [ ] Run end to end once RAM is free (not while the OpenFAST campaign runs), first on the
+  - [x] Run end to end once RAM is free (not while the OpenFAST campaign runs), first on the
     LAE pilot in a scratch mirror of `library/`: symlink each run's `postOFAST/<FOWT>/` and
     copy `Decomp_Hs5_Tp8.db`, so no partial `OFastResp_*.db` is left in `library/`. Use
     `cases = ([5.0 8.0],)` and `NoRuns` = the runs done; check the echo per run (≈ 7e-5 m on
@@ -199,7 +201,16 @@ all). Open: FOWT 2 (same d100m
     1020.6 kN (Weibull X̅₉₉ 0.476, rms 691.5 kN), 108 CWEs, `Np_diff` 15 of 228 peaks above
     the threshold; MaxPitch: μ 0.043°, rms 0.58°, threshold 2.255°, 47 CWEs (none in 2 runs),
     `Np_diff` 20; MaxHeave: μ 0.136 m, rms 0.132 m, threshold 0.680 m, 67 CWEs, `Np_diff` 25.
-    The stored thresholds equal μ + (X̅₉₉ + 1)·rms. Remaining: the 7 cases into `library/`.
+    The stored thresholds equal μ + (X̅₉₉ + 1)·rms.
+    All 7 cases into `library/` *(2026-12-13, MaxFair; after `BatchDecomposition` was rerun
+    with the rounded values)*: 20 runs each, every echo check passed. `BatchPostOFast` now
+    creates `<case>/<d>/0/<FOWT>/` (moved away by the archive step). Against the archived
+    campaign (git `f72c1bf~1`): Weibull thresholds within 0.3 % (LCH +0.7 %: 1169.7 →
+    1177.8 kN), CWEs per case within ±4 (LAE 108, LAF 106, LCF 206, LCG 198, LCH 194,
+    LEG 159, LEH 166). The Weibull 99th percentile lies below the empirical one for LCF–LEH
+    (e.g. LCH 0.705 against 0.787; shape k < 1 for LEG, LEH), `Np_diff` 35–80 of 210–292
+    peaks above it: the LAE conclusion that the Weibull fits the tension best does not
+    carry over; compare the families on the 7 cases (peak-fit item below).
   - Peak-fit comparison on the LAE pilot *(2026-12-13; open, not a decision yet)*. Models
     fitted to the normalised peaks over rms y = (x − μ)/ref − 1 (the samples
     `BatchPostOFast` builds; counts and the MaxFair Weibull AIC reproduced): Weibull (as
@@ -233,12 +244,21 @@ all). Open: FOWT 2 (same d100m
       local only; LAE paths, output in `sandbox/peak_fits_out/`). It rebuilds the samples as
       `BatchPostOFast` does and fits `truncated(Normal(a, b); lower = u)` and the Rayleigh
       exceedance S(x) = exp(−(((x − ℓ)/σ)² − ((u − ℓ)/σ)²)/2), ℓ ≤ u, by maximum likelihood.
-    - Decided *(2026-12-13, `decisions.md`, Methodology)*: the Rayleigh exceedance sets the
-      threshold of MaxPitch and MaxHeave (`peak_fit = "Rayleigh"` in `CETS`,
-      `RayleighExceedance` in `func/peak_dist.jl`, tests in `test/test_peak_dist.jl`);
-      MaxFair keeps the Weibull. Rerun on the LAE pilot: MaxFair unchanged; MaxPitch 2.134°,
-      79 CWEs, `Np_diff` 13; MaxHeave 0.654 m, 99 CWEs, `Np_diff` 11. Still to do: compare
-      the families on the 7 cases.
+    - The Rayleigh exceedance is the `peak_fit` of MaxPitch and MaxHeave (`CETS`,
+      `RayleighExceedance` in `func/peak_dist.jl`, tests in `test/test_peak_dist.jl`); MaxFair
+      keeps the Weibull. It set their threshold briefly (LAE pilot: MaxPitch 2.134°, 79 CWEs;
+      MaxHeave 0.654 m, 99 CWEs), superseded the same day:
+    - Decided *(2026-12-13, `methodology.md` §1.1)*: the threshold of every CET is the
+      empirical 99th percentile (`thr_source = "Empirical"`); the fits are still stored in
+      `thres_peaks_dist` and `Np_diff` compares them. Return periods take the counted CWE
+      rate (`rcwe`) times a conditional tail (§1.6). Note: the empirical threshold is higher
+      than the Weibull one for LCF–LEH (by 1.5–4.8 %), so those cases get fewer tension CWEs.
+      - [ ] Rerun `BatchPostOFast` for the 7 cases with the empirical threshold (MaxFair; the
+        other CETs if wanted) and record the CWE counts here.
+      - [ ] Compare the families on the 7 cases (descriptive now; for the tail modelling).
+- Methodology log *(2026-12-13)*: methodological decisions moved from `decisions.md` to a new
+  `docs/methodology.md`, written in detail (problem, evidence, reasoning, consequences, open
+  points); `decisions.md` keeps the coding, data, database and workflow decisions.
 - [ ] **G. `Events.jl`** reads the linear elevation and the components from `Decomp_<case>.db`
   instead of calling `decompose_run`; rebuild the `CWEs_*.db` files.
   - [x] Code *(2026-12-11)*: `read_decomp_elev` (all five elevations, time from 0, stops if

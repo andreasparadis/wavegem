@@ -1,6 +1,7 @@
 # WAVEGEM decision log
 
-Architectural, methodological and coding decisions, with the reason for each.
+Architectural, coding, data-layout, database and workflow decisions, with the reason for each.
+Methodological decisions (physics and statistics) are in `methodology.md` (since 2026-12-13).
 Newest entries go at the top of their section. Format: **Decision** — why. *(when / where)*
 
 Seeded on 2026-12-10 from the Claude Code sessions of 2026-12-07 and 2026-12-09 and from the
@@ -8,94 +9,8 @@ code. Review and correct as needed.
 
 ## Methodology
 
-- **The threshold of pitch and heave is the 99th percentile of a Rayleigh exceedance fitted
-  to the peaks over rms; fairlead tension keeps the Weibull.** Per CET in the registry
-  (`peak_fit`, `thr_source` in `CETS`). For y = (x − μ)/ref − 1 ≥ 0,
-  S(y) = exp(−((y − ℓ)² − ℓ²)/(2σ²)) with location ℓ ≤ 0 and scale σ fitted by maximum
-  likelihood (`RayleighExceedance`, `func/peak_dist.jl`; stored as source `Rayleigh` with
-  par1 = ℓ, par2 = σ). Not `Distributions.Rayleigh`, whose density is 0 at the threshold.
-  — On the LAE pilot (2026-12-13; `plan.md`, step F) the Weibull overestimated the 99th
-  percentile of pitch and heave by ≈ 5 % (y₉₉ 2.813 against 2.672 empirical for pitch);
-  the Rayleigh exceedance and a truncated Normal fit equally well (AIC 44–47 below the
-  Weibull, y₉₉ 2.605 and 2.924). Rayleigh rather than truncated Normal because it is the
-  peak distribution of a narrow-band process (heave ε ≈ 0.45), and a fitted distribution
-  rather than the empirical quantile for cross-case comparison and, later, return periods.
-  The fitted scale is wider than the process's own (the responses are non-Gaussian), so
-  the model is empirical in its parameters. For tension the Weibull fits best (the peaks are
-  about those above the mean, rms ≈ mean). Thresholds on LAE: 2.134° and 0.654 m (were
-  2.255°, 0.680 m), 79 and 99 CWEs (were 47, 67). Only the upper tail is used (Min CETs:
-  `plan.md`, future consideration). *(2026-12-13)*
-- **Two normalisations of the response peaks, both intended.** The threshold statistics of
-  `BatchPostOFast` normalise the peaks over the rms by the rms ((peak − μ)/rms − 1), and its
-  databases store the 99th-percentile threshold in that form. The extreme peaks (above the
-  Weibull 99th percentile) are later normalised by Fᵢʳᵉᶠ, the initial mooring-line
-  pre-tension (`RefVar` = `WAVEGEM.Fᵢʳᵉᶠ` in `CleanDatasets`, `StatsERGEEs`). The 99th
-  threshold can be expressed with either. *(2026-12-13; stated by the author)*
-- **Pitch and heave are taken about their case mean in the threshold statistics; fairlead
-  tension is not.** For `demean = true` in `CETS` (MaxPitch, MaxHeave), μ = mean of the
-  case's response after the transient clip, the reference is rms(x − μ), the peaks are those
-  above μ + rms, the normalised peaks are (peak − μ)/rms − 1 and the threshold is
-  X₉₉ = μ + (X̅₉₉ + 1)·rms; the extremes stay in absolute units. μ is stored in the new
-  `resp_mean` column of `thres_peaks_dist` (NULL for MaxFair; `init_ref` keeps its meaning,
-  the tension reference). — The mean of the tension is the load level the extremes are about;
-  for the motions it is a static offset (initial pitch of another FOWT, set-down from the
-  mooring weight) or a wave-induced mean, which would inflate the rms: on LAE runs 1–3 the
-  heave mean is +0.136 m against std 0.13 m. Every CET stays on the rms threshold, since no
-  comparison between CETs is needed. *(2026-12-11; `func/cet.jl`, `BatchPostOFast.jl`)*
-- **CWE boundaries use a frequency band, not the zero crossings of ωᴴ.** An event extends while
-  |ωᴴ/ω̄ − 1| ≤ α, i.e. 0 < ωᴴ < 2ω̄, with **α = 1**. ω̄ is the record mean of ωᴴ.
-  — The old rule (ωᴴ ≤ 0) made some CWEs too long. α = 1 keeps the old lower bound and applies
-  the same distance above ω̄, so it is easy to explain as a change to the existing method. It also
-  supports the resonance hypothesis: median core duration is 108 s, close to the surge natural
-  period of ~103 s (the old rule gave 152 s). The distribution of ω̃ (phase-regression slope)
-  confirms α = 1 is wide enough that real carrier variation never sets a boundary; it checks α
-  but does not choose it. Full notes: `Marine_Structures/Part_II/Supplementary/CWE_boundaries_frequency_band.md`.
-  *(2026-12-09; `src/func/event_proc.jl`: `in_freq_band`, `cwe_bounds`, `instant_freq`)*
-- **The CWE boundary rule is applied to the linear (1st-order) elevation.** — Bound harmonics
-  push the nonlinear ωᴴ up at steep crests. Applied consistently in Events, Decomposition,
-  TemporalProcess, ReEventAlt, BatchReEvent, PostOpenFast, BatchPostOFast and ExtremeWaveStats.
-  *(2026-12-09)*
-- **Reference JONSWAP for normalisation = the fit to the `Wave1Elev1` (linear) spectrum**, read
-  from `inp_sea_state` in `OFastResp_<case>.db`; it normalises both the nonlinear and the linear
-  elevations. — More physically consistent than the nominal or per-run spectrum and avoids
-  refitting. Uses the fitted Hm0 and γ (not nominal γ = 3.3), one reference per case (all 20 runs
-  joined). The same Hₛᴸ is the threshold for wave runs and Tₚᴸ is the SIWEH window.
-  *(2026-12-09; `read_sea_state` in `SQLiteQuery.jl`, `Events.jl`)*
-  **The GEE parameters are normalised by the same reference** (Hm0 and Tp of `Wave1Elev1`), not
-  by the per-run `sim_pars` of `Decomposition.jl` (4·std of the run's nonlinear elevation and
-  the peak of that run's spectrum). — Consistent with the CWE parameters, one reference per
-  case. Only the normalised outputs change (`GEE_norm_pars`, `G_pars`; checked on LEH run 1:
-  `GEE_pars` identical, t̅ and T̅ ×0.969, A̅ ×1.013, Ω ×1.032), and with them, once rerun, the
-  statistics and the coefficients hard-coded in `DHGen_IO.jl`.
-  *(2026-12-10; `BatchERGEEs.jl`)*
-- **κₘₐₓ (local steepness) uses the 1st-order ωᴴ** at the envelope maximum. — The nonlinear ωᴴ
-  is inflated at crests and κ ∝ ω², which gave `Smax_nrm` up to ~9. Applies in
-  `spectral_parameters` (keyword `η¹`) and `spec_pars_NW_norm`. *(2026-12-09)*
-- **Generation cut-off: the 7 existing cases (LAE, LAF, LCF, LCG, LCH, LEG, LEH) used
-  fcut = 17/32 Hz; new cases use fcut = 5·fₚ (= 5/Tₚ) together with the DNV γ.**
-  Controlled by `fgamma` in `BatchPostOFast.jl`. *(2026-12-09)*
-- **`fcoff = true` (fixed cut-off fcut = 1/Tₑ + 1/2).** — Gives tstart = 340 s, matching the
-  stored `Full.Elev`; `fcoff = false` would give 400 s and misalign the records.
-  *(2026-12-09; `src/WAVEGEM.jl`)*
-- **Groupiness:** Goda run-length GF for sea states (√p ≈ 0.37 benchmark at Hs), Goda's Qp and
-  spectral bandwidth ν = √(m₀m₂/m₁² − 1) stored in `inp_sea_state`; for events, the SIWEH-based
-  GF = σ(E)/Ē with a Bartlett window of length Tₚ. Qp/ν are computed over f ≤ fcut, without the
-  f = 0 bin. — A per-event Goda GF is meaningless with so few runs per event.
-  *(2026-12-09; `wave_theory.jl`: `goda_groupiness`, `goda_peakedness`, `spectral_bandwidth`, `siweh*`)*
-- **Wave runs per event: store `N_high`, `N_runs`, `j_max`** (threshold = `Hs_ref`, no separate
-  `Hc` column). — Mean run length is derivable; `Hc` would duplicate `Hs_ref`. *(2026-12-09)*
-- **`dt_crest` = time of the max-wave crest − time of the response peak** is stored per event.
-  — Helps separate wave-driven from resonance-driven extremes. On its own a small lag is
-  ambiguous; read it with Hmax/Hs, `j_max`, `GF_siweh`. A SIWEH-maximum lag was suggested as a
-  better resonance marker (not implemented). *(2026-12-09)*
-- **The DHG parameter model in `DHGenerator.jl` replaces the earlier design-wave model of
-  `DWGenerator.jl`, which was deleted.** — Nothing included it and its helper functions were
-  older copies of those in `DHGFunctions.jl`. Its only unique content was the earlier model
-  (input case Hₛ = 7 m, Tₚ = 12 s): intervals Δtᶜᵣ ~ LogNormal(−0.666, 0.414),
-  Ω ~ LogNormal(0.078, 0.088), phase rate β̇ ~ Normal(−50.005, 9.945), A̅ given t̅ᶜᵣ Weibull with
-  hard-coded interpolants, and T̅ᵣ given A̅ LogNormal with μ and σ cubic in A̅ (current model:
-  Weibull, Gamma, InverseGaussian; see `DHGen_IO.jl`). The full file is in commit `0553b1c`:
-  `git show 0553b1c:src/DWGenerator.jl`. *(2026-12-10)*
+Moved to `methodology.md` on 2026-12-13 (with the methodological entries of the sections
+below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Data handling and edge cases
 
@@ -103,10 +18,6 @@ code. Review and correct as needed.
   calibration cases, runs 1–20; FOWT 2 and d200m later), because of the `decomp_3rd` bugs
   (Numerics). The old outputs are archived, not deleted (`src/ArchiveOutputs.jl`, manifest in
   `library/archive/`, on the `game_library` drive since 2026-12-11). *(2026-12-11)*
-- **OpenFAST gets the linear (1st-order) elevation only.** — OpenFAST treats the input as 1st
-  order and adds its own 2nd-order waves; a nonlinear input would add energy and not be
-  physical. Calibration runs use `ofpipe full … --gamma 3.3` (the old runs' γ; ofpipe's
-  default is the DNV γ). *(2026-12-11)*
 - **Decomposition record: `tstart = round(Ldom/2/υ⁻)`, `tend` = the last sample of the OW3D
   record (`decomp_lims`), both samples kept (`truncate_record`).** — `tstart` is the time the
   slowest wave (from fcut) needs to reach the FOWT: the same for all calibration cases (340 s),
@@ -120,16 +31,6 @@ code. Review and correct as needed.
   mid-record). Their sum stays exact. The old `Full.Elev` files had the same; it lies inside the
   transient that `BatchPostOFast` clips (first `nextpow(2, T₀)` = 128 s for FOWT 1).
   *(2026-12-11)*
-- **The time of a stored CWE is relative to the extreme response: t = 0 at the response peak.**
-  `Events.jl` stores `tOG[lb:ub] .- tᵢ[evID]` in `time_histories.time` (absolute time =
-  `time` + `fairten_extremes.t`); its own calculations still use the window time from 0. ERGEEs
-  uses the time as stored, so the GEE centre times `tᶜ`, `etaG` and `ReFoGWs` are on this axis.
-  — ERGEEs used to put t = 0 at the event's highest crest, and `BatchReEvent` corrected that
-  afterwards by snapping to the zero-crossing wave nearest the response peak; the response
-  instant itself is the physically relevant origin and needs no correction. ERGEEs refuses time
-  that does not satisfy t[1] < 0 < t[end], so databases from before this change (time from 0)
-  fail instead of being misread; they must be regenerated with `Events.jl`.
-  *(2026-12-10; `Events.jl`, `ERGEEs.jl`)*
 - **Per-event outputs live in the case summary folder, one sub-folder per module:**
   `<case>/d<depth>m/0/<FOWT>/CWEs/<case_str>/EV_<run_id>_<local_id>/<module>/` (first `ERGEEs/`).
   — The old per-run folders `<run>/Decomposition/<case_str>/EV<n>/` were numbered by
@@ -140,11 +41,6 @@ code. Review and correct as needed.
 - **Batch scripts take the list of events from `time_histories` of `CWEs_<case>.db`**, not from
   `MaxFair_tinsts_1ptile`. — Skipped events are not in that table, so they are excluded
   automatically. *(2026-12-10; `BatchERGEEs.jl`)*
-- **Events are skipped (stored in the `skipped` table, not `time_histories`/`params_*`) when:**
-  (a) there are fewer than two zero down-crossings (`fnowave`: not a complete wave), or
-  (b) the CWE window reaches the start or end of the record (`ftrunc`). Folders and plots are
-  still created for skipped events. — Incomplete events taint the statistics; truncated windows
-  produced NaN steepness (11 events across the 7 cases). *(2026-12-09; `Events.jl`)*
 - **Values written to the CWEs database are rounded to 3 digits.** *(2026-12-09)*
 - **Events.jl loops over `run_id ∈ 1:20` itself**, rather than taking `run_id` from WAVEGEM.jl.
   *(2026-12-09)*
@@ -186,16 +82,6 @@ code. Review and correct as needed.
   `Events.jl`) and `ReEvent_<case>.db` (two writers, misleading name). The event and GEE
   parameters describe the CWE and its regression, not the reconstruction, so they move
   from `ReEvent` to ERGEEs.
-- **Methodology agreed with the ERGEEs database (2026-12-12):** envelope peaks of both passes,
-  the fit objective, NMSEᵤ and the Hilbert-angle fit (Ω, ϕ̃) are confined to the band; the
-  padding is used only for the Hilbert transform and the low-pass filter. The 2nd pass serves
-  the reconstruction (WaveGEn's first purpose); the DHG framework uses the 1st pass only,
-  and the statistics treat each pass on its own, so the all-GEEs set (pass 12, `P12`) is
-  dropped; N in the paper is the 1st-pass count. The normalisations by the hyper-group
-  duration ΔT_HG (t̅ᶜ_ev, T̅_ev, Δt̅ᶜ_ev) are dropped from the code and the paper; ΔT_HG
-  itself stays where `DHGenerator` sets the length of a generated train. The pass of each
-  GEE comes from `ergees_event`, which carries it through the `Tcut` filter of the joint
-  fit (BatchReEvent's after-the-fact guess fails when a 1st-pass GEE is dropped).
 - **Reconstructions: one database per CET, `CWEs/<CET label>/ReEvent_<case>.db`, written only
   by `BatchReEvent.jl`** (2026-12-12; `ReEvent.reevent_event`, `init_reevent_db`). It holds
   what the reconstruction produces and nothing ERGEEs already stores: `time_histories` (the
@@ -244,7 +130,8 @@ code. Review and correct as needed.
   2 = MaxPitch, 3 = MaxHeave; no CoM or wave CET). Replaces `fairten_extremes` and the
   per-CET tables `Events.jl` expected. No threshold-source key: the Empirical and Weibull
   99th percentiles are expected to pick the same CWEs in nearly every run, so the extremes
-  are stored once, from the CET's source (`thr_source` in `CETS`: Weibull for tension; Rayleigh exceedance for pitch and heave since 2026-12-13).
+  are stored once, from the CET's source (`thr_source` in `CETS`: the empirical 99th percentile for every
+  CET since 2026-12-13, `methodology.md` §1.1; Weibull before).
   `ext_resp_stats` (one row per CET) records `thr_source`, the threshold value and `Np_diff`,
   the peaks between the two 99th percentiles, which checks that expectation; both 99th
   percentiles stay in `thres_peaks_dist`. `Events.jl` processes one CET. — Adding a CET needs

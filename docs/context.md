@@ -101,7 +101,7 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   effect, date found). When you notice one while working on something else, add it there
   instead of fixing it unasked. Read it on demand, not at session start.
 - When fixing an entry, remove it in the same change; if the fix changes methodology, add a
-  `docs/decisions.md` entry.
+  `docs/methodology.md` entry.
 
 ## Checking a change without the full data
 - Run `test/runtests.jl` first. For code it does not cover, load the helper file with the
@@ -121,13 +121,16 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   When adding, renaming or retiring a script, update `docs/src/scripts.md`.
 
 ## Decision log
-- Architectural and methodological decisions (and why) are recorded in `docs/decisions.md`.
-  Read it before changing a pipeline stage; add an entry when a new decision is made.
+- Architectural, coding, data, database and workflow decisions (and why) are recorded in
+  `docs/decisions.md`; methodological decisions (physics and statistics) in
+  `docs/methodology.md`, written in detail: the decision, the problem, the evidence, the
+  reasoning, the consequences and what is open; a replaced entry stays, marked superseded.
+  Read both before changing a pipeline stage; add an entry when a new decision is made.
 
 ## Current plan
 - `docs/plan.md`: the agreed order of work (tidy `test/`, definitive script versions, main-route
   fixes, versionless role-based data layout). Read it when starting work and tick items off.
   Where work stands: phase 3, item 0 (FOWT 1 calibration rerun). The OpenFAST campaign
-  (step E) is done (2026-12-13); next are step F (`BatchPostOFast` on data, LAE pilot first)
-  and G (CWEs rebuild). Step R (settings frontend and stage functions): R1 and R2 are done
+  (step E) and `BatchPostOFast` on the 7 cases (step F) are done (2026-12-13); next: rerun
+  `BatchPostOFast` with the empirical threshold, then G (CWEs rebuild). Step R (settings frontend and stage functions): R1 and R2 are done
   (2026-12-11), R3 is next.
