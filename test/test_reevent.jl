@@ -60,9 +60,15 @@ include(joinpath(SRC, "WAVEGEM.jl")); import .WAVEGEM
         s = ReEvent.recon_stats(x, x, collect(0:0.1:20))
         @test s.t_NMSE == 0 && s.s_NMSE == 0
         @test s.t_CS ≈ 1 && s.s_CS ≈ 1
-        # Known issue: CCR = max(xcorr)/(std·std·n) does not remove the mean, so it is not 1
-        # for identical signals and exceeds 1 for spectra (non-zero mean)
-        @test_broken s.t_CCR ≈ 1 && s.s_CCR ≤ 1
+        # CCR of the mean-removed signals: 1 for identical signals, in time and for the spectra
+        @test s.t_CCR ≈ 1 && s.s_CCR ≈ 1
+        # Invariant to scale and offset, ≤ 1, and it finds a lagged copy
+        @test ReEvent.recon_stats(x, 2x .+ 1, collect(0:0.1:20)).t_CCR ≈ 1
+        y = sin.((0:0.1:20) .+ 0.7) .+ 0.3cos.(3 .* (0:0.1:20))
+        sy = ReEvent.recon_stats(x, y, collect(0:0.1:20))
+        @test sy.t_CCR ≤ 1 && sy.s_CCR ≤ 1
+        z = [zeros(10); x[1:end-10]]
+        @test ReEvent.recon_stats(x, z, collect(0:0.1:20)).t_CCR > 0.9
         @test ReEvent.recon_stats(x, 0.5x, collect(0:0.1:20)).t_NMSE ≈ 0.25 * sum(abs2, x) / length(x) / var(x)
     end
 
@@ -78,7 +84,7 @@ include(joinpath(SRC, "WAVEGEM.jl")); import .WAVEGEM
         ReEvent.reevent_event(t, η, band, gees; fₛ, fcut = cs.fcut, out_dir = d)
         @test isempty(readdir(d))
         ReEvent.reevent_event(t, η, band, gees; fₛ, fcut = cs.fcut, out_dir = joinpath(d, "ReEvent"), fsave = true)
-        @test sort(readdir(joinpath(d, "ReEvent"))) == ["GEEs.pdf", "passes.pdf", "reconstruction.pdf"]
+        @test sort(readdir(joinpath(d, "ReEvent"))) == ["GEEs.svg", "passes.svg", "reconstruction.svg"]
     end
 end
 

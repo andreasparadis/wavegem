@@ -147,12 +147,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   IncWaveType = 2: the OW3D logs of the SE runs show id 2 means "incident wave read from file",
   so it prints "Stream Function" for every SE input. *(2026-12-10)*
 
-- **`src/ReEvent.jl` — `recon_stats`, CCR** · `t_CCR`, `s_CCR` = max(xcorr(a, b))/(std(a)
-  std(b) n), as in the old BatchReEvent: `xcorr` does not remove the means and `std` divides
-  by n − 1, so CCR is not 1 for identical signals (0.997 for a sine) and exceeds 1 for
-  amplitude spectra (non-zero mean; 1.007 on the synthetic test event). Read it as a
-  relative measure; `t_CS`, `s_CS` are exact. `@test_broken` in `test/test_reevent.jl`.
-  *(2026-12-12)*
 - **`src/DHGFunctions.jl:578` — `one_side_asp`** · Own copy (used by `DHGenerator.jl`): even
   Nfft, correct frequency axis, amplitudes divided by Nfft (low by L/Nfft for true component
   amplitudes; see `one_side_asp` in `signal_processing.jl`, which now takes `norm`).

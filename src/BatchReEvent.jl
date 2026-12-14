@@ -20,11 +20,11 @@ include("func/cet.jl")
 
 Nruns = 20   # Runs per case
 
-# cases = WAVEGEM.cases   # all calibration cases
-cases = ([8.0 12.0],)
+cases = WAVEGEM.cases   # all calibration cases
+# cases = ([5.0 8.0],)
 
 # Flags
-fsave = false   # Save the figures of each event
+fsave = true   # Save the figures of each event
 fdisp = false   # Display the figures
 felev = true    # Write the .Elev files for OpenFAST and the .fronts files
 

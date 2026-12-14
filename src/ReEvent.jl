@@ -24,6 +24,10 @@ Errors of the reconstruction `ηᵣ` of the elevation `η`, both sampled at `t` 
 CWE): in time, `t_NMSE` = mean((η − ηᵣ)²)/var(η), the maximum normalised cross-correlation
 `t_CCR` and the cosine similarity `t_CS`; the same three for the one-sided amplitude spectra
 (`s_NMSE`, `s_CCR`, `s_CS`), with the means over the spectral bins. Returns a named tuple.
+
+CCR is the maximum over lags of the cross-correlation of the mean-removed signals, divided by
+the norms of the mean-removed signals: the Pearson correlation at zero lag, so CCR ≤ 1, with 1
+for identical signals (or one a positive multiple of the other, plus a constant).
 """
 function recon_stats(η::AbstractVector, ηᵣ::AbstractVector, t::AbstractVector)
     L = length(t)
@@ -31,9 +35,12 @@ function recon_stats(η::AbstractVector, ηᵣ::AbstractVector, t::AbstractVecto
     _, mag, _ = one_side_asp(ηᵣ, t)
     Lₛ = length(mag)
     cs(a, b) = dot(a, b) / (sqrt(sum(abs2, a)) * sqrt(sum(abs2, b)))
-    ccr(a, b, n) = maximum(xcorr(a, b) / (std(a) * std(b) * n))
-    return (t_NMSE = sum(abs2, η .- ηᵣ) / L / var(η), t_CCR = ccr(η, ηᵣ, L), t_CS = cs(η, ηᵣ),
-            s_NMSE = sum(abs2, mag_η .- mag) / Lₛ / var(mag_η), s_CCR = ccr(mag_η, mag, Lₛ),
+    function ccr(a, b)
+        a₀, b₀ = a .- mean(a), b .- mean(b)
+        return maximum(xcorr(a₀, b₀)) / sqrt(sum(abs2, a₀) * sum(abs2, b₀))
+    end
+    return (t_NMSE = sum(abs2, η .- ηᵣ) / L / var(η), t_CCR = ccr(η, ηᵣ), t_CS = cs(η, ηᵣ),
+            s_NMSE = sum(abs2, mag_η .- mag) / Lₛ / var(mag_η), s_CCR = ccr(mag_η, mag),
             s_CS = cs(mag_η, mag))
 end
 
@@ -142,7 +149,7 @@ function reevent_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, band, gees;
         if fsave
             mkpath(out_dir)
             for (name, p) ∈ pairs(figs)
-                savefig(p, joinpath(out_dir, "$(name).pdf"))
+                savefig(p, joinpath(out_dir, "$(name).svg"))
             end
         end
     end
