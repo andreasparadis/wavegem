@@ -431,7 +431,7 @@ all). Open: FOWT 2 (same d100m
     | Events | `cwe_event` (bounds, window, parameters); the run loop moves to a new `BatchEvents.jl` | event |
     | ERGEEs | `ergees_event` (exists) | event |
     | ReEvent | `reevent_event` (exists, 2026-12-12) | event |
-    | CleanDatasets, StatsERGEEs | `clean_case` (done 2026-12-14), `stats_case` | case |
+    | CleanDatasets, StatsERGEEs | `clean_case` (done 2026-12-14), `stats_dataset` (done 2026-12-15) | case / pool |
     | HyperGroup, DHGenerator | later, with phase 5 item 2 (database-driven model) | model |
 
     - CleanDatasets *(2026-12-14)*: `module CleanDatasets` (`clean_case`, `iqr_fences`,
@@ -458,8 +458,20 @@ all). Open: FOWT 2 (same d100m
          `<FOWT>/HyperGroupsResponse/MaxFair/`, then rerun with `fnewwave = true`).
       4. `BatchCleanDatasets` with `fcond = true`, then `AggregateCleanDBs`; check how many
          events fall out (`event_flags`, plot `sc_Fcwe_Frec`) and decide on `margin`.
-      Not done: StatsERGEEs as `stats_case`; the window of F_max in the reconstruction runs
-      (`methodology.md` §5.2, open).
+      5. `BatchStatsERGEEs` (per case and pool, both passes), then `PostOFastCalibration` with
+         `fstats = true` for `refogws_p1`.
+      Not done: the window of F_max in the reconstruction runs (`methodology.md` §5.2, open).
+    - StatsERGEEs *(2026-12-15)*: `module StatsERGEEs` (`stats_dataset`, `stats_figures`,
+      `fit_figure`) and `BatchStatsERGEEs.jl` (per case and pool, both passes; databases
+      deleted and rewritten; GR `.svg`, `.tex` for the pool). Dropped `wtot`, the case
+      selection and the unused ρ, joint PDFs and envelope interpolation. Interval fits shifted
+      at the floor MinPeakDist/Tₚ, /T₀ᵖ (stored `shift`, read by `HyperGroup`); one mixture
+      split (sets without the ambiguous band); the mixture stored (`mixtures`) with Gamma and
+      LogNormal fits of Δt̅ᶜ_d for the §4.2 comparison; `student_fit` no longer stalls at its
+      start values (`decisions.md`, Numerics; `methodology.md` §4.2). Tests: `test_stats.jl`,
+      ERGEEsStats set of `test_database.jl` (suite 510 pass, 5 broken). Run on a scratch
+      library of 2 synthetic cases; not yet on data (needs `BatchCleanDatasets`). Dropped
+      `HyperGroup`'s unused `t̅ᶜ_Fit`, which read a `tc` Student-t that is never written.
     - PostOFastCalibration, PostOFastValidation *(2026-12-14)*: `module HyperGroupsResponse`
       (`train_response`, `set_responses`, `newwave`, `set_stats`, `long_gev`, `set_figures`,
       `train_figure`, `SET_INFO`), `func/hgresp_io.jl` (file and database steps), and the two
@@ -474,7 +486,11 @@ all). Open: FOWT 2 (same d100m
       `DHGenerator` still screens with the NewWave normalisation; FOWT 1 calibration and validation share `HyperGroupsResp_<case>.db`; hard-coded
       case data in `PostDHGsCalibration`/`PostDHGsValidation`. Before the validation chain
       runs: `BatchPostOFast` on the validation cases (empirical threshold), and their DHG
-      outputs moved to `<FOWT>/HyperGroupsResponse/MaxFair/DHGs/`, `DHGs_E99/`.
+      outputs in `<FOWT>/HyperGroupsResponse/MaxFair/DHGs/`, `DHGs_E99/` as `outD_DHG<n>`
+      (rerun with `ofpipe dhg --set …`, which writes there; old `outD_HG<n>` files and
+      `HG_<n>.Elev` inputs, e.g. `ExtElev/{LEF,LGJ,LIL}`, must be renamed or regenerated).
+      In progress (2026-12-15): `~/OpenFAST_Simulations/refogws_calibration.fish`, the
+      ReFoGWs_P1 then ReFoGWs runs of the 7 cases (950 events each).
   - [ ] **R4. Old single-pass scripts** (`Decomposition.jl` plot viewer, `PostOpenFast.jl`):
     thin viewers calling the stage functions, or retired. To decide per script.
   - Order: R1 and R2 first (small, no change in numbers, covered by the tests); then H's
@@ -760,8 +776,9 @@ Then, in order:
    - Afterwards `PostOpenFast.jl` is no longer needed by the route: update `decisions.md`
      and `docs/src/scripts.md`, and decide whether to retire it (`BatchDatabases.jl` was
      retired on 2026-12-11).
-4. **Reruns duplicate data**: `add_gev_quantiles` (`StatsERGEEs`): clear the tables, or delete
-   and recreate the combined databases, at the start of a run. (`combine_clean_dbs` was
+4. [x] **Reruns duplicate data**: `add_gev_quantiles` (`StatsERGEEs`): clear the tables, or delete
+   and recreate the combined databases, at the start of a run. (`BatchStatsERGEEs` deletes and
+   rewrites every `ERGEEsStats*.db` since 2026-12-15; the writer itself still appends.) (`combine_clean_dbs` was
    replaced on 2026-12-14 by `pool_clean_db`, keyed by case, and the pooled database is
    rebuilt on every run.)
 5. [x] **Connections left open**: `init_ofastresp_db` closes its connection since 2026-12-13

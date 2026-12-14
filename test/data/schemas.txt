@@ -693,6 +693,7 @@ CREATE TABLE distributions (
     distribution TEXT,
     par1 REAL,
     par2 REAL,
+    shift REAL,
     mean REAL,
     var_sqrt REAL,
     median REAL,
@@ -704,6 +705,21 @@ CREATE TABLE distributions (
     BIC REAL,
     KS_stat REAL
 )
+CREATE TABLE mixtures (
+    variable TEXT PRIMARY KEY,
+    w1 REAL,
+    mu1 REAL,
+    sigma1 REAL,
+    w2 REAL,
+    mu2 REAL,
+    sigma2 REAL,
+    x_crit REAL,
+    loglik REAL,
+    AIC REAL,
+    BIC REAL,
+    n INTEGER
+)
+missing
 missing
 missing
 missing

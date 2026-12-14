@@ -473,15 +473,17 @@ read_combined_clean_db(db_path::String) = read_clean_dbs(db_path)
 Read the fitted distributions from `distributions` of an ERGEEsStats database.
 
 Returns a `Dict` from variable name to a named tuple
-`(distribution, par1, par2, mean, var_sqrt, median, mode, skew, kurt)`, with missing values
-as NaN. The goodness-of-fit columns are not read.
+`(distribution, par1, par2, shift, mean, var_sqrt, median, mode, skew, kurt)`, with missing
+values as NaN (`shift` as 0: the variable is `shift` + the distribution). The goodness-of-fit
+columns are not read. Throws an `ArgumentError` if the file does not exist.
 """
 function read_distributions(db_path::String)
+    isfile(db_path) || throw(ArgumentError("$db_path not found"))
     db = SQLite.DB(db_path)
 
     # Read all data from the table
     df = DBInterface.execute(db, """
-        SELECT variable, distribution, par1, par2, mean, var_sqrt, median, mode, skew, kurt
+        SELECT variable, distribution, par1, par2, shift, mean, var_sqrt, median, mode, skew, kurt
         FROM distributions
         ORDER BY _rowid_
     """) |> DataFrame
@@ -497,6 +499,7 @@ function read_distributions(db_path::String)
             distribution = row.distribution,
             par1         = c_nan(row.par1),
             par2         = c_nan(row.par2),
+            shift        = coalesce(row.shift, 0.0),
             mean         = c_nan(row.mean),
             var_sqrt     = c_nan(row.var_sqrt),
             median       = c_nan(row.median),

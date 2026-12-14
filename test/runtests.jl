@@ -22,5 +22,6 @@ using Test
     include("test_reevent.jl")
     include("test_peak_dist.jl")
     include("test_clean.jl")
+    include("test_stats.jl")
     include("test_hgresp.jl")
 end

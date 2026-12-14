@@ -248,7 +248,11 @@ function histogram_fit_1d(dataset)
     return hist_norm, Wᴴ, edges
 end
 
-function dist_fit(dataset, dist_type, bins)
+# Fit of `dist_type` to `dataset` by maximum likelihood (`fit`; the GPD by peaks over 0), its
+# metrics (`distr_fit_metrics`), fitted and empirical functions on `bins` points, and the
+# figures (histogram and pdf, Q-Q, survival); `fplot = false` builds no figure (`StatPlots`
+# is then `nothing`).
+function dist_fit(dataset, dist_type, bins; fplot::Bool = true)
     # Sample Statistics
     x̅ = mean(dataset)   # Sample mean
     s = std(dataset)    # Sample standard deviation
@@ -290,6 +294,9 @@ function dist_fit(dataset, dist_type, bins)
     # Plots
     # Create a histogram of the dataset
     hist_norm, Wᴴ, edges = histogram_fit_1d(dataset)
+    FitFuncs = (Qfit, Pfit, Φfit, Sfit)
+    EmpFuncs = (Qemp, Wᴴ, Φemp, Semp)
+    fplot || return FitFuncs, EmpFuncs, fitted_dist, params, samp_params, metrics, nothing, value_range
     hst_plt = plot(hist_norm, lab=false, palette=[cb[8]; cb[11]; cb[5]])
 
     # hst_plt = histogram(dataset, normalize=:pdf, lab=:false, palette=[cb[8]; cb[11]; cb[5]])
@@ -304,14 +311,15 @@ function dist_fit(dataset, dist_type, bins)
     plot!(CCDFplt, value_range, Sfit, yscale=:log10, ylim=(1e-4,1), lab=L"S(x)", lw=2)
     plot!(CCDFplt, Qemp, Semp, yscale=:log10, ylim=(1e-4,1), lab=L"\hat{S}(x)", lw=2)
 
-    FitFuncs = (Qfit, Pfit, Φfit, Sfit)
-    EmpFuncs = (Qemp, Wᴴ, Φemp, Semp)
     StatPlots = (hst_plt, QQplt, CCDFplt)
 
     return FitFuncs, EmpFuncs, fitted_dist, params, samp_params, metrics, StatPlots, value_range
 end
 
-function GEV_fit(SampVar)
+# GEV fit of `SampVar` by maximum likelihood (Nelder-Mead from ξ = 0.1, σ = std, μ = median),
+# its metrics, fitted and empirical functions, and the figures (histogram and pdf, Q-Q,
+# survival); `fplot = false` builds no figure (`hplt`, `QQplt`, `CCDFplt` are `nothing`).
+function GEV_fit(SampVar; fplot::Bool = true)
     # Generalised Extreme Value distribution fitting
     ## Define a robust NLL function
     function gev_nll(params, data)
@@ -370,20 +378,21 @@ function GEV_fit(SampVar)
     # Exceedance probabilities output
     GEV_CCDF = (x, Sfit, Qemp, collect(Semp))
 
-    ### Plot PDF - Compare sample & fit
-    hist_norm, Wᴴ, edges = histogram_fit_1d(SampVar)
-    hplt = plot(hist_norm, lab=false, palette=[cb[8]; cb[11]; cb[5]])
-    
-    plot!(hplt, title="PDF - f(x)", xlab="x", ylab="f(x)")
-    plot!(hplt, x, Pfit, lw=2, lab="GEV: ξ=$(round(ξ_fit*1e3)/1e3), σ=$(round(σ_fit*1e3)/1e3), μ=$(round(μ_fit*1e3)/1e3)")
-    plot!(hplt, xlim=(x[1], x[end]))
-
     ### Fitted distribution metrics
     metrics = distr_fit_metrics(SampVar, fitted_dist)
     println("GEV: NMSE=$(round(metrics["NMSE"],digits=3)), "*
             "AIC=$(round(metrics["AIC"],digits=3)), "*
             "BIC=$(round(metrics["BIC"],digits=3)), "*
             "KS_Stat=$(round(metrics["KS_Stat"],digits=3))")
+    fplot || return fitted_dist, ξ_fit, σ_fit, μ_fit, Pfit, Φfit, Qfit, Φemp, Qemp, GEV_CCDF, nothing, nothing, nothing, x, metrics
+
+    ### Plot PDF - Compare sample & fit
+    hist_norm, Wᴴ, edges = histogram_fit_1d(SampVar)
+    hplt = plot(hist_norm, lab=false, palette=[cb[8]; cb[11]; cb[5]])
+
+    plot!(hplt, title="PDF - f(x)", xlab="x", ylab="f(x)")
+    plot!(hplt, x, Pfit, lw=2, lab="GEV: ξ=$(round(ξ_fit*1e3)/1e3), σ=$(round(σ_fit*1e3)/1e3), μ=$(round(μ_fit*1e3)/1e3)")
+    plot!(hplt, xlim=(x[1], x[end]))
 
     ### Q-Q plot of sample & fit
     QQplt = plot(xlab=L"Q(p)", ylab=L"\hat{Q}(p)", title="Q-Q Plot", palette=[cb[11]; cb[8]], leg=:topleft)
@@ -484,18 +493,27 @@ function Gumbel_fit(SampVar)
     return FitFuncs, EmpFuncs, fitted_dist, params, samp_params, metrics, StatPlots, x
 end
 
-function student_fit(SampVar, initial_params, lower_bounds, upper_bounds)
+# Location-scale Student-t fit of `SampVar` by maximum likelihood, its metrics and the figures;
+# `fplot = false` builds no figure (the three plots are `nothing`). Nelder-Mead from
+# `initial_params` = [μ, σ, ν] on (μ, log σ, logit of ν in [lower_bounds[3], upper_bounds[3]]),
+# so σ > 0 and ν stays within its bounds; the bounds of μ and σ are not used.
+# Until 2026-12-15 Fminbox(NelderMead()) within all the bounds: when the optimum lies towards
+# large ν (near-Normal data) it stopped after one outer iteration with μ and σ still at their
+# initial values (on a Normal sample: NLL 2985.5 against 2978.0 at the optimum).
+function student_fit(SampVar, initial_params, lower_bounds, upper_bounds; fplot::Bool = true)
     # Fit Student's T-distribution
-    # initial_params = [μ, σ, ν] : Initial parameter guesses
-    # Define bounds for the parameters
-    # lower_bounds = [mean(SampVar)-10*std(SampVar); 0.0; 2.0]
-    # upper_bounds = [mean(SampVar)+10*std(SampVar); 20.0; 300.0]
+    νˡ, νᵘ = Float64(lower_bounds[3]), Float64(upper_bounds[3])
+    θ(u) = [u[1], exp(u[2]), νˡ + (νᵘ - νˡ) / (1 + exp(-u[3]))]
+    μ₀, σ₀, ν₀ = Float64.(initial_params)
+    ν₀ = clamp(ν₀, νˡ + 1e-6*(νᵘ - νˡ), νᵘ - 1e-6*(νᵘ - νˡ))
+    u₀ = [μ₀, log(σ₀), log((ν₀ - νˡ) / (νᵘ - ν₀))]
 
     # Optimize the parameters
-    results = optimize(θ -> negative_log_likelihood(θ, SampVar), lower_bounds, upper_bounds, initial_params, Fminbox(NelderMead()))
+    results = optimize(u -> negative_log_likelihood(θ(u), SampVar), u₀, NelderMead(),
+                       Optim.Options(iterations = 10_000, g_tol = 1e-10))
 
     # Extract the fitted parameters
-    fitted_params = Optim.minimizer(results)
+    fitted_params = θ(Optim.minimizer(results))
     println("t-dist fit parameters: ", fitted_params)
     μ_fit, σ_fit, ν_fit = fitted_params
     param_lab = "Student's t : μ=$(round(μ_fit*1e3)/1e3), σ=$(round(σ_fit*1e3)/1e3), ν=$(round(ν_fit*1e3)/1e3)"
@@ -519,6 +537,7 @@ function student_fit(SampVar, initial_params, lower_bounds, upper_bounds)
 
     metrics = distr_fit_metrics(SampVar, fitted_dist)
     println("t̅ᶜᵣ - TDist: NMSE=$(metrics["NMSE"]), AIC=$(metrics["AIC"]), BIC=$(metrics["BIC"]), KS_Stat=$(metrics["KS_Stat"])")
+    fplot || return fitted_params, fitted_dist, nothing, nothing, nothing, metrics
 
     plt_hist = histogram(SampVar, normalize=:pdf, lab=:false, palette=[cb[8]; cb[11]; cb[5]])
     plot!(plt_hist, x, Pfit, lw=2, label=param_lab, xlabel="x", ylabel="Density", title="Fitted Student's t-Distribution PDF")
@@ -644,7 +663,11 @@ function gmm_cluster(dataset, data_lab, option)
     return SR₁, SR₂, ER₁, ER₂, R₁, R₂, R₁_stats, R₂_stats, x_crit
 end
 
-function mixture_dist_fit(dataset, R₁_stats, R₂_stats, bins)
+# The 2-component Gaussian mixture of `gmm_cluster` (`R₁_stats`, `R₂_stats` = (μ, σ, weight))
+# as a `MixtureModel`, with its log-likelihood, AIC and BIC (6 parameters counted) on
+# `dataset`, fitted and empirical functions on `bins` points and the figures; `fplot = false`
+# builds no figure (`StatPlots` is `nothing`).
+function mixture_dist_fit(dataset, R₁_stats, R₂_stats, bins; fplot::Bool = true)
     # 1. Sample Statistics
     x̅ = mean(dataset)   # Sample mean
     s = std(dataset)    # Sample standard deviation
@@ -694,6 +717,7 @@ function mixture_dist_fit(dataset, R₁_stats, R₂_stats, bins)
     AIC = -2 * loglik + 2 * k_params
     BIC = -2 * loglik + k_params * log(N)
     metrics = (LogLikelihood = loglik, AIC = AIC, BIC = BIC)
+    fplot || return (Qfit, Pfit, Φfit, Sfit), (Qemp, nothing, Φemp, Semp), fitted_dist, params, samp_params, metrics, nothing, value_range
 
     # 8. Plot Generation
     # Mocking a basic color map array to match your 'cb' environment variable array

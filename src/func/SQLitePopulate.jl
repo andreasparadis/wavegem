@@ -854,25 +854,49 @@ end
 
 Write fitted distributions to `distributions`: `data = (variables, distributions, stats)`,
 one row per variable, `stats` holding the columns `[par1, par2, mean, var_sqrt, median, mode,
-skew, kurt, NMSE, AIC, BIC, KS_stat]`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+skew, kurt, NMSE, AIC, BIC, KS_stat]`; `shift`, one per variable (default 0), is what was
+subtracted from the sample before the fit. Opens and closes the connection; rows with the same
+primary key are replaced (`INSERT OR REPLACE`).
 """
-function add_distributions(db_path::String, data::Tuple{Vector{String}, Vector{String}, Matrix{Float64}})
+function add_distributions(db_path::String, data::Tuple{Vector{String}, Vector{String}, Matrix{Float64}};
+                           shift::AbstractVector{<:Real} = zeros(length(data[1])))
     db = SQLite.DB(db_path)
     variables, distributions, stats_matrix = data
 
     # Check that the number of rows in stats_matrix matches the length of variables and distributions
-    @assert size(stats_matrix, 1) == length(variables) == length(distributions) "Number of rows in stats_matrix must match length of variables and distributions."
+    @assert size(stats_matrix, 1) == length(variables) == length(distributions) == length(shift) "Number of rows in stats_matrix must match length of variables, distributions and shift."
 
     # Insert one row per (variable, distribution) pair
     for i in eachindex(variables)
-        stats_row = stats_matrix[i, :]
+        s = stats_matrix[i, :]
         SQLite.DBInterface.execute(db, """
-            INSERT OR REPLACE INTO distributions (variable, distribution, par1, par2, mean, var_sqrt, median, mode, skew, kurt, NMSE, AIC, BIC, KS_stat)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, [variables[i], distributions[i], stats_row...])
+            INSERT OR REPLACE INTO distributions (variable, distribution, par1, par2, shift, mean, var_sqrt, median, mode, skew, kurt, NMSE, AIC, BIC, KS_stat)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, [variables[i], distributions[i], s[1], s[2], Float64(shift[i]), s[3:end]...])
     end
 
     close(db)
+end
+
+"""
+    add_mixture(db_path, row)
+
+Write a 2-component Gaussian mixture to `mixtures`: `row` a named tuple (or `DataFrame` row)
+with `variable, w1, mu1, sigma1, w2, mu2, sigma2, x_crit, loglik, AIC, BIC, n`. Opens and
+closes the connection; a row with the same `variable` is replaced (`INSERT OR REPLACE`).
+"""
+function add_mixture(db_path::String, row)
+    cols = (:variable, :w1, :mu1, :sigma1, :w2, :mu2, :sigma2, :x_crit, :loglik, :AIC, :BIC, :n)
+    db = SQLite.DB(db_path)
+    try
+        SQLite.DBInterface.execute(db, """
+            INSERT OR REPLACE INTO mixtures ($(join(cols, ", ")))
+            VALUES ($(join(fill("?", length(cols)), ", ")))
+        """, [row[c] for c in cols])
+    finally
+        close(db)
+    end
+    return nothing
 end
 
 #############################################################################################

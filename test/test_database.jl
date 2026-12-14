@@ -440,6 +440,17 @@ mktempdir() do dir
         add_distributions(p, (["A", "T"], ["Weibull", "Gamma"], [1.0 2 NaN 0 0 0 0 0 0 0 0 0; 3 4 0 0 0 0 0 0 0 0 0 0]))
         d = read_distributions(p)
         @test d["A"].distribution == "Weibull" && d["A"].par2 == 2.0 && isnan(d["A"].mean)  # NULL → NaN
+        @test d["A"].shift == 0.0 && d["T"].mean == 0.0
+        # Shifted fits keep their shift, unrounded
+        add_distributions(p, (["Dtcd"], ["Weibull"], [1.5 0.3 0 0 0 0 0 0 0 0 0 0]); shift = [0.28683])
+        @test read_distributions(p)["Dtcd"].shift == 0.28683
+        @test_throws AssertionError add_distributions(p, (["A"], ["Weibull"], [1.0 2 0 0 0 0 0 0 0 0 0 0]); shift = [0.0, 1.0])
+        @test_throws ArgumentError read_distributions(joinpath(dir, "missing_stats.db"))
+        # Gaussian mixtures
+        add_mixture(p, (variable = "Dtcd", w1 = 0.6, mu1 = 0.5, sigma1 = 0.1, w2 = 0.4, mu2 = 0.9, sigma2 = 0.2,
+                        x_crit = 0.63, loglik = 10.0, AIC = -8.0, BIC = -1.0, n = 100))
+        mx, _ = query_table(p, "mixtures")
+        @test nrow(mx) == 1 && mx.w2[1] == 0.4 && mx.n[1] == 100 && mx.x_crit[1] == 0.63
         add_TDist(p, ("Om", 1.0, 0.5, 3.0, 0.0, 0.0, 0.0, 0.0))
         @test read_TDist(p) == Dict("Om" => (1.0, 0.5, 3.0))
         add_gev_distr(p, ("Fi_norm", 0.1, 0.2, 0.3, 0.4, 0.0, 0.0, 0.0, 0.0))

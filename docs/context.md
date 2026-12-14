@@ -30,8 +30,9 @@ reconstruction hyper-groups, ReFoGWs and ReFoGWs_P1; writes `ReEvent_<case>.db` 
 `.Elev` files) → OpenFAST on the ReFoGWs_P1 inputs → `PostOFastCalibration` (set
 `refogws_p1`, step `fresp`: their responses) → `BatchCleanDatasets` (calls `CleanDatasets.clean_case` per case and pass:
 events kept if their reconstruction reaches the threshold, then GEE fences; writes
-`CleanDsets_<case>.db`) → `AggregateCleanDBs` (pools the cases, plots) → `StatsERGEEs` →
-`HyperGroup` (joint
+`CleanDsets_<case>.db`) → `AggregateCleanDBs` (pools the cases, plots) → `BatchStatsERGEEs`
+(calls `StatsERGEEs.stats_dataset` per case and on the pool: marginal fits; writes
+`ERGEEsStats_<case>.db`, `ERGEEsStats.db`) → `HyperGroup` (joint
 distributions and surrogate models; coefficients currently hard-coded in `DHGen_IO.jl`) →
 `DHGenerator` → `PostOFastCalibration`. OW3D and OpenFAST run outside Julia before and between
 these. `PostOFastCalibration` and `PostOFastValidation` are batch scripts on one core,
@@ -40,7 +41,7 @@ these. `PostOFastCalibration` and `PostOFastValidation` are batch scripts on one
 (`PostOFastValidation` → `PostDHGsValidation`, other FOWTs, depths and sea states).
 `PostOpenFast` (V01, per run) is no longer read by the route (2026-12-12); retiring it waits for
 the baseline check. Stages are being turned into functions that the batch scripts call (plan,
-phase 5; `ERGEEs`, `ReEvent`, `CleanDatasets` and `HyperGroupsResponse` are done): pass data and settings as
+phase 5; `ERGEEs`, `ReEvent`, `CleanDatasets`, `HyperGroupsResponse` and `StatsERGEEs` are done): pass data and settings as
 arguments, not globals. Each stage has one script; the old V01 versions are in
 `sandbox/retired_src/`. The calibration chain no longer uses version folders (2026-12-14, see
 Data layout); the validation chain reads its OpenFAST outputs from the same
@@ -68,7 +69,7 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 - `test/` is the test suite: `julia --project=. test/runtests.jl` from the repo root (about
   30 s, no simulation data needed; there is no `Pkg.test` setup and no CI). One file per area
   (`test_database.jl`, `test_wave_theory.jl`, `test_regression.jl`,
-  `test_signal_processing.jl`, `test_decomposition.jl`, `test_ergees.jl`, `test_reevent.jl`, `test_peak_dist.jl`, `test_clean.jl`, `test_hgresp.jl`), each loading its helpers into its own module.
+  `test_signal_processing.jl`, `test_decomposition.jl`, `test_ergees.jl`, `test_reevent.jl`, `test_peak_dist.jl`, `test_clean.jl`, `test_stats.jl`, `test_hgresp.jl`), each loading its helpers into its own module.
 - Known bugs from `docs/issues.md` are `@test_broken`; when a fix makes one pass, the suite
   reports "Unexpected Pass": turn it into `@test`. Add a test for each fixed issue.
 - `test/data/schemas.txt` is a snapshot of all database schemas; after an intended schema
@@ -148,4 +149,5 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   CWEs rebuild (step G) are done (2026-12-13, MaxFair); H: `BatchERGEEs` done on 6 cases
   (LAE pending), then `BatchReEvent` on the 7 cases. Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,
-  `PostOFastCalibration`/`PostOFastValidation` (`HyperGroupsResponse`) done (2026-12-14).
+  `PostOFastCalibration`/`PostOFastValidation` (`HyperGroupsResponse`) done (2026-12-14),
+  `StatsERGEEs` (`BatchStatsERGEEs`) done (2026-12-15, not yet run on data).

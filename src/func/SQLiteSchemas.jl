@@ -785,17 +785,22 @@ end
 """
     init_ergees_stats_db(db_path)
 
-Create the tables of a fitted-distribution database, per case (`ERGEEsStats_<case>.db`) or
-combined (`ERGEEsStats.db`), written by `StatsERGEEs.jl`:
-- `distributions`: the distribution fitted to each variable, its two parameters, moments and
-  goodness of fit (NMSE, AIC, BIC, KS);
+Create the tables of a fitted-distribution database, per case (`<FOWT>/StatsERGEEs/P<fgee>/
+ERGEEsStats_<case>.db`) or pooled over the calibration cases (`TotStats/StatsERGEEs/P<fgee>/
+ERGEEsStats.db`), written by `BatchStatsERGEEs.jl` (deleted and rewritten on every run):
+- `distributions`: the distribution fitted to each variable, its two parameters, the `shift`
+  subtracted from the sample before the fit (0 if none: the variable is `shift` + the
+  distribution), moments and goodness of fit (NMSE, AIC, BIC, KS);
 - `GEV_Distros`: GEV fits (ξ, σ, μ, 99th percentile) with goodness of fit;
 - `TDist`: Student-t fits (μ, σ, ν) with goodness of fit;
+- `mixtures`: 2-component Gaussian mixtures (weight, mean, std of each component, the boundary
+  `x_crit` between them, log-likelihood, AIC, BIC, sample size `n`);
 - `Fmoor_quants`: theoretical and empirical quantiles of the normalised mooring response.
 
-Creates the file if needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing
-tables and their rows are kept, and a changed schema is not applied to an existing file:
-delete it and regenerate. The full column lists are on the Database tables page. Closes the connection and returns `nothing`.
+`shift` and `mixtures` since 2026-12-15. Creates the file if needed. Tables are created with
+`CREATE TABLE IF NOT EXISTS`, so existing tables and their rows are kept, and a changed schema
+is not applied to an existing file: delete it and regenerate. The full column lists are on the
+Database tables page. Closes the connection and returns `nothing`.
 """
 function init_ergees_stats_db(db_path::String)
     db = SQLite.DB(db_path)
@@ -807,6 +812,7 @@ function init_ergees_stats_db(db_path::String)
         distribution TEXT,
         par1 REAL,
         par2 REAL,
+        shift REAL,
         mean REAL,
         var_sqrt REAL,
         median REAL,
@@ -846,6 +852,24 @@ function init_ergees_stats_db(db_path::String)
         AIC REAL,
         BIC REAL,
         KS_stat REAL
+    )
+    """)
+
+    # Create "mixtures" table
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS mixtures (
+        variable TEXT PRIMARY KEY,
+        w1 REAL,
+        mu1 REAL,
+        sigma1 REAL,
+        w2 REAL,
+        mu2 REAL,
+        sigma2 REAL,
+        x_crit REAL,
+        loglik REAL,
+        AIC REAL,
+        BIC REAL,
+        n INTEGER
     )
     """)
 

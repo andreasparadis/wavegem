@@ -25,7 +25,7 @@ As far as the code shows it; the data passed from one step to the next is in par
 The main database route is `BatchDecomposition` → OpenFAST (`ofpipe full`) →
 `BatchPostOFast` → `Events` → `BatchERGEEs` → `BatchReEvent` → OpenFAST (ReFoGWs_P1) →
 `PostOFastCalibration` (set `refogws_p1`, `fresp`) → `BatchCleanDatasets` → `AggregateCleanDBs` →
-`StatsERGEEs` → `HyperGroup` → `DHGenerator` → `PostOFastCalibration`.
+`BatchStatsERGEEs` → `HyperGroup` → `DHGenerator` → `PostOFastCalibration`.
 DHG post-processing then follows two chains: the **calibration chain**
 (`PostOFastCalibration` → `TotStats/PostOFastCalibration/` → `PostDHGsCalibration`) for FOWT 1 on the seven
 calibration cases, and the **validation chain** (`PostOFastValidation` → `TotStats/<FOWT>/` →
@@ -60,8 +60,8 @@ calibration cases, and the **validation chain** (`PostOFastValidation` → `TotS
    `HyperGroupsResp_<case>.db`); its statistics (`fstats`) after step 11.
 10. `BatchCleanDatasets.jl` (`CleanDatasets/P<fgee>/CleanDsets_<case>.db`), then
     `AggregateCleanDBs.jl` (`TotStats/AggregateCleanDBs/P<fgee>/CleanDsets.db`, plots).
-11. `StatsERGEEs.jl` (`ERGEEsStats.db`, and per case `ERGEEsStats_<case>.db`, whose GEV of
-    the CWE peaks the sets are compared with).
+11. `BatchStatsERGEEs.jl` (with `StatsERGEEs.jl`): `ERGEEsStats.db` of the pool, and per case
+    `ERGEEsStats_<case>.db`, whose GEV of the CWE peaks the sets are compared with.
 12. `HyperGroup.jl`: joint probability distributions and the surrogate models of the DHG
     parameters. Their coefficients are currently transcribed by hand into `DHGen_IO.jl`.
 13. `DHGenerator.jl` (with `DHGen_IO.jl`, `DHGFunctions.jl`) (`DHG_<n>.Elev`, `DHG_<case>.db`).
@@ -314,20 +314,27 @@ with `correct` = 0, 1, 2, …
   number of GEEs and fitted the dominant-GEE centre and preceding interval; the fits of the
   marginals are now only in `StatsERGEEs`.
 
-### `StatsERGEEs.jl`
-- **Purpose:** Fits distributions from the clean databases: GEV for the normalised fairlead
-  tension (and its 99th-percentile threshold), A̅ and max A̅; Student-t for the centre-time
-  variables; other families for the remaining GEE and CWE variables. Also correlations and
-  conditional envelope models.
-- **Inputs:** `WAVEGEM.jl` (FOWT natural periods, `CET`, which must be MaxFair, `Fᵢʳᵉᶠ` as
-  `RefVar`, `stats_path`) and `WAVEGEM.case`; its own `Hₛⱼ`, `Tₚⱼ`, `Nbins`, `fgee`, `wtot`,
-  `fplot`; the `CleanDsets` databases (`<case>/<d>/0/<FOWT>/CleanDatasets/P<fgee>/` and
-  `TotStats/AggregateCleanDBs/P<fgee>/`).
-- **Outputs:** `<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db` or
-  `TotStats/StatsERGEEs/P<fgee>/ERGEEsStats.db`
-  (`distributions`, `GEV_Distros`, `TDist`, `Fmoor_quants`); figures.
-- **Notes:** Formerly `StatsERGEEs_V02.jl`. `DHGen_IO.jl` holds a hard-coded transcription of
-  its fitted parameters.
+### `StatsERGEEs.jl` and `BatchStatsERGEEs.jl`
+- **Purpose:** `StatsERGEEs.jl` is `module StatsERGEEs` with `stats_dataset`: the marginal
+  fits of one clean dataset (a case or the pool), no I/O. GEV of the normalised fairlead
+  tension (its quantiles too), A̅ and max A̅; Student-t of t̅ᶜ_d; one family per GEE and event
+  variable; the intervals Δt̅ᶜ, Δt̅ᶜ_d Weibull above their floors (MinPeakDist/Tₚ, /T₀ᵖ), the
+  2-component Gaussian mixture of Δt̅ᶜ_d with its two regimes (Uniform, shifted Weibull), and
+  Gamma and LogNormal of Δt̅ᶜ_d above its floor for comparison (`methodology.md` §4.2).
+  `stats_figures` builds the quick-look figures with the active backend.
+  `BatchStatsERGEEs.jl` runs it per calibration case and on the pool, for both passes.
+- **Inputs:** `WAVEGEM.jl` (`CET`, which must be MaxFair, T₀ᵖ, MinPeakDist through
+  `ergees_inp`, `cases`, `stats_path`) and `WAVEGEM.case`; the batch's own `cases`, `fgees`,
+  `fcases`, `fpool`, `fplot_case`, `fplot_pool`, `ftex`, `seed`; the `CleanDsets` databases
+  (`<case>/<d>/0/<FOWT>/CleanDatasets/P<fgee>/` and `TotStats/AggregateCleanDBs/P<fgee>/`, the
+  Δt̅ᶜ floor from their `conditioning`).
+- **Outputs:** `<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db` and
+  `TotStats/StatsERGEEs/P<fgee>/ERGEEsStats.db` (deleted and rewritten; `distributions` with
+  the `shift` of each fit, `GEV_Distros`, `TDist`, `mixtures`, `Fmoor_quants`); GR `.svg`
+  figures (`GEV_*`, `TDist_tcd`, `GMM_Dtcd`, `fit_<variable>`), for the pool also PGFPlotsX
+  `.tex`.
+- **Notes:** Formerly `StatsERGEEs_V02.jl`; until 2026-12-15 one script of one case or of the
+  pool (`wtot`). `DHGen_IO.jl` holds a hard-coded transcription of its fitted parameters.
 
 ### `TemporalProcess.jl`
 - **Purpose:** Timing of CWEs against the response, with Morlet wavelets: phase of the 1st-
@@ -477,8 +484,8 @@ history (commit `209edc5` and earlier). Their relative `include` lines no longer
 
 - `ERGEEs.jl` (first version, `fugees.jl` elementary wave groups, `ERGEEs/` folders),
   `ERCEEs.jl` (cosine-envelope variant), `StatsERGEEs.jl` and `HyperGroup.jl` (V01 text-file
-  statistics and hyper-group): superseded by the current `ERGEEs.jl`, `StatsERGEEs.jl`,
-  `HyperGroup.jl`.
+  statistics and hyper-group): superseded by the current `ERGEEs.jl`, `StatsERGEEs.jl` (with
+  `BatchStatsERGEEs.jl`), `HyperGroup.jl`.
 - `ReEvent.jl` (single event, with the propagation options `Mprop` = DAM, 2AM, a2AM) and
   `ReEventAlt.jl` (text-file batch): superseded by `BatchReEvent.jl`.
 - `SamplingCompare.jl` (Gaussian copulas vs binned sampling, V01 statistics),

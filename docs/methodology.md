@@ -603,6 +603,25 @@ physical modes. To be repeated on the pooled clean data (`StatsERGEEs` pools the
 `CleanDatasets`), although the medians, equal in seconds in every case, make modes created by
 pooling unlikely. If it holds, a shifted Gamma is a simpler interval model for the DHGs.
 
+**The interval fits of `StatsERGEEs` *(2026-12-15; author's choices in the refactor)*.**
+- *Shift at the floor.* Δt̅ᶜ and Δt̅ᶜ_d are fitted above the shortest interval the peak detection
+  allows, MinPeakDist/Tₚ and MinPeakDist/T₀ᵖ (MinPeakDist = 4Tᵢ; for the pool, the smallest of
+  its cases: Δt̅ᶜ's floor differs with Tₚ), the same floor `CleanDatasets` applies; the shift
+  is stored with the fit. Before, the pooled fits were shifted by floor(min, 3) of the sample
+  (≈ the floor, but a property of the sample), the per-case fits not at all, and `HyperGroup`
+  added back 4Tᶜᵘᵗ/T₀ₚ. The high regime of the mixture (`Dtcd_2`) keeps floor(min, 3): it has
+  no physical floor.
+- *One mixture split.* The regimes of the 2-component Gaussian mixture are the sets without
+  the ambiguous band (`gmm_cluster`, option 0: below x_crit − σ₁/2 and above x_crit + σ₂/2), for
+  a case as for the pool; the per-case branch used the hard assignment before.
+- *The comparison on every dataset.* Besides the mixture (now stored: `mixtures`) and the
+  Weibull above the floor, Δt̅ᶜ_d is fitted with a Gamma and a LogNormal above the floor
+  (`Dtcd_gamma`, `Dtcd_lognormal`), all on the same sample, so their AIC and BIC compare
+  directly (a shift does not change the likelihood). The test above is then repeated on each
+  case and the pool once the clean data exist; `HyperGroup` still uses the Weibull (`Dtcd`).
+- *Student-t of t̅ᶜ_d.* The old fit could return its start values (`decisions.md`, Numerics);
+  stored t̅ᶜ_d fits before 2026-12-15 may be the start (0.183, 2.918) and not the optimum.
+
 ---
 
 ## 5. DHG model

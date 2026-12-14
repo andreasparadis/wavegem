@@ -63,9 +63,10 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   step. Used only by `ERCEEs.jl`, now retired to `sandbox/retired_src/`. *(2026-12-10)*
 - **`src/func/SQLitePopulate.jl` — `add_gev_quantiles`** · Its table (`Fmoor_quants`) numbers
   rows with an auto-increment id, so `INSERT OR REPLACE` never matches an existing row: every
-  rerun appends another copy (reproduced: 3 rows → 6). `StatsERGEEs.jl` does not clear the
-  table first, so rerunning it duplicates the quantiles. (`combine_clean_dbs` had the same
-  problem; replaced by `pool_clean_db` on 2026-12-14.) *(2026-12-10)*
+  rerun appends another copy (reproduced: 3 rows → 6). No duplicates in practice since
+  2026-12-15: `BatchStatsERGEEs.jl`, its only caller, deletes and rewrites each database.
+  (`combine_clean_dbs` had the same problem; replaced by `pool_clean_db` on 2026-12-14.)
+  *(2026-12-10)*
 - **`src/func/wave_theory.jl:315` — `stokes_sum`** vs **`:218` — `wave_group`** · Phases use
   `t + tᶜ` in `stokes_sum` but `t − tᶜ` in `wave_group`, so `tᶜ` shifts them in opposite
   directions. *(2026-12-10)*

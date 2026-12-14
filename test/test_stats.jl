@@ -1,0 +1,106 @@
+# Marginal distributions of a clean dataset: src/StatsERGEEs.jl (stats_dataset, stats_figures),
+# on synthetic samples drawn from known distributions.
+module TestStats
+
+using Test, Random, Statistics, Distributions
+
+include(joinpath(@__DIR__, "..", "src", "StatsERGEEs.jl"))
+using .StatsERGEEs
+
+# Synthetic clean dataset: GEE columns A, T, Td, tc, tcd, Om_n, phi_n; event columns Om,
+# phi_tld, DTev, N, max_A; intervals Dtc, Dtcd above their floors; normalised peak tension
+function dataset(; n = 1500, nev = 300, ndt = 1200, dtc_floor = 0.7, dtcd_floor = 0.287)
+    rng = MersenneTwister(7)
+    gee = hcat(rand(rng, Weibull(2.0, 0.5), n), rand(rng, InverseGaussian(1.0, 8.0), n),
+               rand(rng, InverseGaussian(0.3, 3.0), n), rand(rng, Normal(0.0, 2.0), n),
+               rand(rng, Normal(0.2, 3.0), n), rand(rng, Gamma(20.0, 0.05), n), rand(rng, Uniform(-π, π), n))
+    cwe = hcat(rand(rng, LogNormal(0.05, 0.1), nev), 2π .* rand(rng, Beta(2.0, 2.0), nev) .- π,
+               rand(rng, Gamma(3.0, 10.0), nev), rand(rng, Normal(6.0, 1.0), nev), rand(rng, Normal(0.8, 0.1), nev))
+    # Δt̅ᶜ_d: two overlapping regimes above the floor; Δt̅ᶜ proportional to it
+    Dtcd = dtcd_floor .+ vcat(rand(rng, Gamma(2.5, 0.1), ndt ÷ 3 * 2), 0.4 .+ rand(rng, Gamma(4.0, 0.1), ndt ÷ 3))
+    dt = hcat(dtc_floor / dtcd_floor .* Dtcd, Dtcd)
+    Fi = rand(rng, GeneralizedExtremeValue(0.8, 0.15, 0.05), nev)
+    return gee, cwe, dt, Fi
+end
+
+@testset "StatsERGEEs" begin
+    gee, cwe, dt, Fi = dataset()
+    Random.seed!(1)
+    res = stats_dataset(gee, cwe, dt, Fi; dtc_floor = 0.7, dtcd_floor = 0.287)
+    D = res.distributions
+    row(v) = findfirst(==(v), D.variable)
+
+    @testset "rows" begin
+        @test D.variable == ["A", "T", "Td", "tc", "tcd", "Om_n", "phi_n", "Om", "phi_tld", "DTev", "N", "maxA",
+                             "Dtc", "Dtcd", "Dtcd_1", "Dtcd_2", "Dtcd_gamma", "Dtcd_lognormal"]
+        @test D.distribution[row("A")] == "Weibull" && D.distribution[row("phi_tld")] == "Beta" &&
+              D.distribution[row("Dtcd_gamma")] == "Gamma"
+        # The names are those string_to_distribution reads back (bare, not module-qualified)
+        @test all(n -> !occursin('.', n), D.distribution)
+        @test size(D.stats) == (18, 12) && D.stats == round.(D.stats, digits = 3)
+        @test first.(res.gev) == ["Fi_moor", "A", "maxA"] && res.tdist[1][1] == "tcd"
+        @test res.mixtures[1].variable == "Dtcd" && res.mixtures[1].n == size(dt, 1)
+        @test length(res.quantiles) == 4 && length(res.quantiles[3]) == length(Fi)
+        @test length(res.fits) == 3 + 1 + 18 + 1
+    end
+
+    @testset "known distributions recovered" begin
+        @test isapprox(D.stats[row("A"), 1], 2.0, rtol = 0.08) && isapprox(D.stats[row("A"), 2], 0.5, rtol = 0.05)
+        @test isapprox(D.stats[row("tcd"), 1], 0.2, atol = 0.2) && isapprox(D.stats[row("tcd"), 2], 3.0, rtol = 0.06)
+        # ϕ̃ is fitted on (ϕ̃ + π)/2π
+        @test isapprox(D.stats[row("phi_tld"), 1], 2.0, rtol = 0.25) && isapprox(D.stats[row("phi_tld"), 2], 2.0, rtol = 0.25)
+        g = res.gev[1]
+        @test isapprox(g[4], 0.8, atol = 0.03) && isapprox(g[3], 0.15, rtol = 0.15)
+        @test g[5] > g[4]                                      # 99th percentile above the location
+        # Student-t of t̅ᶜ_d: Normal data, so ν large and σ close to the std
+        @test isapprox(res.tdist[1][2], 0.2, atol = 0.2) && isapprox(res.tdist[1][3], 3.0, rtol = 0.1)
+        m = res.mixtures[1]
+        @test m.mu1 < m.mu2 && isapprox(m.w1 + m.w2, 1.0, atol = 1e-8) && m.mu1 < m.x_crit < m.mu2
+    end
+
+    @testset "shifts" begin
+        @test D.shift[row("Dtc")] == 0.7 && D.shift[row("Dtcd")] == 0.287
+        @test D.shift[row("Dtcd_gamma")] == 0.287 && D.shift[row("Dtcd_lognormal")] == 0.287
+        @test D.shift[row("Dtcd_1")] == 0.0 && all(D.shift[1:12] .== 0)
+        # The high regime (above x_crit + σ₂/2) is shifted by floor(min, 3), below its smallest value
+        s₂ = D.shift[row("Dtcd_2")]
+        m = res.mixtures[1]
+        hi = dt[:, 2][dt[:, 2] .≥ m.x_crit + m.sigma2/2]
+        @test s₂ == floor(minimum(hi), digits = 3) && s₂ < minimum(hi)
+        # The Gamma above the floor recovers the low regime's shape order of magnitude and has a
+        # likelihood comparable with the mixture's (same data, a shift does not change it)
+        @test isfinite(D.stats[row("Dtcd_gamma"), 10]) && isfinite(res.mixtures[1].AIC)
+        # A value at the floor cannot be fitted above it
+        dt0 = copy(dt); dt0[1, 2] = 0.287
+        @test_throws ErrorException stats_dataset(gee, cwe, dt0, Fi; dtc_floor = 0.7, dtcd_floor = 0.287)
+        @test_throws ErrorException stats_dataset(gee[:, 1:6], cwe, dt, Fi; dtc_floor = 0.7, dtcd_floor = 0.287)
+    end
+
+    @testset "Student-t fit independent of its start" begin
+        # Until 2026-12-15 Fminbox stalled from (0.183, 2.918, 10) on near-Normal data, returning
+        # μ and σ unchanged
+        Random.seed!(1)
+        r0 = stats_dataset(gee, cwe, dt, Fi; dtc_floor = 0.7, dtcd_floor = 0.287, tdist_init = [0.183, 2.918, 10.0])
+        @test all(isapprox.(r0.tdist[1][2:3], res.tdist[1][2:3], atol = 1e-3))
+        @test abs(r0.tdist[1][2] - 0.183) > 1e-3 && abs(r0.tdist[1][3] - 2.918) > 1e-3
+        @test 2.0 ≤ res.tdist[1][4] ≤ 100.0
+        # A heavy-tailed sample: ν recovered
+        x = 0.2 .+ 1.5 .* rand(MersenneTwister(5), TDist(4), 3000)
+        θ, = StatsERGEEs.student_fit(x, [0.0, 1.0, 10.0], [-Inf, 0.0, 2.0], [Inf, Inf, 100.0]; fplot = false)
+        @test isapprox(θ[1], 0.2, atol = 0.08) && isapprox(θ[2], 1.5, rtol = 0.08) && isapprox(θ[3], 4.0, rtol = 0.3)
+    end
+
+    @testset "reproducible with the seed" begin
+        Random.seed!(1)
+        res2 = stats_dataset(gee, cwe, dt, Fi; dtc_floor = 0.7, dtcd_floor = 0.287)
+        @test res2.distributions.stats == D.stats && res2.mixtures == res.mixtures
+    end
+
+    @testset "figures" begin
+        figs = stats_figures(res)
+        @test length(figs) == length(res.fits) && first(figs)[1] == "GEV_Fi_moor"
+        @test all(p -> p isa StatsERGEEs.Plots.Plot, last.(figs))
+    end
+end
+
+end # module

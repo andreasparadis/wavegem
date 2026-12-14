@@ -1,448 +1,214 @@
-# Load necessary modules
-using Plots, PGFPlotsX, LaTeXStrings, DelimitedFiles
-using LinearAlgebra, FFTW, DSP, BSplineKit
-using Statistics, StatsBase, StatsPlots, Distributions 
-using HypothesisTests, Copulas, Optim, ExtremeStats, InformationMeasures
-using GaussianMixtures, Clustering
-using SQLite, DataFrames
+module StatsERGEEs
+# Marginal distributions of the clean datasets (CleanDatasets.jl) of one case or of the pool of
+# the calibration cases. Load once with `include("StatsERGEEs.jl")` and call
+# `StatsERGEEs.stats_dataset` per dataset; the batch driver is BatchStatsERGEEs.jl, which reads
+# the CleanDsets databases and writes the ERGEEsStats databases. The module reads no globals,
+# files or databases: the caller passes the datasets and the interval floors.
+#
+# Fits of one dataset (rows of ERGEEsStats_<case>.db / ERGEEsStats.db):
+# - GEV (`GEV_Distros`): the normalised peak tension F̅ⁱ (`Fi_moor`), A̅ and max A̅ of the events;
+#   the quantiles of the F̅ⁱ fit (`Fmoor_quants`);
+# - Student-t (`TDist`): t̅ᶜ_d;
+# - one family per variable (`distributions`), by maximum likelihood: the GEE variables
+#   (A̅ Weibull, T̅ and T̅_d InverseGaussian, t̅ᶜ and t̅ᶜ_d Normal, Ωₙ Gamma, ϕₙ Uniform), the
+#   event variables (Ω LogNormal, ϕ̃ Beta on (ϕ̃ + π)/2π, ΔT̅ₑᵥ Gamma, N̅ and max A̅ Normal), and
+#   the intervals: Δt̅ᶜ and Δt̅ᶜ_d Weibull above their floors (the shift: the shortest interval
+#   the peak detection allows, MinPeakDist over Tₚ or T₀ᵖ); the low regime of Δt̅ᶜ_d Uniform
+#   (`Dtcd_1`) and its high regime Weibull above floor(min, 3) (`Dtcd_2`), the regimes of the
+#   2-component Gaussian mixture (`gmm_cluster`, the sets without the ambiguous band); and,
+#   for comparison with the mixture (docs/methodology.md §4.2), Δt̅ᶜ_d Gamma and LogNormal above
+#   its floor (`Dtcd_gamma`, `Dtcd_lognormal`);
+# - the mixture itself (`mixtures`): weights, means, stds, boundary, log-likelihood, AIC, BIC.
+# Until 2026-12-15 StatsERGEEs.jl was a script of one case or of the pool (`wtot`); the two
+# branches split the mixture differently (hard assignment against the sets without the
+# ambiguous band) and shifted the intervals differently (none per case, floor(min, 3) pooled),
+# and it also computed a correlation, joint PDFs and an envelope interpolation that nothing
+# used. The figures: `stats_figures`, GR or PGFPlotsX by the backend active when it is called.
+
+using Plots, StatsPlots, LaTeXStrings, DataFrames
+using LinearAlgebra, Statistics, StatsBase, Distributions, Optim, HypothesisTests
+using GaussianMixtures
 import ColorSchemes.darkrainbow
-import ColorSchemes.nipy_spectral
 
-# gr(fontfamily = "Computer Modern", titlefont = (11, "New Century Schoolbook Bold"))
+# stat_process.jl reads `cb`
+const cb = darkrainbow
+include("func/stat_process.jl")
 
-push!(PGFPlotsX.CUSTOM_PREAMBLE, "\\usepackage{amsmath}")
-pgfplotsx()
+gr()
+default(size = (630, 540), titlefontsize = 11, guidefontsize = 11, tickfontsize = 10,
+        legendfontsize = 9, fontfamily = "Computer Modern")
 
-# Set global defaults for PGFPlotsX
-default(
-    # size = (500, 400),
-    titlefontsize = 16,
-    guidefontsize = 14,
-    tickfontsize = 14,
-    legendfontsize = 12,
-    legend_position = :topright,
-    fontfamily = "serif"
-)
-cb = darkrainbow
-
-# Include necessary scripts for functions
-include("func/text_process.jl"); include("func/signal_processing.jl")
-include("func/peak_detect.jl");  include("func/runge_kutta.jl")
-include("func/fugees.jl");       include("func/directories.jl")
-include("func/wave_theory.jl");  include("func/jonswap.jl")
-include("func/stat_process.jl"); include("func/SQLiteQueries.jl")
-include("func/cet.jl")
-include("WAVEGEM.jl")              # Settings (docs/plan.md, step R1)
-import .WAVEGEM
+export stats_dataset, stats_figures, fit_figure, GEE_FITS, CWE_FITS, LABELS
 
 #############################################################################################
-# INPUT
-# Settings (FOWT, its natural periods, library paths, CET, reference tension) come from
-# WAVEGEM.jl, and what depends on the case (case names, paths) from WAVEGEM.case(Hₛ, Tₚ).
-# Only the choices of this script are here.
-const T₀ₛ, T₀ₕ, T₀ₚ = WAVEGEM.FOWT   # FOWT natural periods [s] (surge, heave, pitch)
+# Variables and families
+"""
+    GEE_FITS, CWE_FITS
 
-# TO RUN ISOLATED CASE OF Hₛ,Tₚ, RESTART THE LANGUAGE SERVER (Alt+J > Alt+R), i.e. CLEAN MAIN SCOPE
-Hₛⱼ, Tₚⱼ::Float64 = 8.0, 12.0    # Significant wave height [m], Peak wave period [m]
-Nbins::Int = 2^9
-cs = WAVEGEM.case(Hₛⱼ, Tₚⱼ)
+The family fitted to each column of the GEE dataset (`A, T, Td, tc, tcd, Om_n, phi_n`) and of
+the event dataset (`Om, phi_tld, DTev, N, maxA`), in the column order of `read_clean_dbs`.
+"""
+const GEE_FITS = (("A", Weibull), ("T", InverseGaussian), ("Td", InverseGaussian),
+                  ("tc", Normal), ("tcd", Normal), ("Om_n", Gamma), ("phi_n", Uniform))
+const CWE_FITS = (("Om", LogNormal), ("phi_tld", Beta), ("DTev", Gamma), ("N", Normal), ("maxA", Normal))
 
-# FLAGS
-fgee::Int = 1    # GEEs of the 1st (1) or the 2nd (2) pass; statistics treat the passes apart
-wtot = true      # Write total stats - Use to store the summarised datasets from multiple cases
-fplot = true    # Save plots
+"""
+    LABELS
 
-# PATHS
-case_id, case_label = cs.case_id, cs.case_label
-case_str = cet_info(WAVEGEM.CET).label
-case_str == "MaxFair" || error("StatsERGEEs normalises by the initial fairlead tension: set WAVEGEM.CET = 1 (MaxFair)")
-
-CasePath = joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl)   # <case>/<dstr>/0/<FOWT>
-# Outputs of this script: per case <FOWT>/StatsERGEEs/P<fgee>/, pooled TotStats/StatsERGEEs/P<fgee>/
-stats_path = WAVEGEM.stage_dir(cs, WAVEGEM.FOWT_mdl, "StatsERGEEs"; fgee)
-tot_path = WAVEGEM.totstats_dir(WAVEGEM.stats_path, "StatsERGEEs"; fgee)
-mkpath(stats_path); mkpath(tot_path)
-
-ofast_db_path = joinpath(CasePath,"OFastResp_$(case_label).db")  # OFastResp db path
-clean_db_path = WAVEGEM.clean_db_file(cs, WAVEGEM.FOWT_mdl, fgee)  # CleanDsets db (BatchCleanDatasets.jl)
-ergeestats_db_path = joinpath(stats_path,"ERGEEsStats_$(case_label).db") # ERGEEsStats db path
-allclean_db_path = joinpath(WAVEGEM.totstats_dir(WAVEGEM.stats_path, "AggregateCleanDBs"; fgee), "CleanDsets.db")
-allergees_db_path = joinpath(tot_path,"ERGEEsStats.db")
+LaTeX label of each variable, for the figures.
+"""
+const LABELS = Dict(
+    "Fi_moor" => raw"\overline{F}^i_{moor}", "A" => raw"\overline{A}", "T" => raw"\overline{T}",
+    "Td" => raw"\overline{T}_d", "tc" => raw"\overline{t}^c", "tcd" => raw"\overline{t}^c_d",
+    "Om_n" => raw"\Omega_n", "phi_n" => raw"\phi_n", "Om" => raw"\Omega",
+    "phi_tld" => raw"(\tilde{\phi} + \pi)/2\pi", "DTev" => raw"\overline{\Delta T}_{ev}",
+    "N" => raw"\overline{N}", "maxA" => raw"\overline{A}_{max}", "Dtc" => raw"\overline{\Delta t}^c",
+    "Dtcd" => raw"\overline{\Delta t}^c_d", "Dtcd_1" => raw"\overline{\Delta t}^c_{d,1}",
+    "Dtcd_2" => raw"\overline{\Delta t}^c_{d,2}", "Dtcd_gamma" => raw"\overline{\Delta t}^c_d",
+    "Dtcd_lognormal" => raw"\overline{\Delta t}^c_d")
 
 #############################################################################################
-GEE_dsets_clean, CWE_dsets_clean, Δt_datasets, FairTen = read_clean_dbs(clean_db_path)
-all_GEE_dsets, all_CWE_dsets, all_Δt_dsets, all_Fmoor = read_combined_clean_db(allclean_db_path)
-
-#############################################################################################
-## GEV distribution fitting & Fairlead tension exceedance probability
-if wtot
-    SampVar = all_Fmoor[:]
-else
-    SampVar = FairTen[:]
+# Fits
+# A sample above its shift: every value must lie strictly above it (a value at the shift is
+# 0 after shifting, where Weibull, Gamma and LogNormal have no likelihood)
+function above(x::AbstractVector{<:Real}, s::Real, name)
+    m = minimum(x)
+    m > s || error("$name: smallest value $m is not above the shift $s (interval floor)")
+    return x .- s
 end
 
-fitted_dist, ξ_fit, σ_fit, μ_fit, Pfit, Φfit, Qfit, Φemp, Qemp, GEV_CCDF, hplt, QQplt, CCDFplt, xrange, metrics = GEV_fit(SampVar)
-### Reference variable for normalisation (initial or rrms)
-RefVar = WAVEGEM.Fᵢʳᵉᶠ[WAVEGEM.whichFOWT] # Initial fairlead tension [kN]
-F̅₁ₚ = quantile(fitted_dist, 0.99); F₁ₚ = (F̅₁ₚ+1)*RefVar  # Threshold for the top 1%
-GEV_pars = ("Fi_moor", ξ_fit, σ_fit, μ_fit, F̅₁ₚ, metrics["NMSE"], metrics["AIC"], metrics["BIC"], metrics["KS_Stat"])
+"""
+    stats_dataset(gee, cwe, dt, Fi; dtc_floor, dtcd_floor, tdist_init = nothing,
+                  nbins = 2^9, digits = 3)
 
-### Multiplot
-plot!(hplt, title= L"\text{PDF - }\mathrm{f(\overline{F}_{moor}^{i})}", xlab=L"\overline{F}_{moor}^{i}", ylab=L"f(\overline{F}_{moor}^{i})")
-plot!(CCDFplt, title="Exceedance Probability", xlab=L"\overline{F}_{moor}^{i}", ylab=L"P_{exceed}")
-plt_FmoorFit = plot(hplt, QQplt, CCDFplt, layout=@layout [a ; b c])
+The fits of one clean dataset (a case, or the pool of the calibration cases), as
+`read_clean_dbs` returns it: `gee` (columns `A, T, Td, tc, tcd, Om_n, phi_n`), `cwe` (`Om,
+phi_tld, DTev, N, max_A`), `dt` (`Dtc, Dtcd`) and `Fi`, the normalised peak tension of the
+events. `dtc_floor` and `dtcd_floor` are the shortest intervals the peak detection allows, in
+units of Tₚ and T₀ᵖ (MinPeakDist/Tₚ, MinPeakDist/T₀ᵖ; for a pool, the smallest of its cases):
+the shifts of the interval fits. `tdist_init`: initial (μ, σ, ν) of the Student-t fit of t̅ᶜ_d,
+ν ∈ [2, 100] (`nothing`: the median and std of the sample, ν = 10; until 2026-12-15 the fixed
+start (0.183, 2.918, 10), from which the old Fminbox fit could stall: `student_fit`). `digits`:
+rounding of the `distributions` rows (as before 2026-12-15; the shifts are not rounded).
 
-# Write to databases
-if wtot
-    init_ergees_stats_db(allergees_db_path)
-    add_gev_distr(allergees_db_path, GEV_pars)
-    add_gev_quantiles(allergees_db_path, GEV_CCDF)
+Returns a named tuple:
+- `distributions`: `(variable, distribution, stats, shift)` for `add_distributions`, `stats`
+  the rows of `extract_fit_summary`;
+- `gev`, `tdist`: the rows for `add_gev_distr` and `add_TDist`;
+- `mixtures`: the rows for `add_mixture` (one, `Dtcd`);
+- `quantiles`: `(Fi_norm_th, Qth, Fi_norm_emp, Qemp)` of the F̅ⁱ GEV, for `add_gev_quantiles`;
+- `fits`: per fit, `(name, variable, x, dist, shift, label)`: the sample, the fitted
+  distribution of `x − shift`, for `stats_figures`.
+"""
+function stats_dataset(gee::AbstractMatrix{<:Real}, cwe::AbstractMatrix{<:Real},
+                       dt::AbstractMatrix{<:Real}, Fi::AbstractVector{<:Real};
+                       dtc_floor::Real, dtcd_floor::Real, tdist_init = nothing,
+                       nbins::Int = 2^9, digits::Int = 3)
+    size(gee, 2) == length(GEE_FITS) || error("gee has $(size(gee, 2)) columns, expected $(length(GEE_FITS))")
+    size(cwe, 2) == length(CWE_FITS) || error("cwe has $(size(cwe, 2)) columns, expected $(length(CWE_FITS))")
+    size(dt, 2) == 2 || error("dt has $(size(dt, 2)) columns, expected 2")
+    fits = NamedTuple[]
+    fit!(name, var, x, d, s, lab) = push!(fits, (name = name, variable = var, x = collect(Float64, x),
+                                                 dist = d, shift = Float64(s), label = lab))
 
-    display(plt_FmoorFit)
-    savefig(plt_FmoorFit,joinpath(tot_path,"Fi_moor_Fit.pdf"))
-    savefig(CCDFplt,joinpath(tot_path,"GEV_FairTen_Exceed.pdf"))
-else
-    init_ergees_stats_db(ergeestats_db_path)
-    add_gev_distr(ergeestats_db_path, GEV_pars)
-    add_gev_quantiles(ergeestats_db_path, GEV_CCDF)
-
-    savefig(plt_FmoorFit,joinpath(stats_path,"Fi_moor_Fit.pdf"))
-    savefig(CCDFplt,joinpath(stats_path,"GEV_FairTen_Exceed_$case_id.pdf"))
-end
-
-#############################################################################################
-# FITTING STATISTICAL DISTRIBUTIONS
-## Clean datasets
-A̅, T̅, T̅ᵣ, t̅ᶜ, t̅ᶜᵣ, Ωₙ, ϕₙ = [GEE_dsets_clean[:,i] for i ∈ 1:7]
-Ω, ϕ̃, ΔT̅ₑᵥ, N̅ᴳᴱᴱ, maxA̅_cl = [CWE_dsets_clean[:,i] for i ∈ 1:5]
-Δt̅ᶜ, Δt̅ᶜᵣ = [Δt_datasets[:,i] for i ∈ 1:2]
-
-# Express ϕ̃ ∈ [0,1] for Beta fit
-CWE_dsets_clean[:,2] = (CWE_dsets_clean[:,2] .+ π) ./ (2π)
-all_CWE_dsets[:,2] = (all_CWE_dsets[:,2] .+ π) ./ (2π)
-# Shift Δt̅ᶜ marginal distributions
-Δt̅ᶜ_shift = floor(minimum(all_Δt_dsets[:,1]), digits=3) 
-Δt̅ᶜₛ = all_Δt_dsets[:,1] .- Δt̅ᶜ_shift   # shifted Δt̅ᶜ
-Δt̅ᶜᵣ_shift = floor(minimum(all_Δt_dsets[:,2]), digits=3) 
-Δt̅ᶜᵣₛ = all_Δt_dsets[:,2] .- Δt̅ᶜᵣ_shift    # shifted Δt̅ᶜᵣ
-
-## GEV distribution fit for A̅
-if wtot
-    SampVar = all_GEE_dsets[:,1]
-else
-    SampVar = A̅[:]
-end
-fitted_dist, ξ_fit, σ_fit, μ_fit, Pfit, Φfit, Qfit, Φemp, Qemp, GEV_CCDF, hplt, QQplt, CCDFplt, xrange, metrics = GEV_fit(SampVar)
-A̅₁ₚ = quantile(fitted_dist, 0.99)
-GEV_pars = ("A", ξ_fit, σ_fit, μ_fit, A̅₁ₚ, metrics["NMSE"], metrics["AIC"], metrics["BIC"], metrics["KS_Stat"])
-
-plot!(hplt, title= latexstring(raw"\text{PDF - }\mathrm{f(\overline{A})}"), xlab=latexstring(raw"\overline{A}"), ylab=latexstring(raw"f(\overline{A})"))
-plot!(CCDFplt, title= latexstring(raw"\text{CCDF - }\mathrm{S(\overline{A})}"), xlab=latexstring(raw"\overline{A}"), ylab=latexstring(raw"S(\overline{A})"))
-plt_Anorm = plot(hplt, QQplt, CCDFplt, layout=@layout [a ; b c])
-
-if wtot
-    add_gev_distr(allergees_db_path, GEV_pars)
-    display(plt_Anorm); savefig(plt_Anorm,joinpath(tot_path,"A_dist.pdf"))
-else
-    add_gev_distr(ergeestats_db_path, GEV_pars)
-    display(plt_Anorm); savefig(plt_Anorm,joinpath(stats_path,"A_dist.pdf"))
-end
-
-## GEV distribution fit for maxA̅
-if wtot
-    SampVar = all_CWE_dsets[:,end]
-else
-    SampVar = maxA̅_cl[:]
-end
-fitted_dist, ξ_fit, σ_fit, μ_fit, Pfit, Φfit, Qfit, Φemp, Qemp, GEV_CCDF, hplt, QQplt, CCDFplt, xrange, metrics = GEV_fit(SampVar)
-maxA̅₁ₚ = quantile(fitted_dist, 0.99)
-GEV_pars = ("maxA", ξ_fit, σ_fit, μ_fit, maxA̅₁ₚ, metrics["NMSE"], metrics["AIC"], metrics["BIC"], metrics["KS_Stat"])
-
-plot!(hplt, title= latexstring(raw"\text{PDF - }\mathrm{f(\overline{A}_{max})}"), xlab=latexstring(raw"\overline{A}_{max}"), ylab=latexstring(raw"f(\overline{A}_{max})"))
-plot!(CCDFplt, title= latexstring(raw"\text{CCDF - }\mathrm{S(\overline{A}_{max})}"), xlab=latexstring(raw"\overline{A}_{max}"), ylab=latexstring(raw"S(\overline{A}_{max})"))
-plt_Anorm = plot(hplt, QQplt, CCDFplt, layout=@layout [a ; b c])
-
-if wtot
-    add_gev_distr(allergees_db_path, GEV_pars)
-    display(plt_Anorm); savefig(plt_Anorm,joinpath(tot_path,"maxA_dist.pdf"))
-else
-    add_gev_distr(ergeestats_db_path, GEV_pars)
-    display(plt_Anorm); savefig(plt_Anorm,joinpath(stats_path,"maxA_dist.pdf"))
-end
-
-## Student's distribution fit for t̅ᶜᵣ
-if wtot
-    SampVar = all_GEE_dsets[:,5]
-else
-    SampVar = t̅ᶜᵣ[:]
-end
-# Initial parameter guesses: [μ, σ, ν]
-initial_params = [0.183, 2.918, 10]
-lower_bounds = [mean(SampVar)-5*std(SampVar); 0.0; 2.0]
-upper_bounds = [mean(SampVar)+5*std(SampVar); 20.0; 100.0]
-# Fit
-fitted_params, fitted_dist, hst_tcd, QQ_tcd, CCDF_tcd, metrics = student_fit(SampVar, initial_params, lower_bounds, upper_bounds)
-# Metrics
-TDist_pars = ("tcd", fitted_params[1], fitted_params[2], fitted_params[3], metrics["NMSE"], metrics["AIC"], metrics["BIC"], metrics["KS_Stat"])
-
-plot!(hst_tcd, title= latexstring(raw"\text{PDF - }\mathrm{f(\overline{t}^c_{d})}"), xlab=latexstring(raw"\overline{t}^c_{d}"), ylab=latexstring(raw"f(\overline{t}^c_{d})"))
-plot!(CCDF_tcd, title= latexstring(raw"\text{CCDF - }\mathrm{S(\overline{t}^c_{d})}"), xlab=latexstring(raw"\overline{t}^c_{d}"), ylab=latexstring(raw"S(\overline{t}^c_{d})"))
-plt_tcd = plot(hst_tcd, QQ_tcd, CCDF_tcd, layout=@layout [a ; b c])
-
-if wtot
-    add_TDist(allergees_db_path, TDist_pars)
-    display(plt_tcd); savefig(plt_tcd,joinpath(tot_path,"tcd_Tdist.pdf"))
-else
-    add_TDist(ergeestats_db_path, TDist_pars)
-    display(plt_tcd); savefig(plt_tcd,joinpath(stats_path,"tcd_Tdist.pdf"))
-end
-
-## Gaussian Mixture Model Clustering
-# GMMPlots = []
-# GMM_img_names = []
-### Δt̅ᶜᵣ
-_,_,_,_,Δt̅ᶜᵣ₁, Δt̅ᶜᵣ₂,R₁_stats, R₂_stats,_ = gmm_cluster(Δt̅ᶜᵣ, "Δt̅ᶜᵣ", 0)
-FitFuncs, EmpFuncs, fitted_dist, _, _, _, StatPlots, _ = mixture_dist_fit(Δt̅ᶜᵣ, R₁_stats, R₂_stats, 2^9)
-FitPlot = plot(StatPlots[1], StatPlots[2], StatPlots[3], layout = @layout[a; b c])
-# push!(GMMPlots, FitPlot);    push!(GMM_img_names, "Dtcd_GMM")
-#### Mapping the low regime ∈ [0,1] for Beta distribution
-# Tlb = Tcut/T₀ₚ;  Tub = Tₑ/T₀ₚ
-# Δt̅ᶜᵣ₁ = (Δt̅ᶜᵣ₁ .- Tlb) ./ (Tub-Tlb)
-#### Shifting of high regime to enable the fit
-Δt̅ᶜᵣ₂_shift = floor(minimum(Δt̅ᶜᵣ₂), digits=3) 
-Δt̅ᶜᵣ₂ = Δt̅ᶜᵣ₂ .- Δt̅ᶜᵣ₂_shift
-Δt_datasets_append = (Δt̅ᶜ, Δt̅ᶜᵣ, Δt̅ᶜᵣ₁, Δt̅ᶜᵣ₂)
-
-GMMPlots = []
-GMM_img_names = []
-all_Δt_dsets_append = if wtot 
-    # Δt̅ᶜᵣ
-    _,_,Δt̅ᶜᵣ₁, Δt̅ᶜᵣ₂,_,_,R₁_stats, R₂_stats,_ = gmm_cluster(all_Δt_dsets[:,2], "Δt̅ᶜᵣ", 0)
-    FitFuncs, EmpFuncs, fitted_dist, _, _, _, StatPlots, _ = mixture_dist_fit(all_Δt_dsets[:,2], R₁_stats, R₂_stats, 2^9)
-    FitPlot = plot(StatPlots[1], StatPlots[2], StatPlots[3], layout = @layout[a; b c])
-    push!(GMMPlots, FitPlot);    push!(GMM_img_names, "Dtcd_GMM")
-
-    #### Mapping the low regime ∈ [0,1] for Beta distribution
-    # Tlb = Tcut/T₀ₚ;  Tub = Tₑ/T₀ₚ
-    # Δt̅ᶜᵣ₁ = (Δt̅ᶜᵣ₁ .- Tlb) ./ (Tub-Tlb)
-    ## Shifting of high regime to enable the fit
-    Δt̅ᶜᵣ₂_shift = floor(minimum(Δt̅ᶜᵣ₂), digits=3)
-    println("Δt̅ᶜᵣ₂_shift = ", Δt̅ᶜᵣ₂_shift)
-    Δt̅ᶜᵣ₂ = Δt̅ᶜᵣ₂ .- Δt̅ᶜᵣ₂_shift
-    (Δt̅ᶜₛ, Δt̅ᶜᵣₛ, Δt̅ᶜᵣ₁, Δt̅ᶜᵣ₂)
-end
-
-## Rest of fits
-Nvar_GEE = size(GEE_dsets_clean)[2]
-Nvar_CWE = size(CWE_dsets_clean)[2]
-
-## Variable labels for LaTeX notation
-GEE_fvars = (raw"\overline{A}", raw"\overline{T}",raw"\overline{T}_d",
-    raw"\overline{t}^c",raw"\overline{t^c}_d", raw"\Omega_n", raw"\phi_n")
-CWE_fvars = (raw"\Omega", raw"\tilde{\phi}", raw"\Delta\overline{T}_{ev}", raw"\overline{N}", raw"\overline{A}_{max}")
-Δt_fvars = (raw"(\overline{\Delta t^c})_s", raw"(\overline{\Delta t^c}_d)_s",
-            raw"\overline{\Delta t^c}_{d1})", raw"(\overline{\Delta t^c}_{d2})_s")
-## Filenames of figures to save
-GEE_ffnames = ("A_dist2","T_dist","Td_dist","tc_dist","tcd_dist","Omn_dist","phin_dist")
-CWE_ffnames = ("Om_dist","phi_tld_dist","DTev_dist","N_dist","maxA_dist2")
-Δt_ffnames = ("Dtc_dist_shift", "Dtcd_dist_shift", "Dtcd_dist_1_map", "Dtcd_dist_2_shift")
-
-GEE_dist_types = (Weibull, InverseGaussian, InverseGaussian, Normal, Normal, Gamma, Uniform)
-CWE_dist_types = (LogNormal, Beta, Gamma, Normal, Normal)
-Δt_dist_types = (Weibull, Weibull, Uniform, Weibull)
-
-IndexFitVar = 0
-NoFitVars = length(GEE_fvars) + length(CWE_fvars) + length(Δt_fvars)
-Dist_stats = zeros(Float64,NoFitVars,12) # [Π₁ Π₂ μ σ med() modes() skew() kurt() NMSE AIC BIC KS_Stat]
-Øᵃⁿʸ = Array{Any}(undef,0)
-AllFitPlots, GEE_fit_dist, CWE_fit_dist, Δt_fit_dist = [Øᵃⁿʸ[:] for _ = 1:4]
-DistTypes, plt_img_names = Array{String}(undef,0), Array{String}(undef,0)
-
-# metrics = distr_fit_metrics(CWE_dsets_clean[:,3], Gamma(3.281,10.589), 2^9)
-# println(metrics)
-
-for i ∈ 1:Nvar_GEE
-    global IndexFitVar += 1
-    dataset = GEE_dsets_clean[:,i]; dist_type = GEE_dist_types[i]
-    if wtot
-        dataset = all_GEE_dsets[:,i]
+    # GEV: peak tension, A̅, max A̅
+    gev = Tuple{String, Vararg{Float64, 8}}[]
+    quantiles = nothing
+    for (var, x) ∈ (("Fi_moor", Fi), ("A", gee[:, 1]), ("maxA", cwe[:, 5]))
+        d, ξ, σ, μ, _, _, _, _, _, ccdf, _, _, _, _, m = GEV_fit(Vector{Float64}(x); fplot = false)
+        push!(gev, (var, ξ, σ, μ, quantile(d, 0.99), m["NMSE"], m["AIC"], m["BIC"], m["KS_Stat"]))
+        var == "Fi_moor" && (quantiles = ccdf)
+        fit!("GEV_$var", var, x, d, 0.0, "GEV")
     end
 
-    FitFuncs, EmpFuncs, fit_dist, dist_params, samp_params, metrics, StatPlots = dist_fit(dataset, dist_type, Nbins)
+    # Student-t: t̅ᶜ_d, ν ∈ [2, 100]
+    x = Vector{Float64}(gee[:, 5])
+    θ₀ = tdist_init === nothing ? [median(x), std(x), 10.0] : Float64.(tdist_init)
+    θ, d, _, _, _, m = student_fit(x, θ₀, [-Inf, 0.0, 2.0], [Inf, Inf, 100.0]; fplot = false)
+    tdist = [("tcd", θ[1], θ[2], θ[3], m["NMSE"], m["AIC"], m["BIC"], m["KS_Stat"])]
+    fit!("TDist_tcd", "tcd", x, d, 0.0, "Student-t")
 
-    plot!(StatPlots[1], title= latexstring(raw"\text{PDF - }\mathrm{f(", GEE_fvars[i], ")}"), xlab=latexstring(GEE_fvars[i]), ylab=latexstring("f(", GEE_fvars[i], ")"))
-    plot!(StatPlots[3], title= latexstring(raw"\text{CCDF - }\mathrm{S(", GEE_fvars[i], ")}"), xlab=latexstring(GEE_fvars[i]), ylab=latexstring("S(", GEE_fvars[i], ")"))
-    FitPlot = plot(StatPlots[1], StatPlots[2], StatPlots[3], layout = @layout[a; b c])
-    push!(AllFitPlots, FitPlot);    push!(plt_img_names, GEE_ffnames[i])
-    push!(DistTypes,string(dist_type))
-
-    Dist_stats[IndexFitVar,:] = extract_fit_summary(fit_dist, metrics)
-    push!(GEE_fit_dist, fit_dist)
-end
-Aₒ_Fit, Tₒ_Fit, Tₒᵣ_Fit, tᶜ_Fit, tᶜᵣ_Fit = [GEE_fit_dist[i] for i ∈ 1:5]
-
-for i ∈ 1:Nvar_CWE
-    global IndexFitVar += 1
-    dataset = CWE_dsets_clean[:,i];   dist_type = CWE_dist_types[i]
-    if wtot
-        dataset = all_CWE_dsets[:,i]
+    # One family per variable
+    vars, dnames, shifts = String[], String[], Float64[]
+    rows = Vector{Vector{Float64}}()
+    function family!(var, x, D, s)
+        xs = s == 0 ? Vector{Float64}(x) : above(Vector{Float64}(x), s, var)
+        _, _, d, _, _, m, _, _ = dist_fit(xs, D, nbins; fplot = false)
+        # The bare type name, as string_to_distribution reads it (string(D) is module-qualified
+        # when Distributions is not loaded in Main)
+        push!(vars, var); push!(dnames, string(nameof(D))); push!(shifts, s)
+        push!(rows, extract_fit_summary(d, m))
+        fit!("fit_$var", var, x, d, s, string(nameof(D)))
+    end
+    for (j, (var, D)) ∈ enumerate(GEE_FITS)
+        family!(var, gee[:, j], D, 0.0)
+    end
+    ϕ̃ = (cwe[:, 2] .+ π) ./ 2π                 # ϕ̃ ∈ [−π, π] mapped to [0, 1] for the Beta
+    for (j, (var, D)) ∈ enumerate(CWE_FITS)
+        family!(var, j == 2 ? ϕ̃ : cwe[:, j], D, 0.0)
     end
 
-    FitFuncs, EmpFuncs, fit_dist, dist_params, samp_params, metrics, StatPlots = dist_fit(dataset, dist_type, Nbins)
+    # Intervals: above their floors; the regimes of the Gaussian mixture of Δt̅ᶜ_d
+    Dtc, Dtcd = Vector{Float64}(dt[:, 1]), Vector{Float64}(dt[:, 2])
+    family!("Dtc", Dtc, Weibull, Float64(dtc_floor))
+    family!("Dtcd", Dtcd, Weibull, Float64(dtcd_floor))
+    _, _, ER₁, ER₂, _, _, R₁, R₂, x_crit = gmm_cluster(Dtcd, "Δt̅ᶜ_d", 0)
+    _, _, mix, _, _, mm, _, _ = mixture_dist_fit(Dtcd, R₁, R₂, nbins; fplot = false)
+    mixtures = [(variable = "Dtcd", w1 = R₁[3], mu1 = R₁[1], sigma1 = R₁[2], w2 = R₂[3], mu2 = R₂[1],
+                 sigma2 = R₂[2], x_crit = x_crit, loglik = mm.LogLikelihood, AIC = mm.AIC, BIC = mm.BIC,
+                 n = length(Dtcd))]
+    fit!("GMM_Dtcd", "Dtcd", Dtcd, mix, 0.0, "Gaussian mixture")
+    family!("Dtcd_1", ER₁, Uniform, 0.0)
+    s₂ = floor(minimum(ER₂), digits = 3)
+    s₂ == minimum(ER₂) && (s₂ -= 1e-3)          # a value at floor(min) would be 0 after the shift
+    family!("Dtcd_2", ER₂, Weibull, s₂)
+    family!("Dtcd_gamma", Dtcd, Gamma, Float64(dtcd_floor))
+    family!("Dtcd_lognormal", Dtcd, LogNormal, Float64(dtcd_floor))
 
-    plot!(StatPlots[1], title=latexstring(raw"\text{PDF - }\mathrm{f(", CWE_fvars[i], ")}"), xlab=latexstring(CWE_fvars[i]), ylab=latexstring("f(", CWE_fvars[i], ")"))
-    plot!(StatPlots[3], title= latexstring(raw"\text{CCDF - }\mathrm{S(", CWE_fvars[i], ")}"), xlab=latexstring(CWE_fvars[i]), ylab=latexstring("S(", CWE_fvars[i], ")"))
-    FitPlot = plot(StatPlots[1], StatPlots[2], StatPlots[3], layout = @layout[a; b c])
-    push!(AllFitPlots, FitPlot);    push!(plt_img_names, CWE_ffnames[i])
-    push!(DistTypes,string(dist_type))
-
-    Dist_stats[IndexFitVar,:] = extract_fit_summary(fit_dist, metrics)
-    push!(CWE_fit_dist, fit_dist)
+    stats = round.(reduce(vcat, permutedims.(rows)); digits)
+    return (distributions = (variable = vars, distribution = dnames, stats = stats, shift = shifts),
+            gev = gev, tdist = tdist, mixtures = mixtures, quantiles = quantiles, fits = fits)
 end
-ΩFit, ϕ̃_Fit, ΔTₑᵥ_Fit, N̅_Fit = [CWE_fit_dist[i] for i ∈ 1:4]
-
-for i ∈ 1:length(Δt_fvars)
-    global IndexFitVar += 1
-    dataset = Δt_datasets_append[i];   dist_type = Δt_dist_types[i]
-    if wtot
-        dataset = all_Δt_dsets_append[i]
-    end
-
-    FitFuncs, EmpFuncs, fit_dist, dist_params, samp_params, metrics, StatPlots = dist_fit(dataset, dist_type, Nbins)
-
-    plot!(StatPlots[1], title=latexstring(raw"\text{PDF - }\mathrm{f(", Δt_fvars[i], ")}"), xlab=latexstring(Δt_fvars[i]), ylab=latexstring("f(", Δt_fvars[i], ")"))
-    plot!(StatPlots[3], title= latexstring(raw"\text{CCDF - }\mathrm{S(", Δt_fvars[i], ")}"), xlab=latexstring(Δt_fvars[i]), ylab=latexstring("S(", Δt_fvars[i], ")"))
-    FitPlot = plot(StatPlots[1], StatPlots[2], StatPlots[3], layout = @layout[a; b c])
-    push!(AllFitPlots, FitPlot);    push!(plt_img_names, Δt_ffnames[i])
-    push!(DistTypes,string(dist_type))
-
-    Dist_stats[IndexFitVar,:] = extract_fit_summary(fit_dist, metrics)
-    push!(Δt_fit_dist, fit_dist)
-end
-Δtᶜ_Fit, Δtᶜᵣ_Fit, Δtᶜᵣ_Fit_1, Δtᶜᵣ_Fit_2 = [Δt_fit_dist[i] for i ∈ 1:4]
-
-rhead_D = ["A";"T";"Td";"tc";"tcd";"Om_n";"phi_n";"Om"; "phi_tld";"DTev";"N";"maxA";"Dtc";"Dtcd";"Dtcd_1"; "Dtcd_2"]  # Row header
-DistRes = (rhead_D, DistTypes, round.(Dist_stats, digits=3))
-
-if wtot
-    add_distributions(allergees_db_path, DistRes)
-else
-    add_distributions(ergeestats_db_path, DistRes)
-end
-
-## Pearsons correlation coefficient (T̅_d, A̅)
-cvar = cov(hcat(GEE_dsets_clean[:,3],GEE_dsets_clean[:,1]))
-sigA = std(GEE_dsets_clean[:,3])
-sigB = std(GEE_dsets_clean[:,1])
-rho = cvar ./ (sigA * sigB)
 
 #############################################################################################
-# Histograms
-## Time vector (non-dimensional)
-t̅ₑ = 2^9/T₀ₚ        # Duration
-Nₜ = 2^12    # No of time steps
-dt = t̅ₑ/(Nₜ-1)  # Time step
-t̅ = zeros(Float64,Nₜ)   # Initialise
-[t̅[i] = (i-1)*dt-t̅ₑ/2 for i ∈ 1:Nₜ] # Non-dimensional time vector
+# Figures
+"""
+    fit_figure(x, d; shift = 0, var = "", label = "")
 
-### Tᵣ-A
-hplt_TdA, _ = joint_pdf_hmap(all_GEE_dsets[:,3], all_GEE_dsets[:,1], 1)
-plot!(xlab = L"\overline{T}_d", ylab = L"\overline{A}")
-### tᶜᵣ-Aₒ
-hplt_tdA, probabs, etc, eA, Wᴴ = joint_pdf_hmap(all_GEE_dsets[:,5], all_GEE_dsets[:,1], 1)
-plot!(xlab = L"\overline{t}_d", ylab = L"\overline{A}")
-### tᶜᵣ-T
-hplt_tdTd, _ = joint_pdf_hmap(all_GEE_dsets[:,5], all_GEE_dsets[:,3], 1)
-plot!(xlab = L"\overline{t}_d", ylab = L"\overline{T}_d")
+Quick-look figure of a fit: the histogram of the sample `x` with the pdf of `shift + d`, the
+Q–Q plot (quantiles of `shift + d` at the plotting positions i/(n + 1) against the sorted
+sample) and the survival functions (fitted and empirical, log scale). Built with the active
+Plots backend; `var` is a key of [`LABELS`](@ref), `label` the name of the fit in the legend.
+"""
+function fit_figure(x::AbstractVector{<:Real}, d; shift::Real = 0.0, var::AbstractString = "",
+                    label::AbstractString = "")
+    xl = latexstring(get(LABELS, var, var))
+    n = length(x)
+    lo, hi = extrema(x)
+    xr = range(lo - 0.05(hi - lo), hi + 0.05(hi - lo), length = 256)
+    p = (1:n) ./ (n + 1)
+    Qemp = sort(x)
+    Qfit = quantile.(Ref(d), p) .+ shift
 
-# Interpolation of most probable envelope shape from t-A heatmap
-Aint = zeros(Float64, size(probabs)[2])
-
-for i ∈ 1:size(probabs)[2]
-    j = findmax(probabs[:,i])[2]
-    Aint[i] = eA[j]
+    h = histogram(x, normalize = :pdf, lab = false, palette = [cb[8]; cb[11]; cb[5]], xlab = xl, ylab = "pdf")
+    plot!(h, xr, pdf.(Ref(d), xr .- shift), lw = 2, lab = label)
+    qq = plot(Qfit, Qemp, lw = 2, lab = false, xlab = "fitted quantile", ylab = "sample quantile",
+              palette = [cb[11]; cb[8]])
+    plot!(qq, Qfit, Qfit, ls = :dash, lc = :black, lab = false)
+    yl = (min(1e-4, 0.5/(n + 1)), 1)
+    S = plot(xr, max.(ccdf.(Ref(d), xr .- shift), yl[1]), lw = 2, lab = "fit", yscale = :log10, ylim = yl,
+             xlab = xl, ylab = "survival", palette = [cb[11]; cb[8]])
+    plot!(S, Qemp, 1 .- p, lw = 2, lab = "sample")
+    return plot(h, qq, S, layout = @layout [a; b c])
 end
 
-A_itp = interpolate(etc[1:end-1], Aint, BSplineOrder(4))    # B-spline interpolation
-Aᵢ = A_itp.(t̅)  # Interpolation for entire t̅ range
-# Truncate interpolation for subset of t̅ range
-Aₒᵢ = zeros(Float64,Nₜ)
-Aₒᵢ[Int(Nₜ/2-2^10):Int(Nₜ/2+2^10)] = Aᵢ[Int(Nₜ/2-2^10):Int(Nₜ/2+2^10)]
+"""
+    stats_figures(res)
 
-#############################################################################################
-# PLOTS
-HistPlots = (hplt_TdA, hplt_tdA, hplt_tdTd)
-HistPlotsNames = ["hist_Td-A" "hist_td-A" "hist_td-Td"]
+The figures of the fits of [`stats_dataset`](@ref), `[(name, plot)]`, built with the active
+Plots backend (GR for `.svg`, PGFPlotsX for `.tex`).
+"""
+stats_figures(res) = [(f.name, fit_figure(f.x, f.dist; shift = f.shift, var = f.variable, label = f.label))
+                      for f ∈ res.fits]
 
-for i ∈ AllFitPlots
-    display(i)
-end
-for i ∈ GMMPlots
-    display(i)
-end
-for i ∈ HistPlots
-    display(i)
-end
-
-if fplot 
-    for i ∈ eachindex(AllFitPlots)
-        if wtot
-            savefig(AllFitPlots[i],joinpath(tot_path,"$(plt_img_names[i]).pdf"))
-        else
-            savefig(AllFitPlots[i],joinpath(stats_path,"$(plt_img_names[i]).pdf"))
-        end
-    end
-
-    for i ∈ eachindex(GMMPlots)
-        if wtot
-            savefig(GMMPlots[i],joinpath(tot_path,"$(GMM_img_names[i]).pdf"))
-        else
-            savefig(GMMPlots[i],joinpath(stats_path,"$(GMM_img_names[i]).pdf"))
-        end
-    end
-end
-
-# if wtot && fplot
-#     for i ∈ eachindex(HistPlots)
-#         savefig(HistPlots[i],joinpath(tot_path,"$(HistPlotsNames[i]).pdf"))
-#     end
-# end
-
-# MeanPlotsNames = ["M_env" "M_sp1" "M_sp2" "M_sp12"]
-# for i ∈ 1:length(MeanPlots)
-#     display(MeanPlots[i])
-#     savefig(MeanPlots[i],joinpath(stats_path,"$(MeanPlotsNames[i]).pdf"))
-# end
-
-# cases = [5.0 8.0; 6.0 8.0; 6.0 10.0; 7.0 10.0; 8.0 10.0; 7.0 12.0; 8.0 12.0]
-# Nc = size(cases)[1]
-# plt_excd = plot(title=L"\text{\textbf{Probability of exceedance - Mooring line tension}}", 
-#                         xlab=L"\overline{F}_{moor}^{i}", 
-#                         ylab=L"P_{exceed}",
-#                         xlim = (0.5,3))
-
-# cb = nipy_spectral
-# lcols = [cb[95];cb[80];cb[65];cb[50];cb[35];cb[20];cb[5]]
-
-# for i ∈ 1:Nc
-#     Hₛ = cases[i,1]
-#     Tₚ = cases[i,2]
-#     local case_id = js_case(Hₛ, Tₚ, 3.3, true)
-#     local case_label = "Hs$(Int(Hₛ))_Tp$(Int(Tₚ))"
-#     local CasePath = joinpath(libpath, case_id,"0")
-#     local VersionPath = joinpath(CasePath,"V02")
-#     local stats_path = joinpath(VersionPath,"P$(fgee)")
-#     local ergeestats_db_path = joinpath(stats_path,"ERGEEsStats_$(case_label).db") # ERGEEsStats db path
-
-#     # Exceedance probability
-#     F̅ₜₕ, Qₜₕ, F̅ₑₘₚ, Qₑₘₚ = read_fmoor_quants(ergeestats_db_path)
-#     plot!(plt_excd, F̅ₜₕ, Qₜₕ, yscale=:log10, ylim=(1e-4,1), lab=L"\mathrm{Q_{th}^{%$i}}", lw=1.5, palette=[lcols[i]; lcols[i]])
-#     plot!(plt_excd, F̅ₑₘₚ, Qₑₘₚ, yscale=:log10, ylim=(1e-4,1), lab=L"\mathrm{Q_{emp}^{%$i}}", lw=1, ls=:dot)
-# end
-
-# F̅ₜₕ, Qₜₕ, F̅ₑₘₚ, Qₑₘₚ = read_fmoor_quants(allergees_db_path)
-# plot!(plt_excd, F̅ₜₕ[1:512], Qₜₕ[1:512], yscale=:log10, ylim=(1e-4,1), lab=L"\mathrm{Q_{th}^{1-7}}", lw=3, lc=:black)
-# plot!(plt_excd, F̅ₑₘₚ[1:930], Qₑₘₚ[1:930], yscale=:log10, ylim=(1e-4,1), lab=L"\mathrm{Q_{emp}^{1-7}}", lw=2, ls=:dot, lc=:black)
-
-# display(plt_excd)
-# savefig(plt_excd,joinpath(tot_path,"Pexceed_comb.pdf"))
+end # module

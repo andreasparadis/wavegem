@@ -88,7 +88,6 @@ tdist_map = read_TDist(allergees_db_path)
 
 ## Define fiitted distributions
 # A̅_Fit = GeneralizedExtremeValue(GEV_pars[2,3],GEV_pars[2,2], GEV_pars[2,1])
-t̅ᶜ_Fit = LocationScale(tdist_map["tc"][1],  tdist_map["tc"][2],  TDist(tdist_map["tc"][3]))
 t̅ᶜᵣ_Fit = LocationScale(tdist_map["tcd"][1],  tdist_map["tcd"][2],  TDist(tdist_map["tcd"][3]))
 
 info = dist2p_map["A"]
@@ -110,7 +109,7 @@ N̅_Fit = string_to_distribution(info.distribution, info.par1, info.par2)
 
 info = dist2p_map["Dtcd"]
 Δtᶜᵣₛ_Fit = string_to_distribution(info.distribution, info.par1, info.par2)
-Δtᶜᵣ_shift = 4*Tᶜᵘᵗ/T₀ₚ
+Δtᶜᵣ_shift = info.shift   # MinPeakDist/T₀ₚ, stored by StatsERGEEs (was rebuilt here as 4Tᶜᵘᵗ/T₀ₚ)
 Δtᶜᵣ_Fit = LocationScale(Δtᶜᵣ_shift, 1.0, Δtᶜᵣₛ_Fit)
 
 #############################################################################################

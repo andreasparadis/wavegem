@@ -54,6 +54,16 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Database
 
+- **`ERGEEsStats` databases: `distributions` gains `shift`, and a new `mixtures` table.**
+  `shift` is what was subtracted from the sample before the fit (the variable is `shift` + the
+  distribution; 0 where none), stored unrounded (`add_distributions(…; shift)`,
+  `read_distributions` returns it). `mixtures` holds the 2-component Gaussian mixture of
+  Δt̅ᶜ_d (weights, means, stds, boundary `x_crit`, log-likelihood, AIC, BIC, `n`;
+  `add_mixture`), which was only printed. — `HyperGroup` rebuilt the Δt̅ᶜ_d shift itself
+  (4Tᶜᵘᵗ/T₀ₚ) while `StatsERGEEs` had fitted with floor(min, 3); it now reads the stored one.
+  The mixture is stored so that it can be compared with the single-distribution fits on every
+  dataset (`methodology.md` §4.2). Schema snapshot regenerated; no migration (the databases are
+  rewritten on every run). *(2026-12-15)*
 - **`HyperGroupsResp_<case>.db`: sets `dhg` (unscreened DHGs), `dhg_e99` (a-priori energy
   screening), `refogws`, `refogws_p1`; JONSWAP references; a `newwave` table.** Value columns
   (`HGRESP_VALUE_COLS`): `t_Fmax`, `F_max` (now in every set), `Fi_nrm`, the normalised wave
@@ -224,6 +234,16 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Numerics
 
+- **`student_fit` minimises over (μ, log σ, logit of ν in its bounds) with Nelder-Mead,
+  instead of Fminbox(NelderMead()) within box bounds.** — When the optimum lies towards large
+  ν (near-Normal data), Fminbox stopped after one outer iteration with μ and σ still at their
+  initial values: on a Normal sample from the fixed start (0.183, 2.918, 10) it returned
+  μ = 0.183, σ = 2.918 (NLL 2985.5, against 2978.0 at the optimum μ = 0.155, σ = 2.866, ν at
+  its bound 100). So the stored t̅ᶜ_d fit could be the start values. The new fit reaches the
+  same optimum from either start on that sample and on Student-t samples (ν = 3.7 and 7.8
+  recovered); ν stays in [2, 100], the bounds of μ and σ are no longer used. `StatsERGEEs`
+  starts from the sample median and std (ν = 10). Only `StatsERGEEs` calls it.
+  *(2026-12-15; `stat_process.jl`)*
 - **`dispersion` solves ω² = gk·tanh(kd) by Newton's method from Eckart's approximation.** —
   The old fixed-point iteration failed to converge for long periods and gave NaN for T = Inf.
   T = Inf now returns λ = Inf. *(2026-12-09; `wave_theory.jl`; the copy in
@@ -286,6 +306,28 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Repository and workflow
 
+- **`StatsERGEEs` follows the R3 pattern: `module StatsERGEEs` (`stats_dataset`,
+  `stats_figures`) and `BatchStatsERGEEs.jl`.** The function fits one clean dataset, a case or
+  the pool, with no I/O; the batch loops over the passes, the calibration cases and the pool,
+  and deletes and rewrites each `ERGEEsStats*.db`. Dropped: the case selection and `wtot` (one
+  case or the pool per run, so 8 edited runs per pass), and the parts nothing read (Pearson ρ of
+  T̅_d and A̅, three joint-PDF heatmaps, the B-spline envelope Aₒᵢ: never saved or stored;
+  `HyperGroup` builds its own joint PDFs). Figures: GR `.svg` quick-looks, built only when
+  asked (`fplot_case`, default off; `fplot_pool`, on), and for the pool also PGFPlotsX `.tex`
+  (`ftex`; not compiled, so no lualatex cost). The fit helpers `dist_fit`, `GEV_fit`,
+  `student_fit`, `mixture_dist_fit` take `fplot` (default `true`, other callers unchanged);
+  the module draws its figures from the sample and the fitted distribution, so they can be
+  built under either backend. The batch calls `pgfplotsx(); gr()` at top level: the first
+  `pgfplotsx()` inside a function defines methods that function cannot see (world age), and
+  its plots had no PGFPlotsX object. The k-means start of the Gaussian mixture is random:
+  `Random.seed!(seed)` before each dataset. Distribution names are stored with
+  `nameof` (inside a module `string(Weibull)` is `Distributions.Weibull`, which
+  `string_to_distribution` refuses). Checked: `test/test_stats.jl` (29 tests on samples of
+  known distributions), and the batch on a scratch library of 2 synthetic cases, both passes:
+  per-case and pooled databases read back by `read_distributions`, `read_TDist`,
+  `read_GEV_distros`, `read_gev_distr` and `string_to_distribution` as `HyperGroup` and
+  `PostOFastCalibration` use them; 43 s, 1.1 GB. The method changes are in `methodology.md`
+  §4.2. *(2026-12-15)*
 - **`PostOFastCalibration` and `PostOFastValidation` share one core, `HyperGroupsResponse.jl`
   (R3 pattern).** The module computes, with no I/O or globals: the response of each run
   (`train_response`, replacing `extreme_event_process` and its hidden globals `Hₛᴿ`, `JP`,
