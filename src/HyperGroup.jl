@@ -69,10 +69,9 @@ plt_img_names = Array{String}(undef,0)
 
 #############################################################################################
 # Load the total, clean datasets
-libpath = joinpath(pwd(),"library","SE")
-tot_path = joinpath(libpath,"TotStatsV02","P$(fgee)")
-allclean_db_path = joinpath(tot_path,"CleanDsets.db")
-allergees_db_path = joinpath(tot_path,"ERGEEsStats.db")
+# Pooled clean datasets (AggregateCleanDBs.jl) and fitted distributions (StatsERGEEs.jl)
+allclean_db_path = joinpath(WAVEGEM.totstats_dir(WAVEGEM.stats_path, "AggregateCleanDBs"; fgee), "CleanDsets.db")
+allergees_db_path = joinpath(WAVEGEM.totstats_dir(WAVEGEM.stats_path, "StatsERGEEs"; fgee), "ERGEEsStats.db")
 log_file_path = joinpath(stats_path,"HyperGroup","logfile.txt")
 
 GEE_dsets, CWE_dsets, Δt_dsets, Fmoor = read_combined_clean_db(allclean_db_path)

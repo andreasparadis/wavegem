@@ -52,6 +52,33 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Database
 
+- **`CleanDsets` databases keep every event, GEE and interval with its key and a `kept` flag.**
+  Per case, `CleanDatasets/P<fgee>/CleanDsets_<case>.db` (`init_clean_db`): tables `CWE`,
+  `Fmoor`, `recon` keyed by `(run_id, local_id)`, `GEE` and `Dt` by `(run_id, local_id, n)` (`n`
+  as in `ERGEEs_<case>.db`), each with `kept`; `event_flags` (peak tension of the CWE and of its
+  reconstruction, their ratio, `kept`, `reason`); `conditioning` (the settings of the run);
+  `samples` (statistics before conditioning). The pooled `CleanDsets.db` (`init_allclean_db`)
+  has the same tables with `case_id` leading every key, and is rebuilt from the per-case files
+  on every run (`pool_clean_db`, `INSERT OR REPLACE`). `read_clean_dbs` and
+  `read_combined_clean_db` return the kept rows in key order, as before (same columns). —
+  The old tables held only the kept rows, numbered by their row in the dataset, so a dropped
+  event or GEE could not be traced back, and the pooled tables were numbered by an
+  auto-increment id, so pooling a case twice doubled its rows. Keeping all rows lets the
+  plots show all against kept and the dropped events be inspected. `read_ergees_datasets`
+  now also returns the keys of the GEEs and intervals (`GEE_keys`, `Dt_keys`), and it and
+  `read_tcr_dom` throw an `ArgumentError` for a missing file (SQLite would create an empty
+  one). *(2026-12-14; `SQLiteSchemas.jl`, `SQLitePopulate.jl`, `SQLiteQuery.jl`)*
+- **One `HyperGroupsResp_<case>.db` per case, in `<FOWT>/HyperGroupsResponse/`, with a table
+  pair per input set** (`dhg_*`, `ncdhg_*`, `refogws_*`, `refogws_p1_*`, each `_nln_resp` and
+  `_lin_resp`; `init_hypergroupsresp_db`, path `hgresp_db_file`). The generated sets are keyed
+  by `(case_id, dhg_id)`; the reconstructions by the event they rebuild, `(run_id, local_id)`
+  (from the `EVmap.txt` of `gather_outD`, `read_evmap`), with `t_Fmax`, the time of the peak
+  tension in the run. Writers `add_dhg_resp` (generated sets) and `add_refogws_resp`. —
+  Resolves the open decision of 2026-12-13: one file per case, as for the other per-case
+  databases, and the reconstruction responses keyed so that `BatchCleanDatasets` can join
+  them to the events. Supersedes the `[_<set>]` file names of the entry below. The input set
+  stays in the table name rather than a key column, since the two kinds of set have different
+  keys. *(2026-12-14)*
 - **`CWEs_<case>.db` holds the events of every CET, with `CET` (the label of `func/cet.jl`)
   leading the key of all four tables, `(CET, run_id, local_id)`.** — Each CET has its own
   extremes and `local_id` is their `cwe_id`, so without it a second CET overwrote the first
@@ -239,6 +266,32 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Repository and workflow
 
+- **`CleanDatasets` follows the R3 pattern and is split in three.** `CleanDatasets.jl` is a
+  module with `clean_case` (the conditioning of one case and pass, no I/O); `BatchCleanDatasets.jl`
+  loops over the cases and passes, reads the databases, calls it and writes the per-case
+  `CleanDsets` databases (deleted and rewritten); `AggregateCleanDBs.jl` pools them and draws
+  the box plots per case and the scatter plots (all rows grey, kept red). The marginal fits
+  are only in `StatsERGEEs` (the exploratory t̅ᶜ_d,dom and preceding-interval fits of the old
+  script were dropped). The conditioning method is in `methodology.md` §5.2. *(2026-12-14)*
+- **The OpenFAST runs of the ReFoGWs_P1 reconstructions come before `CleanDatasets`.**
+  Pipeline: … → `BatchReEvent` (`.Elev` files) → OpenFAST → `gather_outD` → `PostOFastCalibration`
+  (`wt_type = 2`) → `BatchCleanDatasets` → `AggregateCleanDBs` → `StatsERGEEs` → … — the event
+  condition needs their response. `BatchCleanDatasets` has `fcond = false` (no event
+  condition) until the runs exist. *(2026-12-14)*
+- **Layout of the calibration chain without version folders.** Per-case outputs of a stage go
+  to `<case>/<d>/0/<FOWT>/<stage>/` (`stage_dir`; `P<fgee>` below it where the passes are
+  apart): `CleanDatasets/P<fgee>/`, `StatsERGEEs/P<fgee>/`, `HyperGroupsResponse/` (the
+  responses database and the gathered OpenFAST outputs, `MaxFair/<set>/`). Statistics and
+  models of all cases go to `library/SE/TotStats/<script>/` (`totstats_dir`;
+  `WAVEGEM.stats_path` = `TotStats`): `AggregateCleanDBs/P<fgee>/`, `StatsERGEEs/P<fgee>/`,
+  `PostOFastCalibration/P<fgee>/`, `HyperGroup/`. The validation chain keeps
+  `TotStats/<FOWT>/` and its `V02/postOFAST/` inputs for now. `clear_case_databases` (paths
+  of an older layout, its only call commented out) is removed; `gather_outD` writes to
+  `<FOWT>/HyperGroupsResponse/<sub>/<suffix>/` (keyword `outdir`, was `version = "V02"`).
+  — The author dropped the V0* naming: one folder per script makes clear what wrote what,
+  and the per-case folders mirror it. Existing data under `V02/` and `TotStatsV02/` is not
+  moved; the calibration chain is regenerated into the new folders. *(2026-12-14;
+  `directories.jl`, `WAVEGEM.jl`; replaces the 4a proposal of `plan.md` for these folders)*
 - **Settings, case and single run are separated: `WAVEGEM.jl` holds settings that do not
   depend on the case; `WAVEGEM.case(Hₛ, Tₚ; run_id)` (`func/case_setup.jl`) computes what
   does; `SingleRun.jl` holds the case, run and event of the single-run scripts.** Batch
@@ -298,3 +351,8 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   lualatex, about 3 s per figure and format, and fails for long records (62815 points zoomed
   with `xlim`). A PGFPlotsX `.tex` save costs no more than a GR `.svg` but cannot be viewed
   without compiling. Applied to `BatchPostOFast.jl` first. *(2026-12-11)*
+  `ERGEEs.jl` too *(2026-12-14)*: GR, the 7 figures per event as `.svg`, and **no figure is
+  built unless it is saved or displayed** (`fsave || fdisp`; `regress_gauss_fun` takes
+  `fplot`) — a batch run without figures should cost only the computation; a single event
+  run with `fsave`/`fdisp` gives all the figures. Checked on 3 LEH events: identical results
+  with and without figures; the GR figures add 0.15–0.3 s per event.

@@ -85,51 +85,42 @@ F̅ⁱ₉₉ₜₕ = F₉₉ₜₕ/Fᵢʳᵉᶠ[whichFOWT]-1   # Normalised 99th
 
 ## ###########################################################################################
 ## Paths
-tot_dir = WAVEGEM.stats_path   # library/SE/TotStatsV02
 case_id, case_label = cs.case_id, cs.case_label
 case_info = (case_no, case_id)
 case_str = "MaxFair"
 
-# For long simulations
 CasePath = joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl)   # <case>/<dstr>/0/<FOWT>
-VersionPath = joinpath(CasePath,"V02")
-stats_path = joinpath(VersionPath,"P$(fgee)")
-clean_db_path = joinpath(stats_path,"CleanDsets_$(case_label).db") # CleanDsets db path
+clean_db_path = WAVEGEM.clean_db_file(cs, WAVEGEM.FOWT_mdl, fgee)   # CleanDsets db (BatchCleanDatasets.jl)
+# Responses of the case: one database, a table pair per set of wave trains
+# (init_hypergroupsresp_db), and the OpenFAST outputs under HyperGroupsResponse/MaxFair/
+db_path = WAVEGEM.hgresp_db_file(cs, WAVEGEM.FOWT_mdl)
+response_path = joinpath(dirname(db_path), case_str)
+# Statistics of all cases: TotStats/PostOFastCalibration/P<fgee>/
+tot_dir = WAVEGEM.totstats_dir(WAVEGEM.stats_path, "PostOFastCalibration"; fgee)
+mkpath(tot_dir)
 
-# Define paths based on type of wave train
-## Initialise paths
-db_path = "";   res_path = "";  tot_stats_db = "";  fname_prefix = ""
-response_path = joinpath(VersionPath,"postOFAST","MaxFair")
-
-if wt_type == 0
-    db_path = joinpath(CasePath, "HyperGroupsResp_$(case_label).db")
+# Set of wave trains: table prefix in HyperGroupsResp_<case>.db, folder of the OpenFAST
+# outputs, statistics database, output file names
+if wt_type == 0 && screen == 2
+    resp_set = "dhg"
     res_path = response_path
-    tot_stats_db = joinpath(tot_dir,"P$(fgee)","DHGs_post.db")
-    if screen == 0 || screen == 1
-        db_path = joinpath(CasePath, "HyperGroupsResp_$(case_label)_NCDHGs.db")
-        res_path = joinpath(response_path,"NonCondDHGs")
-        if screen == 0
-            tot_stats_db = joinpath(tot_dir,"P$(fgee)","NCDHGs_post.db")
-        else
-            tot_stats_db = joinpath(tot_dir,"P$(fgee)","NCDHGs_F99_post.db")
-        end
-    end
-    fname_prefix = "outD_HG"
-    fname_suffix = ""
-elseif wt_type == 1
-    db_path = joinpath(CasePath, "HyperGroupsResp_$(case_label)_ReFoGWs.db")
-    res_path = joinpath(response_path,"ReFoGWs")
-    tot_stats_db = joinpath(tot_dir,"P$(fgee)","ReFoGWs_post.db")
-    fname_prefix = "outD_EV"
-    fname_suffix = "_ReFoGWs"
-elseif wt_type == 2
-    db_path = joinpath(CasePath, "HyperGroupsResp_$(case_label)_ReFoGWs_P1.db")
-    res_path = joinpath(response_path,"ReFoGWs_P1")
-    tot_stats_db = joinpath(tot_dir,"P$(fgee)","ReFoGWs_P1_post.db")
-    fname_prefix = "outD_EV"
-    fname_suffix = "_ReFoGWs_P1"
+    tot_stats_db = joinpath(tot_dir,"DHGs_post.db")
+    fname_prefix, fname_suffix = "outD_HG", ""
+elseif wt_type == 0
+    resp_set = "ncdhg"
+    res_path = joinpath(response_path,"NonCondDHGs")
+    tot_stats_db = joinpath(tot_dir, screen == 0 ? "NCDHGs_post.db" : "NCDHGs_F99_post.db")
+    fname_prefix, fname_suffix = "outD_HG", ""
+elseif wt_type == 1 || wt_type == 2
+    resp_set = wt_type == 1 ? "refogws" : "refogws_p1"
+    sfx = wt_type == 1 ? "ReFoGWs" : "ReFoGWs_P1"
+    res_path = joinpath(response_path, sfx)   # gather_outD destination
+    tot_stats_db = joinpath(tot_dir,"$(sfx)_post.db")
+    fname_prefix, fname_suffix = "outD_EV", "_$(sfx)"
+    # Event of each global file number (outD_EV<global_id>_<sfx>)
+    evmap = DataFrame(WAVEGEM.read_evmap(joinpath(res_path, "EVmap.txt")))
 else
-    println("Choose a correct wave train type.")
+    error("wt_type = $(wt_type): choose 0 (DHG), 1 (ReFoGWs) or 2 (ReFoGWs_P1)")
 end
 
 # Loop through wave train files
@@ -202,8 +193,8 @@ for i ∈ 1:HG_fcount
 end
 
 # Write to database 
-tab_nln_name = "dhg_nln_resp"
-tab_lin_name = "dhg_lin_resp"
+tab_nln_name = "$(resp_set)_nln_resp"
+tab_lin_name = "$(resp_set)_lin_resp"
 tab_name_wt_GEV = "GEV_DHGs_Fi_norm"
 tab_name_GEV_long = "GEV_long_Fi_norm"
 
@@ -229,10 +220,18 @@ init_hypergroupsresp_db(db_path)
 ref_vars = (Fᵢʳᵉᶠ[whichFOWT], Hₛᴿ, Tₚᴿ, Eᴺᵂ, Sᴺᵂₘₐₓ, Cₛᴺᵂ)
 
 nln_stats = (F̅ᵢ, H̅ⁿˡⁿₘₐₓ, H̅ⁿˡⁿ₁₃, T̅ⁿˡⁿₚ, ϵ̅ⁿˡⁿₛₛ, E̅ⁿˡⁿ, S̅ⁿˡⁿₘₐₓ, C̅ⁿˡⁿₛ)
-add_dhg_resp(db_path, tab_nln_name, case_id, nln_stats, ref_vars)
-
 lin_stats = (F̅ᵢ, H̅¹ₘₐₓ, H̅¹₁₃, T̅ₚ₁, ϵ̅¹ₛₛ, E̅¹, S̅¹ₘₐₓ, C̅¹ₛ)
-add_dhg_resp(db_path, tab_lin_name, case_id, lin_stats, ref_vars)
+if wt_type == 0
+    add_dhg_resp(db_path, tab_nln_name, case_id, nln_stats, ref_vars)
+    add_dhg_resp(db_path, tab_lin_name, case_id, lin_stats, ref_vars)
+else
+    # Keyed by the event: file i is outD_EV<i>_<sfx>, global_id i of EVmap.txt
+    nrow(evmap) == HG_fcount && evmap.global_id == 1:HG_fcount ||
+        error("EVmap.txt of $(res_path) does not list the $(HG_fcount) output files in order")
+    ev_keys = DataFrame(run_id = evmap.run_id, local_id = evmap.local_id, t_Fmax = tₘₐₓ)
+    add_refogws_resp(db_path, tab_nln_name, ev_keys, nln_stats, ref_vars)
+    add_refogws_resp(db_path, tab_lin_name, ev_keys, lin_stats, ref_vars)
+end
 
 ## ###########################################################################################
 box_F = boxplot(F̅ᵢ, ylab=L"\overline{F}^i", lab=:false, palette=[cb[11]; cb[8]], leg=:bottomright)

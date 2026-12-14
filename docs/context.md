@@ -27,7 +27,11 @@ probabilistic DHG generation.
 stored CWE of `CWEs_<case>.db`: Gaussian regression of the event envelope into GEEs; writes
 `ERGEEs_<case>.db`) → `BatchReEvent` (calls `ReEvent.reevent_event` per event: builds the
 reconstruction hyper-groups, ReFoGWs and ReFoGWs_P1; writes `ReEvent_<case>.db` and the
-`.Elev` files) → `CleanDatasets` → `StatsERGEEs` → `HyperGroup` (joint
+`.Elev` files) → OpenFAST on the ReFoGWs_P1 inputs → `PostOFastCalibration` (`wt_type = 2`:
+their responses) → `BatchCleanDatasets` (calls `CleanDatasets.clean_case` per case and pass:
+events kept if their reconstruction reaches the threshold, then GEE fences; writes
+`CleanDsets_<case>.db`) → `AggregateCleanDBs` (pools the cases, plots) → `StatsERGEEs` →
+`HyperGroup` (joint
 distributions and surrogate models; coefficients currently hard-coded in `DHGen_IO.jl`) →
 `DHGenerator` → `PostOFastCalibration`. OW3D and OpenFAST run outside Julia before and between
 these. DHG post-processing has a **calibration chain** (`PostOFastCalibration` →
@@ -35,10 +39,10 @@ these. DHG post-processing has a **calibration chain** (`PostOFastCalibration` �
 (`PostOFastValidation` → `PostDHGsValidation`, other FOWTs, depths and sea states).
 `PostOpenFast` (V01, per run) is no longer read by the route (2026-12-12); retiring it waits for
 the baseline check. Stages are being turned into functions that the batch scripts call (plan,
-phase 5; `ERGEEs` and `ReEvent` are done): pass data and settings as arguments, not globals.
-Each stage has one script; the old V01 versions are in `sandbox/retired_src/`. Data folders
-keep their versioned names (`ERGEEs_V02/`, `V02/`, `TotStatsV02/`) until phase 4 of the plan,
-except the new per-event outputs (see Data layout).
+phase 5; `ERGEEs`, `ReEvent` and `CleanDatasets` are done): pass data and settings as
+arguments, not globals. Each stage has one script; the old V01 versions are in
+`sandbox/retired_src/`. The calibration chain no longer uses version folders (2026-12-14, see
+Data layout); the validation chain still reads `V02/` and writes `TotStats/<FOWT>/`.
 Check `docs/src/scripts.md` before editing a script outside the chain.
 
 ## Pitfalls
@@ -53,8 +57,8 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   `Tcut` in `regress_gauss_fun`).
 - **Database layer.** `src/func/SQLiteQueries.jl` only includes `SQLiteSchemas.jl`
   (`init_*_db`), `SQLitePopulate.jl` (writers) and `SQLiteQuery.jl` (readers); add new functions
-  to those. Tables keyed by an auto-increment `id` (combined `CleanDsets.db`, `Fmoor_quants`)
-  append duplicates on every rerun.
+  to those. Tables keyed by an auto-increment `id` (`Fmoor_quants`) append duplicates on
+  every rerun.
 - **Old folder layout.** Some scripts and helpers still build `<case>/0/…` paths without the
   depth and FOWT folders (see `docs/issues.md`).
 
@@ -62,7 +66,7 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 - `test/` is the test suite: `julia --project=. test/runtests.jl` from the repo root (about
   30 s, no simulation data needed; there is no `Pkg.test` setup and no CI). One file per area
   (`test_database.jl`, `test_wave_theory.jl`, `test_regression.jl`,
-  `test_signal_processing.jl`, `test_decomposition.jl`, `test_ergees.jl`, `test_reevent.jl`, `test_peak_dist.jl`), each loading its helpers into its own module.
+  `test_signal_processing.jl`, `test_decomposition.jl`, `test_ergees.jl`, `test_reevent.jl`, `test_peak_dist.jl`, `test_clean.jl`), each loading its helpers into its own module.
 - Known bugs from `docs/issues.md` are `@test_broken`; when a fix makes one pass, the suite
   reports "Unexpected Pass": turn it into `@test`. Add a test for each fixed issue.
 - `test/data/schemas.txt` is a snapshot of all database schemas; after an intended schema
@@ -72,9 +76,15 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 ## Data layout (`library/`)
 - Folder hierarchy: `library/SE/<case>/d<depth>m/<run>/<phi_id>/{postOW3D,postOFAST/<FOWT>}`
   and `<run>/Decomposition/`. Run `0` is the case summary folder:
-  `<case>/d100m/0/<FOWT>/` holds `OFastResp_*.db`, `HyperGroupsResp_*.db` (DHG chain), `CWEs/` (`CWEs_*.db`; `<CET label>/ERGEEs_*.db`,
-  `ReEvent_*.db`) and `V02/` (`P1`, `P2`; old `ReEvent_*.db`, `P12`). Per-event outputs:
-  `CWEs/<case_str>/EV_<run_id>_<local_id>/<module>/` (`ERGEEs/`, `ReEvent/`), keyed like the CWEs database; the old run-folder `EV<n>/` numbering differs. Combined databases: `library/SE/TotStatsV02/P<fgee>/`.
+  `<case>/d100m/0/<FOWT>/` holds `OFastResp_*.db`, `CWEs/` (`CWEs_*.db`; `<CET label>/ERGEEs_*.db`,
+  `ReEvent_*.db`) and one folder per stage (`stage_dir`, `src/func/directories.jl`):
+  `CleanDatasets/P<fgee>/CleanDsets_*.db`, `StatsERGEEs/P<fgee>/`, `HyperGroupsResponse/`
+  (`HyperGroupsResp_*.db`, one per case, and the gathered OpenFAST outputs `MaxFair/<set>/`).
+  Old `V02/` folders (`P1`, `P2`, `P12`, old `ReEvent_*.db`, `postOFAST/`) are no longer
+  written by the calibration chain. Per-event outputs:
+  `CWEs/<case_str>/EV_<run_id>_<local_id>/<module>/` (`ERGEEs/`, `ReEvent/`), keyed like the CWEs database; the old run-folder `EV<n>/` numbering differs. Statistics and models of all
+  cases: `library/SE/TotStats/<script>/[P<fgee>]/` (`totstats_dir`; e.g. `AggregateCleanDBs/P1/CleanDsets.db`,
+  `StatsERGEEs/P1/ERGEEsStats.db`); `TotStats/<FOWT>/` is the validation chain's.
   The pipeline uses runs 1–20. See `library/README.md` (layout, case names, OW3D files,
   acronyms).
 - Case codes come from `js_case` (`src/func/directories.jl`): `L` (long run), a letter for Tₚ
@@ -132,6 +142,7 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   fixes, versionless role-based data layout). Read it when starting work and tick items off.
   Where work stands: phase 3, item 0 (FOWT 1 calibration rerun). The OpenFAST campaign
   (step E), `BatchPostOFast` on the 7 cases with the empirical threshold (step F) and the
-  CWEs rebuild (step G) are done (2026-12-13, MaxFair); next: H (`BatchERGEEs`,
-  `BatchReEvent` on the new CWEs). Step R (settings frontend and stage functions): R1 and R2 are done
-  (2026-12-11), R3 is next.
+  CWEs rebuild (step G) are done (2026-12-13, MaxFair); H: `BatchERGEEs` done on 6 cases
+  (LAE pending), then `BatchReEvent` on the 7 cases. Step R (settings frontend and stage
+  functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets` done
+  (2026-12-14), `PostOFastCalibration` next (notes under R3 in the plan).

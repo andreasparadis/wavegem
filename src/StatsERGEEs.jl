@@ -58,14 +58,15 @@ case_str = cet_info(WAVEGEM.CET).label
 case_str == "MaxFair" || error("StatsERGEEs normalises by the initial fairlead tension: set WAVEGEM.CET = 1 (MaxFair)")
 
 CasePath = joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl)   # <case>/<dstr>/0/<FOWT>
-VersionPath = joinpath(CasePath,"V02")
-stats_path = joinpath(VersionPath,"P$(fgee)")
-tot_path = joinpath(WAVEGEM.stats_path,"P$(fgee)")
+# Outputs of this script: per case <FOWT>/StatsERGEEs/P<fgee>/, pooled TotStats/StatsERGEEs/P<fgee>/
+stats_path = WAVEGEM.stage_dir(cs, WAVEGEM.FOWT_mdl, "StatsERGEEs"; fgee)
+tot_path = WAVEGEM.totstats_dir(WAVEGEM.stats_path, "StatsERGEEs"; fgee)
+mkpath(stats_path); mkpath(tot_path)
 
 ofast_db_path = joinpath(CasePath,"OFastResp_$(case_label).db")  # OFastResp db path
-clean_db_path = joinpath(stats_path,"CleanDsets_$(case_label).db") # CleanDsets db path
+clean_db_path = WAVEGEM.clean_db_file(cs, WAVEGEM.FOWT_mdl, fgee)  # CleanDsets db (BatchCleanDatasets.jl)
 ergeestats_db_path = joinpath(stats_path,"ERGEEsStats_$(case_label).db") # ERGEEsStats db path
-allclean_db_path = joinpath(tot_path,"CleanDsets.db")
+allclean_db_path = joinpath(WAVEGEM.totstats_dir(WAVEGEM.stats_path, "AggregateCleanDBs"; fgee), "CleanDsets.db")
 allergees_db_path = joinpath(tot_path,"ERGEEsStats.db")
 
 #############################################################################################

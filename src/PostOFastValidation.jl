@@ -95,7 +95,8 @@ VersionPath = joinpath(CasePath,"V02")
 stats_path = joinpath(VersionPath,"P$(fgee)")
 clean_db_path = joinpath(stats_path,"CleanDsets_$(case_label).db") # CleanDsets db path
 # For DHGs
-db_path = joinpath(CasePath, "HyperGroupsResp_$(case_label).db")
+db_path = WAVEGEM.hgresp_db_file(cs, WAVEGEM.FOWT_mdl)   # <FOWT>/HyperGroupsResponse/
+mkpath(dirname(db_path))
 res_path = joinpath(CasePath, "V02","postOFAST","MaxFair")
 tot_stats_db = joinpath(libpath,"TotStats",WAVEGEM.FOWT_mdl,"DHGs_post.db")
 # For HGs

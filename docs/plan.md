@@ -431,9 +431,61 @@ all). Open: FOWT 2 (same d100m
     | Events | `cwe_event` (bounds, window, parameters); the run loop moves to a new `BatchEvents.jl` | event |
     | ERGEEs | `ergees_event` (exists) | event |
     | ReEvent | `reevent_event` (exists, 2026-12-12) | event |
-    | CleanDatasets, StatsERGEEs | `clean_case`, `stats_case` | case |
+    | CleanDatasets, StatsERGEEs | `clean_case` (done 2026-12-14), `stats_case` | case |
     | HyperGroup, DHGenerator | later, with phase 5 item 2 (database-driven model) | model |
 
+    - CleanDatasets *(2026-12-14)*: `module CleanDatasets` (`clean_case`, `iqr_fences`,
+      `sample_table`), `BatchCleanDatasets.jl` (per case and pass, writes
+      `<FOWT>/CleanDatasets/P<fgee>/CleanDsets_<case>.db`), `AggregateCleanDBs.jl` (pools into
+      `TotStats/AggregateCleanDBs/P<fgee>/CleanDsets.db`, box and scatter plots). New method:
+      condition per event on the ReFoGWs_P1 response, then the GEE fences (`methodology.md`
+      §5.2); keyed tables with `kept` flags (`decisions.md`). Tests: `test_clean.jl`, the
+      CleanDsets and HyperGroupsResp sets of `test_database.jl` (430 pass). Run in a scratch
+      copy of 6 cases with dummy ReEvent databases (both scripts, both passes, `fcond =
+      false`); not yet on the real library: needs `BatchReEvent` on the 7 cases.
+      Downstream paths switched to the new layout: `StatsERGEEs`, `HyperGroup`,
+      `PostOFastCalibration` (one `HyperGroupsResp_<case>.db`, table pair chosen by
+      `wt_type`/`screen`, ReFoGWs keyed through `EVmap.txt`), `PostDHGsCalibration`,
+      `PostOFastValidation` and `PostDHGsValidation` (responses database only).
+      Before the event condition can run:
+      1. `BatchReEvent` on the 7 cases (writes the ReFoGWs_P1 `.Elev` files).
+      2. OpenFAST on the ReFoGWs_P1 inputs; `gather_outD(case; suffixes = ["ReFoGWs_P1"])`
+         into `<FOWT>/HyperGroupsResponse/MaxFair/ReFoGWs_P1/`.
+      3. Put `dataHdr` and the NewWave run (`outD_NewWave`) of the case in
+         `<FOWT>/HyperGroupsResponse/MaxFair/` (were in `V02/postOFAST/MaxFair/`), then
+         `PostOFastCalibration` with `wt_type = 2` per case (its `case_no`, `case_F₉₉ₜₕ`
+         are still hard-coded and stale: the threshold is in `ext_resp_stats`).
+      4. `BatchCleanDatasets` with `fcond = true`, then `AggregateCleanDBs`; check how many
+         events fall out (`event_flags`, plot `sc_Fcwe_Frec`) and decide on `margin`.
+      Not done: StatsERGEEs as `stats_case`; the window of F_max in the reconstruction runs
+      (`methodology.md` §5.2, open).
+    - **PostOFastCalibration: next** *(to start in a new session; notes of 2026-12-14)*.
+      Today it is `module PostOFastCalibration` (613 lines) that runs a whole script on
+      include, for one case (`case_no`) and one set (`wt_type`, `screen`) at a time. Its paths
+      and response tables were switched on 2026-12-14 (one `HyperGroupsResp_<case>.db`,
+      `resp_set` = `dhg` for `screen = 2`, `ncdhg` for `screen` 0/1, `refogws`, `refogws_p1`;
+      ReFoGWs rows keyed through `EVmap.txt`, `add_refogws_resp`), **but that code was only
+      parse-checked, never run**: no gathered outputs exist in the new layout. Points for the
+      refactor (R3 pattern: a function per set and case, a batch over cases and sets):
+      - Hard-coded case data: `case_no`, the 20-run median Hₛ/Tₚ (`actual_d100m`), the stale
+        `case_F₉₉ₜₕ_OC4` (LEH 1226 kN vs 1249.1 kN in `ext_resp_stats`); Hₛᴿ, Tₚᴿ and the
+        threshold can be read from `OFastResp_<case>.db` (`inp_sea_state`, `ext_resp_stats`),
+        as `BatchCleanDatasets` does. Indexing by `whichFOWT` mixes depth groups (issues.md).
+      - `extreme_event_process` (`func/openfast.jl:181`) reads the globals `Hₛᴿ`, `JP` and
+        fills `enrg_2nd` without taking it as an argument; F_max is the maximum over the whole
+        run, with no window (`t_Fmax` is stored to check it; methodology §5.2).
+      - Inputs it expects in `<FOWT>/HyperGroupsResponse/MaxFair/`: `dataHdr`, `outD_NewWave`
+        (also writes `NewWave.Elev` there), and the set folders (`NonCondDHGs/`, `ReFoGWs/`,
+        `ReFoGWs_P1/` from `gather_outD`, the DHG outputs at the top level); these were in
+        `V02/postOFAST/MaxFair/` and are not moved yet.
+      - `screen` semantics: the conditioned DHG tables are reached only with `screen = 2`
+        (kept from the old file mapping); confirm the intended mapping of sets to tables.
+      - Outputs per set to `TotStats/PostOFastCalibration/P<fgee>/<set>_post.db` (`init_dhgs_post_db`,
+        GEV fits, power laws, breaking, NewWave, long-run stats); `fgee = 12` is still offered.
+      - First user of its ReFoGWs_P1 output: `BatchCleanDatasets` (`fcond = true`), which needs
+        only `refogws_p1_nln_resp` (Fi_nrm, Fi_ref per event).
+      - Check against a run of the current script on one case and set before changing numbers
+        (no baseline exists in the new layout).
   - [ ] **R4. Old single-pass scripts** (`Decomposition.jl` plot viewer, `PostOpenFast.jl`):
     thin viewers calling the stage functions, or retired. To decide per script.
   - Order: R1 and R2 first (small, no change in numbers, covered by the tests); then H's
@@ -448,6 +500,159 @@ all). Open: FOWT 2 (same d100m
 - [ ] **H.** Continue with item 1 (`BatchERGEEs`, `BatchReEvent`). The baseline of item 2 is
   recorded after this rerun: the old outputs rest on the old inputs. FOWT 2 and d200m
   (FOWTs 3, 4) are rerun later.
+  - Status *(2026-12-14)*: `ERGEEs.jl` builds no figure when `fsave = fdisp = false`
+    (`regress_gauss_fun(…; fplot)`, results identical with and without figures; GR `.svg`
+    when saved). `BatchERGEEs` LEH done (136 events, 20 runs): NMSEᵤ median 0.059 (IQR
+    0.036–0.093, max 0.464), 1st pass only 0.124 (IQR 0.080–0.206, max 0.997: run 3 ev 7,
+    23.6 s band, one GEE per pass: the main peak is exact, the flanks of the band are
+    missed; not a short-band artifact, see the checks below); 29 events with no 2nd pass;
+    max iterations 2516 / 6907 (< RK_Nτ = 10000). The
+    number of 1st-pass GEEs follows the band duration (r = 0.93, ≈ 6 per 100 s), with no
+    trend over `local_id`.
+  - `BatchERGEEs` LCF, LCG, LCH, LEG done and checked *(2026-12-14)*; LAE, LAF not yet run.
+    Per case (LEH for comparison):
+
+    | | LCF | LCG | LCH | LEG | LEH |
+    |---|---|---|---|---|---|
+    | CWEs stored (skipped) | 166 (5) | 149 (3) | 146 (2) | 135 (0) | 136 (1) |
+    | GEEs pass 1, pass 2 | 870, 350 | 939, 416 | 1018, 429 | 774, 292 | 765, 274 |
+    | 1st-pass GEEs per event min/median/max | 1/5/16 | 1/6/25 | 1/6/27 | 1/5/23 | 1/5/19 |
+    | NMSEᵤ median (IQR), max | 0.070 (0.041–0.105), 0.52 | 0.055 (0.040–0.076), 0.72 | 0.050 (0.035–0.088), 0.48 | 0.065 (0.039–0.092), 0.32 | 0.059 (0.036–0.093), 0.46 |
+    | NMSEᵤ₁ₚ median (IQR), max | 0.161 (0.094–0.247), 0.81 | 0.139 (0.094–0.216), 1.04 | 0.136 (0.090–0.222), 0.89 | 0.141 (0.093–0.215), 1.10 | 0.124 (0.080–0.206), 1.00 |
+    | no 2nd pass | 26 | 18 | 20 | 21 | 29 |
+    | max iterations 1p / 2p | 5218 / 10000 | 10000 / 6152 | 6152 / 10000 | 4028 / 7188 | 2516 / 6907 |
+    | N₁ₚ vs band duration r, per 100 s | 0.91, 6.1 | 0.94, 5.9 | 0.95, 5.9 | 0.96, 6.1 | 0.93, 5.9 |
+    | N₁ₚ vs `local_id` r | −0.02 | −0.09 | −0.03 | −0.09 | 0.03 |
+
+    Consistency: `cwe_pars` has one row per stored CWE, keys as `time_histories`; `gee_pars`
+    and `gee_pars_dim` match row for row; every event has a 1st-pass GEE; no NaN/Inf.
+    `N_1p`, `N_2p` are stored as N/(ΔTₑᵥ/T₀ˢ) (`ergees_norm`), and give the GEE counts back
+    exactly in all 732 events. Three events reach RK_Nτ = 10000, all with a good fit, so
+    likely a slow creep rather than a failure, but not converged to ϵ: LCF EV_4_2 (2nd
+    pass, 67 s band, NMSEᵤ 0.054), LCG EV_7_7 (1st pass, so the DHG GEEs; 51 s, 0.075),
+    LCH EV_15_2 (2nd pass, 157 s, 0.039). Worst NMSEᵤ₁ₚ, again in shorter bands: LCF
+    EV_14_7 (0.81, 53 s), LCG EV_2_6 (1.04, 47 s), LCH EV_16_4 (0.89, 37 s), LEG EV_5_1
+    (1.10, 56 s); not checked for peak error (as for LEH, flank misses are likely).
+  - Checks of the LEH envelope fits *(2026-12-14; envelope rebuilt as in `ergees_event`, fits
+    from `gee_pars_dim`, stored NMSEᵤ reproduced exactly; `sandbox/nmse_checks.jl`, case set at the top)*.
+    NMSEᵤ divides the MSE by var(u) over the band, so 1 − NMSEᵤ is roughly the share of the
+    envelope's variation that the fit reproduces; it says little about the main peak.
+    - Main envelope peak, 1st-pass GEEs: error at the time of the envelope maximum median
+      +1.9 % (IQR 0.0 to +5.4 %, 90th +9.5 %, range −41 to +41 %); highest point of the fit
+      against the envelope maximum median +2.7 % (90th +10.3 %); 92 of 136 events within
+      5 %, 119 within 10 %, 3 above 20 % (EV_18_2 +41 %, EV_20_6 +40 %, EV_19_1 +29 % at
+      another group). The fit overshoots slightly (overlapping Gaussians add up). Time of
+      the highest point within ≈ one sample of the envelope maximum, except 11 events
+      (> 5 s) with two groups of similar height, where the fit's highest is the other one.
+      With all GEEs the peak is no better (median +3.2 %, 16 events above 10 %): the 2nd
+      pass fixes the flanks, not the peak.
+    - Normalisations independent of the band, 1st pass (all GEEs): MSE/mean(u²) median
+      0.021, 90th 0.052 (0.010); rms error/Hₛ median 0.066, 90th 0.11 (0.046), i.e. ≈ 0.5 m
+      against envelope maxima of 4.6–8.5 m (Hₛ = 7.69 m). NMSEᵤ₁ₚ is ≈ 6× MSE/mean(u²)
+      because var(u) is about a fifth of mean(u²) (median std/mean of u 0.45).
+    - NMSEᵤ₁ₚ hardly depends on the band duration (r = −0.08) or on std/mean of u (r = −0.18),
+      follows MSE/mean(u²) closely (r = 0.92) and the peak error weakly (r = 0.25): the large
+      values are misses on the flanks, not an effect of the normalisation. Whether the flanks
+      matter for the response is for the ReFoGWs_P1 OpenFAST comparison to show.
+    - Slow-drift forcing proxy (Newman, F ∝ u²; `methodology.md` §4.1, addition of
+      2026-12-14), over the band, T₀ˢ = 102.4 s. Energy ratio ∫G²/∫u²: 1st pass median 0.986
+      (IQR 0.959–1.02, 10–90th 0.913–1.05, range 0.75–1.16), all GEEs 1.04 (IQR 1.03–1.06).
+      Surge oscillator response at t = 0, x(0) ∝ ∫_{t<0} u² e^{ζω₀t} sin(−ω_d t) dt, 1st pass
+      over envelope (ζ = 2 %): median 0.999 (IQR 0.905–1.05, 10–90th 0.82–1.16); all GEEs
+      1.04 (IQR 1.00–1.08, 10–90th 0.94–1.16); 53 of 136 events within 5 %, 84 within 10 %,
+      22 off by > 20 % (worst 0.42–0.56: EV_3_7, EV_12_5, EV_16_2, EV_11_3, EV_7_5, EV_7_4,
+      EV_17_1). Unchanged for ζ = 1, 5 % (decay time ≈ 800 s ≫ band). Hardly predicted by
+      NMSEᵤ₁ₚ (r = 0.26) or the peak error (r = 0.38). EV_8_2 excluded: its band starts
+      145 s (> T₀ˢ) before the peak, x(0) of the envelope ≈ 0. Limitation: the band starts
+      only median 35 s (90th 74 s) before the response peak, so the proxy sees the last
+      ≈ third of a surge cycle; motion built up before the band is outside it.
+      First cases for the ReFoGWs / ReFoGWs_P1 OpenFAST comparison, peak fitted well, so a
+      difference can only come from the small groups: EV_16_2, EV_11_3, EV_7_4, EV_17_1.
+  - Band timing against T₀ˢ, all 7 cases *(2026-12-14; MaxFair, 950 CWEs, `t_lb`, `t_ub` of
+    `time_histories`, t = 0 at the response peak; `methodology.md` §3.1, addition)*: every
+    band holds the response peak. Lead time (band start to peak) / T₀ˢ median 0.39 (IQR
+    0.24–0.63; < 0.25: 28 %, 0.25–0.5: 34 %, 0.5–1: 28 %, ≥ 1: 10 %), broad, no cluster at
+    0.25, 0.5 or 1; duration / T₀ˢ median 0.91 (0.5–1.5 holds 63 %, ≥ 1.5: 21 %); the peak
+    sits mid-band (lead / duration median 0.48; lead and time after the peak unrelated,
+    r = 0.11). Per case, lead / T₀ˢ and duration / T₀ˢ medians: LAE 0.52, 1.04; LAF 0.60,
+    1.53; LCF 0.34, 0.76; LCG 0.35, 0.91; LCH 0.38, 1.07; LEG 0.29, 0.76; LEH 0.34, 0.80:
+    shorter bands at longer Tₚ (opposite to wave-group length), longer with Hₛ at fixed Tₚ.
+    Untested reading: Tₚ = 8 s extremes more resonance-driven, Tₚ = 12 s more wave-frequency;
+    test per event with `dt_crest` and `Hmax/Hs` (`params_lin`). Scaling with T₀ˢ itself
+    needs FOWT 2 (all cases here share T₀ˢ).
+  - Peak intervals against T₀ᵖ *(2026-12-14; `peak_intervals` of `ERGEEs_<case>.db`,
+    `Delta_t_c_d` = Δtᶜ/T₀ᵖ, T₀ᵖ = 26.25 s; `methodology.md` §4.2)*. LEH, 1st pass (629):
+    10/25/50/75/90th 0.35, 0.45, 0.57, 0.75, 0.95 T₀ᵖ, range 0.29–1.9; sharp floor at
+    0.287 T₀ᵖ = `MinPeakDist` (4Tᵢ = 7.53 s), broad mode ≈ 0.45–0.55 T₀ᵖ, no cluster at 0.25,
+    0.5 or 1. 2nd pass (167): median 1.07 T₀ᵖ (gaps between 1st-pass GEEs, not groups); all
+    GEEs in time order (903): median 0.43. Across cases, 1st pass, median Δtᶜ [s] (IQR):
+    LCG 15.0 (11.5–19.8), LCH 15.1 (11.5–20.1), LEG 14.9 (11.4–19.1), LEH 15.0 (11.8–19.8):
+    fixed in seconds, not scaling with Tₚ (/Tₚ 1.5 at 10 s, 1.25 at 12 s). Two candidates for
+    a fixed length: T₀ᵖ, or the method's scales, also fixed across the calibration cases
+    (fcut = 17/32 Hz: `MinPeakDist`, envelope low-pass fcut/2, width bounds); the median is
+    ≈ 2 × `MinPeakDist`. FOWTs 2 and 3 have nearly the same T₀ᵖ (26.9, 26.1 s), FOWT 4 only
+    8 % more, so new FOWTs cannot separate them: test with `MinPeakDist` sensitivity, then a
+    random-window control. `StatsERGEEs` fits a 2-component Gaussian mixture to Δtᶜ/T₀ᵖ
+    (`gmm_cluster`): the author reads two physical modes; whether the lower one is tied to the
+    `MinPeakDist` floor is part of the sensitivity test.
+  - Random-window control, LEH *(2026-12-14; `sandbox/random_window_control.jl`, outputs
+    `sandbox/control_LEH_*.csv`)*: wave events that are not CWEs, built with the rule of
+    `Events.jl` (coherence band of `lin`, padding as `Events.jl`, past the 128 s transient,
+    ≥ 2 zero down-crossings) and overlapping no CWE band; one per CWE, duration within ±10 %
+    (136 of 136 matched, 6 from another run; medians 82.2 s against 80.8 s), through
+    `ergees_event` with the case settings. 1st-pass Δtᶜ/T₀ᵖ, CWE (629) against control (651):
+    10/25/50/75/90th 0.351/0.448/0.571/0.752/0.948 against 0.348/0.426/0.562/0.728/0.914,
+    median 15.0 s against 14.8 s, same histogram and floor; KS D = 0.045 (p ≈ 0.54,
+    optimistic); 2-component mixture means 0.513, 0.852 (weights 0.67, 0.33) against 0.494,
+    0.799 (0.65, 0.35). The selection of extreme responses does not change the peak
+    intervals: both mixture components appear in ordinary wave events too. Fit better on
+    CWEs: NMSEᵤ median 0.059 against 0.094, NMSEᵤ₁ₚ 0.124 against 0.167; 1st-pass GEEs per
+    event median 5 in both. Band durations: CWE median 82 s (10–90th 44–164 s) against all
+    3973 bands of the 20 runs 25 s (6.5–80 s; bands ≥ 16.8 s, the shortest CWE: 39 s); only
+    9 % of the other bands are as long as the median CWE: extreme tension selects the longest
+    coherent groups.
+  - `MinPeakDist` sensitivity, LEH *(2026-12-14; `sandbox/minpeakdist_sensitivity.jl`, outputs
+    `sandbox/minpeakdist_LEH_*.csv`; ≈ 45 min per setting)*: `ergees_event` rerun in memory with
+    2Tᵢ, 4Tᵢ, 6Tᵢ; 4Tᵢ reproduces the stored intervals (max difference 8·10⁻¹⁶). 1st-pass
+    Δtᶜ/T₀ᵖ, 10/25/50/75/90th: 2Tᵢ (3.8 s, 686 intervals) 0.309/0.400/0.536/0.705/0.871,
+    median 14.1 s; 4Tᵢ (7.5 s, 629) 0.351/0.448/0.571/0.752/0.948, 15.0 s; 6Tᵢ (11.3 s, 497)
+    0.486/0.567/0.705/0.909/1.09, 18.5 s. Mixture means (weights): 0.49, 0.79 (0.70, 0.30);
+    0.51, 0.85 (0.67, 0.33); 0.62, 0.96 (0.57, 0.43). NMSEᵤ₁ₚ median 0.134, 0.124, 0.183.
+    Lowering the floor barely moves the distribution (≈ 9 % more intervals, in 0.15–0.29 T₀ᵖ,
+    no pile-up at the new floor): the ≈ 15 s spacing is the envelope's, not the setting's;
+    4Tᵢ trims the short end slightly; 6Tᵢ truncates it. With the control: the spacing is a
+    property of the wave groups of the sea state. Open: why it is the same in seconds at
+    Tₚ = 10 and 12 s (other fixed scales of the method: envelope low-pass fcut/2, GEE width
+    bounds).
+  - Two mixture components or one skewed distribution (LEH, 1st pass): log-likelihood at 4Tᵢ
+    (2Tᵢ): 2-component Gaussian mixture (5 parameters) 57.5 (60.0); LogNormal (2) 75.0 (82.2);
+    Gamma shifted to the floor (2) 94.4 (84.4); BIC −82.8, −137.0, −175.8. Single skewed
+    2-parameter fits beat the mixture outright: on LEH the data do not support two modes; the
+    two Gaussian components describe one right-skewed distribution. To repeat on the pooled
+    clean data once LAE and LAF have run; if it holds, a shifted Gamma could replace the
+    mixture in `StatsERGEEs` (and its shift step).
+  - Resonance test 1, the 7 cases *(2026-12-14; `sandbox/lf_share.jl` (LEH),
+    `sandbox/lf_share_cases.jl`, outputs `sandbox/lf_share*.csv`; `methodology.md` §3.6)*:
+    FAIRTEN2 split (zero-phase Butterworth) into LF < 0.025 Hz (surge, slow drift), 0.025–0.05 Hz
+    (pitch), WF > 0.05 Hz; shares of the excess over the mean at the CWE peaks, LF/pitch/WF:
+    LAE 0.63/0.02/0.35, LAF 0.57/0.02/0.41, LCF 0.30/0.01/0.69, LCG 0.24/0.01/0.75, LCH
+    0.24/0.01/0.75, LEG 0.12/0.03/0.85, LEH 0.11/0.03/0.86. LF > 0 at every CWE peak at
+    Tₚ = 8, 10 s, 130–131 of 135–137 at 12 s; r(ΔT, LF) 0.71–0.81 at Tₚ = 8 s (above r(ΔT, WF));
+    LF share flat across peak levels from the median wave-cycle peak to the top 0.1 % in each
+    case. Slow surge (low-passed at 0.025 Hz) at the CWE peaks: displacement percentile
+    99.2, 99.1 (Tₚ = 8 s), 96–98 (10 s), 89–92 (12 s); velocity/σ median 0.71, 0.83; 0.52–0.58;
+    0.24–0.25 (still moving downwave, ≈ 10–17° of phase before the turning point). LEH, LF
+    (0.025 Hz) std 49 kN; at CWE peaks median 1.6 std, 93rd percentile of its distribution.
+    Cut-offs 0.02–0.03 Hz change the LEH shares by 1–2 %.
+  - Next: `BatchERGEEs` on LAE and LAF, and the same check of their `ERGEEs_<case>.db` (a
+    `cwe_pars` row per stored CWE, `gee_pars` / `gee_pars_dim` counts, NMSEᵤ and NMSEᵤ_1p
+    median and spread, iteration maxima), recorded above (done for LCF, LCG, LCH, LEG,
+    LEH); then `BatchReEvent` on the 7 cases. Until then the ERGEEs and ReEvent
+    databases that `CleanDatasets` reads are being regenerated (ReEvent ones are old).
+  - Possible profiling: some events take ≈ 11 s (LEH EV_2_6); `regress_gauss_fun` calls
+    `GC.gc()` on every call.
+  - Uncommitted since 6473280: the ERGEEs figure gating (`ERGEEs.jl`, `gausgress.jl`,
+    `BatchERGEEs.jl`) and the step G/H doc updates.
 - Future consideration *(pinned 2026-12-13; not now, the papers focus on mooring tension)*:
   **Min CETs for pitch and heave** (MinPitch, MinHeave: peaks of −(x − μ), own fit and
   threshold, signed values in `resp_extremes`). Both signs can be critical (pitch:
@@ -461,9 +666,25 @@ all). Open: FOWT 2 (same d100m
   maxima and minima belong to the same CWE in the vast majority of cases (the CWE
   de-duplication keeps one event per wave group), so the Max CETs alone may be enough.
   Check: per CWE of MaxPitch/MaxHeave, whether the minimum exceedances fall inside its band.
+- Future consideration *(pinned 2026-12-14; not now: it changes too much, possibly a separate
+  paper)*: **event identification from a reduced-order surge oscillator.** The forcing history
+  that matters is set by the surge oscillator's memory (ζ ≈ 2 %, 1/(ζω₀) ≈ 800 s), not by the
+  phase coherence of the carrier: identify events with a causal window of the forcing
+  (drift force ∝ u²) before the response peak, of a length fixed in physical terms (k·T₀ˢ),
+  and drop the elevation after the end of the dominant wave group (not at the peak: the
+  dominant group straddles t = 0). Motivation (`methodology.md` §3.6): at Tₚ = 8 s the slow
+  surge carries ≈ 60 % of the extreme tension, built before the event. (The DHGs already hold
+  about seven GEEs, half before the dominant group, and OpenFAST's 2nd-order waves give a
+  low-frequency sea from the start, so they do not meet the FOWT at rest; earlier results
+  showed them only slightly less effective at Tₚ = 8 s.) A driver group about T₀ˢ/4 before
+  the dominant one (meeting the platform at maximum positive velocity, where the drift force
+  does most work) is one hypothesis to test, not a requirement. First
+  step: a superposed-epoch analysis around the CWE peaks (u², slow surge X and Ẋ, slow
+  tension, against controls) to set k and the timing of a driver group.
 - Loose ends *(2026-12-11)*:
   - Which other batch scripts switch to GR with `.svg` only, like `BatchPostOFast`
-    (`decisions.md`, Repository and workflow): not decided yet.
+    (`decisions.md`, Repository and workflow): `ERGEEs.jl` done (2026-12-14), the others
+    not decided yet (`ReEvent.jl` still saves `.pdf` when `fsave`).
   - `~/OpenFAST_Simulations/full_calibration.fish`: its header comment still says 10 slots
     (it runs 5). Not to be touched while the campaign runs.
   - `ofpipe` could copy each run's edited `SeaState.dat` into its output folder, as a record
@@ -550,9 +771,10 @@ Then, in order:
    - Afterwards `PostOpenFast.jl` is no longer needed by the route: update `decisions.md`
      and `docs/src/scripts.md`, and decide whether to retire it (`BatchDatabases.jl` was
      retired on 2026-12-11).
-4. **Reruns duplicate data**: `combine_clean_dbs` (`CleanDatasets`), `add_gev_quantiles`
-   (`StatsERGEEs`): clear the tables, or delete and recreate the combined databases, at the
-   start of a run.
+4. **Reruns duplicate data**: `add_gev_quantiles` (`StatsERGEEs`): clear the tables, or delete
+   and recreate the combined databases, at the start of a run. (`combine_clean_dbs` was
+   replaced on 2026-12-14 by `pool_clean_db`, keyed by case, and the pooled database is
+   rebuilt on every run.)
 5. [x] **Connections left open**: `init_ofastresp_db` closes its connection since 2026-12-13
    (called once per case, so no cost in the loops); `read_tcr_dom` since 2026-12-12.
 6. **Hidden global**: `extreme_event_process` writes `enrg_2nd` (`PostOFastCalibration`); pass it
@@ -572,7 +794,10 @@ differences should be explainable by the fix.
 Phases 4a–4c change paths without moving data, so the code change and the data move can be
 checked separately.
 
-**4a. Design the target layout once** (to decide; a proposal):
+**4a. Design the target layout once** (to decide; a proposal). *Partly decided 2026-12-14
+for the calibration chain: no version folders; per-case stage folders `<FOWT>/<stage>/[P<fgee>]`
+and `TotStats/<script>/[P<fgee>]` for the statistics of all cases (`decisions.md`). The
+proposal below is kept for the other folders.*
 
 ```text
 library/SE/<case>/d<depth>m/<run>/...                  per-run data: unchanged
@@ -654,9 +879,13 @@ Later refactors, after phase 4. To be detailed when started.
 - Whether validation of FOWT 1 on the calibration cases (e.g. NCDHGs, ReFoGWs runs) counts as
   calibration or validation output.
 - Target layout details in 4a.
-- **Schema of `HyperGroupsResp_<case>[_<set>].db`** *(open since 2026-12-13)*. The tables
+- [x] *Resolved 2026-12-14: one `HyperGroupsResp_<case>.db` per case in
+  `<FOWT>/HyperGroupsResponse/`, a table pair per set, the reconstructions keyed by
+  `(run_id, local_id)` (`decisions.md`).* **Schema of `HyperGroupsResp_<case>[_<set>].db`**
+  *(open since 2026-12-13)*. The tables
   `dhg_nln_resp`, `dhg_lin_resp` were moved out of `OFastResp_<case>.db` into this database
   (`init_hypergroupsresp_db`; writers `PostOFastCalibration`, `PostOFastValidation`; readers
   `PostDHGsCalibration`, `PostDHGsValidation`) with their columns unchanged. To decide: their
   new schema, and whether the input set (DHGs, NCDHGs, ReFoGWs, ReFoGWs_P1) becomes a key
-  column or stays in the file name.
+  column or stays in the file name. The file name keeps `case_label` (`Hs<H>_Tp<T>`), as
+  `OFastResp` did (decided 2026-12-14).

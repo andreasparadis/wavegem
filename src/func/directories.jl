@@ -175,61 +175,53 @@ function js_case(Hₛ, Tₚ, γ, flag)
 end
 
 """
-    clear_case_databases(libpath, fgee, cases)
+    stage_dir(cs, fowt, stage; fgee = nothing)
 
-**Permanently delete** the `.db` files of the statistics stage for the given cases, so they
-can be regenerated. For each row (Hₛ, Tₚ) of `cases` it removes every `.db` file in
-`<libpath>/<case>/0/V02/P<fgee>/` and in `<libpath>/TotStatsV02/P<fgee>/`. Other files and
-sub-folders are kept.
-
-The case path has no depth or FOWT folder, unlike the current layout
-(`<case>/d100m/0/<FOWT>/V02/P<fgee>`); see the known issues.
+Folder of the per-case outputs of a stage: `<case>/<d>/0/<FOWT>/<stage>`, or
+`…/<stage>/P<fgee>` for the stages that treat the regression passes apart. `cs` is a case
+from `WAVEGEM.case` (its `summ_dir`), `fowt` the FOWT folder name (`WAVEGEM.FOWT_mdl`),
+`stage` the name of the script that writes there (e.g. `"CleanDatasets"`, `"StatsERGEEs"`,
+`"HyperGroupsResponse"`). The folder is not created.
 """
-function clear_case_databases(libpath::String, fgee::Int, cases::Matrix{Float64})
+stage_dir(cs, fowt::AbstractString, stage::AbstractString; fgee = nothing) =
+    fgee === nothing ? joinpath(cs.summ_dir, fowt, stage) : joinpath(cs.summ_dir, fowt, stage, "P$(fgee)")
 
-    for i in 1:size(cases, 1)
-        Hₛ = cases[i, 1]
-        Tₚ = cases[i, 2]
+"""
+    totstats_dir(stats_root, stage; fgee = nothing)
 
-        # Construct case_id and case_label
-        case_id = js_case(Hₛ, Tₚ, 3.3, true)
-        case_label = "Hs$(Int(Hₛ))_Tp$(Int(Tₚ))"
+Folder of the statistics and models pooled over the calibration cases: `<stats_root>/<stage>`,
+or `…/<stage>/P<fgee>`, with `stats_root` = `WAVEGEM.stats_path` (`library/SE/TotStats`) and
+`stage` the name of the script that writes there (e.g. `"AggregateCleanDBs"`). Not created.
+"""
+totstats_dir(stats_root::AbstractString, stage::AbstractString; fgee = nothing) =
+    fgee === nothing ? joinpath(stats_root, stage) : joinpath(stats_root, stage, "P$(fgee)")
 
-        # Construct paths
-        CasePath = joinpath(libpath, case_id, "0")
-        VersionPath = joinpath(CasePath, "V02")
-        stats_path = joinpath(VersionPath, "P$(fgee)")
-        tot_path = joinpath(libpath, "TotStatsV02", "P$(fgee)")
+"""
+    clean_db_file(cs, fowt, fgee)
 
-        # Clear .db files in stats_path
-        if isdir(stats_path)
-            for file in readdir(stats_path)
-                file_path = joinpath(stats_path, file)
-                if isfile(file_path) && endswith(file, ".db")
-                    rm(file_path)
-                end
-            end
-        end
+The per-case clean-data database of one pass: `<case>/<d>/0/<FOWT>/CleanDatasets/P<fgee>/
+CleanDsets_<case_label>.db` (written by `BatchCleanDatasets.jl`).
+"""
+clean_db_file(cs, fowt::AbstractString, fgee::Integer) =
+    joinpath(stage_dir(cs, fowt, "CleanDatasets"; fgee), "CleanDsets_$(cs.case_label).db")
 
-        # Clear .db files in tot_path
-        if isdir(tot_path)
-            for file in readdir(tot_path)
-                file_path = joinpath(tot_path, file)
-                if isfile(file_path) && endswith(file, ".db")
-                    rm(file_path)
-                end
-            end
-        end
-    end
-end
+"""
+    hgresp_db_file(cs, fowt)
+
+The per-case database of the OpenFAST responses to input wave trains (DHGs, NCDHGs, ReFoGWs,
+ReFoGWs_P1, one table pair each): `<case>/<d>/0/<FOWT>/HyperGroupsResponse/
+HyperGroupsResp_<case_label>.db` (`init_hypergroupsresp_db`).
+"""
+hgresp_db_file(cs, fowt::AbstractString) =
+    joinpath(stage_dir(cs, fowt, "HyperGroupsResponse"), "HyperGroupsResp_$(cs.case_label).db")
 
 function gather_outD(case_id::AbstractString; suffixes=["ReFoGWs"], runs=1:20,
-                     pdir="SE", dstr="d100m", fowt="1_OC4Semi", version="V02", sub="MaxFair")
+                     pdir="SE", dstr="d100m", fowt="1_OC4Semi", outdir="HyperGroupsResponse", sub="MaxFair")
     # Copies the per-run "outD_EV<n>_<suffix>" files of a case into the summarising
     # directory of the case and renumbers them with a global event id.
     # Must be called from the project directory (library path = pwd()/library).
     # Source:      library/<pdir>/<case>/<dstr>/<run>/0/postOFAST/<fowt>/<sub>/
-    # Destination: library/<pdir>/<case>/<dstr>/0/<fowt>/<version>/postOFAST/<sub>/<suffix>/
+    # Destination: library/<pdir>/<case>/<dstr>/0/<fowt>/<outdir>/<sub>/<suffix>/
     # Inputs:
     #   case_id::String = Case directory name (e.g. "LAE")
     #   suffixes = Suffix or vector of suffixes to gather (e.g. "ReFoGWs"); each gets its own
@@ -239,9 +231,9 @@ function gather_outD(case_id::AbstractString; suffixes=["ReFoGWs"], runs=1:20,
     # A map file "EVmap.txt" (global_id run local_id) is written in each destination folder.
 
     script = raw"""
-    set base $argv[1]; set suffix $argv[2]; set fowt $argv[3]; set ver $argv[4]; set sub $argv[5]
+    set base $argv[1]; set suffix $argv[2]; set fowt $argv[3]; set outdir $argv[4]; set sub $argv[5]
     set runs $argv[6..-1]
-    set dest $base/0/$fowt/$ver/postOFAST/$sub/$suffix
+    set dest $base/0/$fowt/$outdir/$sub/$suffix
     mkdir -p $dest; or exit 1
     set rx '^outD_EV(\d+)_'(string escape --style=regex -- $suffix)'$'
     set gid 0
@@ -269,13 +261,28 @@ function gather_outD(case_id::AbstractString; suffixes=["ReFoGWs"], runs=1:20,
 
     totals = Dict{String,Int}()
     for sfx in (suffixes isa AbstractString ? [suffixes] : suffixes)
-        dest = joinpath(base, "0", fowt, version, "postOFAST", sub, sfx)
+        dest = joinpath(base, "0", fowt, outdir, sub, sfx)
         if isdir(dest) && any(startswith("outD_EV"), readdir(dest))
             printstyled("WARNING: '$dest' already contains outD files; they will be overwritten.\n", color=:yellow)
         end
-        run(`fish -c $script -- $base $sfx $fowt $version $sub $(string.(collect(runs)))`)
+        run(`fish -c $script -- $base $sfx $fowt $outdir $sub $(string.(collect(runs)))`)
         totals[sfx] = count(startswith("outD_EV"), readdir(dest))
     end
 
     return totals
+end
+
+"""
+    read_evmap(path)
+
+Read an `EVmap.txt` written by [`gather_outD`](@ref) (lines `global_id run local_id`, `#` for
+comments). Returns a named tuple of `Int` vectors `(global_id, run_id, local_id)`, in file order
+(`DataFrame(read_evmap(path))` for a table). Throws an `ArgumentError` if the file does not
+exist.
+"""
+function read_evmap(path::AbstractString)
+    isfile(path) || throw(ArgumentError("$path not found"))
+    rows = [parse.(Int, split(l)) for l ∈ eachline(path) if !isempty(strip(l)) && !startswith(strip(l), "#")]
+    all(length(r) == 3 for r ∈ rows) || error("$path: every line must hold `global_id run local_id`")
+    return (global_id = getindex.(rows, 1), run_id = getindex.(rows, 2), local_id = getindex.(rows, 3))
 end

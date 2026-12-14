@@ -307,6 +307,60 @@ checks α but does not choose it. Full notes:
 `Marine_Structures/Part_II/Supplementary/CWE_boundaries_frequency_band.md`.
 *(`src/func/event_proc.jl`: `in_freq_band`, `cwe_bounds`, `instant_freq`)*
 
+**Addition *(2026-12-14)*: band timing against the surge natural period, after the rerun.**
+
+*What the T₀ˢ link is (stated by the author).* The correlation with fractions of a natural
+period was made for the peak intervals, against the pitch natural period T₀ᵖ (the group-level
+period of MaxFair, `func/cet.jl`). Relating the event duration to the surge natural period T₀ˢ
+was a design means rather than a hypothesis: to set the duration of the DHGs so that a surge
+resonance can develop and be observed. The "supports the resonance hypothesis" above should be
+read in that sense.
+
+*Evidence (MaxFair, FOWT 1, the 7 calibration cases, 950 CWEs; `t_lb`, `t_ub` of
+`time_histories`, t = 0 at the response peak; T₀ˢ = 102.4 s).* Every band holds the response
+peak.
+
+| Case | Tₚ [s] | N | lead / T₀ˢ median (IQR) | duration / T₀ˢ median | lead / duration median |
+|---|---|---|---|---|---|
+| LAE | 8 | 113 | 0.52 (0.38–0.72) | 1.04 | 0.56 |
+| LAF | 8 | 105 | 0.60 (0.44–1.06) | 1.53 | 0.52 |
+| LCF | 10 | 166 | 0.34 (0.22–0.54) | 0.76 | 0.49 |
+| LCG | 10 | 149 | 0.35 (0.22–0.61) | 0.91 | 0.50 |
+| LCH | 10 | 146 | 0.38 (0.21–0.59) | 1.07 | 0.43 |
+| LEG | 12 | 135 | 0.29 (0.18–0.54) | 0.76 | 0.45 |
+| LEH | 12 | 136 | 0.34 (0.21–0.51) | 0.80 | 0.46 |
+| All | | 950 | 0.39 (0.24–0.63) | 0.91 | 0.48 |
+
+(Lead = −t_lb, the time from the start of the band to the response peak.)
+
+- The duration is close to T₀ˢ in the median (0.91 T₀ˢ, as the 108 s of the old rule), but
+  broad: 0.5–1.5 T₀ˢ holds 63 % of the events, 21 % last 1.5 T₀ˢ or more. A DHG length of about
+  T₀ˢ covers the median CWE, not the long ones.
+- The lead time has no preferred fraction of T₀ˢ: < 0.25: 28 %, 0.25–0.5: 34 %, 0.5–1: 28 %,
+  ≥ 1: 10 %; its histogram is flat from ≈ 0.1 to 0.35 T₀ˢ and decays slowly beyond.
+- The response peak sits near the middle of the band (lead / duration median 0.48; lead and the
+  time after the peak are unrelated, r = 0.11), slightly later at Tₚ = 8 s (0.52–0.56) than at
+  Tₚ = 12 s (0.45–0.46). A purely resonant build-up would put the peak towards the end of the
+  group.
+- The bands get shorter in seconds as Tₚ grows (lead ≈ 0.5–0.6 T₀ˢ at Tₚ = 8 s, ≈ 0.3–0.35 T₀ˢ
+  at 10–12 s), the opposite of scaling with the wave-group length, and longer with Hₛ at fixed
+  Tₚ (LCF → LCG → LCH: duration 0.76 → 0.91 → 1.07 T₀ˢ).
+
+*Open.* An untested reading: at Tₚ = 8 s the tension extremes are more resonance-driven
+(longer events, peak later in the group), at Tₚ = 12 s more wave-frequency driven; to test per
+event with `dt_crest` and `Hmax/Hs` (`params_lin`). Scaling with T₀ˢ itself cannot be shown on
+these cases, which all share T₀ˢ (FOWT 1): it needs FOWT 2. The peak intervals against
+fractions of T₀ᵖ are to be checked on the new GEEs (`gee_pars`, Δtᶜ normalised by T₀ᵖ).
+
+*CWEs against all wave events (LEH, 2026-12-14; `sandbox/random_window_control.jl`).* Of the
+3973 bands the rule finds in the 20 runs, the 136 CWE bands have a median duration of 82 s
+(10–90th percentile 44–164 s); the others 25 s (6.5–80 s), or 39 s counting only those at
+least as long as the shortest CWE (16.8 s). Only 9 % of the other bands are as long as the
+median CWE. Extreme fairlead tension selects the longest coherent wave groups of the sea
+state, the strongest evidence so far that group length, not only wave height, matters to the
+extreme response. Whether this is surge resonance, or just more large waves in a longer
+group, is open: see §4.2 and the plan for the tests.
+
 ### 3.2 The CWE boundary rule is applied to the linear (1st-order) elevation *(2026-12-09; from `decisions.md`)*
 
 Bound harmonics push the nonlinear ωᴴ up at steep crests. Applied consistently in Events,
@@ -343,6 +397,76 @@ across the 7 cases).
   Hmax/Hs, `j_max`, `GF_siweh`. A SIWEH-maximum lag was suggested as a better resonance marker
   (not implemented).
 
+### 3.6 What drives the extreme fairlead tension: slow surge and the timing of the critical group *(2026-12-14; analysis, open)*
+
+**Question.** The core hypothesis of the work is resonance: the extreme response depends not
+only on wave height but on the spacing of the wave groups and on the point of the surge
+oscillation cycle at which the critical group meets the structure.
+
+**What the event duration can and cannot say (the author's caveat).** CWEs are much longer
+than ordinary wave sequences (§3.1, addition of 2026-12-14: median 82 s against 25 s on LEH),
+but the duration before the response peak does not point to resonance by itself. With ζ ≈ 2 %
+the surge oscillation builds up over 1/(ζω₀) ≈ 800 s, about 8 periods, so a band starting a
+median 0.39 T₀ˢ before the peak can at most push an existing oscillation, not build one; a
+quarter period before the peak would be the ideal single push (positive work while the
+velocity has the sign of the force, ending at the maximum offset), but the lead times show no
+cluster there, and the band is set by the carrier phase, not by the forcing. A longer sequence
+also simply holds more large waves. The claim the data support is: critical wave groups belong
+to longer coherent sequences of wave groups. Whether length matters beyond the height of the
+largest wave is a separate test (over all bands, does duration predict holding a CWE once Hmax
+is known).
+
+**Evidence: the slow part of the extreme tension (test 1; the 7 calibration cases, FOWT 1).**
+FAIRTEN2 is split with zero-phase Butterworth filters into LF < 0.025 Hz (surge resonance at
+0.0098 Hz and slow drift), 0.025–0.05 Hz (pitch, 0.038 Hz) and WF > 0.05 Hz (wave frequency and
+heave, 0.058 Hz); at each peak the excess over the mean is split into the three parts. Shares
+of the summed excess at the CWE peaks:
+
+| Case | Tₚ [s] | CWEs | LF | Pitch band | WF | r(ΔT, LF) | r(ΔT, WF) | Surge X: percentile, X/σ | Ẋ/σ median |
+|---|---|---|---|---|---|---|---|---|---|
+| LAE | 8 | 113 | 0.63 | 0.02 | 0.35 | 0.71 | 0.62 | 99.2, 2.33 | 0.71 |
+| LAF | 8 | 105 | 0.57 | 0.02 | 0.41 | 0.81 | 0.75 | 99.1, 2.28 | 0.83 |
+| LCF | 10 | 171 | 0.30 | 0.01 | 0.69 | 0.32 | 0.77 | 96.2, 1.79 | 0.55 |
+| LCG | 10 | 152 | 0.24 | 0.01 | 0.75 | 0.49 | 0.81 | 96.3, 1.75 | 0.52 |
+| LCH | 10 | 148 | 0.24 | 0.01 | 0.75 | 0.49 | 0.79 | 97.6, 1.94 | 0.58 |
+| LEG | 12 | 135 | 0.12 | 0.03 | 0.85 | 0.37 | 0.91 | 89.2, 1.22 | 0.24 |
+| LEH | 12 | 137 | 0.11 | 0.03 | 0.86 | 0.41 | 0.89 | 92.0, 1.41 | 0.25 |
+
+(X, Ẋ: slow surge displacement and velocity, low-passed at 0.025 Hz, at the CWE peaks.)
+
+- The share of the slow surge falls with Tₚ: about 60 % at 8 s, where it also explains the peak
+  height better than the wave-frequency part; about 25 % at 10 s; about 11 % at 12 s. The short
+  waves load the mooring little at wave frequency, so slow drift carries the extreme; this
+  agrees with the longer CWEs and later peaks of the Tₚ = 8 s cases (§3.1).
+- The slow part is positive at every CWE peak at Tₚ = 8 and 10 s (130–131 of 135–137 at 12 s),
+  and its share is about flat across peak levels within each case (from the median wave-cycle
+  peak to the top 0.1 %): where resonance matters, it matters throughout the upper tail.
+- On LEH, where it is smallest, the slow part at the CWE peaks is still high for itself: median
+  1.6 of its std (49 kN), the 93rd percentile of its distribution. About 75 kN is 0.7 of the
+  wave-frequency std, which changes the exceedance probability a lot in a steep tail.
+- Extremes occur near the maximum downwave surge excursion, slightly before it: displacement at
+  the 89th–99th percentile, velocity still positive, about 10–17° of phase before the turning
+  point if the slow surge is taken as narrow-band. (Positive surge assumed to load FAIRTEN2;
+  the signs of the slow tension and displacement agree.)
+- Pitch contributes 1–3 %.
+
+**Reading.** Resonance is the main mechanism at Tₚ = 8 s, a contribution at 10 s and secondary
+at 12 s. What matters is the state of the surge oscillation when the critical group arrives,
+not how long the band lasted before the peak.
+
+**Open.** (2) Whether the critical group does positive work on the surge motion before the
+peak (drift force ∝ u² times the surge velocity), CWEs against the duration-matched controls;
+`TemporalProcess.jl` holds an earlier start on this (Hilbert phases of surge, velocity and
+acceleration against η and the tension; loops set to one run and event). (3) A resonant
+forcing index, the response of the surge oscillator at the peak to u² of the whole record
+before it, against Hmax/Hₛ as an explanation of the peak height. Consequences for the DHGs
+(the author, 2026-12-14): a generated DHG is not a single dominant group hitting the FOWT at
+rest. It usually holds seven GEEs, about half of them before the dominant group, and OpenFAST
+adds its own 2nd-order waves, so a low-frequency sea is present from the start. Earlier
+results showed the DHGs only slightly less effective at Tₚ = 8 s. A dedicated driver group at
+the start of a DHG is therefore not the only route, nor one an independent user of the
+generator could justify for another FOWT without the analysis above.
+
 ---
 
 ## 4. Envelope regression (ERGEEs) and reconstruction
@@ -360,9 +484,173 @@ sets the length of a generated train. The pass of each GEE comes from `ergees_ev
 carries it through the `Tcut` filter of the joint fit (BatchReEvent's after-the-fact guess fails
 when a 1st-pass GEE is dropped). Database layout of these results: `decisions.md`, Database.
 
+**Addition *(2026-12-14; reasoning stated by the author)*: the 1st-pass GEEs are those of the
+joint fit, not of a 1st-pass-only regression.**
+
+*Decision.* The 1st-pass GEEs used by the DHG framework (and stored with `pass = 1` in
+`gee_pars`, `gee_pars_dim`) are the 1st-pass GEEs as re-fitted jointly with the 2nd pass
+(`ergees_event`, the second call of `regress_gauss_fun`), not the result of the 1st-pass
+regression alone. NMSEᵤ₁ₚ is the envelope error of these GEEs without the 2nd-pass ones.
+
+*Problem.* Without the 2nd-pass GEEs the jointly fitted 1st pass leaves gaps in the envelope,
+which a 1st-pass-only fit would partly fill: NMSEᵤ₁ₚ is a pessimistic measure of the best fit
+the 1st pass alone could reach (LEH median 0.124 against 0.059 with all GEEs).
+
+*Reasoning.* A better envelope fit is not the goal; the parameters of the main wave groups
+are. Fitted alone, a 1st-pass GEE has to cover its own group and a smaller neighbouring one:
+its width stretches and its centre shifts, so A, T and tᶜ describe two distinct groups (a big
+and a small) as one, in most events. In the joint fit the 2nd-pass GEEs take the small groups
+and each 1st-pass GEE keeps the shape of its own group, which is what the statistics of A, T
+and Δtᶜ, and the DHGs generated from them, should describe. Removing the 2nd-pass GEEs then
+removes smaller wave groups that are expected not to affect the response significantly.
+
+*Evidence (LEH, 136 events; `plan.md`, phase 3 item 0, step H).* At the main envelope peak the
+jointly fitted 1st-pass GEEs err as little as all GEEs (median +2.7 % against +3.2 %; 119 of
+136 events within 10 %): the 2nd pass corrects the flanks of the band, not the main group.
+NMSEᵤ₁ₚ hardly follows the peak error (r = 0.25); its residual is mostly the small groups on
+the flanks, so it overstates the loss that matters for the response.
+
+*Open.* That the small groups do not matter for the response is a hypothesis. Extreme fairlead
+tension comes with surge resonance (T₀ˢ ≈ 103 s), which the slow-drift forcing drives through
+the sequence of groups, so a small group beside a large one could still contribute even if
+its wave-frequency load is small. Test: the OpenFAST responses to ReFoGWs (all GEEs) and to
+ReFoGWs_P1 (1st pass) of the same CWEs; if the extreme tension and its timing agree, the
+hypothesis holds.
+
+*Proxy check without OpenFAST (LEH, 2026-12-14; `sandbox/nmse_checks.jl`).* In Newman's
+approximation the slow-drift force goes with the squared envelope, F ∝ u². Two measures over
+the band, of the 1st-pass GEEs against the envelope: (a) the drift impulse, ∫G₁ₚ² dt / ∫u² dt;
+(b) the response at the response peak (t = 0) of a surge oscillator (T₀ˢ = 102.4 s, ζ = 2 %)
+driven by that force, x(0) ∝ ∫_{t<0} F(t) e^{ζω₀t} sin(−ω_d t) dt, which weights the forcing
+by its timing (a group half a surge period before the peak works against the motion).
+
+- (a) The small groups carry little of the forcing: ratio median 0.986, 10–90th percentile
+  0.913–1.05 (all GEEs 1.04: the overlap overshoot, as at the main peak).
+- (b) Unbiased but spread: median 0.999, IQR 0.905–1.05, 10–90th 0.82–1.16; 22 of 136 events
+  off by more than 20 % (worst ≈ 0.42–0.56). Independent of ζ between 1 and 5 % (decay time
+  ≈ 800 s against bands of minutes). Barely predicted by NMSEᵤ₁ₚ (r = 0.26) or by the
+  main-peak error (r = 0.38): in EV_16_2 the peak is exact, NMSEᵤ₁ₚ 0.25, x(0) ratio 0.49.
+
+So the hypothesis holds for the total forcing and for most events in its timing, not for all:
+in about one event in six the dropped groups (or a missed main peak) change the late surge
+forcing by more than 20 %. Limitation: the band starts only a median 35 s (90th percentile
+74 s) before the response peak, about a third of a surge period, so the proxy sees only the
+last part of the forcing cycle; motion built up before the band is outside both the envelope
+and the GEEs. The events off by more than 20 % with a well-fitted peak (EV_16_2, EV_11_3,
+EV_7_4, EV_17_1) are the first cases for the OpenFAST comparison.
+
+### 4.2 Peak intervals and the pitch natural period: open *(2026-12-14)*
+
+**Question.** The intervals Δtᶜ between consecutive GEE centres of the 1st pass are normalised
+by the pitch natural period T₀ᵖ (the group-level period of MaxFair, `func/cet.jl`;
+`Delta_t_c_d` in `peak_intervals`), on the hypothesis that they relate to fractions of it.
+`StatsERGEEs` fits a 2-component Gaussian mixture to Δtᶜ/T₀ᵖ (`gmm_cluster`,
+`mixture_dist_fit`); the author reads its components as two physical modes driving the
+distribution.
+
+**Evidence (after the rerun; T₀ᵖ = 26.25 s).** LEH, 1st pass, 629 intervals: 10/25/50/75/90th
+percentiles 0.35, 0.45, 0.57, 0.75, 0.95 T₀ᵖ, range 0.29–1.9. The distribution starts sharply
+at 0.287 T₀ᵖ, which is the minimum peak distance of the peak detection (`MinPeakDist` = 4Tᵢ =
+7.53 s), peaks broadly at ≈ 0.45–0.55 T₀ᵖ and decays slowly; there is no cluster at 0.25, 0.5
+or 1 T₀ᵖ. Across the finished cases the median is the same in seconds: LCG 15.0 s, LCH 15.1,
+LEG 14.9, LEH 15.0 (IQR ≈ 11.5–20 s in each), i.e. 0.57 T₀ᵖ, while Δtᶜ/Tₚ falls from 1.5
+(Tₚ = 10 s) to 1.25 (Tₚ = 12 s).
+
+**Reading.** The spacing does not scale with Tₚ, as envelope peaks of seas with a similar
+spectral shape would. A length fixed in seconds has two candidates: T₀ᵖ (the same for all
+cases; the selection of extreme responses could favour groups about half a pitch period
+apart), or the scales of the method, which are also the same in all calibration cases because
+fcut = 17/32 Hz is fixed: `MinPeakDist`, the envelope low-pass at fcut/2 and the bounds of the
+GEE widths. The median is ≈ 2 × `MinPeakDist`, and a minimum-distance rule on a bumpy envelope
+produces spacings tied to that distance.
+
+**Open.** New FOWTs cannot separate the two (T₀ᵖ = 26.9 s for FOWT 2, 26.1 s for FOWT 3, 28.3 s
+for FOWT 4). Tests: (1) the sensitivity of Δtᶜ, and of the two mixture components, to
+`MinPeakDist`; (2) a control on windows of the linear record that are not CWEs, to see
+whether the selection of extreme responses changes the spacing at all.
+
+**Control (test 2, LEH, 2026-12-14; `sandbox/random_window_control.jl`).** Wave events that
+are not CWEs, built with the rule of `Events.jl` and overlapping no CWE band, one per CWE with a
+duration within ±10 % (the number of GEEs follows the duration), regressed with the same
+settings. The 1st-pass intervals are the same: median 15.0 s (CWE) against 14.8 s (control),
+quartiles 0.448–0.752 against 0.426–0.728 T₀ᵖ, same histogram and floor, KS D = 0.045
+(p ≈ 0.54, optimistic since intervals within an event are not independent). The two mixture
+components appear in both, at the same places and weights (means 0.51, 0.85 T₀ᵖ, weights
+0.67, 0.33, against 0.49, 0.80 and 0.65, 0.35). So the selection of extreme responses does
+not shape the spacing of the GEEs within an event: it is a property of the wave groups of the
+sea state or of the method (test 1 separates the two), not of the FOWT's pitch response. The
+two mixture components, if physical, describe the sea, not the selection. Two differences
+remain: the CWEs are fitted better at the same duration (NMSEᵤ median 0.059 against 0.094),
+and they are much longer than ordinary wave events (§3.1, addition of 2026-12-14).
+
+**`MinPeakDist` sensitivity (test 1, LEH, 2026-12-14; `sandbox/minpeakdist_sensitivity.jl`).**
+`ergees_event` rerun with `MinPeakDist` = 2Tᵢ, 4Tᵢ (current; reproduces the stored intervals),
+6Tᵢ. Median Δtᶜ 14.1, 15.0, 18.5 s. Lowering the floor to 2Tᵢ adds ≈ 9 % of intervals in
+0.15–0.29 T₀ᵖ, with no pile-up at the new floor, and leaves the rest of the distribution and
+the mixture components nearly unchanged (means 0.49, 0.79 against 0.51, 0.85 T₀ᵖ); 6Tᵢ cuts
+into the distribution and shifts everything. So the spacing is the envelope's, not the
+setting's, and with the control, a property of the wave groups of the sea state. The current
+4Tᵢ trims its short end slightly. Still open: why the spacing is the same in seconds at
+Tₚ = 10 and 12 s; the fixed envelope low-pass (fcut/2) and GEE width bounds are untested.
+
+**Two modes or one skewed distribution (LEH, 1st pass, 2026-12-14).** A 2-component Gaussian
+mixture fitted to one right-skewed distribution returns a narrow main component and a wide
+tail component of about a third of the weight, the pattern seen at every setting. Compared on
+the same intervals (4Tᵢ), the mixture (5 parameters) has a log-likelihood of 57.5, a LogNormal
+(2) 75.0, a Gamma shifted to the floor (2) 94.4 (BIC −82.8, −137.0, −175.8; the same order at
+2Tᵢ). Single skewed distributions fit better outright, so on LEH the data do not support two
+physical modes. To be repeated on the pooled clean data (`StatsERGEEs` pools the cases after
+`CleanDatasets`), although the medians, equal in seconds in every case, make modes created by
+pooling unlikely. If it holds, a shifted Gamma is a simpler interval model for the DHGs.
+
 ---
 
 ## 5. DHG model
+
+### 5.2 The datasets are conditioned per event on the response to their reconstruction, then per GEE *(2026-12-14; implemented, event condition not yet run)*
+
+**Decision.** Before the statistics, the events of each case are kept or dropped as a whole,
+and the GEEs and intervals go with their event. The event condition comes from the OpenFAST
+run of the event's reconstruction from the 1st-pass GEEs (ReFoGWs_P1): an event is kept if
+that run reaches the threshold of the case's extremes, F_rec ≥ (1 − margin)·threshold, with
+the threshold of `ext_resp_stats` (the empirical 99th percentile of the peaks over rms, §1.1)
+and `margin` a fraction to allow if too many events fall out. An event without a run is
+dropped. Then, on the GEEs of the kept events, the 1.5·IQR fences on T̅_d, t̅ᶜ_d and Ωₙ (each
+variable fenced on its own, the GEE kept if inside all three), and on their intervals the
+floor Δt̅ᶜ ≥ 4·Tcut/Tₚ. The IQR fences on the event duration ΔT̅ₑᵥ and the number of GEEs N̅
+are dropped. The 2nd pass is conditioned without the event condition (the reconstructions
+are of the 1st pass).
+
+**Problem.** Until now each dataset was cleaned on its own: the events by the IQR fences of
+ΔT̅ₑᵥ and N̅, the GEEs by those of T̅_d, t̅ᶜ_d, Ωₙ, the intervals by the IQR fences and the floor
+of Δt̅ᶜ, so a GEE could stay in the data of an event that was removed, and nothing checked
+that an event's GEEs carry what made the response extreme. The ΔT̅ₑᵥ and N̅ fences were added
+against a few far too long CWEs of an earlier boundary rule; with the band rule (§3.1) long
+events are part of the signal (CWEs are long coherent sequences of groups, §3.1, §3.6), so
+cutting them by spread alone removes the events of interest.
+
+**Reasoning (author).** The DHGs are built from the statistics of the GEEs; the GEEs of an
+event are only worth learning from if, put back together, they drive the structure to an
+extreme. The 1st-pass reconstruction is what the DHG model represents (§4.1), so its response
+is the test. The GEE fences stay: they trim regression artefacts (very wide or far off-centre
+envelopes, odd carrier frequencies) and help the marginal fits and the surrogate models of
+the joint distributions. The marginal fits themselves are made only in `StatsERGEEs`.
+
+**What it changes.** `CleanDatasets` keeps every row with a `kept` flag and, per event, the
+two peak tensions, their ratio and the reason (so the dropped events can be inspected), and
+the pipeline order: the OpenFAST runs of ReFoGWs_P1 and their post-processing come before
+`CleanDatasets` (`decisions.md`). Until they exist, `fcond = false` keeps every event, so
+the only change from before is that the event fences on ΔT̅ₑᵥ and N̅ and the IQR fences on the
+intervals are gone, and the GEE fences are taken over the GEEs of the kept events. With
+`fcond = false` on 6 cases (LAE missing) the GEE fences keep 4525 of 5125 1st-pass GEEs and
+1759 of 2124 2nd-pass ones; the floor removes no interval (`MinPeakDist` = 4Tᵢ already
+separates the peaks).
+
+**Open.** The peak tension of a reconstruction run: `extreme_event_process` takes the maximum
+over the whole run, with no window about the time the event's peak should come (`t_Fmax` is
+stored to check this). Whether the margin is needed, and how many events fall out, once the
+runs exist. Whether the condition should also bound F_rec from above or compare it with F_cwe
+(the ratio is stored).
 
 ### 5.1 The DHG parameter model of `DHGenerator.jl` replaces the design-wave model of `DWGenerator.jl` *(2026-12-10; from `decisions.md`)*
 

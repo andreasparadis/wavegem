@@ -136,7 +136,7 @@ for i ∈ 8:Nc
     local case_id, case_label = cs.case_id, cs.case_label
     run_lab = L"%$(round(Hₛᴿ, digits=2))~\mathrm{m},%$(round(Tₚᴿ, digits=2))~\mathrm{s}"
 
-    hgresp_db_path = joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl, "HyperGroupsResp_$(case_label).db")
+    hgresp_db_path = WAVEGEM.hgresp_db_file(cs, WAVEGEM.FOWT_mdl)   # <FOWT>/HyperGroupsResponse/
 
     db = SQLite.DB(hgresp_db_path)
     query = "SELECT Fi_nrm, Hmax_nrm, H13_nrm, ess_nrm, E_nrm, Smax_nrm, Smax_NW FROM dhg_lin_resp ORDER BY dhg_id"

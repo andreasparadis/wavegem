@@ -21,11 +21,14 @@ library/
 │   │       │   └── Decomposition/   eta0–eta3, eta_nln, eta_lin, sim_pars, Full.Elev,
 │   │       │                        Figures/, events/
 │   │       └── 0/                   run "0" = summary folder of the case
-│   │           └── <FOWT>/          OFastResp_<label>[_<set>].db, CWEs/,
-│   │                                V02/ (ReEvent_<label>.db, P1/, P2/, P12/)
+│   │           └── <FOWT>/          OFastResp_<label>.db, CWEs/, one folder per stage:
+│   │                                CleanDatasets/P<fgee>/, StatsERGEEs/P<fgee>/,
+│   │                                HyperGroupsResponse/ (HyperGroupsResp_<label>.db,
+│   │                                MaxFair/<set>/ OpenFAST outputs); old: V02/
 │   │                                CWEs/: CWEs_<label>.db and <case_str>/EV_<run>_<id>/
 │   │                                (event figures; <module>/ outputs, e.g. ERGEEs/)
-│   └── TotStatsV02/P<fgee>/         databases combined over all cases
+│   └── TotStats/<script>/P<fgee>/   databases combined over all cases, one folder per
+│                                    writing script (validation chain: TotStats/<FOWT>/)
 ├── databases/                       CreateTables.sql, var_naming
 └── DHGs/<FOWT>/                     generated Design Hyper-Groups (DHG_<case>.db)
 ```

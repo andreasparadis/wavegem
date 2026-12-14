@@ -19,6 +19,15 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   (d100m, d200m) and `case_F₉₉ₜₕ` has no Mikes entry (3 groups for FOWTs 1, 3, 4). Values are
   right only for `whichFOWT = 1`: for 2 it takes the d200m cases and the OC4_OG thresholds; for
   3 or 4 `cases[whichFOWT]` fails with a `BoundsError`. `PostOFastValidation.jl` indexes by a separate `depth`. *(2026-12-10)*
+- **`src/PostOFastCalibration.jl:69` — `case_F₉₉ₜₕ_OC4`** · Hard-coded thresholds from an old
+  exponential fit (e.g. LEH 1226 kN), not the empirical 99th percentiles of `ext_resp_stats`
+  (LEH 1249.1 kN, §1.1 of `methodology.md`); `case_no` is also set by hand. They set F̅ⁱ₉₉ₜₕ
+  and the screening of the DHG statistics. `BatchCleanDatasets` reads the threshold from
+  `ext_resp_stats`. *(2026-12-14)*
+- **`src/func/openfast.jl:181` — `extreme_event_process`** · F_max of a response run is the
+  maximum over the whole run, with no window about the time the peak is expected. For the
+  ReFoGWs runs this is the F_rec of the event condition (`methodology.md` §5.2); `t_Fmax` is
+  stored in `HyperGroupsResp_<case>.db` to check it. *(2026-12-14)*
 - **`src/func/signal_processing.jl:649` — `time_integration`** · Simpson's rule never sets
   `x[2]` or `x[end]` (they stay 0), so every even-index value is offset by the missing
   `x[2]`. Not called in `src/`; `trapez_integral` is correct. *(2026-12-10)*
@@ -45,20 +54,14 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   indexed as `Cder[n]`, which is a single element, not column n (reproduced): the gradient of
   the cosine-envelope regression is wrong. It also weights the sum by `dτ`, not the time
   step. Used only by `ERCEEs.jl`, now retired to `sandbox/retired_src/`. *(2026-12-10)*
-- **`src/func/directories.jl:188` — `clear_case_databases`** · Builds the case path as
-  `<libpath>/<case>/0/V02/P<fgee>`, without the depth and FOWT folders of the current layout
-  (`<case>/d100m/0/<FOWT>/V02/P<fgee>`; checked: `library/SE/LAE/0` does not exist). So it only
-  deletes the combined `.db` files in `TotStatsV02/P<fgee>` and leaves the per-case ones.
-  Its only call, in `CleanDatasets.jl:294`, is commented out. *(2026-12-10)*
 - **`src/func/openfast.jl:169` — `extreme_event_process`** · Writes to `enrg_2nd`, which is
   not an argument (a global of the calling script), and reads the globals `Hₛᴿ` and `JP`.
   *(2026-12-10)*
-- **`src/func/SQLitePopulate.jl:747` — `combine_clean_dbs`**, **`src/func/SQLitePopulate.jl:848` —
-  `add_gev_quantiles`** · Their tables (combined `CleanDsets.db`, `Fmoor_quants`) number rows
-  with an auto-increment id, so `INSERT OR IGNORE`/`OR REPLACE` never matches an existing row:
-  every rerun appends another copy (reproduced: 3 rows → 6). `CleanDatasets.jl` (with `wtot`)
-  and `StatsERGEEs.jl` do not clear the tables first, so rerunning them duplicates the
-  pooled data and the quantiles. *(2026-12-10)*
+- **`src/func/SQLitePopulate.jl` — `add_gev_quantiles`** · Its table (`Fmoor_quants`) numbers
+  rows with an auto-increment id, so `INSERT OR REPLACE` never matches an existing row: every
+  rerun appends another copy (reproduced: 3 rows → 6). `StatsERGEEs.jl` does not clear the
+  table first, so rerunning it duplicates the quantiles. (`combine_clean_dbs` had the same
+  problem; replaced by `pool_clean_db` on 2026-12-14.) *(2026-12-10)*
 - **`src/func/wave_theory.jl:315` — `stokes_sum`** vs **`:218` — `wave_group`** · Phases use
   `t + tᶜ` in `stokes_sum` but `t − tᶜ` in `wave_group`, so `tᶜ` shifts them in opposite
   directions. *(2026-12-10)*
@@ -231,9 +234,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   `StatsERGEEs.jl` output; they must be updated by hand if the statistics change.
   *(2026-12-10)*
 
-- **`src/CleanDatasets.jl:49`, `:304`** · Builds the case path as `<libpath>/<case>/0`,
-  without the depth and FOWT folders of the current layout (`library/SE/LAE/0` does not
-  exist), like `clear_case_databases`. *(2026-12-10)*
 - **`~/OW3D_Out/WAVEGEM/ReadKinematics.m`** · The step that turns the OW3D kinematics into
   `postOW3D/<probe>/` files and `Decomposition/eta0`–`eta3` lives outside the repository, so it
   is not versioned. *(2026-12-10)*

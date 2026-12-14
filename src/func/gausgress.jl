@@ -205,13 +205,14 @@ function dCSdϕ(ϕ, τ, dτ, t, η, A, tᶜ, T)
     return dCSdϕ
 end
 
-function regress_gauss_fun(t,u,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ; Tcut)
+function regress_gauss_fun(t,u,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ; Tcut, fplot::Bool=true)
     # Regression of a curve using a sum of Gaussian functions: G=∑gₙ, gₙ=aₙ exp(-((t-tᶜₙ)/Tₙ)²)
     # Required inputs:
     #   u=u(t), t: vectors of independent and dependent variables
     #   MinPeakVal, MinPeakDist: thresholds for peak detection
     #   ϵ,Nτ,dτ,Tlb,Tub: Runge-Kutta solution parameters = accuracy, max. No of iterations, step of fictitious time, constraints for T
     #   Tcut (keyword): only Gaussians with optimal width Tₙ > Tcut [s] are kept (ERGEEs: Tcut = 1/fcut)
+    #   fplot (keyword): build the convergence figure pltCONV (`nothing` if false; batch runs)
     #   Convergence: stops when every free width has |dTₙ/dτ|/Tₙ ≤ ϵ (see RK4_nln_sys)
     # Returns Tₒ, Aₒ, tᶜₒ, i⁺ₒ (kept Gaussians, input order), G, Lᵢₜₑᵣ, pltCONV, and kₒ: the
     # indices of the kept Gaussians in the input vectors (e.g. to carry their regression pass)
@@ -235,10 +236,10 @@ function regress_gauss_fun(t,u,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ; Tcut)
     Tₒₚₜ = RK4_nln_sys(τ,T,fun,Tlb,Tub,ϵ)
 
     # Optimal values
-    pltCONV = plot(palette=:darkrainbow)
+    pltCONV = fplot ? plot(palette=:darkrainbow) : nothing
 
     for n ∈ 1:N
-        plot!(pltCONV, Tₒₚₜ[2][:,n],xlab = "Iteration",  ylab = L"T_n^i [s]", xscale=:log10,
+        fplot && plot!(pltCONV, Tₒₚₜ[2][:,n],xlab = "Iteration",  ylab = L"T_n^i [s]", xscale=:log10,
                 lab = latexstring("T_{$(n)}"), lw=2, legend=:outerright, legendcolumns=1)
 
         if Tₒₚₜ[1][n] > Tcut
@@ -251,7 +252,7 @@ function regress_gauss_fun(t,u,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ; Tcut)
     end
 
     Lᵢₜₑᵣ = length(Tₒₚₜ[2][:,1])
-    plot!(pltCONV,xlim=(1e1,ceil(Lᵢₜₑᵣ/1e3)*1e3))
+    fplot && plot!(pltCONV,xlim=(1e1,ceil(Lᵢₜₑᵣ/1e3)*1e3))
 
     # Resulting Gaussian approximation of the envelope
     G = gauss_fun(t, Aₒ, tᶜₒ, Tₒ)

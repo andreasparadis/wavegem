@@ -64,8 +64,8 @@ Cᶜʷᵉ = Nᶜʷᵉ./Nₚ⁹⁹ᵗʰ  # Declustering ratio (grouping of extrem
 
 # Paths
 libpath = joinpath(pwd(),"library")
-tot_path = joinpath(WAVEGEM.stats_path,"P1")
-allclean_db_path = joinpath(tot_path,"CleanDsets.db")
+tot_path = WAVEGEM.totstats_dir(WAVEGEM.stats_path, "PostOFastCalibration"; fgee = 1)   # *_post.db
+allclean_db_path = joinpath(WAVEGEM.totstats_dir(WAVEGEM.stats_path, "AggregateCleanDBs"; fgee = 1), "CleanDsets.db")
 tot_stats_db = joinpath(tot_path,"DHGs_post.db")
 figpath = joinpath(libpath,"DHGs",WAVEGEM.FOWT_mdl,"Processing","Conditioned")
 
@@ -126,14 +126,12 @@ for i ∈ eachindex(cases)
     append!(w, sqrt(Hₛᴿ)/(1 - (Tₚᴿ/T₀ₚ)^2))
     append!(eₛₛᴺᵂ, 2π/g * df_NewWave.H13_norm[i] ./ Tₚᴿ^2)
 
-    casedir = joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl)   # <case>/<dstr>/0/<FOWT>
-    hgresp_db_path = joinpath(casedir, "HyperGroupsResp_$(case_label).db")
-    if !conditioned
-        hgresp_db_path = joinpath(casedir, "HyperGroupsResp_$(case_label)_NCDHGs.db")
-    end
+    # One response database per case; the DHGs and the non-conditioned DHGs in their own tables
+    hgresp_db_path = WAVEGEM.hgresp_db_file(cs, WAVEGEM.FOWT_mdl)
+    resp_tab = conditioned ? "dhg_lin_resp" : "ncdhg_lin_resp"
 
     db = SQLite.DB(hgresp_db_path)
-    query = "SELECT Fi_nrm, Hmax_nrm, H13_nrm, ess_nrm, E_nrm, Smax_nrm, Smax_NW FROM dhg_lin_resp ORDER BY dhg_id"
+    query = "SELECT Fi_nrm, Hmax_nrm, H13_nrm, ess_nrm, E_nrm, Smax_nrm, Smax_NW FROM $(resp_tab) ORDER BY dhg_id"
     df = DBInterface.execute(db, query) |> DataFrame
     SQLite.close(db)
 

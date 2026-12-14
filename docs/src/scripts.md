@@ -8,10 +8,14 @@ Paths use the pattern `library/SE/<case>/<d>/<run>/…`, where `<d>` is the dept
 !!! note "One version of each script"
     Since 2026-12-10 each stage has one definitive script; the older text-file (V01) versions
     were retired to `sandbox/retired_src/` (see [Retired scripts](#Retired-scripts)). The
-    former `_V02` scripts dropped the suffix (`ERGEEs.jl`, `StatsERGEEs.jl`, `HyperGroup.jl`),
-    but their data folders keep their names for now (`ERGEEs_V02/`, `V02/`, `TotStatsV02/`).
-    Exception: `BatchERGEEs` now writes to `CWEs/<case_str>/EV_<run>_<id>/ERGEEs/` in the case
-    summary folder, one sub-folder per module.
+    former `_V02` scripts dropped the suffix (`ERGEEs.jl`, `StatsERGEEs.jl`, `HyperGroup.jl`).
+    Since 2026-12-14 the calibration chain writes no version folders: per-case outputs go to
+    `<case>/<d>/0/<FOWT>/<stage>/[P<fgee>]/` (e.g. `CleanDatasets/P1/`, `HyperGroupsResponse/`)
+    and the statistics of all cases to `library/SE/TotStats/<script>/[P<fgee>]/`
+    (`stage_dir`, `totstats_dir` in `src/func/directories.jl`). The validation chain still
+    reads `V02/` and writes `TotStats/<FOWT>/`. `BatchERGEEs` writes to
+    `CWEs/<case_str>/EV_<run>_<id>/ERGEEs/` in the case summary folder, one sub-folder per
+    module.
     Some text files are still read by the database route (e.g. `MaxFair_tinsts_1ptile` from
     `PostOpenFast.jl`, `event_lin`).
 
@@ -19,10 +23,11 @@ Paths use the pattern `library/SE/<case>/<d>/<run>/…`, where `<d>` is the dept
 
 As far as the code shows it; the data passed from one step to the next is in parentheses.
 The main database route is `BatchDecomposition` → OpenFAST (`ofpipe full`) →
-`BatchPostOFast` → `Events` → `BatchERGEEs` → `BatchReEvent` → `CleanDatasets` →
+`BatchPostOFast` → `Events` → `BatchERGEEs` → `BatchReEvent` → OpenFAST (ReFoGWs_P1) →
+`PostOFastCalibration` (`wt_type = 2`) → `BatchCleanDatasets` → `AggregateCleanDBs` →
 `StatsERGEEs` → `HyperGroup` → `DHGenerator` → `PostOFastCalibration`.
 DHG post-processing then follows two chains: the **calibration chain**
-(`PostOFastCalibration` → `TotStatsV02/` → `PostDHGsCalibration`) for FOWT 1 on the seven
+(`PostOFastCalibration` → `TotStats/PostOFastCalibration/` → `PostDHGsCalibration`) for FOWT 1 on the seven
 calibration cases, and the **validation chain** (`PostOFastValidation` → `TotStats/<FOWT>/` →
 `PostDHGsValidation`) for other FOWTs, depths and sea states.
 
@@ -48,8 +53,12 @@ calibration cases, and the **validation chain** (`PostOFastValidation` → `TotS
 8. `BatchReEvent.jl`, which calls `ReEvent.reevent_event` for each event of
    `ERGEEs_<case>.db`: the reconstruction hyper-groups (ReFoGWs, ReFoGWs_P1) with their
    errors (`CWEs/<CET label>/ReEvent_<case>.db`, `.Elev` files for OpenFAST).
-9. `CleanDatasets.jl` (`CleanDsets_<case>.db`, `TotStatsV02/P<fgee>/CleanDsets.db`).
-10. `StatsERGEEs.jl` (`ERGEEsStats.db`).
+9. OpenFAST on the ReFoGWs_P1 `.Elev` files, outside Julia; `gather_outD` into
+   `<FOWT>/HyperGroupsResponse/MaxFair/ReFoGWs_P1/`; `PostOFastCalibration.jl` with
+   `wt_type = 2` (`refogws_p1_*` tables of `HyperGroupsResp_<case>.db`).
+10. `BatchCleanDatasets.jl` (`CleanDatasets/P<fgee>/CleanDsets_<case>.db`), then
+    `AggregateCleanDBs.jl` (`TotStats/AggregateCleanDBs/P<fgee>/CleanDsets.db`, plots).
+11. `StatsERGEEs.jl` (`ERGEEsStats.db`).
 12. `HyperGroup.jl`: joint probability distributions and the surrogate models of the DHG
     parameters. Their coefficients are currently transcribed by hand into `DHGen_IO.jl`.
 13. `DHGenerator.jl` (with `DHGen_IO.jl`, `DHGFunctions.jl`) (`HG_<n>.Elev`, `DHG_<case>.db`).
@@ -195,8 +204,9 @@ with `correct` = 0, 1, 2, …
   (`func/cet.jl`).
 - **Outputs:** `CWEs/<CET label>/ERGEEs_<case>.db` (`init_ergees_db`): `cwe_pars`,
   `gee_pars` (normalised), `gee_pars_dim` (physical units), the view `peak_intervals`, keyed
-  by `(run_id, local_id)` and, per GEE, `(pass, n)`. Figures, if `fsave`, in
-  `CWEs/<CET label>/EV_<run>_<id>/ERGEEs/`. No text files.
+  by `(run_id, local_id)` and, per GEE, `(pass, n)`. Quick-look figures (GR, `.svg`), if
+  `fsave`, in `CWEs/<CET label>/EV_<run>_<id>/ERGEEs/`; with `fsave` and `fdisp` false no
+  figure is built. No text files.
 - **Notes:** Both databases are opened once per case, with prepared statements for all
   events. It is the only writer of `ERGEEs_<case>.db`; a rerun replaces each event's rows.
   An event whose band holds no envelope peak stops the run with an `ArgumentError`.
@@ -272,22 +282,33 @@ with `correct` = 0, 1, 2, …
   (e.g. P(ΔTₑᵥ, N̅)) and the surrogate models of the DHG parameters used by `DHGenerator`, and
   samples a hyper-group conditionally.
 - **Inputs:** `SingleRun.jl` (`HyperGroupInp`, the case), `WAVEGEM.jl` (`FOWT`), `fgee`;
-  `library/SE/TotStatsV02/P<fgee>/{CleanDsets.db, ERGEEsStats.db}`.
+  `library/SE/TotStats/AggregateCleanDBs/P<fgee>/CleanDsets.db` and
+  `TotStats/StatsERGEEs/P<fgee>/ERGEEsStats.db`. Outputs under `TotStats/HyperGroup/`.
 - **Outputs:** Figures and `logfile.txt`; with `wout`, `ExtElev/<case>/HG_<n>.Elev` and its parameters.
 
 ## Statistics
 
-### `CleanDatasets.jl`
-- **Purpose:** For one case and one pass, removes outliers (IQR) from the GEE, CWE and Δt
-  data sets (`read_ergees_datasets`), normalises the fairlead tension of each event by the
-  initial tension and stores the clean sets. With `wtot` it combines the seven cases.
-- **Inputs:** `WAVEGEM.jl` (ρ, g, d, `CET`, which must be MaxFair, `Fᵢʳᵉᶠ` as `RefVar`,
-  `cases`, `stats_path`) and `WAVEGEM.case`; its own `Hₛⱼ`, `Tₚⱼ`, `fgee` (1: first pass,
-  2: second pass), `wtot`. Reads `CWEs/MaxFair/{ERGEEs, ReEvent}_<case>.db` and
-  `OFastResp_<case>.db` (`resp_extremes`, the reference sea state `Wave1Elev1`, `resp_stats`)
-  in `<case>/<d>/0/<FOWT>/`. GEE columns A, T, Td, tc, tcd, Om_n, phi_n; intervals Dtc, Dtcd.
-- **Outputs:** `V02/P<fgee>/CleanDsets_<case>.db` and `TotStatsV02/P<fgee>/CleanDsets.db`
-  (`samples`, `GEE_clean`, `CWE_clean`, `Dt_clean`, `Fmoor_clean`); figures.
+### `CleanDatasets.jl`, `BatchCleanDatasets.jl` and `AggregateCleanDBs.jl`
+- **Purpose:** `CleanDatasets.jl` is `module CleanDatasets` with `clean_case`: for one case and
+  pass, keeps an event if the OpenFAST run of its ReFoGWs_P1 reconstruction reaches the
+  threshold of the extremes (`fcond`; with a `margin`), drops the GEEs and intervals of the
+  other events, then fences the GEEs of the kept events (1.5·IQR on T̅_d, t̅ᶜ_d, Ωₙ) and floors
+  their intervals (Δt̅ᶜ ≥ 4·Tcut/Tₚ) (`methodology.md` §5.2). No I/O. `BatchCleanDatasets.jl`
+  runs it on each case and pass and writes the results; `AggregateCleanDBs.jl` pools the cases
+  and draws the box plots per case and the scatter plots (grey: all rows, red: kept).
+- **Inputs:** `WAVEGEM.jl` (`CET`, which must be MaxFair, `Fᵢʳᵉᶠ` as `RefVar`, `cases`,
+  `stats_path`) and `WAVEGEM.case`; the batch's own `cases`, `fgees`, `fcond` (default
+  `false`; pass 2 never), `margin`, `iqr_k`, `recon_set`. Reads, in `<case>/<d>/0/<FOWT>/`,
+  `CWEs/MaxFair/{ERGEEs, ReEvent}_<case>.db` (`read_ergees_datasets`), `OFastResp_<case>.db`
+  (`resp_extremes`, `ext_resp_stats`, the reference sea state `Wave1Elev1`) and, with
+  `fcond`, `HyperGroupsResponse/HyperGroupsResp_<case>.db` (`refogws_p1_nln_resp`).
+- **Outputs:** `BatchCleanDatasets`: `CleanDatasets/P<fgee>/CleanDsets_<case>.db` (deleted and
+  rewritten; `samples`, `conditioning`, `event_flags`, `CWE`, `Fmoor`, `recon`, `GEE`, `Dt`,
+  all rows with `kept`). `AggregateCleanDBs`: `library/SE/TotStats/AggregateCleanDBs/P<fgee>/`
+  `CleanDsets.db` (rebuilt on every run, `case_id` in the keys) and `box_*.pdf`, `sc_*.pdf`.
+- **Notes:** Until 2026-12-14 a single script, which also fenced the event duration and the
+  number of GEEs and fitted the dominant-GEE centre and preceding interval; the fits of the
+  marginals are now only in `StatsERGEEs`.
 
 ### `StatsERGEEs.jl`
 - **Purpose:** Fits distributions from the clean databases: GEV for the normalised fairlead
@@ -296,8 +317,10 @@ with `correct` = 0, 1, 2, …
   conditional envelope models.
 - **Inputs:** `WAVEGEM.jl` (FOWT natural periods, `CET`, which must be MaxFair, `Fᵢʳᵉᶠ` as
   `RefVar`, `stats_path`) and `WAVEGEM.case`; its own `Hₛⱼ`, `Tₚⱼ`, `Nbins`, `fgee`, `wtot`,
-  `fplot`; the `CleanDsets` databases (in `<case>/<d>/0/<FOWT>/V02/P<fgee>/`).
-- **Outputs:** `ERGEEsStats_<case>.db` or `TotStatsV02/P<fgee>/ERGEEsStats.db`
+  `fplot`; the `CleanDsets` databases (`<case>/<d>/0/<FOWT>/CleanDatasets/P<fgee>/` and
+  `TotStats/AggregateCleanDBs/P<fgee>/`).
+- **Outputs:** `<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db` or
+  `TotStats/StatsERGEEs/P<fgee>/ERGEEsStats.db`
   (`distributions`, `GEV_Distros`, `TDist`, `Fmoor_quants`); figures.
 - **Notes:** Formerly `StatsERGEEs_V02.jl`. `DHGen_IO.jl` holds a hard-coded transcription of
   its fitted parameters.
@@ -343,9 +366,13 @@ with `correct` = 0, 1, 2, …
   `stats_path`) and `WAVEGEM.case` of the nominal case (γ, fcut, names, `CasePath`); its own
   `case_no`, case data (20-run median Hₛ/Tₚ, `case_F₉₉ₜₕ`), `wt_type`, `screen`, `fgee`,
   `fsave`.
-- **Outputs:** `HyperGroupsResp_<case>[_NCDHGs|_ReFoGWs|_ReFoGWs_P1].db` (`dhg_nln_resp`,
-  `dhg_lin_resp`; in `OFastResp_<case>.db` until 2026-12-13);
-  `TotStatsV02/P<fgee>/<set>_post.db`; `NewWave.Elev`; figures.
+- **Outputs:** `<FOWT>/HyperGroupsResponse/HyperGroupsResp_<case>.db`, the table pair of the
+  set (`dhg_*` for `screen = 2`, `ncdhg_*` for `screen` 0 or 1, `refogws_*`, `refogws_p1_*`;
+  the reconstructions keyed by event through the `EVmap.txt` of `gather_outD`; one file per
+  set until 2026-12-14, in `OFastResp_<case>.db` until 2026-12-13);
+  `TotStats/PostOFastCalibration/P<fgee>/<set>_post.db`; `NewWave.Elev`; figures. Reads the
+  OpenFAST outputs, `dataHdr` and `outD_NewWave` from `<FOWT>/HyperGroupsResponse/MaxFair/`
+  (was `V02/postOFAST/MaxFair/`).
 
 ### `PostOFastValidation.jl`
 - **Purpose:** Validation chain (formerly `PostOpenFastDHGs.jl`, `module PostOFastValidation`).
@@ -356,14 +383,15 @@ with `correct` = 0, 1, 2, …
   `WAVEGEM.case_setup` with the validation settings (`fcoff = false`, `fgamma = true`) for
   fcut, names and paths; its own `case_no`, case tables (20-run medians, `case_F₉₉ₜₕ`),
   `fgee`, `fsave`.
-- **Outputs:** `HyperGroupsResp_<case>.db` (`dhg_nln_resp`, `dhg_lin_resp`);
-  `TotStats/<FOWT>/DHGs_post.db`; figures.
+- **Outputs:** `<FOWT>/HyperGroupsResponse/HyperGroupsResp_<case>.db` (`dhg_nln_resp`,
+  `dhg_lin_resp`); `TotStats/<FOWT>/DHGs_post.db`; figures.
 
 ### `PostDHGsCalibration.jl` and `PostDHGsValidation.jl`
 - **Purpose:** Validation figures for the DHGs (conditioned vs non-conditioned): exceedance,
   efficiency, power-law coefficients, joint-pdf heat maps and CWE statistics, against the
   arrival rates of the long simulations. `PostDHGsCalibration.jl` (formerly `PostDHGs.jl`)
-  covers FOWT 1 on the seven calibration cases and reads `TotStatsV02/P1`;
+  covers FOWT 1 on the seven calibration cases and reads `TotStats/PostOFastCalibration/P1`
+  and `TotStats/AggregateCleanDBs/P1`;
   `PostDHGsValidation.jl` (formerly `PostDHGsSimple.jl`) covers several FOWTs and depths and
   reads `TotStats/<FOWT>`.
 - **Inputs:** `PostDHGsValidation.jl`: `WAVEGEM.jl` (ρ, g, `fₛ`, `Tₑ`, `whichFOWT` and its
@@ -372,7 +400,8 @@ with `correct` = 0, 1, 2, …
   flags. `PostDHGsCalibration.jl`: `WAVEGEM.jl` (FOWT 1 only; ρ, g, d, `Tₑ`, natural
   periods, `Fᵢʳᵉᶠ`, `cases`, `stats_path`) and `WAVEGEM.case` per case (γ, fcut, names,
   paths); its own case data (medians, thresholds, counts) and `conditioned`. Both read
-  `dhg_lin_resp` from `HyperGroupsResp_<case>[_NCDHGs].db`.
+  `dhg_lin_resp` (`ncdhg_lin_resp` for the non-conditioned DHGs in `PostDHGsCalibration`) from
+  `<FOWT>/HyperGroupsResponse/HyperGroupsResp_<case>.db`.
 
 ### `custom_plots.jl`
 - **Purpose:** Plots the energy-based pre-screening efficiency of the DHGs per FOWT from

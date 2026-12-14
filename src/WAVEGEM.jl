@@ -130,8 +130,10 @@ gen_method::Int8 = 0     # Generation method = 0:Monte-Carlo, 1:GR, 2:GR mean
 # Generate from the total statistics, or (specific = true) from those of the case selected
 # in SingleRun.jl (path set there)
 specific = false
-# stats_path = joinpath(pwd(),"library","SE","TotStats")
-stats_path = joinpath(pwd(),"library","SE","TotStatsV02")
+# Statistics and models pooled over the calibration cases: one sub-folder per writing script,
+# with P<fgee> where the passes are apart (func/directories.jl: totstats_dir). The validation
+# chain keeps TotStats/<FOWT>/ for now.
+stats_path = joinpath(pwd(),"library","SE","TotStats")
 ## ----------------------------------------------------------------------------------------##
 
 #############################################################################################

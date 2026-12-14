@@ -179,73 +179,56 @@ end
 
 #############################################################################################
 # Per case responses to the input wave trains: HyperGroupsResp_*.db
+# Value columns of every response table (normalised response and wave parameters of one input
+# wave train, then the reference values)
+const HGRESP_VALUE_COLS = ("Fi_nrm", "Hmax_nrm", "H13_nrm", "Tp_nrm", "ess_nrm", "E_nrm",
+                           "Smax_nrm", "Cs_nrm", "Fi_ref", "Hs_ref", "Tp_ref", "E_NW",
+                           "Smax_NW", "Cs_NW")
+# Input sets: table prefix => keyed by the generated train (dhg_id) or by the event it
+# reconstructs (run_id, local_id, as in CWEs_<case>.db)
+const HGRESP_SETS = ("dhg" => :generated, "ncdhg" => :generated,
+                     "refogws" => :event, "refogws_p1" => :event)
+
 """
     init_hypergroupsresp_db(db_path)
 
-Create the tables of a database of OpenFAST responses to input wave trains,
-`HyperGroupsResp_Hs<H>_Tp<T>[_<set>].db`, one per case, FOWT and input set (none for the
-DHGs, `_NCDHGs`, `_ReFoGWs`, `_ReFoGWs_P1`), in the case summary folder next to
-`OFastResp_<case>.db`. Written by `PostOFastCalibration.jl` and `PostOFastValidation.jl`
-(`add_dhg_resp`); read by `PostDHGsCalibration.jl` and `PostDHGsValidation.jl`.
-- `dhg_nln_resp`, `dhg_lin_resp`: normalised response and wave parameters of each input wave
-  train (DHG, ReFoGW) for the nonlinear and 1st-order elevations, with the reference values.
+Create the tables of the per-case database of OpenFAST responses to input wave trains,
+`HyperGroupsResp_<case_label>.db` in `<case>/<d>/0/<FOWT>/HyperGroupsResponse/`
+(`hgresp_db_file`). Written by `PostOFastCalibration.jl` and `PostOFastValidation.jl`; read by
+`PostDHGsCalibration.jl`, `PostDHGsValidation.jl` and `BatchCleanDatasets.jl` (the event
+condition). One pair of tables per input set, for the nonlinear (`_nln_resp`) and the
+1st-order (`_lin_resp`) elevation of the train, with the same value columns: the normalised
+response and wave parameters (`Fi_nrm` = F_max/Fᵢʳᵉᶠ − 1, `Hmax_nrm`, …) and the reference values
+(`Fi_ref` = Fᵢʳᵉᶠ [kN], `Hs_ref`, `Tp_ref`, and those of the equivalent NewWave):
+- `dhg_*`, `ncdhg_*`: conditioned and non-conditioned DHGs, keyed by `(case_id, dhg_id)`;
+- `refogws_*`, `refogws_p1_*`: reconstructions from all GEEs and from the 1st pass, keyed by
+  the event they reconstruct, `(run_id, local_id)`, with the time of the peak tension `t_Fmax`
+  [s] of the run.
 
-The schema is the one these tables had in `OFastResp_<case>.db` until 2026-12-13; changes to
-it are pending (see `docs/plan.md`). Creates the file if needed (`CREATE TABLE IF NOT
-EXISTS`: a changed schema is not applied to an existing file; delete it and regenerate).
-Closes the connection and returns `nothing`.
+Until 2026-12-14 there was one file per input set (`_NCDHGs`, `_ReFoGWs`, `_ReFoGWs_P1`
+suffixes), all with the `dhg_*` tables keyed by a running number. Creates the file if needed
+(`CREATE TABLE IF NOT EXISTS`: a changed schema is not applied to an existing file; delete it
+and regenerate). Closes the connection and returns `nothing`.
 """
 function init_hypergroupsresp_db(db_path::String)
     db = SQLite.DB(db_path)
-
-    # Create "dhg_nln_resp" table
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS dhg_nln_resp (
-        case_id TEXT,
-        dhg_id INTEGER,
-        Fi_nrm REAL,
-        Hmax_nrm REAL,
-        H13_nrm REAL,
-        Tp_nrm REAL,
-        ess_nrm REAL,
-        E_nrm REAL,
-        Smax_nrm REAL,
-        Cs_nrm REAL,
-        Fi_ref REAL,
-        Hs_ref REAL,
-        Tp_ref REAL,
-        E_NW REAL,
-        Smax_NW REAL,
-        Cs_NW REAL,
-        PRIMARY KEY (case_id, dhg_id)
-    )
-    """)
-
-    # Create "dhg_lin_resp" table
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS dhg_lin_resp (
-        case_id TEXT,
-        dhg_id INTEGER,
-        Fi_nrm REAL,
-        Hmax_nrm REAL,
-        H13_nrm REAL,
-        Tp_nrm REAL,
-        ess_nrm REAL,
-        E_nrm REAL,
-        Smax_nrm REAL,
-        Cs_nrm REAL,
-        Fi_ref REAL,
-        Hs_ref REAL,
-        Tp_ref REAL,
-        E_NW REAL,
-        Smax_NW REAL,
-        Cs_NW REAL,
-        PRIMARY KEY (case_id, dhg_id)
-    )
-    """)
-
-    close(db)
-
+    vals = join(("$c REAL" for c in HGRESP_VALUE_COLS), ",\n    ")
+    try
+        for (set, key) in HGRESP_SETS, elev in ("nln", "lin")
+            head, pk = key === :generated ?
+                ("case_id TEXT NOT NULL,\n    dhg_id INTEGER NOT NULL", "(case_id, dhg_id)") :
+                ("run_id INTEGER NOT NULL,\n    local_id INTEGER NOT NULL,\n    t_Fmax REAL", "(run_id, local_id)")
+            SQLite.DBInterface.execute(db, """
+            CREATE TABLE IF NOT EXISTS $(set)_$(elev)_resp (
+                $head,
+                $vals,
+                PRIMARY KEY $pk
+            )
+            """)
+        end
+    finally
+        close(db)
+    end
     return nothing
 end
 
@@ -645,157 +628,121 @@ function init_decomp_db(db_path::String)
 end
 
 #############################################################################################
-# CleanData_* database
+# CleanDsets_* databases (per case) and CleanDsets.db (pooled over the calibration cases)
+# Value columns of the data tables; the readers (read_clean_dbs, read_combined_clean_db) select
+# them by name
+const CLEAN_COLS = (CWE = ("Om", "phi_tld", "DTev", "N", "max_A"),
+                    GEE = ("A", "T", "Td", "tc", "tcd", "Om_n", "phi_n"),
+                    Dt = ("Dtc", "Dtcd"),
+                    Fmoor = ("Fi_norm",),
+                    recon = ("NMSE_u", "t_NMSE", "t_CCR", "t_CS", "s_NMSE", "s_CS"))
+
+# Tables of a clean-data database; `lead` are the leading key columns (none per case,
+# `case_id` when pooled)
+function _clean_tables(db, lead::Vector{String})
+    L = isempty(lead) ? "" : join(("$c TEXT NOT NULL" for c in lead), ", ") * ", "
+    K = isempty(lead) ? "" : join(lead, ", ") * ", "
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS samples (
+        variable TEXT PRIMARY KEY,
+        mean REAL, std REAL, median REAL, IQR REAL, skew REAL, kurt REAL
+    )
+    """)
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS conditioning (
+        $(L)pass INTEGER NOT NULL,
+        fcond INTEGER NOT NULL,
+        recon_set TEXT,
+        threshold REAL,
+        margin REAL,
+        dt_floor REAL,
+        iqr_k REAL,
+        created TEXT,
+        PRIMARY KEY ($(K)pass)
+    )
+    """)
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS event_flags (
+        $(L)run_id INTEGER NOT NULL,
+        local_id INTEGER NOT NULL,
+        F_cwe REAL,
+        F_rec REAL,
+        ratio REAL,
+        kept INTEGER NOT NULL,
+        reason TEXT NOT NULL,
+        PRIMARY KEY ($(K)run_id, local_id)
+    )
+    """)
+    for (tab, cols) in pairs(CLEAN_COLS)
+        n = tab in (:GEE, :Dt) ? "n INTEGER NOT NULL,\n    " : ""
+        pk = tab in (:GEE, :Dt) ? "$(K)run_id, local_id, n" : "$(K)run_id, local_id"
+        vals = join(("$c REAL" for c in cols), ", ")
+        SQLite.DBInterface.execute(db, """
+        CREATE TABLE IF NOT EXISTS $(tab) (
+            $(L)run_id INTEGER NOT NULL,
+            local_id INTEGER NOT NULL,
+            $(n)$vals,
+            kept INTEGER NOT NULL,
+            PRIMARY KEY ($pk)
+        )
+        """)
+    end
+    return nothing
+end
+
 """
     init_clean_db(db_path)
 
-Create the tables of a per-case cleaned-data database, `CleanDsets_<case>.db` (in
-`V02/P<fgee>/`), written by `CleanDatasets.jl` and read by `StatsERGEEs.jl`:
-- `samples`: summary statistics (mean, std, median, IQR, skewness, kurtosis) per variable;
-- `GEE_clean`: cleaned GEE parameters, one row per GEE (`glb_n`);
-- `CWE_clean`: cleaned event parameters, one row per event (`glb_evID`);
-- `Dt_clean`: cleaned intervals between GEE centres, per event and interval;
-- `Fmoor_clean`: normalised mooring-line response per event.
+Create the tables of a per-case clean-data database of one regression pass,
+`CleanDsets_<case_label>.db` in `<case>/<d>/0/<FOWT>/CleanDatasets/P<fgee>/` (`clean_db_file`),
+written by `BatchCleanDatasets.jl` and read by `AggregateCleanDBs.jl` and `StatsERGEEs.jl`.
+Every event, GEE and interval of the case is stored with its key and a `kept` flag (1: in the
+clean dataset); the readers return the kept rows.
+- `samples`: summary statistics (mean, std, median, IQR, skewness, kurtosis) of each variable
+  before conditioning;
+- `conditioning`: the settings used (pass, whether the event condition was applied, the
+  reconstruction set, threshold [kN] and margin, the interval floor, the IQR factor, the date);
+- `event_flags`: per event (`run_id, local_id`), the peak tension of the CWE and of its
+  reconstruction [kN], their ratio, `kept` and the `reason`;
+- `CWE`, `Fmoor`, `recon`: per event, the event parameters, the normalised peak tension and the
+  reconstruction errors;
+- `GEE`, `Dt`: per GEE and per interval (`run_id, local_id, n`, `n` as in `gee_pars` and
+  `peak_intervals` of `ERGEEs_<case>.db`).
 
-Creates the file if needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing
-tables and their rows are kept, and a changed schema is not applied to an existing file:
-delete it and regenerate. The full column lists are on the Database tables page. Closes the connection and returns `nothing`.
+Until 2026-12-14 the tables were `GEE_clean`, `CWE_clean`, `Dt_clean`, `Fmoor_clean`, holding the
+kept rows only, numbered by their row in the datasets. Creates the file if needed (`CREATE TABLE
+IF NOT EXISTS`: delete the file to regenerate). Closes the connection and returns `nothing`.
 """
 function init_clean_db(db_path::String)
     db = SQLite.DB(db_path)
-
-    # Create "samples" table
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS samples (
-        variable TEXT PRIMARY KEY,
-        mean REAL,
-        std REAL,
-        median REAL,
-        IQR REAL,
-        skew REAL,
-        kurt REAL
-    )
-    """)
-
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS GEE_clean (
-        glb_n INTEGER PRIMARY KEY,
-        A REAL,
-        T REAL,
-        Td REAL,
-        tc REAL,
-        tcd REAL,
-        Om_n REAL,
-        phi_n REAL
-    )
-    """)
-
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS CWE_clean (
-        glb_evID INTEGER PRIMARY KEY,
-        Om REAL,
-        phi_tld REAL,
-        DTev REAL,
-        N REAL,
-        max_A REAL
-    )
-    """)
-
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS Dt_clean (
-        glb_evID INTEGER,
-        id INTEGER,
-        Dtc REAL,
-        Dtcd REAL,
-        PRIMARY KEY (glb_evID, id)
-    )
-    """)
-
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS Fmoor_clean (
-        glb_evID INTEGER PRIMARY KEY,
-        Fi_norm REAL
-    )
-    """)
-
-    close(db)
+    try
+        _clean_tables(db, String[])
+    finally
+        close(db)
+    end
+    return nothing
 end
 
-#############################################################################################
-# CleanData: combines CleanData_* databases from all cases
 """
     init_allclean_db(db_path)
 
-Create the tables of the combined cleaned-data database, `CleanDsets.db` (in
-`TotStatsV02/P<fgee>/`), which pools the per-case databases of [`init_clean_db`](@ref): the
-same five tables, but rows are numbered by an auto-increment `id` instead of the per-case
-event and GEE ids (and `Dt_clean` drops the event id). Written by `CleanDatasets.jl`
-(`combine_clean_dbs`).
+Create the tables of the clean-data database pooled over the calibration cases,
+`CleanDsets.db` in `TotStats/AggregateCleanDBs/P<fgee>/`, written by `AggregateCleanDBs.jl`
+(rebuilt from the per-case databases on every run) and read by `StatsERGEEs.jl`,
+`HyperGroup.jl` and `PostDHGsCalibration.jl`. The tables of [`init_clean_db`](@ref) with
+`case_id` leading every key; `samples` holds the statistics of the pooled kept rows.
 
-Creates the file if needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing
-tables and their rows are kept, and a changed schema is not applied to an existing file:
-delete it and regenerate. The full column lists are on the Database tables page. Closes the connection and returns `nothing`.
+Until 2026-12-14 its rows were numbered by an auto-increment id, so that combining a case twice
+added its rows twice. Creates the file if needed. Closes the connection and returns `nothing`.
 """
 function init_allclean_db(db_path::String)
     db = SQLite.DB(db_path)
-
-    # Create "samples" table
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS samples (
-        variable TEXT PRIMARY KEY,
-        mean REAL,
-        std REAL,
-        median REAL,
-        IQR REAL,
-        skew REAL,
-        kurt REAL
-    )
-    """)
-
-    # GEE_clean (without glb_n)
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS GEE_clean (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        A REAL,
-        T REAL,
-        Td REAL,
-        tc REAL,
-        tcd REAL,
-        Om_n REAL,
-        phi_n REAL
-    )
-    """)
-
-    # CWE_clean (without glb_evID)
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS CWE_clean (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        Om REAL,
-        phi_tld REAL,
-        DTev REAL,
-        N REAL,
-        max_A REAL
-    )
-    """)
-
-    # Dt_clean (unchanged)
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS Dt_clean (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        Dtc REAL,
-        Dtcd REAL
-    )
-    """)
-
-    # Fmoor_clean (unchanged)
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS Fmoor_clean (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        Fi_norm REAL
-    )
-    """)
-
-    close(db)
+    try
+        _clean_tables(db, ["case_id"])
+    finally
+        close(db)
+    end
+    return nothing
 end
 
 #############################################################################################

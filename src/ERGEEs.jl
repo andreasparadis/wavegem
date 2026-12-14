@@ -5,7 +5,7 @@ module ERGEEs
 # passes the event, the sea-state parameters and the settings (see WAVEGEM.jl, ERGEEs section).
 
 # Load necessary modules
-using Plots, PGFPlotsX, LaTeXStrings, LinearAlgebra, DelimitedFiles
+using Plots, LaTeXStrings, LinearAlgebra, DelimitedFiles
 using FFTW.AbstractFFTs,  DSP, BSplineKit
 using Statistics: std, mean, var
 using Polynomials
@@ -18,9 +18,9 @@ include("func/peak_detect.jl");  include("func/runge_kutta.jl")
 include("func/gausgress.jl");  include("func/directories.jl")
 include("func/wave_theory.jl");  include("func/jonswap.jl")
 
-# Set up pgfplots
-push!(PGFPlotsX.CUSTOM_PREAMBLE, "\\usepackage{amsmath}")
-pgfplotsx()
+# Plots backend: GR; quick-look figures saved as .svg (publication figures are made separately
+# with PGFPlotsX from the stored data). Figures are built only if they are saved or displayed.
+gr()
 default(
     size = (630, 540),
     titlefontsize = 11,
@@ -28,7 +28,7 @@ default(
     tickfontsize = 10,
     legendfontsize = 10,
     legendposition =:topright,
-    fontfamily = "serif"
+    fontfamily = "Computer Modern"
 )
 const cb = darkrainbow
 
@@ -60,7 +60,8 @@ Keywords:
   minimum width of a GEE kept by the regression, and the spectrum plot limits.
 - `band` (required): `(t_lb, t_ub)`, the limits of the CWE (the frequency band, `t_lb`, `t_ub`
   of `time_histories`) on the axis of `tᵢ`.
-- `fsave`: save the figures (PDF via PGFPlotsX and two SVG panels); `fdisp`: display them.
+- `fsave`: save the figures (GR, `.svg`); `fdisp`: display them. With both false (batch runs)
+  no figure is built.
 
 The window beyond the band is padding. The Hilbert transform and the low-pass filters of the
 envelope and of the 1st-pass remainder run from the first to the last up-crossing of the
@@ -87,6 +88,7 @@ function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Tₚ::Real,
     Tcut = 1/fcut   # GEEs with width T ≤ Tcut are discarded in the regression
     fcˡᵖ, std_fac, MinPeakDist, ϵ, Nτ, dτ, Tlb, Tub = inp
     t_lb, t_ub = band
+    fplt = fsave || fdisp   # build the figures only if they are saved or displayed
     if fsave
         mkpath(out_dir)
     end
@@ -132,9 +134,11 @@ function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Tₚ::Real,
     u = low_pass_filter(uᵢ,fcˡᵖ,fₛˡᵖ,Ntaps)
     ub = u[ib]   # envelope of the CWE
 
-    plt_upass = plot(xlab=L"t~[s]", ylab=L"[m]", palette=[cb[11];cb[4];cb[4];cb[8];cb[8];cb[1];cb[1]])
-    plot!(plt_upass, t, u, lw=2, lab=L"u_{flt}")
-    vline!(plt_upass, [t_lb, t_ub], lc=:gray, ls=:dash, lab=:false)
+    if fplt
+        plt_upass = plot(xlab=L"t~[s]", ylab=L"[m]", palette=[cb[11];cb[4];cb[4];cb[8];cb[8];cb[1];cb[1]])
+        plot!(plt_upass, t, u, lw=2, lab=L"u_{flt}")
+        vline!(plt_upass, [t_lb, t_ub], lc=:gray, ls=:dash, lab=:false)
+    end
 
     Ø = Array{Float64}(undef,0)
 
@@ -149,16 +153,16 @@ function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Tₚ::Real,
     T = sqrt.(2*A./abs.(uₜₜ[i⁺]))
 
     ## Perform the least squares fitting of the envelope
-    T₁ₚ, A₁ₚ, tᶜ₁ₚ, i⁺₁ₚ, _, Lᵢₜₑᵣ, pltCONV = regress_gauss_fun(tb,ub,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ; Tcut)
+    T₁ₚ, A₁ₚ, tᶜ₁ₚ, i⁺₁ₚ, _, Lᵢₜₑᵣ, pltCONV = regress_gauss_fun(tb,ub,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ; Tcut, fplot = fplt)
 
     # Sum of Gaussians on the whole window (no GEE kept: zero)
     Gsum(tv, a, c, w) = isempty(a) ? zeros(Float64, length(tv)) : gauss_fun(tv, a, c, w)
     G₁ₚ = Gsum(t, A₁ₚ, tᶜ₁ₚ, T₁ₚ) # Resulting regression
-    plot!(plt_upass, t, G₁ₚ, lw=2, lab=L"G_{1p}")
+    fplt && plot!(plt_upass, t, G₁ₚ, lw=2, lab=L"G_{1p}")
 
     # Remainder envelope, filtered on the whole window
     u₁ₚ = low_pass_filter(u.-G₁ₚ,0.5*fcˡᵖ,fₛˡᵖ,Ntaps)
-    plot!(plt_upass, t, u₁ₚ, ls=:dot, lw=2, lab=L"u-G_{1p}")
+    fplt && plot!(plt_upass, t, u₁ₚ, ls=:dot, lw=2, lab=L"u-G_{1p}")
 
     #############################################################################################
     # 2nd PASS (peaks of the remainder inside the band)
@@ -175,7 +179,7 @@ function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Tₚ::Real,
         T₂ₚ = sqrt.(2*A₂ₚ ./ abs.(uₜₜ[i⁺₂ₚ]))
 
         G₂ₚ = Gsum(t, A₂ₚ, tᶜ₂ₚ, T₂ₚ) # Initial 2nd-pass Gaussians
-        plot!(plt_upass, t, G₂ₚ, lw=2, lab=L"G_{2p}")
+        fplt && plot!(plt_upass, t, G₂ₚ, lw=2, lab=L"G_{2p}")
 
         A = vcat(A₁ₚ, A₂ₚ)
         T = vcat(T₁ₚ,T₂ₚ)
@@ -183,7 +187,7 @@ function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Tₚ::Real,
         i⁺ = vcat(i⁺₁ₚ,i⁺₂ₚ)
 
         ## Perform the least squares fitting of the envelope (both passes, inside the band)
-        Tₒ, Aₒ, tᶜₒ, _, _, L²ᵢₜₑᵣ, pltCONV, kₒ = regress_gauss_fun(tb,ub,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ; Tcut)
+        Tₒ, Aₒ, tᶜₒ, _, _, L²ᵢₜₑᵣ, pltCONV, kₒ = regress_gauss_fun(tb,ub,A,tᶜ,T,i⁺,Nτ,dτ,Tlb,Tub,ϵ; Tcut, fplot = fplt)
         ## Pass of each kept GEE: the joint fit may drop GEEs of either pass (T ≤ Tcut)
         pass = vcat(fill(1, length(A₁ₚ)), fill(2, length(A₂ₚ)))[kₒ]
     else
@@ -203,7 +207,7 @@ function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Tₚ::Real,
     # Calculate phase information for the focused wave groups
     lenT = length(Tₒ)
     ϕ̃ₙ = zeros(Float64, lenT)
-    plt_ϕ_conv = plot(palette=:darkrainbow)
+    plt_ϕ_conv = fplt ? plot(palette=:darkrainbow) : nothing
 
     ϕlb = -π
     ϕub = π
@@ -221,7 +225,7 @@ function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Tₚ::Real,
         ϕₒₚₜ = RK4_1V(τ2,ϕ₀,opt_fun,ϕlb,ϕub,1e-3)
         ϕ̃ₙ[n] = ϕₒₚₜ[1]
 
-        plot!(plt_ϕ_conv, ϕₒₚₜ[2], xlab = "Iteration",  ylab = L"\mathrm{\tilde{\phi}_n^i ~[rad]}", lab = latexstring(raw"\tilde{\phi}"*"_{$(n)}"),
+        fplt && plot!(plt_ϕ_conv, ϕₒₚₜ[2], xlab = "Iteration",  ylab = L"\mathrm{\tilde{\phi}_n^i ~[rad]}", lab = latexstring(raw"\tilde{\phi}"*"_{$(n)}"),
                 lw=2, legend=:outerright, legendcolumns=1)
     end
 
@@ -239,13 +243,15 @@ function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Tₚ::Real,
     ηᵣ = zeros(Float64, M)  # Reconstructed surface elevation
     ω̃ₙ = zeros(Float64, lenT)
 
-    plt_gn = plot(xlab = "t [s]", ylab = "A [m]", palette=:darkrainbow)
-    plot!(t, [u real(G)], lab = [L"u(t)" L"G(t)"], lw=[2 2], ls=[:solid :dot], lc=[:grey :grey])
-    plot!(tᶜ, A, seriestype=:scatter, ms=3, mc=:red, lab="Peaks")
+    if fplt
+        plt_gn = plot(xlab = "t [s]", ylab = "A [m]", palette=:darkrainbow)
+        plot!(t, [u real(G)], lab = [L"u(t)" L"G(t)"], lw=[2 2], ls=[:solid :dot], lc=[:grey :grey])
+        plot!(tᶜ, A, seriestype=:scatter, ms=3, mc=:red, lab="Peaks")
 
-    pltEWG = plot(xlab = "t [s]", ylab = "η [m]", palette=:darkrainbow)
-    pltSPEC = plot(xlab = "f [Hz]", ylab = "A [m]", xlim=(0,fcut), palette=:darkrainbow)
-    plt_IWG = plot(title="Isolation of Wave Groups", xlab = "t [s]", ylab = "η [m]", palette=:darkrainbow)
+        pltEWG = plot(xlab = "t [s]", ylab = "η [m]", palette=:darkrainbow)
+        pltSPEC = plot(xlab = "f [Hz]", ylab = "A [m]", xlim=(0,fcut), palette=:darkrainbow)
+        plt_IWG = plot(title="Isolation of Wave Groups", xlab = "t [s]", ylab = "η [m]", palette=:darkrainbow)
+    end
 
     for n ∈ 1:lenT
         # Propagated Focused WGs
@@ -260,104 +266,110 @@ function ergees_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, Tₚ::Real,
 
         ηᵣ[:] = ηᵣ[:] .+ ηₙ
 
-        plot!(plt_gn, t, gₙ, lab = latexstring("g_{$(n)}"), lw=1.5, legend=:outerright, legendcolumns=1)
-        plot!(pltEWG, t, ηₙ, lab = latexstring(raw"\eta"*"_{$(n)}"), lw=2, legend=:outerright, legendcolumns=1)
-        plot!(pltSPEC, FR, MAG, lab = latexstring("g_{$(n)}"), lw=2, legend=:outerright, legendcolumns=1)
-        plot!(plt_IWG,t,ηᶜⁿ, lw=2, lab = latexstring(raw"\eta"*"_{$(n)}"))
-    end
-    # Spectral analysis of reconstructed surface elevation
-    FRᵣ, Sᵣ, ϕᵣ, _ = one_side_asp(ηᵣ, t)
-
-    plot!(plt_IWG,t,η, lc=:gray, ls=:dot, lw=2, lab=L"\eta")
-    if fdisp
-        display(plt_IWG)
+        if fplt
+            plot!(plt_gn, t, gₙ, lab = latexstring("g_{$(n)}"), lw=1.5, legend=:outerright, legendcolumns=1)
+            plot!(pltEWG, t, ηₙ, lab = latexstring(raw"\eta"*"_{$(n)}"), lw=2, legend=:outerright, legendcolumns=1)
+            plot!(pltSPEC, FR, MAG, lab = latexstring("g_{$(n)}"), lw=2, legend=:outerright, legendcolumns=1)
+            plot!(plt_IWG,t,ηᶜⁿ, lw=2, lab = latexstring(raw"\eta"*"_{$(n)}"))
+        end
     end
 
-    t̅ = t ./ Tₚ   # figure axis
+    ϕ̃ = mod(ϕ̃ + π, 2π) - π   # event phase in [−π, π) (returned)
 
     #############################################################################################
-    # PLOTS
-    # Signal and initial envelope
-    plt_sigenv = plot(xlab=L"t~[s]", ylab=L"[m]", palette=[cb[11];cb[4]])
-    plot!(t, [η uᵢ], lab=[L"η(t)" L"u(t)"], lw=[2 3])
+    # PLOTS (only if saved or displayed)
+    if fplt
+        # Spectral analysis of reconstructed surface elevation
+        FRᵣ, Sᵣ, ϕᵣ, _ = one_side_asp(ηᵣ, t)
 
-    plt_etaH = plot(xlab=L"t~[s]", ylab=L"\eta ~[m]", palette=[cb[11];cb[8];cb[4]])
-    plot!(t,η, lab = L"\eta(t)",lw=3)
-    plot!(t, ηᵣ, lab = L"\sum \eta_n", lw=2)
-    plot!(t, ηᴴ, lab = L"\eta^H", lw=2)
-
-    plt_ang_un = plot(xlab=L"t/T_p", ylab=L"\angle ~[rad]", palette=[cb[11];cb[4];cb[8]])
-    plot!(plt_ang_un, t̅, θᵘ, lab=L"\theta (t)", lw=2)
-    plot!(plt_ang_un, t̅, ω̃*t .+ ϕ̃, lab=L"\tilde{\theta} (t)", lw=2)
-
-    # Filtered vs initial envelope
-    plt_env = plot(xlab=L"t~[s]", ylab=L"[m]", palette=[cb[4];cb[8]])
-    plot!(t, [uᵢ u], lab=[L"u(t)" L"u_{flt}(t)"], lw=[3 2])
-
-    # Gaussian approximation against envelope and scatter plot of peaks; the band dashed
-    plt_G = plot(xlab = L"t~[s]", ylab = L"[m]", palette=[cb[4];cb[8];cb[11];cb[1]], legend=:outertop, legendcolumns=4)
-    plot!(t, [u G], lab = [L"u_{flt}(t)" L"G(t)"], lw=[2 2])
-    plot!(tᶜ₁ₚ, A₁ₚ, seriestype=:scatter, ms=3, lab = "Pass 1")
-    if L > 0
-        plot!(tᶜ₂ₚ, A₂ₚ, seriestype=:scatter, ms=3, lab = "Pass 2")
-    end
-    vline!(plt_G, [t_lb, t_ub], lc=:gray, ls=:dash, lab=:false)
-
-    # Plot original and reconstructed signals
-    plt_eta1 = plot(xlab=L"t~[s]", ylab=L"\eta ~[m]", palette=[cb[11];cb[8]])
-    plot!(t,η, lab = L"\eta(t)",lw=2)
-    plot!(t, ηᵣ, lab = L"\sum \eta_n", lw=2)
-
-    # Spectra of resulting signals
-    plt_spec = plot(palette=[cb[11];cb[4];cb[8];cb[1]], legend=:topright)
-    plot!(fr_η, mag_η, xlab = "f [Hz]", ylab = L"A [m^2 s]", lab = L"\mathrm{S(\eta)}", lw=2)
-    plot!(FRᵣ, Sᵣ, xlab = "f [Hz]", ylab = L"A [m]", lab = L"\mathrm{S(\sum \eta_n)}", lw=2, line=:dot)
-    plot!(xlim=(0,fcut))
-
-    # Plot GEE parameters
-    plt_pars_TA = plot(xlab = L"\mathrm{T_{opt}~[s]}", ylab = L"\mathrm{A~[m]}")
-    plot!(Tₒ, Aₒ, seriestype=:scatter, ms=5, mc=:red, lab=:false)
-
-    plt_pars_Tomn = plot(xlab = L"\mathrm{T_{opt}~[s]}", ylab = L"\mathrm{2\pi/\tilde{\omega}_n~[s]}")
-    plot!(Tₒ, 2π./ω̃ₙ, seriestype=:scatter, ms=5, mc=:red, lab=:false)
-    plot!(Tₒ, 2π/ω̃*ones(Float64,lenT), ls=:dot, lab=:false)
-
-    ϕ̃ = mod(ϕ̃ + π, 2π) - π
-    plt_pars_beta = plot(xlab = L"\mathrm{t~[s]}", ylab = L"\mathrm{\tilde{\phi}~[rad]}")
-    plot!(tᶜₒ,ϕ̃ₙ, seriestype=:scatter, ms=5, mc=:red, lab=:false)
-    plot!(tᶜₒ, ϕ̃*ones(Float64,lenT), ls=:dot, lab=:false)
-
-    plot!(pltCONV,xlim=(1e1,1e5))
-
-    # Display plots
-    PlotsToSave = [plt_gn pltEWG plt_eta1 pltCONV plt_ϕ_conv]
-    PlotNames = ["gees" "FWGs" "new_sig_comp" "Tn_conv" "phi_conv"]
-    SecondaryPlots = [plt_sigenv plt_upass plt_G plt_env plt_etaH pltSPEC plt_spec plt_ang_un plt_pars_TA plt_pars_Tomn plt_pars_beta]
-
-    if fdisp
-        for i ∈ PlotsToSave
-            display(i)
-        end
-    end
-
-    # Save figures
-    if fsave
-        for i ∈ 1:length(PlotsToSave)
-            savefig(PlotsToSave[i],joinpath(out_dir,"$(PlotNames[i]).pdf"))
+        plot!(plt_IWG,t,η, lc=:gray, ls=:dot, lw=2, lab=L"\eta")
+        if fdisp
+            display(plt_IWG)
         end
 
-        plt_a = plot(t̅, [η uᵢ], lab=[L"η(\overline{t})" L"u(\overline{t})"], lw=[2 3], xlab="", ylab=L"[m]", palette=[cb[11];cb[4]])
-        plt_b = plot(t̅, ωᴴ, xlab="", ylab=L"\omega_{\mathcal{H}} ~[rad/s]", lw=2, lab=:false, ylim=(0, maximum(ωᴴ)))
+        t̅ = t ./ Tₚ   # figure axis
 
-        plt_d = plot(plt_gn, xlab="", leg=:false)
-        plt_e = plot(pltEWG, xlab="", leg=:false)
-        plt_f = plot(t̅, η, xlab=L"t/T_p", ylab=L"\eta ~[m]", lab=L"\eta(t)", palette=[cb[11];cb[8]], lw=2)
-        plot!(t̅, ηᵣ, lab = L"\sum \eta_n", lw=2)
+        # Signal and initial envelope
+        plt_sigenv = plot(xlab=L"t~[s]", ylab=L"[m]", palette=[cb[11];cb[4]])
+        plot!(t, [η uᵢ], lab=[L"η(t)" L"u(t)"], lw=[2 3])
 
-        plt_not1 = plot(plt_a, plt_b, plt_f, layout=@layout [a;b;c])
-        savefig(plt_not1,joinpath(out_dir,"notation_1.svg"))
-        plt_not2 = plot(plt_d, plt_e, plt_f, layout=@layout [a;b;c])
-        savefig(plt_not2,joinpath(out_dir,"notation_2.svg"))
+        plt_etaH = plot(xlab=L"t~[s]", ylab=L"\eta ~[m]", palette=[cb[11];cb[8];cb[4]])
+        plot!(t,η, lab = L"\eta(t)",lw=3)
+        plot!(t, ηᵣ, lab = L"\sum \eta_n", lw=2)
+        plot!(t, ηᴴ, lab = L"\eta^H", lw=2)
+
+        plt_ang_un = plot(xlab=L"t/T_p", ylab=L"\angle ~[rad]", palette=[cb[11];cb[4];cb[8]])
+        plot!(plt_ang_un, t̅, θᵘ, lab=L"\theta (t)", lw=2)
+        plot!(plt_ang_un, t̅, ω̃*t .+ ϕ̃, lab=L"\tilde{\theta} (t)", lw=2)
+
+        # Filtered vs initial envelope
+        plt_env = plot(xlab=L"t~[s]", ylab=L"[m]", palette=[cb[4];cb[8]])
+        plot!(t, [uᵢ u], lab=[L"u(t)" L"u_{flt}(t)"], lw=[3 2])
+
+        # Gaussian approximation against envelope and scatter plot of peaks; the band dashed
+        plt_G = plot(xlab = L"t~[s]", ylab = L"[m]", palette=[cb[4];cb[8];cb[11];cb[1]], legend=:outertop, legendcolumns=4)
+        plot!(t, [u G], lab = [L"u_{flt}(t)" L"G(t)"], lw=[2 2])
+        plot!(tᶜ₁ₚ, A₁ₚ, seriestype=:scatter, ms=3, lab = "Pass 1")
+        if L > 0
+            plot!(tᶜ₂ₚ, A₂ₚ, seriestype=:scatter, ms=3, lab = "Pass 2")
+        end
+        vline!(plt_G, [t_lb, t_ub], lc=:gray, ls=:dash, lab=:false)
+
+        # Plot original and reconstructed signals
+        plt_eta1 = plot(xlab=L"t~[s]", ylab=L"\eta ~[m]", palette=[cb[11];cb[8]])
+        plot!(t,η, lab = L"\eta(t)",lw=2)
+        plot!(t, ηᵣ, lab = L"\sum \eta_n", lw=2)
+
+        # Spectra of resulting signals
+        plt_spec = plot(palette=[cb[11];cb[4];cb[8];cb[1]], legend=:topright)
+        plot!(fr_η, mag_η, xlab = "f [Hz]", ylab = L"A [m^2 s]", lab = L"\mathrm{S(\eta)}", lw=2)
+        plot!(FRᵣ, Sᵣ, xlab = "f [Hz]", ylab = L"A [m]", lab = L"\mathrm{S(\sum \eta_n)}", lw=2, line=:dot)
+        plot!(xlim=(0,fcut))
+
+        # Plot GEE parameters
+        plt_pars_TA = plot(xlab = L"\mathrm{T_{opt}~[s]}", ylab = L"\mathrm{A~[m]}")
+        plot!(Tₒ, Aₒ, seriestype=:scatter, ms=5, mc=:red, lab=:false)
+
+        plt_pars_Tomn = plot(xlab = L"\mathrm{T_{opt}~[s]}", ylab = L"\mathrm{2\pi/\tilde{\omega}_n~[s]}")
+        plot!(Tₒ, 2π./ω̃ₙ, seriestype=:scatter, ms=5, mc=:red, lab=:false)
+        plot!(Tₒ, 2π/ω̃*ones(Float64,lenT), ls=:dot, lab=:false)
+
+        plt_pars_beta = plot(xlab = L"\mathrm{t~[s]}", ylab = L"\mathrm{\tilde{\phi}~[rad]}")
+        plot!(tᶜₒ,ϕ̃ₙ, seriestype=:scatter, ms=5, mc=:red, lab=:false)
+        plot!(tᶜₒ, ϕ̃*ones(Float64,lenT), ls=:dot, lab=:false)
+
+        plot!(pltCONV,xlim=(1e1,1e5))
+
+        # Display plots
+        PlotsToSave = [plt_gn pltEWG plt_eta1 pltCONV plt_ϕ_conv]
+        PlotNames = ["gees" "FWGs" "new_sig_comp" "Tn_conv" "phi_conv"]
+        SecondaryPlots = [plt_sigenv plt_upass plt_G plt_env plt_etaH pltSPEC plt_spec plt_ang_un plt_pars_TA plt_pars_Tomn plt_pars_beta]
+
+        if fdisp
+            for i ∈ PlotsToSave
+                display(i)
+            end
+        end
+
+        # Save figures
+        if fsave
+            for i ∈ 1:length(PlotsToSave)
+                savefig(PlotsToSave[i],joinpath(out_dir,"$(PlotNames[i]).svg"))
+            end
+
+            plt_a = plot(t̅, [η uᵢ], lab=[L"η(\overline{t})" L"u(\overline{t})"], lw=[2 3], xlab="", ylab=L"[m]", palette=[cb[11];cb[4]])
+            plt_b = plot(t̅, ωᴴ, xlab="", ylab=L"\omega_{\mathcal{H}} ~[rad/s]", lw=2, lab=:false, ylim=(0, maximum(ωᴴ)))
+
+            plt_d = plot(plt_gn, xlab="", leg=:false)
+            plt_e = plot(pltEWG, xlab="", leg=:false)
+            plt_f = plot(t̅, η, xlab=L"t/T_p", ylab=L"\eta ~[m]", lab=L"\eta(t)", palette=[cb[11];cb[8]], lw=2)
+            plot!(t̅, ηᵣ, lab = L"\sum \eta_n", lw=2)
+
+            plt_not1 = plot(plt_a, plt_b, plt_f, layout=@layout [a;b;c])
+            savefig(plt_not1,joinpath(out_dir,"notation_1.svg"))
+            plt_not2 = plot(plt_d, plt_e, plt_f, layout=@layout [a;b;c])
+            savefig(plt_not2,joinpath(out_dir,"notation_2.svg"))
+        end
     end
 
     return (; Lᵢₜₑᵣ, L²ᵢₜₑᵣ, NMSEᵤ, NMSEᵤ₁ₚ, tᶜ = tᶜₒ, T = Tₒ, A = Aₒ, ω̃ₙ, ϕ̃ₙ, pass, ω̃, ϕ̃)

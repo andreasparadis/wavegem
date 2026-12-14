@@ -21,4 +21,5 @@ using Test
     include("test_ergees.jl")
     include("test_reevent.jl")
     include("test_peak_dist.jl")
+    include("test_clean.jl")
 end

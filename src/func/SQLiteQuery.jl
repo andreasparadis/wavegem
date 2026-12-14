@@ -86,14 +86,20 @@ event datasets, with a warning.
 Returns a named tuple, rows ordered by `(run_id, local_id)` (and pass, n):
 - `keys`: `DataFrame` of `run_id, local_id`, one row per event (the rows of `CWE` and `recon`);
 - `CWE`: columns `[Om phi_tld DelT_norm N maxA]`;
-- `GEE`: columns `[A T T_d t_c t_c_d Om_n phi_n]`, one row per GEE of the pass;
-- `Dt`: columns `[Delta_t_c Delta_t_c_d]`, one row per interval, and `Dt_ev`, the row of
-  `keys` of each interval's event (0 if that event is not in `keys`);
+- `GEE`: columns `[A T T_d t_c t_c_d Om_n phi_n]`, one row per GEE of the pass, and
+  `GEE_keys`, its `run_id, local_id, n`;
+- `Dt`: columns `[Delta_t_c Delta_t_c_d]`, one row per interval, `Dt_keys`, its
+  `run_id, local_id, n`, and `Dt_ev`, the row of `keys` of each interval's event (0 if that
+  event is not in `keys`);
 - `recon`: columns `[NMSE_u t_NMSE t_CCR t_CS s_NMSE s_CS]`.
-Throws an `ArgumentError` for another `pass`, an error if an event lacks its reconstruction.
+Throws an `ArgumentError` for another `pass` or a missing file, an error if an event lacks its
+reconstruction.
 """
 function read_ergees_datasets(ergees_path::AbstractString, reevent_path::AbstractString; pass::Integer = 1)
     pass ∈ (1, 2) || throw(ArgumentError("pass = $pass: choose 1 or 2"))
+    for f ∈ (ergees_path, reevent_path)
+        isfile(f) || throw(ArgumentError("$f not found"))
+    end
     N, NMSE_u, recon = pass == 1 ? ("N_1p", "NMSE_u_1p", "ReFoGWs_P1") : ("N_2p", "NMSE_u", "ReFoGWs")
 
     cwe, gee, dt = SQLite.DB(ergees_path) |> db -> try
@@ -101,10 +107,10 @@ function read_ergees_datasets(ergees_path::AbstractString, reevent_path::Abstrac
              SELECT run_id, local_id, Om, phi_tld, DelT_norm, $N AS N, maxA, $NMSE_u AS NMSE_u
              FROM cwe_pars ORDER BY run_id, local_id""") |> DataFrame,
          DBInterface.execute(db, """
-             SELECT A, T, T_d, t_c, t_c_d, Om_n, phi_n FROM gee_pars WHERE pass = ?
+             SELECT run_id, local_id, n, A, T, T_d, t_c, t_c_d, Om_n, phi_n FROM gee_pars WHERE pass = ?
              ORDER BY run_id, local_id, n""", (Int64(pass),)) |> DataFrame,
          DBInterface.execute(db, """
-             SELECT run_id, local_id, Delta_t_c, Delta_t_c_d FROM peak_intervals WHERE pass = ?
+             SELECT run_id, local_id, n, Delta_t_c, Delta_t_c_d FROM peak_intervals WHERE pass = ?
              ORDER BY run_id, local_id, n""", (Int64(pass),)) |> DataFrame)
     finally
         close(db)
@@ -130,7 +136,9 @@ function read_ergees_datasets(ergees_path::AbstractString, reevent_path::Abstrac
     return (keys = cwe[:, [:run_id, :local_id]],
             CWE = M(cwe, [:Om, :phi_tld, :DelT_norm, :N, :maxA]),
             GEE = M(gee, [:A, :T, :T_d, :t_c, :t_c_d, :Om_n, :phi_n]),
+            GEE_keys = gee[:, [:run_id, :local_id, :n]],
             Dt = M(dt, [:Delta_t_c, :Delta_t_c_d]),
+            Dt_keys = dt[:, [:run_id, :local_id, :n]],
             Dt_ev = [get(row, (r.run_id, r.local_id), 0) for r ∈ eachrow(dt)],
             recon = M(rs, [:NMSE_u, :t_NMSE, :t_CCR, :t_CS, :s_NMSE, :s_CS]))
 end
@@ -167,9 +175,11 @@ end
     read_tcr_dom(db_path)
 
 The centre t̅ᶜ_d = tᶜ/T₀ᵍ of the dominant GEE (1st pass, `n = 1`) of every event in an
-ERGEEs database (`gee_pars`), ordered by event. Returns a `Vector{Float64}`.
+ERGEEs database (`gee_pars`), ordered by event. Returns a `Vector{Float64}`. Throws an
+`ArgumentError` if the file does not exist (instead of creating an empty one).
 """
 function read_tcr_dom(db_path::String)
+    isfile(db_path) || throw(ArgumentError("$db_path not found"))
     db = SQLite.DB(db_path)
     try
         df = DBInterface.execute(db, """
@@ -415,82 +425,45 @@ function read_decomp_spectra(db::SQLite.DB, run_id::Integer)
 end
 
 #############################################################################################
-# CleanData: combines CleanData_* databases from all cases
-"""
-    read_clean_dbs(case_db_path)
+# CleanDsets_* databases (per case) and CleanDsets.db (pooled)
+# The kept rows of one table, columns of CLEAN_COLS, in key order
+function _read_clean(db::SQLite.DB, tab::Symbol)
+    cols = join(CLEAN_COLS[tab], ", ")
+    info = DataFrame(DBInterface.execute(db, "PRAGMA table_info($tab)"))
+    lead = "case_id" ∈ info.name ? "case_id, " : ""
+    n = tab ∈ (:GEE, :Dt) ? ", n" : ""
+    return DBInterface.execute(db, "SELECT $cols FROM $tab WHERE kept = 1 ORDER BY $(lead)run_id, local_id$n") |> DataFrame
+end
 
-Read the cleaned data of one case from `CleanDsets_<case>.db`.
+"""
+    read_clean_dbs(db_path)
+
+Read the clean dataset (the rows with `kept = 1`) of a clean-data database: per case,
+`CleanDsets_<case>.db` (`clean_db_file`), or pooled, `CleanDsets.db` of `AggregateCleanDBs.jl`;
+rows in key order (`case_id`, `run_id`, `local_id`, `n`).
 
 Returns `gee, cwe, dt, Fi_norm`: matrices with the columns
 `[A, T, Td, tc, tcd, Om_n, phi_n]`, `[Om, phi_tld, DTev, N, max_A]` and
-`[Dtc, Dtcd]`, and the vector of normalised mooring responses.
+`[Dtc, Dtcd]`, and the vector of normalised mooring responses. Throws an `ArgumentError` if
+the file does not exist.
 """
-function read_clean_dbs(case_db_path::String)
-    case_db = SQLite.DB(case_db_path)
-
-    gee_data = DBInterface.execute(case_db, """
-        SELECT A, T, Td, tc, tcd, Om_n, phi_n
-        FROM GEE_clean
-    """) |> DataFrame
-
-    cwe_data = DBInterface.execute(case_db, """
-        SELECT Om, phi_tld, DTev, N, max_A
-        FROM CWE_clean
-    """) |> DataFrame
-
-    dt_data = DBInterface.execute(case_db, """
-        SELECT Dtc, Dtcd
-        FROM Dt_clean
-    """) |> DataFrame
-
-    fmoor_data = DBInterface.execute(case_db, """
-        SELECT Fi_norm
-        FROM Fmoor_clean
-    """) |> DataFrame
-
-    close(case_db)
-
-    return Matrix(gee_data), Matrix(cwe_data), Matrix(dt_data), fmoor_data.Fi_norm
+function read_clean_dbs(db_path::String)
+    isfile(db_path) || throw(ArgumentError("$db_path not found"))
+    db = SQLite.DB(db_path)
+    try
+        M(t) = Matrix{Float64}(_read_clean(db, t))
+        return M(:GEE), M(:CWE), M(:Dt), Vector{Float64}(_read_clean(db, :Fmoor).Fi_norm)
+    finally
+        close(db)
+    end
 end
 
 """
     read_combined_clean_db(db_path)
 
-[`read_clean_dbs`](@ref) for the combined database `CleanDsets.db` (all cases pooled): same
-columns and return values.
+The same as [`read_clean_dbs`](@ref), kept for the scripts that read the pooled database.
 """
-function read_combined_clean_db(db_path::String)
-    db = SQLite.DB(db_path)
-
-    # Read GEE_clean table (7 columns)
-    gee_df = DBInterface.execute(db, """
-        SELECT A, T, Td, tc, tcd, Om_n, phi_n
-        FROM GEE_clean
-    """) |> DataFrame
-    all_gee_data = Matrix(gee_df)  # Convert DataFrame to matrix
-
-    # Read CWE_clean table (5 columns)
-    cwe_df = DBInterface.execute(db, """
-        SELECT Om, phi_tld, DTev, N, max_A
-        FROM CWE_clean
-    """) |> DataFrame
-    all_cwe_data = Matrix(cwe_df)  # Convert DataFrame to matrix
-
-    # Read Dt_clean table (2 columns)
-    dt_df = DBInterface.execute(db, """
-        SELECT Dtc, Dtcd
-        FROM Dt_clean
-    """) |> DataFrame
-    all_Dt_data = Matrix(dt_df)  # Convert DataFrame to matrix
-
-    # Read Fmoor_clean table (1 column)
-    fmoor_df = DBInterface.execute(db, "SELECT Fi_norm FROM Fmoor_clean") |> DataFrame
-    all_Fmoor = fmoor_df.Fi_norm  # Extract vector directly
-
-    close(db)
-
-    return all_gee_data, all_cwe_data, all_Dt_data, all_Fmoor
-end
+read_combined_clean_db(db_path::String) = read_clean_dbs(db_path)
 
 #############################################################################################
 # ERGEEsStats_* database

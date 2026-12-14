@@ -22,11 +22,11 @@ include("func/cet.jl")
 Nruns = 20   # Runs per case
 
 # cases = WAVEGEM.cases   # all calibration cases
-cases = ([8.0 12.0],)
+cases = ([6.0 8.0],)
 
 # Flags
-fsave = true    # Save the figures of each event (PGFPlotsX PDFs are the slow part)
-fdisp = false   # Display the figures
+fsave = true    # Save the quick-look figures of each event (GR, .svg)
+fdisp = false   # Display the figures (with both false no figure is built: fastest)
 
 # Critical event type, as in Events.jl (folder name of the events)
 CET = WAVEGEM.CET

@@ -95,8 +95,8 @@ CREATE TABLE thres_peaks_dist (
 )
 ## init_hypergroupsresp_db
 CREATE TABLE dhg_lin_resp (
-    case_id TEXT,
-    dhg_id INTEGER,
+    case_id TEXT NOT NULL,
+    dhg_id INTEGER NOT NULL,
     Fi_nrm REAL,
     Hmax_nrm REAL,
     H13_nrm REAL,
@@ -114,8 +114,8 @@ CREATE TABLE dhg_lin_resp (
     PRIMARY KEY (case_id, dhg_id)
 )
 CREATE TABLE dhg_nln_resp (
-    case_id TEXT,
-    dhg_id INTEGER,
+    case_id TEXT NOT NULL,
+    dhg_id INTEGER NOT NULL,
     Fi_nrm REAL,
     Hmax_nrm REAL,
     H13_nrm REAL,
@@ -132,6 +132,130 @@ CREATE TABLE dhg_nln_resp (
     Cs_NW REAL,
     PRIMARY KEY (case_id, dhg_id)
 )
+CREATE TABLE ncdhg_lin_resp (
+    case_id TEXT NOT NULL,
+    dhg_id INTEGER NOT NULL,
+    Fi_nrm REAL,
+    Hmax_nrm REAL,
+    H13_nrm REAL,
+    Tp_nrm REAL,
+    ess_nrm REAL,
+    E_nrm REAL,
+    Smax_nrm REAL,
+    Cs_nrm REAL,
+    Fi_ref REAL,
+    Hs_ref REAL,
+    Tp_ref REAL,
+    E_NW REAL,
+    Smax_NW REAL,
+    Cs_NW REAL,
+    PRIMARY KEY (case_id, dhg_id)
+)
+CREATE TABLE ncdhg_nln_resp (
+    case_id TEXT NOT NULL,
+    dhg_id INTEGER NOT NULL,
+    Fi_nrm REAL,
+    Hmax_nrm REAL,
+    H13_nrm REAL,
+    Tp_nrm REAL,
+    ess_nrm REAL,
+    E_nrm REAL,
+    Smax_nrm REAL,
+    Cs_nrm REAL,
+    Fi_ref REAL,
+    Hs_ref REAL,
+    Tp_ref REAL,
+    E_NW REAL,
+    Smax_NW REAL,
+    Cs_NW REAL,
+    PRIMARY KEY (case_id, dhg_id)
+)
+CREATE TABLE refogws_lin_resp (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    t_Fmax REAL,
+    Fi_nrm REAL,
+    Hmax_nrm REAL,
+    H13_nrm REAL,
+    Tp_nrm REAL,
+    ess_nrm REAL,
+    E_nrm REAL,
+    Smax_nrm REAL,
+    Cs_nrm REAL,
+    Fi_ref REAL,
+    Hs_ref REAL,
+    Tp_ref REAL,
+    E_NW REAL,
+    Smax_NW REAL,
+    Cs_NW REAL,
+    PRIMARY KEY (run_id, local_id)
+)
+CREATE TABLE refogws_nln_resp (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    t_Fmax REAL,
+    Fi_nrm REAL,
+    Hmax_nrm REAL,
+    H13_nrm REAL,
+    Tp_nrm REAL,
+    ess_nrm REAL,
+    E_nrm REAL,
+    Smax_nrm REAL,
+    Cs_nrm REAL,
+    Fi_ref REAL,
+    Hs_ref REAL,
+    Tp_ref REAL,
+    E_NW REAL,
+    Smax_NW REAL,
+    Cs_NW REAL,
+    PRIMARY KEY (run_id, local_id)
+)
+CREATE TABLE refogws_p1_lin_resp (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    t_Fmax REAL,
+    Fi_nrm REAL,
+    Hmax_nrm REAL,
+    H13_nrm REAL,
+    Tp_nrm REAL,
+    ess_nrm REAL,
+    E_nrm REAL,
+    Smax_nrm REAL,
+    Cs_nrm REAL,
+    Fi_ref REAL,
+    Hs_ref REAL,
+    Tp_ref REAL,
+    E_NW REAL,
+    Smax_NW REAL,
+    Cs_NW REAL,
+    PRIMARY KEY (run_id, local_id)
+)
+CREATE TABLE refogws_p1_nln_resp (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    t_Fmax REAL,
+    Fi_nrm REAL,
+    Hmax_nrm REAL,
+    H13_nrm REAL,
+    Tp_nrm REAL,
+    ess_nrm REAL,
+    E_nrm REAL,
+    Smax_nrm REAL,
+    Cs_nrm REAL,
+    Fi_ref REAL,
+    Hs_ref REAL,
+    Tp_ref REAL,
+    E_NW REAL,
+    Smax_NW REAL,
+    Cs_NW REAL,
+    PRIMARY KEY (run_id, local_id)
+)
+missing
+missing
+missing
+missing
+missing
+missing
 missing
 missing
 ## init_cwes_db
@@ -328,85 +452,146 @@ CREATE TABLE spectra (
 )
 missing
 ## init_clean_db
-CREATE TABLE CWE_clean (
-    glb_evID INTEGER PRIMARY KEY,
-    Om REAL,
-    phi_tld REAL,
-    DTev REAL,
-    N REAL,
-    max_A REAL
+CREATE TABLE CWE (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    Om REAL, phi_tld REAL, DTev REAL, N REAL, max_A REAL,
+    kept INTEGER NOT NULL,
+    PRIMARY KEY (run_id, local_id)
 )
-CREATE TABLE Dt_clean (
-    glb_evID INTEGER,
-    id INTEGER,
-    Dtc REAL,
-    Dtcd REAL,
-    PRIMARY KEY (glb_evID, id)
+CREATE TABLE Dt (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    n INTEGER NOT NULL,
+    Dtc REAL, Dtcd REAL,
+    kept INTEGER NOT NULL,
+    PRIMARY KEY (run_id, local_id, n)
 )
-CREATE TABLE Fmoor_clean (
-    glb_evID INTEGER PRIMARY KEY,
-    Fi_norm REAL
+CREATE TABLE Fmoor (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    Fi_norm REAL,
+    kept INTEGER NOT NULL,
+    PRIMARY KEY (run_id, local_id)
 )
-CREATE TABLE GEE_clean (
-    glb_n INTEGER PRIMARY KEY,
-    A REAL,
-    T REAL,
-    Td REAL,
-    tc REAL,
-    tcd REAL,
-    Om_n REAL,
-    phi_n REAL
+CREATE TABLE GEE (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    n INTEGER NOT NULL,
+    A REAL, T REAL, Td REAL, tc REAL, tcd REAL, Om_n REAL, phi_n REAL,
+    kept INTEGER NOT NULL,
+    PRIMARY KEY (run_id, local_id, n)
+)
+CREATE TABLE conditioning (
+    pass INTEGER NOT NULL,
+    fcond INTEGER NOT NULL,
+    recon_set TEXT,
+    threshold REAL,
+    margin REAL,
+    dt_floor REAL,
+    iqr_k REAL,
+    created TEXT,
+    PRIMARY KEY (pass)
+)
+CREATE TABLE event_flags (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    F_cwe REAL,
+    F_rec REAL,
+    ratio REAL,
+    kept INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    PRIMARY KEY (run_id, local_id)
+)
+CREATE TABLE recon (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    NMSE_u REAL, t_NMSE REAL, t_CCR REAL, t_CS REAL, s_NMSE REAL, s_CS REAL,
+    kept INTEGER NOT NULL,
+    PRIMARY KEY (run_id, local_id)
 )
 CREATE TABLE samples (
     variable TEXT PRIMARY KEY,
-    mean REAL,
-    std REAL,
-    median REAL,
-    IQR REAL,
-    skew REAL,
-    kurt REAL
+    mean REAL, std REAL, median REAL, IQR REAL, skew REAL, kurt REAL
 )
+missing
+missing
+missing
+missing
+missing
 missing
 missing
 ## init_allclean_db
-CREATE TABLE CWE_clean (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    Om REAL,
-    phi_tld REAL,
-    DTev REAL,
-    N REAL,
-    max_A REAL
+CREATE TABLE CWE (
+    case_id TEXT NOT NULL, run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    Om REAL, phi_tld REAL, DTev REAL, N REAL, max_A REAL,
+    kept INTEGER NOT NULL,
+    PRIMARY KEY (case_id, run_id, local_id)
 )
-CREATE TABLE Dt_clean (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    Dtc REAL,
-    Dtcd REAL
+CREATE TABLE Dt (
+    case_id TEXT NOT NULL, run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    n INTEGER NOT NULL,
+    Dtc REAL, Dtcd REAL,
+    kept INTEGER NOT NULL,
+    PRIMARY KEY (case_id, run_id, local_id, n)
 )
-CREATE TABLE Fmoor_clean (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    Fi_norm REAL
+CREATE TABLE Fmoor (
+    case_id TEXT NOT NULL, run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    Fi_norm REAL,
+    kept INTEGER NOT NULL,
+    PRIMARY KEY (case_id, run_id, local_id)
 )
-CREATE TABLE GEE_clean (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    A REAL,
-    T REAL,
-    Td REAL,
-    tc REAL,
-    tcd REAL,
-    Om_n REAL,
-    phi_n REAL
+CREATE TABLE GEE (
+    case_id TEXT NOT NULL, run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    n INTEGER NOT NULL,
+    A REAL, T REAL, Td REAL, tc REAL, tcd REAL, Om_n REAL, phi_n REAL,
+    kept INTEGER NOT NULL,
+    PRIMARY KEY (case_id, run_id, local_id, n)
+)
+CREATE TABLE conditioning (
+    case_id TEXT NOT NULL, pass INTEGER NOT NULL,
+    fcond INTEGER NOT NULL,
+    recon_set TEXT,
+    threshold REAL,
+    margin REAL,
+    dt_floor REAL,
+    iqr_k REAL,
+    created TEXT,
+    PRIMARY KEY (case_id, pass)
+)
+CREATE TABLE event_flags (
+    case_id TEXT NOT NULL, run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    F_cwe REAL,
+    F_rec REAL,
+    ratio REAL,
+    kept INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    PRIMARY KEY (case_id, run_id, local_id)
+)
+CREATE TABLE recon (
+    case_id TEXT NOT NULL, run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    NMSE_u REAL, t_NMSE REAL, t_CCR REAL, t_CS REAL, s_NMSE REAL, s_CS REAL,
+    kept INTEGER NOT NULL,
+    PRIMARY KEY (case_id, run_id, local_id)
 )
 CREATE TABLE samples (
     variable TEXT PRIMARY KEY,
-    mean REAL,
-    std REAL,
-    median REAL,
-    IQR REAL,
-    skew REAL,
-    kurt REAL
+    mean REAL, std REAL, median REAL, IQR REAL, skew REAL, kurt REAL
 )
 missing
-CREATE TABLE sqlite_sequence(name,seq)
+missing
+missing
+missing
+missing
+missing
+missing
+missing
 ## init_ergees_stats_db
 CREATE TABLE Fmoor_quants (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

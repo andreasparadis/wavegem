@@ -24,7 +24,7 @@ The column names are checked against the table schema, and each row must have `l
 # Examples
 ```julia
 insert_rows(db, "cwe_pars", ["run_id", "local_id", "Om"], (1, 3, 0.8))
-insert_rows(db, "Dt_clean", [:Dtc, :Dtcd], dt_matrix; on_conflict=:ignore)
+insert_rows(db, "Dt", [:run_id, :local_id, :n, :Dtc, :Dtcd, :kept], rows; on_conflict=:replace)
 ```
 """
 function insert_rows(db_path::AbstractString, table::AbstractString, cols, data; on_conflict=nothing)
@@ -331,9 +331,9 @@ end
 """
     add_dhg_resp(db_path, tab_name, case_id, dhg_stats, ref_vars)
 
-Write the normalised response and wave parameters of a set of input wave trains to
-`tab_name` (`dhg_nln_resp` or `dhg_lin_resp`; any other name throws an error) of a
-`HyperGroupsResp_<case>.db` (`init_hypergroupsresp_db`).
+Write the normalised response and wave parameters of a set of generated wave trains to
+`tab_name` (`dhg_nln_resp`, `dhg_lin_resp`, `ncdhg_nln_resp` or `ncdhg_lin_resp`; any other
+name throws an error) of a `HyperGroupsResp_<case>.db` (`init_hypergroupsresp_db`).
 
 - `dhg_stats = (Fi_nrm, Hmax_nrm, H13_nrm, Tp_nrm, ess_nrm, E_nrm, Smax_nrm, Cs_nrm)`: vectors
   with one value per wave train; row i gets `dhg_id = i`.
@@ -343,7 +343,7 @@ All rows go in one transaction. Opens and closes the connection; rows with the s
 """
 function add_dhg_resp(db_path::String, tab_name::String, case_id::String, dhg_stats::Tuple, ref_vars::Tuple)
     # 1. Table name safety check
-    allowed_tables = ("dhg_nln_resp", "dhg_lin_resp")
+    allowed_tables = ("dhg_nln_resp", "dhg_lin_resp", "ncdhg_nln_resp", "ncdhg_lin_resp")
     if !(tab_name in allowed_tables)
         error("Invalid table name: '$tab_name'. Must be one of $allowed_tables.")
     end
@@ -389,6 +389,47 @@ function add_dhg_resp(db_path::String, tab_name::String, case_id::String, dhg_st
     finally
         close(db)
     end
+end
+
+"""
+    add_refogws_resp(db_path, tab_name, keys, stats, ref_vars)
+
+Write the normalised response and wave parameters of the OpenFAST runs of the CWE
+reconstructions to `tab_name` (`refogws_nln_resp`, `refogws_lin_resp`, `refogws_p1_nln_resp`
+or `refogws_p1_lin_resp`; any other name throws an error) of a `HyperGroupsResp_<case>.db`
+(`init_hypergroupsresp_db`).
+
+- `keys`: `DataFrame` with `run_id`, `local_id` (the event of the reconstruction, from the
+  `EVmap.txt` of `gather_outD`) and `t_Fmax` (time of the peak tension in the run [s]), one row
+  per run;
+- `stats = (Fi_nrm, Hmax_nrm, H13_nrm, Tp_nrm, ess_nrm, E_nrm, Smax_nrm, Cs_nrm)`: vectors in
+  the order of `keys`;
+- `ref_vars = (Fi_ref, Hs_ref, Tp_ref, E_NW, Smax_NW, Cs_NW)`: scalars repeated on every row.
+
+All rows go in one transaction; rows with the same key are replaced. Returns `nothing`.
+"""
+function add_refogws_resp(db_path::String, tab_name::String, keys::DataFrame, stats::Tuple, ref_vars::Tuple)
+    allowed = ("refogws_nln_resp", "refogws_lin_resp", "refogws_p1_nln_resp", "refogws_p1_lin_resp")
+    tab_name ∈ allowed || error("Invalid table name: '$tab_name'. Must be one of $allowed.")
+    length(stats) == 8 || error("stats must have 8 elements: (Fi_nrm, Hmax_nrm, H13_nrm, Tp_nrm, ess_nrm, E_nrm, Smax_nrm, Cs_nrm)")
+    length(ref_vars) == 6 || error("ref_vars must have 6 elements: (Fi_ref, Hs_ref, Tp_ref, E_NW, Smax_NW, Cs_NW)")
+    all(length(v) == nrow(keys) for v ∈ stats) || error("stats and keys differ in length")
+
+    db = SQLite.DB(db_path)
+    try
+        SQLite.transaction(db) do
+            stmt = SQLite.Stmt(db, """
+                INSERT OR REPLACE INTO $tab_name (run_id, local_id, t_Fmax, $(join(HGRESP_VALUE_COLS, ", ")))
+                VALUES ($(join(fill("?", 3 + length(HGRESP_VALUE_COLS)), ", ")))""")
+            for (i, k) ∈ enumerate(eachrow(keys))
+                DBInterface.execute(stmt, (Int64(k.run_id), Int64(k.local_id), Float64(k.t_Fmax),
+                                           (Float64(v[i]) for v ∈ stats)..., Float64.(ref_vars)...))
+            end
+        end
+    finally
+        close(db)
+    end
+    return nothing
 end
 
 #############################################################################################
@@ -646,7 +687,7 @@ function add_decomp_run!(db::SQLite.DB, run_id::Integer, t, comps::AbstractMatri
 end
 
 #############################################################################################
-# CleanData_* database
+# CleanDsets_* databases (per case) and CleanDsets.db (pooled)
 """
     add_samples(db_path, data)
 
@@ -654,202 +695,137 @@ Write summary statistics to `samples`: `data = (variables, stats)`, one row per 
 `stats` holding the columns `[mean, std, median, IQR, skew, kurt]`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
 """
 function add_samples(db_path::String, data::Tuple{Vector{String}, Matrix{Float64}})
-    db = SQLite.DB(db_path)
     variables, stats_matrix = data
-
-    # Check that the number of rows in stats_matrix matches the length of variables
-    @assert size(stats_matrix, 1) == length(variables) "Number of rows in stats_matrix must match length of variables."
-
-    # Insert one row per variable
-    for i in eachindex(variables)
-        # Extract the i-th row of stats_matrix (all stats for the i-th variable)
-        stats_row = stats_matrix[i, :]
-        SQLite.DBInterface.execute(db, """
-            INSERT OR REPLACE INTO samples (variable, mean, std, median, IQR, skew, kurt)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, [variables[i], stats_row...])
-    end
-
-    close(db)
-end
-
-"""
-    add_gee_clean(db_path, data)
-
-Write the cleaned GEE parameters to `GEE_clean`: `data = (glb_n, stats)`, one row per GEE,
-`stats` with 7 columns `[A, T, Td, tc, tcd, Om_n, phi_n]`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
-"""
-function add_gee_clean(db_path::String, data::Tuple{Vector{Int}, Matrix{Float64}})
+    size(stats_matrix, 1) == length(variables) || error("Number of rows in stats_matrix must match length of variables.")
     db = SQLite.DB(db_path)
-    glb_num, stats_matrix = data
-
-    # Check dimensions
-    @assert size(stats_matrix, 1) == length(glb_num) "Number of rows in stats_matrix must match length of glb_evIDs."
-    @assert size(stats_matrix, 2) == 7 "stats_matrix must have 7 columns (A, T, Td, tc, tcd, Om_n, phi_n)."
-
-    # Insert one row per glb_n
-    for i in eachindex(glb_num)
-        # Extract the row for this glb_n (all 7 columns)
-        row_data = stats_matrix[i, :]
-
-        # Insert into the database
-        SQLite.DBInterface.execute(db, """
-            INSERT OR REPLACE INTO GEE_clean (glb_n, A, T, Td, tc, tcd, Om_n, phi_n)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """, [glb_num[i], row_data...])  # row_data... unpacks all 7 columns
-    end
-
-    close(db)
-end
-
-"""
-    add_cwe_clean(db_path, data)
-
-Write the cleaned event parameters to `CWE_clean`: `data = (glb_evIDs, stats)`, one row per
-event, `stats` with 5 columns `[Om, phi_tld, DTev, N, max_A]`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
-"""
-function add_cwe_clean(db_path::String, data::Tuple{Vector{Int}, Matrix{Float64}})
-    db = SQLite.DB(db_path)
-    glb_evIDs, stats_matrix = data
-
-    @assert size(stats_matrix, 1) == length(glb_evIDs) "Number of rows in stats_matrix must match length of glb_evIDs."
-    @assert size(stats_matrix, 2) == 5 "stats_matrix must have 5 columns (Om, phi_tld, DTev, N, max_A)."
-
-    for i in eachindex(glb_evIDs)
-        Om, phi_tld, DTev, N, max_A = stats_matrix[i, :]
-        SQLite.DBInterface.execute(db, """
-            INSERT OR REPLACE INTO CWE_clean (glb_evID, Om, phi_tld, DTev, N, max_A)
-            VALUES (?, ?, ?, ?, ?, ?)
-        """, [glb_evIDs[i], Om, phi_tld, DTev, N, max_A])
-    end
-
-    close(db)
-end
-
-"""
-    add_dt_clean(db_path, data)
-
-Write the cleaned intervals between GEE centres to `Dt_clean`: `data = (evIDs, dt)`, `dt`
-with 2 columns `[Dtc, Dtcd]`. The interval number `id` restarts at 1 for each event,
-so rows of the same event must be consecutive. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
-"""
-function add_dt_clean(db_path::String, data::Tuple{Vector{Int}, Matrix{Float64}})
-    db = SQLite.DB(db_path)
-    evIDs, dt_vals = data
-    tmp_id = 1
-
-    @assert size(dt_vals, 1) == length(evIDs) "Number of rows in matrix must match length of evIDs."
-    @assert size(dt_vals, 2) == 2 "Input matrix must have 2 columns (Dtc, Dtcd)."
-
-    for i in eachindex(evIDs)
-        Dtc, Dtcd = dt_vals[i, :]
-        if (i > 1) && (evIDs[i] != evIDs[i-1])
-            tmp_id = 1
-        elseif (i > 1) && (evIDs[i] == evIDs[i-1])
-            tmp_id += 1
+    try
+        SQLite.transaction(db) do
+            for i in eachindex(variables)
+                SQLite.DBInterface.execute(db, """
+                    INSERT OR REPLACE INTO samples (variable, mean, std, median, IQR, skew, kurt)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, [variables[i], stats_matrix[i, :]...])
+            end
         end
-
-        SQLite.DBInterface.execute(db, """
-            INSERT OR REPLACE INTO Dt_clean (glb_evID, id, Dtc, Dtcd)
-            VALUES (?, ?, ?, ?)
-        """, [evIDs[i], tmp_id, Dtc, Dtcd])
+    finally
+        close(db)
     end
-
-    close(db)
+    return nothing
 end
 
-"""
-    add_fmoor_clean(db_path, data)
+# Key columns of a clean-data table, per case
+_clean_key(tab::Symbol) = tab ∈ (:GEE, :Dt) ? ["run_id", "local_id", "n"] : ["run_id", "local_id"]
 
-Write the cleaned normalised mooring responses to `Fmoor_clean`:
-`data = (evIDs, Fi_norm)`, one row per event. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
 """
-function add_fmoor_clean(db_path::String, data::Tuple{Vector{Int}, Vector{Float64}})
+    add_clean_rows(db_path, tab, keys, vals, kept)
+
+Write the rows of one data table (`tab` = `:CWE`, `:GEE`, `:Dt`, `:Fmoor` or `:recon`, columns
+in `CLEAN_COLS`) of a per-case clean-data database (`init_clean_db`): `keys`, a `DataFrame`
+with `run_id`, `local_id` (and `n` for `:GEE` and `:Dt`); `vals`, a matrix with the value
+columns (a vector for `:Fmoor`), one row per key; `kept`, whether each row is in the clean
+dataset. All rows go in one transaction; rows with the same key are replaced. Returns `nothing`.
+"""
+function add_clean_rows(db_path::String, tab::Symbol, keys::DataFrame, vals::AbstractVecOrMat, kept::AbstractVector{Bool})
+    haskey(CLEAN_COLS, tab) || error("Unknown clean-data table $tab. Available: $(Base.keys(CLEAN_COLS))")
+    kc, vc = _clean_key(tab), collect(CLEAN_COLS[tab])
+    V = reshape(Float64.(vals), size(vals, 1), :)
+    issubset(kc, names(keys)) || error("keys of $tab must have the columns $kc")
+    size(V, 2) == length(vc) || error("$tab takes $(length(vc)) value columns $vc, got $(size(V, 2))")
+    nrow(keys) == size(V, 1) == length(kept) || error("keys, vals and kept of $tab differ in length")
+
     db = SQLite.DB(db_path)
-    evIDs, fair = data
-
-    @assert length(fair) == length(evIDs) "Number of rows in matrix must match length of evIDs."
-
-    for i in eachindex(evIDs)
-        SQLite.DBInterface.execute(db, """
-            INSERT OR REPLACE INTO Fmoor_clean (glb_evID, Fi_norm)
-            VALUES (?, ?)
-        """, [evIDs[i], fair[i]])
+    try
+        SQLite.transaction(db) do
+            stmt = SQLite.Stmt(db, """
+                INSERT OR REPLACE INTO $tab ($(join([kc; vc; "kept"], ", ")))
+                VALUES ($(join(fill("?", length(kc) + length(vc) + 1), ", ")))""")
+            for i ∈ 1:nrow(keys)
+                DBInterface.execute(stmt, ((Int64(keys[i, c]) for c ∈ kc)..., V[i, :]..., Int64(kept[i])))
+            end
+        end
+    finally
+        close(db)
     end
-
-    close(db)
+    return nothing
 end
 
-#############################################################################################
-# CleanData: combines CleanData_* databases from all cases
 """
-    combine_clean_dbs(case_db_path, combined_db_path)
+    add_event_flags(db_path, flags)
 
-Append the cleaned data of one per-case database (`CleanDsets_<case>.db`) to the combined
-database (`CleanDsets.db`, created by `init_allclean_db`): the rows of `GEE_clean`,
-`CWE_clean`, `Dt_clean` and `Fmoor_clean`, without their ids. The combined tables number rows
-with an auto-increment id, so `INSERT OR IGNORE` never skips anything: **running it twice for
-a case adds the rows twice** (see the known issues). `samples` is not copied.
+Write the conditioning outcome of each event to `event_flags` of a per-case clean-data database
+(`init_clean_db`): `flags`, a `DataFrame` with `run_id`, `local_id`, `F_cwe`, `F_rec`, `ratio`
+(`missing` where there is no reconstruction response), `kept` and `reason` (as returned by
+`CleanDatasets.clean_case`). Rows with the same key are replaced. Returns `nothing`.
 """
-function combine_clean_dbs(case_db_path::String, combined_db_path::String) 
-    combined_db = SQLite.DB(combined_db_path)
-    # Process each case database
-    case_db = SQLite.DB(case_db_path)
-
-    # Copy GEE_clean data (exclude glb_n)
-    gee_data = DBInterface.execute(case_db, """
-        SELECT A, T, Td, tc, tcd, Om_n, phi_n
-        FROM GEE_clean
-    """) |> DataFrame
-
-    for row in eachrow(gee_data)
-        SQLite.DBInterface.execute(combined_db, """
-            INSERT OR IGNORE INTO GEE_clean (A, T, Td, tc, tcd, Om_n, phi_n)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, [row.A, row.T, row.Td, row.tc, row.tcd, row.Om_n, row.phi_n])
+function add_event_flags(db_path::String, flags::DataFrame)
+    cols = ["run_id", "local_id", "F_cwe", "F_rec", "ratio", "kept", "reason"]
+    issubset(cols, names(flags)) || error("flags must have the columns $cols")
+    db = SQLite.DB(db_path)
+    try
+        SQLite.transaction(db) do
+            stmt = SQLite.Stmt(db, "INSERT OR REPLACE INTO event_flags ($(join(cols, ", "))) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            for r ∈ eachrow(flags)
+                DBInterface.execute(stmt, (Int64(r.run_id), Int64(r.local_id), r.F_cwe, r.F_rec, r.ratio,
+                                           Int64(r.kept), String(r.reason)))
+            end
+        end
+    finally
+        close(db)
     end
+    return nothing
+end
 
-    # Copy CWE_clean data (exclude glb_evID)
-    cwe_data = DBInterface.execute(case_db, """
-        SELECT Om, phi_tld, DTev, N, max_A
-        FROM CWE_clean
-    """) |> DataFrame
+"""
+    add_conditioning(db_path, c)
 
-    for row in eachrow(cwe_data)
-        SQLite.DBInterface.execute(combined_db, """
-            INSERT OR IGNORE INTO CWE_clean (Om, phi_tld, DTev, N, max_A)
-            VALUES (?, ?, ?, ?, ?)
-        """, [row.Om, row.phi_tld, row.DTev, row.N, row.max_A])
+Write the settings of a conditioning run to `conditioning` of a per-case clean-data database
+(`init_clean_db`): `c`, a named tuple with `pass`, `fcond`, `recon_set`, `threshold` [kN],
+`margin`, `dt_floor`, `iqr_k` (`missing` where they do not apply). The date is added. Returns
+`nothing`.
+"""
+function add_conditioning(db_path::String, c::NamedTuple)
+    db = SQLite.DB(db_path)
+    try
+        DBInterface.execute(db, """
+            INSERT OR REPLACE INTO conditioning (pass, fcond, recon_set, threshold, margin, dt_floor, iqr_k, created)
+            VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))""",
+            (Int64(c.pass), Int64(c.fcond), c.recon_set, c.threshold, c.margin, c.dt_floor, c.iqr_k))
+    finally
+        close(db)
     end
+    return nothing
+end
 
-    # Copy Dt_clean data (all columns)
-    dt_data = DBInterface.execute(case_db, """
-        SELECT Dtc, Dtcd
-        FROM Dt_clean
-    """) |> DataFrame
+"""
+    pool_clean_db(case_db_path, pooled_db_path, case_id)
 
-    for row in eachrow(dt_data)
-        SQLite.DBInterface.execute(combined_db, """
-            INSERT OR IGNORE INTO Dt_clean (Dtc, Dtcd)
-            VALUES (?, ?)
-        """, [row.Dtc, row.Dtcd])
+Copy every row of a per-case clean-data database (`CleanDsets_<case>.db`) to the pooled one
+(`CleanDsets.db`, `init_allclean_db`) under `case_id`: `conditioning`, `event_flags` and the
+data tables, kept and dropped rows alike. Rows with the same key are replaced, so pooling a
+case twice leaves one copy. `samples` is not copied (the pooled statistics are computed on the
+pooled data). Returns `nothing`.
+"""
+function pool_clean_db(case_db_path::String, pooled_db_path::String, case_id::AbstractString)
+    isfile(case_db_path) || throw(ArgumentError("$case_db_path not found"))
+    db = SQLite.DB(pooled_db_path)
+    try
+        DBInterface.execute(db, "ATTACH DATABASE ? AS src", (case_db_path,))
+        try
+            SQLite.transaction(db) do
+                for tab ∈ ("conditioning", "event_flags", String.(Base.keys(CLEAN_COLS))...)
+                    cols = DBInterface.execute(db, "PRAGMA src.table_info($tab)") |> DataFrame
+                    c = join(cols.name, ", ")
+                    DBInterface.execute(db, "INSERT OR REPLACE INTO main.$tab (case_id, $c) SELECT ?, $c FROM src.$tab",
+                                        (String(case_id),))
+                end
+            end
+        finally
+            DBInterface.execute(db, "DETACH DATABASE src")
+        end
+    finally
+        close(db)
     end
-
-    # Copy Fmoor_clean data (all columns)
-    fmoor_data = DBInterface.execute(case_db, """
-        SELECT Fi_norm
-        FROM Fmoor_clean
-    """) |> DataFrame
-
-    for row in eachrow(fmoor_data)
-        SQLite.DBInterface.execute(combined_db, """
-            INSERT OR IGNORE INTO Fmoor_clean (Fi_norm)
-            VALUES (?)
-        """, [row.Fi_norm])
-    end
-
-    close(case_db)
-    close(combined_db)
+    return nothing
 end
 
 #############################################################################################

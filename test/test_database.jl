@@ -125,12 +125,28 @@ mktempdir() do dir
         @test !any(startswith.(tables, "dhg_"))   # moved to HyperGroupsResp (2026-12-13)
     end
 
-    @testset "HyperGroupsResp: writer" begin
+    @testset "HyperGroupsResp: writers" begin
         p = fresh(dir, init_hypergroupsresp_db)
+        # One database per case: a nln/lin table pair per set of wave trains (2026-12-14)
+        tables = sort(query(p, "SELECT name FROM sqlite_master WHERE type = 'table'").name)
+        @test tables == sort(["$(s)_$(e)_resp" for s ∈ ("dhg", "ncdhg", "refogws", "refogws_p1") for e ∈ ("nln", "lin")])
         add_dhg_resp(p, "dhg_nln_resp", "LAE", ntuple(_ -> [1.0, 2.0, 3.0], 8), (1.0, 2, 3, 4, 5, 6))
         r = query(p, "SELECT dhg_id, Fi_nrm, Cs_NW FROM dhg_nln_resp ORDER BY dhg_id")
         @test r.dhg_id == [1, 2, 3] && r.Fi_nrm == [1.0, 2.0, 3.0] && all(r.Cs_NW .== 6.0)
+        add_dhg_resp(p, "ncdhg_lin_resp", "LAE", ntuple(_ -> [1.0], 8), ntuple(_ -> 1.0, 6))
+        @test nrows(p, "ncdhg_lin_resp") == 1
         @test_throws ErrorException add_dhg_resp(p, "other", "LAE", ntuple(_ -> [1.0], 8), ntuple(_ -> 1.0, 6))
+        @test_throws ErrorException add_dhg_resp(p, "refogws_nln_resp", "LAE", ntuple(_ -> [1.0], 8), ntuple(_ -> 1.0, 6))
+
+        # Reconstructions: keyed by the event, with the time of the peak tension
+        k = DataFrame(run_id = [3, 1], local_id = [2, 5], t_Fmax = [100.0, 200.0])
+        add_refogws_resp(p, "refogws_p1_nln_resp", k, ntuple(i -> [0.5, 1.0] .* i, 8), (611.0, 2, 3, 4, 5, 6))
+        add_refogws_resp(p, "refogws_p1_nln_resp", k, ntuple(i -> [0.5, 1.0] .* i, 8), (611.0, 2, 3, 4, 5, 6))
+        r = query(p, "SELECT run_id, local_id, t_Fmax, Fi_nrm, Hmax_nrm, Fi_ref FROM refogws_p1_nln_resp ORDER BY run_id")
+        @test r.run_id == [1, 3] && r.local_id == [5, 2] && r.t_Fmax == [200.0, 100.0]
+        @test r.Fi_nrm == [1.0, 0.5] && r.Hmax_nrm == [2.0, 1.0] && all(r.Fi_ref .== 611.0)
+        @test_throws ErrorException add_refogws_resp(p, "dhg_nln_resp", k, ntuple(_ -> [1.0, 1.0], 8), ntuple(_ -> 1.0, 6))
+        @test_throws ErrorException add_refogws_resp(p, "refogws_nln_resp", k, ntuple(_ -> [1.0], 8), ntuple(_ -> 1.0, 6))
         @test init_hypergroupsresp_db(joinpath(dir, "hg_open.db")) === nothing
     end
 
@@ -219,15 +235,21 @@ mktempdir() do dir
         @test ds.CWE[:, 4] == [2.0, 2.0] && ds.CWE[:, 5] == [0.6, 0.5]
         @test size(ds.GEE) == (4, 7) && ds.GEE[:, 4] == [-1.0, 4.0, 0.0, -5.0]   # t_c, by event and n
         @test ds.Dt ≈ [50 2; 50 2] ./ [10 1; 10 1] && ds.Dt_ev == [1, 2]
+        # Keys of the GEEs and intervals, in their row order
+        @test ds.GEE_keys.local_id == [1, 1, 2, 2] && ds.GEE_keys.n == [1, 2, 1, 2] && all(ds.GEE_keys.run_id .== 1)
+        @test ds.Dt_keys.local_id == [1, 2] && all(ds.Dt_keys.run_id .== 1)
         @test ds.recon[:, 1] == [0.03, 0.03] && ds.recon[:, 2] ≈ [1.0, 2.0]       # NMSE_u_1p; ReFoGWs_P1
         # 2nd pass: N_2p, NMSE_u, ReFoGWs; the 2nd-pass GEE of the left-out event is kept
         ds2 = read_ergees_datasets(pe, pr; pass = 2)
         @test ds2.CWE[:, 4] == [1.0, 1.0] && ds2.recon[:, 1] == [0.01, 0.01] && ds2.recon[:, 2] ≈ [0.1, 0.2]
         @test size(ds2.GEE, 1) == 2 && isempty(ds2.Dt)
         @test_throws ArgumentError read_ergees_datasets(pe, pr; pass = 12)
+        @test_throws ArgumentError read_ergees_datasets(pe, joinpath(dir, "missing.db"); pass = 1)
+        @test !isfile(joinpath(dir, "missing.db"))
 
         # Dominant GEE (pass 1, n = 1) and the interval to the GEE before it in time
         @test read_tcr_dom(pe) ≈ [-10.0, 0.0] ./ 25
+        @test_throws ArgumentError read_tcr_dom(joinpath(dir, "missing.db"))   # no empty file left
         @test extract_preceding_intervals(pe) ≈ [50.0 / 25]       # only event (1,2)
         @test extract_preceding_intervals(joinpath(dir, "missing.db")) == Float64[]
         R = calculate_ratios(pe)
@@ -344,27 +366,45 @@ mktempdir() do dir
         close(db)
     end
 
-    @testset "CleanData: per case and combined" begin
+    @testset "CleanDsets: per case and pooled" begin
         c = fresh(dir, init_clean_db)
-        add_gee_clean(c, ([1, 2], [1.0 2 3 4 5 6 7; 11 12 13 14 15 16 17]))
-        add_cwe_clean(c, ([10, 11], [1.0 2 3 4 5; 6 7 8 9 10]))
-        add_dt_clean(c, ([10, 10, 11], [1.0 2; 4 5; 7 8]))
-        add_fmoor_clean(c, ([10, 11], [0.5, 0.7]))
+        ev = DataFrame(run_id = [1, 1, 2], local_id = [1, 2, 1])
+        gk = DataFrame(run_id = [1, 1, 1, 2], local_id = [1, 1, 2, 1], n = [1, 2, 1, 1])
+        G = Float64.([1 2 3 4 5 6 7; 11 12 13 14 15 16 17; 21 22 23 24 25 26 27; 31 32 33 34 35 36 37])
+        add_clean_rows(c, :CWE, ev, Float64.([1 2 3 4 5; 6 7 8 9 10; 11 12 13 14 15]), [true, false, true])
+        add_clean_rows(c, :Fmoor, ev, [0.5, 0.6, 0.7], [true, false, true])
+        add_clean_rows(c, :recon, ev, ones(3, 6), [true, false, true])
+        add_clean_rows(c, :GEE, gk, G, [true, true, false, false])
+        add_clean_rows(c, :Dt, gk[1:2, :], [1.0 2; 4 5], [true, false])
+        add_clean_rows(c, :GEE, gk, G, [true, true, false, false])   # a rerun replaces the rows
         add_samples(c, (["A"], [1.0 2 3 4 5 6]))
-        @test query(c, "SELECT glb_evID, id FROM Dt_clean ORDER BY glb_evID, id") |> Matrix == [10 1; 10 2; 11 1]
-        # GEE columns are stored in the order A, T, Td, tc, tcd, Om_n, phi_n
+        flags = DataFrame(run_id = [1, 1, 2], local_id = [1, 2, 1], F_cwe = [1300.0, 1300, 1400],
+                          F_rec = [1250.0, 1000, missing], ratio = [1250 / 1300, 1000 / 1300, missing],
+                          kept = [true, false, false], reason = ["above_threshold", "below_threshold", "no_response"])
+        add_event_flags(c, flags)
+        add_conditioning(c, (pass = 1, fcond = true, recon_set = "refogws_p1_nln_resp", threshold = 1249.1,
+                             margin = 0.0, dt_floor = 0.6, iqr_k = 1.5))
+        @test nrows(c, "GEE") == 4 && nrows(c, "event_flags") == 3
+        @test ismissing(query(c, "SELECT F_rec FROM event_flags WHERE run_id = 2").F_rec[1])
+        @test query(c, "SELECT threshold FROM conditioning").threshold == [1249.1]
+
+        # The readers return the kept rows, in key order; GEE columns A, T, Td, tc, tcd, Om_n, phi_n
         gee, cwe, dt, F = read_clean_dbs(c)
-        @test gee[1, :] == 1.0:7.0 && size(cwe) == (2, 5) && size(dt) == (3, 2) && F == [0.5, 0.7]
-        @test_throws AssertionError add_gee_clean(c, ([3], [1.0 2 3 4 5 6 7 8 9]))
+        @test gee == G[1:2, :] && cwe == Float64.([1 2 3 4 5; 11 12 13 14 15]) && dt == [1.0 2] && F == [0.5, 0.7]
+        @test_throws ErrorException add_clean_rows(c, :GEE, gk, G[:, 1:6], trues(4))
+        @test_throws ErrorException add_clean_rows(c, :GEE, ev, ones(3, 7), trues(3))     # no n
+        @test_throws ErrorException add_clean_rows(c, :other, ev, ones(3, 7), trues(3))
+        @test_throws ArgumentError read_clean_dbs(joinpath(dir, "missing.db"))
 
+        # Pooled: every row under its case; pooling again replaces (was appended until 2026-12-14)
         a = fresh(dir, init_allclean_db)
-        combine_clean_dbs(c, a)
+        pool_clean_db(c, a, "LEH")
+        pool_clean_db(c, a, "LEH")
+        pool_clean_db(c, a, "LCH")
+        @test nrows(a, "GEE") == 8 && nrows(a, "event_flags") == 6 && nrows(a, "conditioning") == 2
         all_gee, all_cwe, all_dt, all_F = read_combined_clean_db(a)
-        @test all_gee == gee && all_cwe == cwe && all_dt == dt && all_F == F
-
-        # Known issue: combining again appends a second copy
-        combine_clean_dbs(c, a)
-        @test_broken nrows(a, "Fmoor_clean") == 2
+        @test all_gee == [gee; gee] && all_cwe == [cwe; cwe] && all_dt == [dt; dt] && all_F == [F; F]
+        @test query(a, "SELECT DISTINCT case_id FROM GEE ORDER BY case_id").case_id == ["LCH", "LEH"]
     end
 
     @testset "ERGEEsStats: fits and quantiles" begin
