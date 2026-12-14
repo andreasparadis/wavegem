@@ -52,6 +52,23 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Database
 
+- **`HyperGroupsResp_<case>.db`: sets `dhg` (unscreened DHGs), `dhg_e99` (a-priori energy
+  screening), `refogws`, `refogws_p1`; JONSWAP references; a `newwave` table.** Value columns
+  (`HGRESP_VALUE_COLS`): `t_Fmax`, `F_max` (now in every set), `Fi_nrm`, the normalised wave
+  parameters, `P_nrm`, `wdot`, `E2m`, `E2p` (so the statistics can be recomputed from the
+  stored rows without the OpenFAST outputs), `Fi_ref`, `Hs_ref`, `Tp_ref` and `E_JS`, `Smax_JS`,
+  `Cs_JS` (were `E_NW`, `Smax_NW`, `Cs_NW`). One writer, `add_hgresp(db, tab, rows; clear)`,
+  replaces `add_dhg_resp` and `add_refogws_resp`; readers `read_hgresp`, `read_newwave`. The
+  NewWave row (one per case) moves here from the `NewWave` table of the post databases.
+  `<Set>_post.db` (`init_dhgs_post_db`): `DHGs_post.db` (unscreened, was `NCDHGs_post.db`),
+  `DHGs_E99_post.db` (screened, was `DHGs_post.db`), `ReFoGWs_post.db`, `ReFoGWs_P1_post.db`; new
+  table `GEV_DHGs_F99_Fi_norm` (post-hoc screening, was the file `NCDHGs_F99_post.db`);
+  `GEV_long_Fi_norm` is copied from the per-case `ERGEEsStats_<case>.db`, not refitted. Fixed:
+  `Q99th` of `GEV_DHGs_Fi_norm` held the 1st percentile. — The old names (`dhg` for the
+  screened set reached only with `screen = 2`, `ncdhg` for the unscreened) did not say what
+  the sets are; the screened set is a separate generation and OpenFAST campaign, while the
+  post-hoc screening is only a second fit. New readers: `read_long_ref` (Hm0, Tp, γ of
+  `Wave1Elev1`, threshold, `Nr`, `Lr` of `OFastResp`), `read_gev_distr`. *(2026-12-14)*
 - **`CleanDsets` databases keep every event, GEE and interval with its key and a `kept` flag.**
   Per case, `CleanDatasets/P<fgee>/CleanDsets_<case>.db` (`init_clean_db`): tables `CWE`,
   `Fmoor`, `recon` keyed by `(run_id, local_id)`, `GEE` and `Dt` by `(run_id, local_id, n)` (`n`
@@ -266,6 +283,24 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Repository and workflow
 
+- **`PostOFastCalibration` and `PostOFastValidation` share one core, `HyperGroupsResponse.jl`
+  (R3 pattern).** The module computes, with no I/O or globals: the response of each run
+  (`train_response`, replacing `extreme_event_process` and its hidden globals `Hₛᴿ`, `JP`,
+  `enrg_2nd`), the NewWave (`newwave`), the set statistics (`set_stats`) and the figures;
+  `func/hgresp_io.jl` holds the file and database steps both scripts use. The two scripts are
+  batch loops over cases and sets (the validation script also over FOWTs, `fowts`), with two
+  steps: `fresp` (OpenFAST outputs → `HyperGroupsResp`) and `fstats` (statistics from the
+  stored rows), so `refogws_p1` can be processed before `BatchCleanDatasets` and its
+  statistics after `StatsERGEEs`. The hard-coded case data (`case_no`, 20-run medians,
+  `case_F₉₉ₜₕ`) are gone: the reference sea state, threshold and run count come from
+  `OFastResp_<case>.db`. The OpenFAST outputs of both chains are read from
+  `<FOWT>/HyperGroupsResponse/MaxFair/<set folder>/` (`DHGs/`, `DHGs_E99/`, `ReFoGWs/`,
+  `ReFoGWs_P1/`; `dataHdr` is no longer read); the validation chain still writes its
+  statistics to `TotStats/<FOWT>/`. Quick-look figures are GR `.svg`, built only with `fsave`.
+  Checked on the archived LEH outputs (200 + 200 DHGs, 191 ReFoGWs, in a scratch library):
+  F̅ᵢ, Hmax, H₁/₃, Tₚ identical per train; the set GEVs, the long GEV and the breaking counts
+  equal the archived `*_post.db` rows; the power-law exponent b of the DHG sets unchanged (a
+  rescaled by the new reference). Differences: methodology §5.3. *(2026-12-14)*
 - **`CleanDatasets` follows the R3 pattern and is split in three.** `CleanDatasets.jl` is a
   module with `clean_case` (the conditioning of one case and pass, no I/O); `BatchCleanDatasets.jl`
   loops over the cases and passes, reads the databases, calls it and writes the per-case

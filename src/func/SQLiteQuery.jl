@@ -649,3 +649,62 @@ function read_dhg_pars(db_path::String)
     )
 end
 
+
+#############################################################################################
+# Per case responses to the input wave trains (HyperGroupsResp_*.db) and long-run statistics
+"""
+    read_hgresp(db_path, tab_name)
+
+All rows of a response table of `HyperGroupsResp_<case>.db` (`<set>_nln_resp` or
+`<set>_lin_resp`, `init_hypergroupsresp_db`), in key order (`dhg_id`, or `run_id, local_id`).
+Throws an error if the file or the table does not exist.
+"""
+function read_hgresp(db_path::AbstractString, tab_name::AbstractString)
+    order = startswith(tab_name, "refogws") ? "run_id, local_id" : "case_id, dhg_id"
+    df, _ = query_table(db_path, tab_name; order = order)
+    return df
+end
+
+"""
+    read_newwave(db_path, case_id)
+
+The `newwave` row of `case_id` in `HyperGroupsResp_<case>.db` as a one-row `DataFrame`, or
+`nothing` if there is none.
+"""
+function read_newwave(db_path::AbstractString, case_id::AbstractString)
+    df, _ = query_table(db_path, "newwave"; cond = "case_id = ?", params = (case_id,))
+    return nrow(df) == 1 ? df : nothing
+end
+
+"""
+    read_gev_distr(db_path, variable)
+
+The GEV fit of `variable` (e.g. `"Fi_moor"`) in `GEV_Distros` of an `ERGEEsStats` database
+(`StatsERGEEs.jl`): a named tuple `(xi, sigma, mu, p99th, NMSE, AIC, BIC, KS_stat)`, or
+`nothing` if the file or the row does not exist.
+"""
+function read_gev_distr(db_path::AbstractString, variable::AbstractString)
+    isfile(db_path) || return nothing
+    df, _ = query_table(db_path, "GEV_Distros"; cond = "variable = ?", params = (variable,))
+    nrow(df) == 1 || return nothing
+    r = df[1, :]
+    return (xi = r.xi, sigma = r.sigma, mu = r.mu, p99th = r.p99th, NMSE = r.NMSE, AIC = r.AIC,
+            BIC = r.BIC, KS_stat = r.KS_stat)
+end
+
+"""
+    read_long_ref(db_path; CET = "MaxFair")
+
+The reference of a case's long runs from its `OFastResp_<case>.db` (`BatchPostOFast.jl`):
+`(Hs, Tp, gamma)`, Hm0, Tp and fitted γ of `Wave1Elev1` (`read_sea_state`), and from
+`ext_resp_stats` of `CET` the `threshold` [kN] of the extremes, the number of runs `Nr` and
+their length `Lr` [s]. Throws an error if a row is missing.
+"""
+function read_long_ref(db_path::AbstractString; CET::AbstractString = "MaxFair")
+    isfile(db_path) || error("Database not found: $db_path (run BatchPostOFast.jl)")
+    Hs, Tp, γ = read_sea_state(db_path, "Wave1Elev1")
+    df, _ = query_table(db_path, "ext_resp_stats"; cols = ["threshold", "Nr", "Lr"],
+                        cond = "CET = ?", params = (CET,))
+    nrow(df) == 1 || error("No '$CET' row in ext_resp_stats of $db_path")
+    return (Hs = Hs, Tp = Tp, gamma = γ, threshold = df.threshold[1], Nr = df.Nr[1], Lr = df.Lr[1])
+end

@@ -24,7 +24,7 @@ Paths use the pattern `library/SE/<case>/<d>/<run>/…`, where `<d>` is the dept
 As far as the code shows it; the data passed from one step to the next is in parentheses.
 The main database route is `BatchDecomposition` → OpenFAST (`ofpipe full`) →
 `BatchPostOFast` → `Events` → `BatchERGEEs` → `BatchReEvent` → OpenFAST (ReFoGWs_P1) →
-`PostOFastCalibration` (`wt_type = 2`) → `BatchCleanDatasets` → `AggregateCleanDBs` →
+`PostOFastCalibration` (set `refogws_p1`, `fresp`) → `BatchCleanDatasets` → `AggregateCleanDBs` →
 `StatsERGEEs` → `HyperGroup` → `DHGenerator` → `PostOFastCalibration`.
 DHG post-processing then follows two chains: the **calibration chain**
 (`PostOFastCalibration` → `TotStats/PostOFastCalibration/` → `PostDHGsCalibration`) for FOWT 1 on the seven
@@ -55,16 +55,19 @@ calibration cases, and the **validation chain** (`PostOFastValidation` → `TotS
    errors (`CWEs/<CET label>/ReEvent_<case>.db`, `.Elev` files for OpenFAST).
 9. OpenFAST on the ReFoGWs_P1 `.Elev` files, outside Julia; `gather_outD` into
    `<FOWT>/HyperGroupsResponse/MaxFair/ReFoGWs_P1/`; `PostOFastCalibration.jl` with
-   `wt_type = 2` (`refogws_p1_*` tables of `HyperGroupsResp_<case>.db`).
+   `sets = ("refogws_p1",)`, `fresp = true` (`refogws_p1_*` tables of
+   `HyperGroupsResp_<case>.db`); its statistics (`fstats`) after step 11.
 10. `BatchCleanDatasets.jl` (`CleanDatasets/P<fgee>/CleanDsets_<case>.db`), then
     `AggregateCleanDBs.jl` (`TotStats/AggregateCleanDBs/P<fgee>/CleanDsets.db`, plots).
-11. `StatsERGEEs.jl` (`ERGEEsStats.db`).
+11. `StatsERGEEs.jl` (`ERGEEsStats.db`, and per case `ERGEEsStats_<case>.db`, whose GEV of
+    the CWE peaks the sets are compared with).
 12. `HyperGroup.jl`: joint probability distributions and the surrogate models of the DHG
     parameters. Their coefficients are currently transcribed by hand into `DHGen_IO.jl`.
 13. `DHGenerator.jl` (with `DHGen_IO.jl`, `DHGFunctions.jl`) (`HG_<n>.Elev`, `DHG_<case>.db`).
-14. OpenFAST of the DHG wave trains, outside Julia.
+14. OpenFAST of the DHG wave trains, outside Julia; the outputs go to
+    `<FOWT>/HyperGroupsResponse/MaxFair/DHGs/` (unscreened) or `DHGs_E99/` (screened).
 15. `PostOFastCalibration.jl` (calibration chain) or `PostOFastValidation.jl` (validation
-    chain) (`dhg_*` tables, `*_post.db`).
+    chain) (`dhg_*`, `dhg_e99_*` tables, `<Set>_post.db`).
 16. `PostDHGsCalibration.jl` or `PostDHGsValidation.jl` (validation figures).
 
 Outside the main chain: the experimental-data scripts, and the OW3D
@@ -357,34 +360,48 @@ with `correct` = 0, 1, 2, …
   [function reference](api/DHGFunctions.md).
 - **Notes:** Has its own copies of `dispersion` and the JONSWAP functions.
 
+### `HyperGroupsResponse.jl`
+- **Purpose:** `module HyperGroupsResponse`, the computation shared by the two chains
+  (2026-12-14): the response and wave parameters of each OpenFAST run of an input wave train
+  (`train_response`, `set_responses`; replaces `extreme_event_process`), normalised by the
+  equivalent JONSWAP of the case (`spectral_parameters`), the NewWave of the case (`newwave`),
+  the statistics of a set (`set_stats`: power law on the 1st-order energy, false positives and
+  negatives, breaking counts, GEV fits of all trains and post-hoc screened at F̅ⁱ₉₉ₜₕ), the
+  long-run GEV as stored by `StatsERGEEs` (`long_gev`) and the quick-look figures
+  (`set_figures`, `train_figure`). `SET_INFO` lists the sets (`dhg`, `dhg_e99`, `refogws`,
+  `refogws_p1`), their folders and file names. Reads no globals, files or databases; the
+  file and database steps of the batch scripts are in `func/hgresp_io.jl`.
+
 ### `PostOFastCalibration.jl`
-- **Purpose:** Calibration chain (formerly `PostOpenFastSimple.jl`, `module PostOFastCalibration`).
-  Post-processes OpenFAST responses of FOWT 1 on the calibration cases to a set of wave trains:
-  `wt_type` 0 DHGs, 1 ReFoGWs, 2 ReFoGWs_P1; `screen` selects the DHG screening. Response and
-  wave statistics, GEV fits, power laws, breaking criteria and the NewWave comparison.
-- **Inputs:** `WAVEGEM.jl` (ρ, g, `whichFOWT`, d, `Fᵢʳᵉᶠ`, `cases`, `fₛ`, natural periods,
-  `stats_path`) and `WAVEGEM.case` of the nominal case (γ, fcut, names, `CasePath`); its own
-  `case_no`, case data (20-run median Hₛ/Tₚ, `case_F₉₉ₜₕ`), `wt_type`, `screen`, `fgee`,
-  `fsave`.
-- **Outputs:** `<FOWT>/HyperGroupsResponse/HyperGroupsResp_<case>.db`, the table pair of the
-  set (`dhg_*` for `screen = 2`, `ncdhg_*` for `screen` 0 or 1, `refogws_*`, `refogws_p1_*`;
-  the reconstructions keyed by event through the `EVmap.txt` of `gather_outD`; one file per
-  set until 2026-12-14, in `OFastResp_<case>.db` until 2026-12-13);
-  `TotStats/PostOFastCalibration/P<fgee>/<set>_post.db`; `NewWave.Elev`; figures. Reads the
-  OpenFAST outputs, `dataHdr` and `outD_NewWave` from `<FOWT>/HyperGroupsResponse/MaxFair/`
-  (was `V02/postOFAST/MaxFair/`).
+- **Purpose:** Calibration chain (formerly `PostOpenFastSimple.jl`; a module until 2026-12-14,
+  now a batch script on `HyperGroupsResponse.jl`). Loops over the calibration cases (FOWT 1)
+  and the sets of input wave trains: the reconstructions `refogws_p1`, `refogws`, the DHGs
+  `dhg` (unscreened) and `dhg_e99` (a-priori energy screening); the post-hoc screening at
+  F̅ⁱ₉₉ₜₕ is a second GEV fit of every set. Two steps: `fresp` (OpenFAST outputs → responses
+  database; for `refogws_p1` before `BatchCleanDatasets`) and `fstats` (statistics from the
+  stored responses, compared with the per-case GEV of the CWE peaks of `StatsERGEEs`).
+- **Inputs:** `WAVEGEM.jl` (FOWT, Fᵢʳᵉᶠ, fₛ, Tₑ, CET, `stats_path`), `WAVEGEM.case` (fcut,
+  paths); per case `OFastResp_<case>.db` (Hm0, Tp, γ of `Wave1Elev1`; threshold, `Nr`, `Lr` of
+  `ext_resp_stats`), `<FOWT>/HyperGroupsResponse/MaxFair/` (`outD_NewWave`; `DHGs/`,
+  `DHGs_E99/`: `outD_HG<n>`; `ReFoGWs/`, `ReFoGWs_P1/`: `outD_EV<n>_<suffix>`, `EVmap.txt`),
+  `StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db` and `CleanDatasets/P<fgee>/CleanDsets_<case>.db`
+  (`fstats`). Its own `cases`, `sets`, `fresp`, `fstats`, `fnewwave`, `fgee`, `fsave`, `iskip`.
+- **Outputs:** `<FOWT>/HyperGroupsResponse/HyperGroupsResp_<case>.db` (table pair per set,
+  `newwave`), `MaxFair/NewWave.Elev`, `MaxFair/<set folder>/figures/` (`.svg`);
+  `TotStats/PostOFastCalibration/P<fgee>/<Set>_post.db` (`DHGs`, `DHGs_E99`, `ReFoGWs`,
+  `ReFoGWs_P1`).
 
 ### `PostOFastValidation.jl`
-- **Purpose:** Validation chain (formerly `PostOpenFastDHGs.jl`, `module PostOFastValidation`).
-  Post-processes the OpenFAST responses to the DHGs for any FOWT and depth (`whichFOWT`,
-  `depth`, 10 cases at d100m and 4 at d200m; fcut = 5/Tₚ, DNV γ), writing to
-  `TotStats/<FOWT>/DHGs_post.db`.
-- **Inputs:** `WAVEGEM.jl` (ρ, g, `fₛ`, `Tₑ`, `whichFOWT` and its depth, `Fᵢʳᵉᶠ`) and
-  `WAVEGEM.case_setup` with the validation settings (`fcoff = false`, `fgamma = true`) for
-  fcut, names and paths; its own `case_no`, case tables (20-run medians, `case_F₉₉ₜₕ`),
-  `fgee`, `fsave`.
-- **Outputs:** `<FOWT>/HyperGroupsResponse/HyperGroupsResp_<case>.db` (`dhg_nln_resp`,
-  `dhg_lin_resp`); `TotStats/<FOWT>/DHGs_post.db`; figures.
+- **Purpose:** Validation chain (formerly `PostOpenFastDHGs.jl`; a module until 2026-12-14,
+  now a batch script on `HyperGroupsResponse.jl`). The same steps for the DHG sets only
+  (`dhg`, `dhg_e99`), for each FOWT of `fowts` (own Fᵢʳᵉᶠ, depth, response channel) and its
+  validation cases (10 at d100m, 4 at d200m; fcut = 5/Tₚ, `fcoff = false`); no long-run GEV.
+- **Inputs:** as `PostOFastCalibration.jl` without the StatsERGEEs and CleanDsets databases;
+  `OFastResp_<case>.db` of the 5 validation runs (`BatchPostOFast` with the empirical
+  threshold). The OpenFAST outputs are read from `<FOWT>/HyperGroupsResponse/MaxFair/DHGs/`,
+  `DHGs_E99/` (were in `V02/postOFAST/MaxFair/`).
+- **Outputs:** `HyperGroupsResp_<case>.db` (`dhg_*`, `dhg_e99_*`, `newwave`); `TotStats/<FOWT>/
+  DHGs_post.db`, `DHGs_E99_post.db`; figures.
 
 ### `PostDHGsCalibration.jl` and `PostDHGsValidation.jl`
 - **Purpose:** Validation figures for the DHGs (conditioned vs non-conditioned): exceedance,
@@ -400,8 +417,10 @@ with `correct` = 0, 1, 2, …
   flags. `PostDHGsCalibration.jl`: `WAVEGEM.jl` (FOWT 1 only; ρ, g, d, `Tₑ`, natural
   periods, `Fᵢʳᵉᶠ`, `cases`, `stats_path`) and `WAVEGEM.case` per case (γ, fcut, names,
   paths); its own case data (medians, thresholds, counts) and `conditioned`. Both read
-  `dhg_lin_resp` (`ncdhg_lin_resp` for the non-conditioned DHGs in `PostDHGsCalibration`) from
-  `<FOWT>/HyperGroupsResponse/HyperGroupsResp_<case>.db`.
+  `dhg_lin_resp` (`dhg_e99_lin_resp` for the screened DHGs, `conditioned = true`) and the
+  `newwave` row from `<FOWT>/HyperGroupsResponse/HyperGroupsResp_<case>.db`, and
+  `DHGs_post.db` (`DHGs_E99_post.db` when screened); "conditioned" means the a-priori energy
+  screening.
 
 ### `custom_plots.jl`
 - **Purpose:** Plots the energy-based pre-screening efficiency of the DHGs per FOWT from

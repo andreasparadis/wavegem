@@ -8,7 +8,7 @@
 #   HyperGroupsResponse/HyperGroupsResp_<case>.db
 #                                             peak tension of the OpenFAST runs of the
 #                                             reconstructions (PostOFastCalibration.jl,
-#                                             wt_type = 2); only with fcond = true
+#                                             set refogws_p1); only with fcond = true
 # Output:
 #   CleanDatasets/P<fgee>/CleanDsets_<case>.db   (init_clean_db; deleted and rewritten)
 # The pooled database and the plots: AggregateCleanDBs.jl. Settings from WAVEGEM.jl (FOWT, CET,
@@ -47,7 +47,7 @@ from `tab` of `HyperGroupsResp_<case>.db`, in the order of `keys` (`run_id, loca
 `missing` for an event without a run.
 """
 function read_recon_peaks(db_path, tab, keys)
-    isfile(db_path) || error("$db_path not found: run PostOFastCalibration.jl (wt_type = 2) or set fcond = false")
+    isfile(db_path) || error("$db_path not found: run PostOFastCalibration.jl (set refogws_p1) or set fcond = false")
     r, _ = query_table(db_path, tab; cols = ["run_id", "local_id", "Fi_nrm", "Fi_ref"])
     r.F_rec = (r.Fi_nrm .+ 1) .* r.Fi_ref
     j = leftjoin(keys, r[:, [:run_id, :local_id, :F_rec]], on = [:run_id, :local_id], order = :left)

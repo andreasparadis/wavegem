@@ -42,7 +42,7 @@ const Tₑ = WAVEGEM.Tₑ    # Return period
 const Wave = WAVEGEM.Wave   # read by wave_qnts
 
 # FLAGS
-conditioned = true  # Conditioned DHGs? (Has an energy lower constraint been applied?)
+conditioned = true  # Screened DHGs (a-priori energy screening, set dhg_e99)? false: unscreened (dhg)
 
 cases = WAVEGEM.cases   # Hs,Tp calibration cases
 actual = ([4.6285 7.992], [5.3375 7.93], [5.767 10.0575], [6.616 9.929], [7.438 9.966], [6.811 11.941], [7.732 11.787]) # "NLN" values of Hs,Tp cases
@@ -66,11 +66,11 @@ Cᶜʷᵉ = Nᶜʷᵉ./Nₚ⁹⁹ᵗʰ  # Declustering ratio (grouping of extrem
 libpath = joinpath(pwd(),"library")
 tot_path = WAVEGEM.totstats_dir(WAVEGEM.stats_path, "PostOFastCalibration"; fgee = 1)   # *_post.db
 allclean_db_path = joinpath(WAVEGEM.totstats_dir(WAVEGEM.stats_path, "AggregateCleanDBs"; fgee = 1), "CleanDsets.db")
-tot_stats_db = joinpath(tot_path,"DHGs_post.db")
+tot_stats_db = joinpath(tot_path,"DHGs_E99_post.db")
 figpath = joinpath(libpath,"DHGs",WAVEGEM.FOWT_mdl,"Processing","Conditioned")
 
 if !conditioned
-    tot_stats_db = joinpath(tot_path,"NCDHGs_post.db")
+    tot_stats_db = joinpath(tot_path,"DHGs_post.db")
     figpath = joinpath(libpath,"DHGs",WAVEGEM.FOWT_mdl,"Processing","NonCondDHGs")
 end
 
@@ -89,11 +89,19 @@ query = "SELECT a, b, E1_norm_99th, gt_E1_99th, false_pos, gt_F99th_long FROM E1
 df_power_law = DBInterface.execute(db, query) |> DataFrame
 query = "SELECT SB_Smax, PB_Smax, SB_wdot, PB_wdot FROM breaking ORDER BY case_no"
 df_break = DBInterface.execute(db, query) |> DataFrame
-query = "SELECT Hrem, Nwaves, Hmax_norm, H13_norm, Smax, Fi_norm FROM NewWave ORDER BY case_no"
-df_NewWave = DBInterface.execute(db, query) |> DataFrame
 query = "SELECT Hs, Tp, ess, Fi_norm_99th FROM long_stats ORDER BY case_no"
 df_long_stats = DBInterface.execute(db, query) |> DataFrame
 SQLite.close(db)
+# NewWave of each case: newwave table of HyperGroupsResp_<case>.db (in the post database until
+# 2026-12-14); missing where it was not processed
+df_NewWave = DataFrame(Fi_norm = Union{Missing,Float64}[], Hmax_norm = Union{Missing,Float64}[],
+                       H13_norm = Union{Missing,Float64}[], Smax = Union{Missing,Float64}[])
+for c ∈ cases
+    local cs = WAVEGEM.case(c[1], c[2])
+    local p = WAVEGEM.hgresp_db_file(cs, WAVEGEM.FOWT_mdl)
+    local r = isfile(p) ? read_newwave(p, cs.case_id) : nothing
+    push!(df_NewWave, r === nothing ? (missing, missing, missing, missing) : (r.Fi_nrm[1], r.Hmax_nrm[1], r.H13_nrm[1], r.Smax[1]))
+end
 
 # ############################################################################################
 # Initialise
@@ -126,12 +134,12 @@ for i ∈ eachindex(cases)
     append!(w, sqrt(Hₛᴿ)/(1 - (Tₚᴿ/T₀ₚ)^2))
     append!(eₛₛᴺᵂ, 2π/g * df_NewWave.H13_norm[i] ./ Tₚᴿ^2)
 
-    # One response database per case; the DHGs and the non-conditioned DHGs in their own tables
+    # One response database per case; the screened and the unscreened DHGs in their own tables
     hgresp_db_path = WAVEGEM.hgresp_db_file(cs, WAVEGEM.FOWT_mdl)
-    resp_tab = conditioned ? "dhg_lin_resp" : "ncdhg_lin_resp"
+    resp_tab = conditioned ? "dhg_e99_lin_resp" : "dhg_lin_resp"
 
     db = SQLite.DB(hgresp_db_path)
-    query = "SELECT Fi_nrm, Hmax_nrm, H13_nrm, ess_nrm, E_nrm, Smax_nrm, Smax_NW FROM $(resp_tab) ORDER BY dhg_id"
+    query = "SELECT Fi_nrm, Hmax_nrm, H13_nrm, ess_nrm, E_nrm, Smax_nrm, Smax_JS FROM $(resp_tab) ORDER BY dhg_id"
     df = DBInterface.execute(db, query) |> DataFrame
     SQLite.close(db)
 
@@ -142,7 +150,7 @@ for i ∈ eachindex(cases)
     boxplot!(box_Hmax, df.Hmax_nrm, label=run_lab, leg=:outerright, color=get(cb, i/Nc), size = (420, 270))
     boxplot!(box_H13, df.H13_nrm, label=run_lab, leg=:outerright, color=get(cb, i/Nc), size = (420, 270))
     boxplot!(box_E, df.E_nrm, label=run_lab, leg=:outerright, color=get(cb, i/Nc), size = (420, 270))
-    boxplot!(box_Smax, df.Smax_nrm .* df.Smax_NW, label=run_lab, leg=:outerright, color=get(cb, i/Nc), size = (420, 270))
+    boxplot!(box_Smax, df.Smax_nrm .* df.Smax_JS, label=run_lab, leg=:outerright, color=get(cb, i/Nc), size = (420, 270))
 
     # Equivalent JONSWAP spectrum
     Δf = 2^(-8)

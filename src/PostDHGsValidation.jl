@@ -44,7 +44,7 @@ const Wave = WAVEGEM.Wave           # read by wave_qnts
 const Fᵢʳᵉᶠ = WAVEGEM.Fᵢʳᵉᶠ
 
 # Flags
-conditioned = false     # Conditioned DHGs? (Has an energy lower constraint been applied?)
+conditioned = false     # Screened DHGs (a-priori energy screening, set dhg_e99)? false: unscreened (dhg)
 
 # Nominal JONSWAP Hs, Tp
 cases_d100m = ([5.0 8.0], [6.0 8.0], [6.0 10.0], [7.0 10.0], [8.0 10.0], [7.0 12.0], [8.0 12.0], [6.0 12.0], [10.0 14.0], [12.0 16.0])  
@@ -84,7 +84,7 @@ Cᶜʷᵉ = Nᶜʷᵉ./Nₚ⁹⁹ᵗʰ  # Declustering ratio (grouping of extrem
 # Paths
 libpath = joinpath(pwd(),"library")
 tot_path = joinpath(libpath,WAVEGEM.pdir,"TotStats",WAVEGEM.FOWT_mdl)
-tot_stats_db = joinpath(tot_path,"DHGs_post.db")
+tot_stats_db = joinpath(tot_path, conditioned ? "DHGs_E99_post.db" : "DHGs_post.db")
 proc_path = joinpath(libpath,"DHGs",WAVEGEM.FOWT_mdl,"Processing")
 
 Nc = length(cases[depth])
@@ -97,11 +97,19 @@ query = "SELECT a, b, E1_norm_99th, gt_E1_99th, false_pos, gt_F99th_long FROM E1
 df_power_law = DBInterface.execute(db, query) |> DataFrame
 query = "SELECT SB_Smax, PB_Smax, SB_wdot, PB_wdot FROM breaking ORDER BY case_no"
 df_break = DBInterface.execute(db, query) |> DataFrame
-query = "SELECT Hrem, Nwaves, Hmax_norm, H13_norm, Smax, Fi_norm FROM NewWave ORDER BY case_no"
-df_NewWave = DBInterface.execute(db, query) |> DataFrame
 query = "SELECT Hs, Tp, ess, Fi_norm_99th FROM long_stats ORDER BY case_no"
 df_long_stats = DBInterface.execute(db, query) |> DataFrame
 SQLite.close(db)
+# NewWave of each case: newwave table of HyperGroupsResp_<case>.db (in the post database until
+# 2026-12-14); missing where it was not processed
+df_NewWave = DataFrame(Fi_norm = Union{Missing,Float64}[], Hmax_norm = Union{Missing,Float64}[],
+                       H13_norm = Union{Missing,Float64}[], Smax = Union{Missing,Float64}[])
+for c ∈ cases[depth]
+    local cs = WAVEGEM.case_setup(c[1], c[2], VSETTINGS)
+    local p = WAVEGEM.hgresp_db_file(cs, WAVEGEM.FOWT_mdl)
+    local r = isfile(p) ? read_newwave(p, cs.case_id) : nothing
+    push!(df_NewWave, r === nothing ? (missing, missing, missing, missing) : (r.Fi_nrm[1], r.Hmax_nrm[1], r.H13_nrm[1], r.Smax[1]))
+end
 
 # ############################################################################################
 # Initialise
@@ -139,7 +147,7 @@ for i ∈ 8:Nc
     hgresp_db_path = WAVEGEM.hgresp_db_file(cs, WAVEGEM.FOWT_mdl)   # <FOWT>/HyperGroupsResponse/
 
     db = SQLite.DB(hgresp_db_path)
-    query = "SELECT Fi_nrm, Hmax_nrm, H13_nrm, ess_nrm, E_nrm, Smax_nrm, Smax_NW FROM dhg_lin_resp ORDER BY dhg_id"
+    query = "SELECT Fi_nrm, Hmax_nrm, H13_nrm, ess_nrm, E_nrm, Smax_nrm, Smax_JS FROM $(conditioned ? "dhg_e99_lin_resp" : "dhg_lin_resp") ORDER BY dhg_id"
     df = DBInterface.execute(db, query) |> DataFrame
     SQLite.close(db)
 
@@ -150,7 +158,7 @@ for i ∈ 8:Nc
     boxplot!(box_Hmax, df.Hmax_nrm, label=run_lab, leg=:outerright, color=get(cb, i/Nc), size = (420, 270))
     boxplot!(box_H13, df.H13_nrm, label=run_lab, leg=:outerright, color=get(cb, i/Nc), size = (420, 270))
     boxplot!(box_E, df.E_nrm, label=run_lab, leg=:outerright, color=get(cb, i/Nc), size = (420, 270))
-    boxplot!(box_Smax, df.Smax_nrm .* df.Smax_NW, label=run_lab, leg=:outerright, color=get(cb, i/Nc), size = (420, 270))
+    boxplot!(box_Smax, df.Smax_nrm .* df.Smax_JS, label=run_lab, leg=:outerright, color=get(cb, i/Nc), size = (420, 270))
 
     # Equivalent JONSWAP spectrum
     Δf = 2^(-8)    # frequency resolution

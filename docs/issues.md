@@ -14,20 +14,38 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   normalises the CWE and GEE parameters is Hm0 (`read_sea_state`); it is also rounded to 5
   digits. `ERGEEs.ergees_norm` computes ϵₛₛ from Hm0 itself, so the stored column is not
   the ϵₛₛ of ΔT̅ₑᵥ. Decide which Hₛ the column should use. *(2026-12-12)*
-- **`src/PostOFastCalibration.jl:59-78`** (was `PostOpenFastSimple.jl`) · `cases`, `actual`
-  and `case_F₉₉ₜₕ` are indexed by `whichFOWT`, but `cases`/`actual` are grouped by depth
-  (d100m, d200m) and `case_F₉₉ₜₕ` has no Mikes entry (3 groups for FOWTs 1, 3, 4). Values are
-  right only for `whichFOWT = 1`: for 2 it takes the d200m cases and the OC4_OG thresholds; for
-  3 or 4 `cases[whichFOWT]` fails with a `BoundsError`. `PostOFastValidation.jl` indexes by a separate `depth`. *(2026-12-10)*
-- **`src/PostOFastCalibration.jl:69` — `case_F₉₉ₜₕ_OC4`** · Hard-coded thresholds from an old
-  exponential fit (e.g. LEH 1226 kN), not the empirical 99th percentiles of `ext_resp_stats`
-  (LEH 1249.1 kN, §1.1 of `methodology.md`); `case_no` is also set by hand. They set F̅ⁱ₉₉ₜₕ
-  and the screening of the DHG statistics. `BatchCleanDatasets` reads the threshold from
-  `ext_resp_stats`. *(2026-12-14)*
-- **`src/func/openfast.jl:181` — `extreme_event_process`** · F_max of a response run is the
-  maximum over the whole run, with no window about the time the peak is expected. For the
-  ReFoGWs runs this is the F_rec of the event condition (`methodology.md` §5.2); `t_Fmax` is
-  stored in `HyperGroupsResp_<case>.db` to check it. *(2026-12-14)*
+- **`src/HyperGroupsResponse.jl:120` — `train_response`** (was `extreme_event_process`) · F_max
+  of a response run is the maximum over the whole run (after `iskip` samples), with no window
+  about the time the peak is expected. For the ReFoGWs runs this is the F_rec of the event
+  condition (`methodology.md` §5.2); `t_Fmax` is stored in `HyperGroupsResp_<case>.db` to check
+  it. *(2026-12-14)*
+- **`src/HyperGroupsResponse.jl:168` — `newwave`** · The zero up-crossing period of the
+  equivalent JONSWAP is taken from m₂ ≈ 0.043ωₚ²m₀, which gives Tz = Tₚ/√0.043 ≈ 4.82Tₚ. Tz is the
+  mean zero up-crossing period, √(m₀/m₂) with the moments in Hz: for LEH (Hm0 7.691 m, Tp
+  11.907 s, γ 3.193, f ≤ 17/32 Hz) the spectrum gives Tz = 9.35 s = 0.785Tₚ, i.e.
+  m₂ = 1.62ωₚ²m₀. So Nwaves = Nr·Lr/Tz is ≈ 6× too small (2690 against 16530 on LEH) and the
+  expected maximum height Hrem = Hₛ√(ln(Nwaves)/2) is low (1.99Hₛ against 2.20Hₛ, −10 %); the
+  NewWave and its response are scaled with it. Kept as in the earlier scripts
+  (`PostOFastCalibration`, `PostOFastValidation`, the copy in `spec_pars_NW_norm`) until
+  decided; `test_hgresp.jl` checks the current formula. *(2026-12-14)*
+- **`src/DHGenerator.jl:162` — energy screening (`dhg_e99`)** · The generator normalises the
+  energy of a candidate DHG by the NewWave (`spec_pars_NW_norm` of `DHGFunctions.jl`) and
+  compares it with the hard-coded `case_E̅₉₉ₜₕ` of `DHGen_IO.jl:40`, which came from the old
+  NewWave-normalised power law. `PostOFastCalibration` now normalises by the JONSWAP
+  (`spectral_parameters`): its E̅₉₉ₜₕ (`E1_power_law`) is on another scale (E/Eᴶ, Eᴶ = Hₛᴿ²/16)
+  and must not be copied into `DHGen_IO.jl` until the generator uses the same normalisation.
+  *(2026-12-14)*
+- **`src/PostDHGsCalibration.jl:48-51`, `src/PostDHGsValidation.jl:54-71`** · Hard-coded case
+  data: the 20-run median Hₛ, Tₚ (`actual`), the old thresholds `F₉₉ₜₕ` (e.g. LEH 1226 kN against
+  1249.1 kN in `ext_resp_stats`) and the peak and CWE counts (`Nₚʳᵐˢ`, `Nₚ⁹⁹ᵗʰ`, `Nᶜʷᵉ`) of the
+  old runs. `long_stats` of the `<Set>_post.db` and `ext_resp_stats` of `OFastResp` hold the
+  current values. *(2026-12-14)*
+- **`src/PostOFastValidation.jl` — `iskip = 511`** vs **`src/PostOFastCalibration.jl` —
+  `iskip = 0`** · The validation chain searches the peak tension after the first 511 samples
+  (64 s), the calibration chain over the whole run, as before the refactor. On the LEH
+  screened DHGs a few trains peak in the first 64 s (power law b 0.906 against 0.903). One rule
+  for both chains is to be decided. (The old validation script also took `t_Fmax` from the
+  wrong index, 511 samples early; fixed.) *(2026-12-14)*
 - **`src/func/signal_processing.jl:649` — `time_integration`** · Simpson's rule never sets
   `x[2]` or `x[end]` (they stay 0), so every even-index value is offset by the missing
   `x[2]`. Not called in `src/`; `trapez_integral` is correct. *(2026-12-10)*
@@ -54,9 +72,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   indexed as `Cder[n]`, which is a single element, not column n (reproduced): the gradient of
   the cosine-envelope regression is wrong. It also weights the sum by `dτ`, not the time
   step. Used only by `ERCEEs.jl`, now retired to `sandbox/retired_src/`. *(2026-12-10)*
-- **`src/func/openfast.jl:169` — `extreme_event_process`** · Writes to `enrg_2nd`, which is
-  not an argument (a global of the calling script), and reads the globals `Hₛᴿ` and `JP`.
-  *(2026-12-10)*
 - **`src/func/SQLitePopulate.jl` — `add_gev_quantiles`** · Its table (`Fmoor_quants`) numbers
   rows with an auto-increment id, so `INSERT OR REPLACE` never matches an existing row: every
   rerun appends another copy (reproduced: 3 rows → 6). `StatsERGEEs.jl` does not clear the
@@ -237,6 +252,14 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 - **`~/OW3D_Out/WAVEGEM/ReadKinematics.m`** · The step that turns the OW3D kinematics into
   `postOW3D/<probe>/` files and `Decomposition/eta0`–`eta3` lives outside the repository, so it
   is not versioned. *(2026-12-10)*
+
+- **FOWT 1 cases at d100m are both calibration and validation cases** · `PostOFastCalibration`
+  and `PostOFastValidation` (FOWT 1, validation cases 1–7) write to the same
+  `HyperGroupsResp_<case>.db` (`dhg_*`, `dhg_e99_*`, `newwave`) and `NewWave.Elev`, with different
+  settings (fcut 17/32 Hz against 5/Tₚ, `iskip`): the last run wins, and a changed
+  `NewWave.Elev` makes the other chain's `outD_NewWave` stale. The same overlap existed before
+  (both wrote `dhg_*` there). Either keep FOWT 1 out of the validation runs or give the
+  validation chain its own folder. *(2026-12-14)*
 
 ## Simulation artifacts (input data)
 

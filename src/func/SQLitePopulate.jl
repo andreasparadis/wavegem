@@ -329,103 +329,60 @@ function add_respstats(db_path::String, case::String, run::Int, data::Tuple{Vect
 end
 
 """
-    add_dhg_resp(db_path, tab_name, case_id, dhg_stats, ref_vars)
+    add_hgresp(db_path, tab_name, rows; clear = false)
 
-Write the normalised response and wave parameters of a set of generated wave trains to
-`tab_name` (`dhg_nln_resp`, `dhg_lin_resp`, `ncdhg_nln_resp` or `ncdhg_lin_resp`; any other
-name throws an error) of a `HyperGroupsResp_<case>.db` (`init_hypergroupsresp_db`).
-
-- `dhg_stats = (Fi_nrm, Hmax_nrm, H13_nrm, Tp_nrm, ess_nrm, E_nrm, Smax_nrm, Cs_nrm)`: vectors
-  with one value per wave train; row i gets `dhg_id = i`.
-- `ref_vars = (Fi_ref, Hs_ref, Tp_ref, E_NW, Smax_NW, Cs_NW)`: scalars repeated on every row.
-
-All rows go in one transaction. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+Write the responses of one set of input wave trains to `tab_name` of a
+`HyperGroupsResp_<case>.db` (`init_hypergroupsresp_db`): `<set>_nln_resp` or `<set>_lin_resp`
+for a set of `HGRESP_SETS`; any other name throws an error. `rows` is a `DataFrame` with the
+key columns of the set (`case_id`, `dhg_id` for the generated sets; `run_id`, `local_id` for
+the reconstructions) and the value columns `HGRESP_VALUE_COLS`, by name (other columns are
+ignored; a missing one throws an error). All rows go in one transaction; rows with the same
+key are replaced, and with `clear = true` every row of the table is deleted first (a set that
+is processed again may have fewer trains). Replaces `add_dhg_resp` and `add_refogws_resp` (2026-12-14). Returns
+`nothing`.
 """
-function add_dhg_resp(db_path::String, tab_name::String, case_id::String, dhg_stats::Tuple, ref_vars::Tuple)
-    # 1. Table name safety check
-    allowed_tables = ("dhg_nln_resp", "dhg_lin_resp", "ncdhg_nln_resp", "ncdhg_lin_resp")
-    if !(tab_name in allowed_tables)
-        error("Invalid table name: '$tab_name'. Must be one of $allowed_tables.")
-    end
-
-    # 2. Length assertions
-    @assert length(dhg_stats) == 8 "dhg_stats must have 8 elements: (Fi_nrm, Hmax_nrm, H13_nrm, Tp_nrm, ess_nrm, E_nrm, Smax_nrm, Cs_nrm)"
-    @assert length(ref_vars) == 6 "ref_vars must have 6 elements: (Fi_ref, Hs_ref, Tp_ref, E_NW, Smax_NW, Cs_NW)"
-
-    # Unpack the tuples
-    Fi_nrm, Hmax_nrm, H13_nrm, Tp_nrm, ess_nrm, E_nrm, Smax_nrm, Cs_nrm = dhg_stats
-    Fi_ref, Hs_ref, Tp_ref, E_NW, Smax_NW, Cs_NW = ref_vars
-
-    N = length(Fi_nrm)
-
-    sql = """
-        INSERT OR REPLACE INTO $tab_name (
-            case_id, dhg_id, Fi_nrm, Hmax_nrm, H13_nrm, Tp_nrm, ess_nrm, E_nrm, 
-            Smax_nrm, Cs_nrm, Fi_ref, Hs_ref, Tp_ref, E_NW, Smax_NW, Cs_NW
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """
-
-    db = SQLite.DB(db_path)
-    try
-        # Wrap inserts in a transaction for extreme speedup
-        SQLite.DBInterface.execute(db, "BEGIN TRANSACTION;")
-        
-        for i in 1:N
-            SQLite.DBInterface.execute(
-                db, 
-                sql, 
-                [
-                    case_id, Int(i),
-                    Float64(Fi_nrm[i]), Float64(Hmax_nrm[i]), Float64(H13_nrm[i]), 
-                    Float64(Tp_nrm[i]), Float64(ess_nrm[i]), Float64(E_nrm[i]), 
-                    Float64(Smax_nrm[i]), Float64(Cs_nrm[i]),
-                    Float64(Fi_ref), Float64(Hs_ref), Float64(Tp_ref), 
-                    Float64(E_NW), Float64(Smax_NW), Float64(Cs_NW)
-                ]
-            )
-        end
-        
-        SQLite.DBInterface.execute(db, "COMMIT;")
-    finally
-        close(db)
-    end
-end
-
-"""
-    add_refogws_resp(db_path, tab_name, keys, stats, ref_vars)
-
-Write the normalised response and wave parameters of the OpenFAST runs of the CWE
-reconstructions to `tab_name` (`refogws_nln_resp`, `refogws_lin_resp`, `refogws_p1_nln_resp`
-or `refogws_p1_lin_resp`; any other name throws an error) of a `HyperGroupsResp_<case>.db`
-(`init_hypergroupsresp_db`).
-
-- `keys`: `DataFrame` with `run_id`, `local_id` (the event of the reconstruction, from the
-  `EVmap.txt` of `gather_outD`) and `t_Fmax` (time of the peak tension in the run [s]), one row
-  per run;
-- `stats = (Fi_nrm, Hmax_nrm, H13_nrm, Tp_nrm, ess_nrm, E_nrm, Smax_nrm, Cs_nrm)`: vectors in
-  the order of `keys`;
-- `ref_vars = (Fi_ref, Hs_ref, Tp_ref, E_NW, Smax_NW, Cs_NW)`: scalars repeated on every row.
-
-All rows go in one transaction; rows with the same key are replaced. Returns `nothing`.
-"""
-function add_refogws_resp(db_path::String, tab_name::String, keys::DataFrame, stats::Tuple, ref_vars::Tuple)
-    allowed = ("refogws_nln_resp", "refogws_lin_resp", "refogws_p1_nln_resp", "refogws_p1_lin_resp")
-    tab_name ∈ allowed || error("Invalid table name: '$tab_name'. Must be one of $allowed.")
-    length(stats) == 8 || error("stats must have 8 elements: (Fi_nrm, Hmax_nrm, H13_nrm, Tp_nrm, ess_nrm, E_nrm, Smax_nrm, Cs_nrm)")
-    length(ref_vars) == 6 || error("ref_vars must have 6 elements: (Fi_ref, Hs_ref, Tp_ref, E_NW, Smax_NW, Cs_NW)")
-    all(length(v) == nrow(keys) for v ∈ stats) || error("stats and keys differ in length")
+function add_hgresp(db_path::String, tab_name::String, rows::DataFrame; clear::Bool = false)
+    keyed = Dict("$(s)_$(e)_resp" => k for (s, k) ∈ HGRESP_SETS for e ∈ ("nln", "lin"))
+    haskey(keyed, tab_name) || error("Invalid table name: '$tab_name'. Must be one of $(sort(collect(keys(keyed)))).")
+    kcols = keyed[tab_name] === :generated ? ("case_id", "dhg_id") : ("run_id", "local_id")
+    cols = (kcols..., HGRESP_VALUE_COLS...)
+    miss = setdiff(cols, names(rows))
+    isempty(miss) || error("rows lack the columns $(miss)")
+    conv(c, v) = ismissing(v) ? missing : c == "case_id" ? String(v) : c ∈ ("dhg_id", "run_id", "local_id") ? Int64(v) : Float64(v)
 
     db = SQLite.DB(db_path)
     try
         SQLite.transaction(db) do
+            clear && DBInterface.execute(db, "DELETE FROM $tab_name")
             stmt = SQLite.Stmt(db, """
-                INSERT OR REPLACE INTO $tab_name (run_id, local_id, t_Fmax, $(join(HGRESP_VALUE_COLS, ", ")))
-                VALUES ($(join(fill("?", 3 + length(HGRESP_VALUE_COLS)), ", ")))""")
-            for (i, k) ∈ enumerate(eachrow(keys))
-                DBInterface.execute(stmt, (Int64(k.run_id), Int64(k.local_id), Float64(k.t_Fmax),
-                                           (Float64(v[i]) for v ∈ stats)..., Float64.(ref_vars)...))
+                INSERT OR REPLACE INTO $tab_name ($(join(cols, ", ")))
+                VALUES ($(join(fill("?", length(cols)), ", ")))""")
+            for r ∈ eachrow(rows)
+                DBInterface.execute(stmt, Tuple(conv(c, r[c]) for c ∈ cols))
             end
         end
+    finally
+        close(db)
+    end
+    return nothing
+end
+
+"""
+    add_newwave(db_path, case_id, nw)
+
+Write the NewWave of a case to `newwave` of a `HyperGroupsResp_<case>.db`: `nw` holds the
+fields `NEWWAVE_COLS` by name (a `NamedTuple`; `missing` or `NaN` for the response before the
+OpenFAST run exists, stored as NULL). The row of `case_id` is replaced. Returns `nothing`.
+"""
+function add_newwave(db_path::String, case_id::AbstractString, nw)
+    val(c) = (v = getproperty(nw, Symbol(c)); ismissing(v) || (v isa AbstractFloat && isnan(v)) ? missing :
+              c == "Nr" ? Int64(v) : Float64(v))
+    db = SQLite.DB(db_path)
+    try
+        DBInterface.execute(db, """
+            INSERT OR REPLACE INTO newwave (case_id, $(join(NEWWAVE_COLS, ", ")))
+            VALUES ($(join(fill("?", length(NEWWAVE_COLS) + 1), ", ")))""",
+            (String(case_id), (val(c) for c ∈ NEWWAVE_COLS)...))
     finally
         close(db)
     end
@@ -923,8 +880,8 @@ end
 """
     add_GEV_pars(db_path, table_name, case_info, gev_data)
 
-Write one case's GEV fit of the normalised response to `table_name` (`GEV_DHGs_Fi_norm` or
-`GEV_long_Fi_norm`; any other name throws an error). `case_info = (case_no, case_id)`,
+Write one case's GEV fit of the normalised response to `table_name` (`GEV_DHGs_Fi_norm`,
+`GEV_DHGs_F99_Fi_norm` or `GEV_long_Fi_norm`; any other name throws an error). `case_info = (case_no, case_id)`,
 `gev_data = ((xi, sigma, mu), (Q2, Q1st, Q99th), (NMSE, AIC, BIC, KS_stat))`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
 """
 function add_GEV_pars(
@@ -934,7 +891,7 @@ function add_GEV_pars(
     gev_data::Tuple{NTuple{3, <:Real}, NTuple{3, <:Real}, NTuple{4, <:Real}}
 )
     # 1. Validate target table
-    allowed_tables = ("GEV_DHGs_Fi_norm", "GEV_long_Fi_norm")
+    allowed_tables = ("GEV_DHGs_Fi_norm", "GEV_DHGs_F99_Fi_norm", "GEV_long_Fi_norm")
     if !(table_name in allowed_tables)
         error("Invalid table name: '$table_name'. Must be one of $allowed_tables.")
     end
@@ -1038,47 +995,6 @@ function add_breaking(
             [
                 Int(case_no), case_id,
                 Int(SB_Smax), Int(PB_Smax), Int(SB_wdot), Int(PB_wdot)
-            ]
-        )
-    finally
-        DBInterface.close!(db)
-    end
-end
-
-"""
-    add_NewWave(db_path, case_info, Hrem, Nwaves, Hmax_norm, H13_norm, Smax, Fi_norm)
-
-Write one case's reference NewWave to `NewWave`: the Rayleigh expected maximum height
-`Hrem`, the number of waves it assumes, the normalised heights, steepness and response.
-`case_info = (case_no, case_id)`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
-"""
-function add_NewWave(
-    db_path::String,
-    case_info::Tuple{<:Integer, String},
-    Hrem::Float64,
-    Nwaves::Integer,
-    Hmax_norm::Float64,
-    H13_norm::Float64,
-    Smax::Float64,
-    Fi_norm::Float64
-)
-    case_no, case_id = case_info
-
-    sql = """
-    INSERT OR REPLACE INTO NewWave (
-        case_no, case_id, Hrem, Nwaves, Hmax_norm, H13_norm, Smax, Fi_norm
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
-    """
-
-    db = SQLite.DB(db_path)
-    try
-        DBInterface.execute(
-            db,
-            sql,
-            [
-                Int(case_no), case_id,
-                Float64(Hrem), Int(Nwaves), Float64(Hmax_norm),
-                Float64(H13_norm), Float64(Smax), Float64(Fi_norm)
             ]
         )
     finally

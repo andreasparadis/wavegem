@@ -607,6 +607,45 @@ pooling unlikely. If it holds, a shifted Gamma is a simpler interval model for t
 
 ## 5. DHG model
 
+### 5.3 The responses to input wave trains are normalised by the equivalent JONSWAP, and compared per case *(2026-12-14)*
+
+**Decision.** The wave parameters of each input wave train (DHGs, ReFoGWs, ReFoGWs_P1) are
+normalised by the equivalent JONSWAP of the case, as the CWE parameters are in `Events.jl`
+(`spectral_parameters`): the reference sea state is Hm0, Tp and the fitted γ of `Wave1Elev1`
+(`inp_sea_state`, §2.3), E̅ = (H₁/₃²/16)/(Hₛᴿ²/16), S̅ₘₐₓ = Sₘₐₓ/(κₚHₛᴿ/2). The NewWave is no longer a
+normaliser; it stays as one reference train per case (the `newwave` table), built from the same
+reference and from the number and length of the long runs of the case (`ext_resp_stats`: 20
+runs for calibration, 5 for validation, instead of 20 × 8192 s for every case). The threshold
+F̅ⁱ₉₉ₜₕ is the empirical 99th percentile of `ext_resp_stats` (§1.1), not the hard-coded values of
+an old exponential fit. Each set is compared with the GEV of the CWE peaks of its own case
+(the per-case fit of `StatsERGEEs`, read, not refitted), not with a pooled fit.
+
+**Problem.** The NewWave reference was rebuilt inside `spec_pars_NW_norm` for every train, on the
+train's own frequency grid, so its energy depended on the record length. The DHGs all have the
+same length, so their reference was constant per case; the reconstructions do not, so their
+normalised energies mixed references.
+
+**Evidence (archived LEH outputs, 2026-12-14).** Per train, F̅ᵢ, Hmax, H₁/₃ and Tₚ are identical.
+DHGs (both sets): new E̅ = 0.9921 × old for every train, so the power law F̅ᵢ = aE̅₁ᵇ keeps b (0.958
+unscreened, 0.903 screened) and a changes by the factor (0.782 → 0.790, 0.827 → 0.833).
+ReFoGWs: new/old E̅ ranges over 0.99–2.95 between trains; b = 0.470 → 0.422, a = 1.116 → 0.940.
+The GEV fits are unchanged (they use F̅ᵢ only). The 1st-order S̅ₘₐₓ changes by a constant factor
+(2.90); the stored nonlinear S̅ₘₐₓ of the old DHG rows predated the κₘₐₓ fix of §3.5.
+
+**Reasoning (author).** One reference for the CWEs and every set of trains, independent of the
+train; the NewWave is a design-wave comparison, needed once per case. The GEV of the extreme
+response changes from case to case, and a pooled GEV hides that, so the comparisons with the
+long runs are made per case.
+
+**Consequences.** E̅₉₉ₜₕ (`E1_power_law`) is now on the JONSWAP scale; `DHGenerator` still screens
+with the NewWave normalisation and the hard-coded `case_E̅₉₉ₜₕ` of `DHGen_IO.jl` (issues.md): the
+two must be brought together before a new screened set is generated. The power-law
+coefficients of the reconstructions change; those of the DHGs only in a.
+
+**Open.** The Tz of the NewWave (issues.md: m₂ ≈ 0.043ωₚ²m₀ gives Tz ≈ 4.8Tₚ, the spectrum 0.785Tₚ),
+which sets Nwaves and the NewWave height. The window of F_max (§5.2) and the samples skipped
+before it (0 in the calibration chain, 511 in the validation chain).
+
 ### 5.2 The datasets are conditioned per event on the response to their reconstruction, then per GEE *(2026-12-14; implemented, event condition not yet run)*
 
 **Decision.** Before the statistics, the events of each case are kept or dropped as a whole,

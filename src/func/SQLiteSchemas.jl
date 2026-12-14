@@ -179,36 +179,64 @@ end
 
 #############################################################################################
 # Per case responses to the input wave trains: HyperGroupsResp_*.db
-# Value columns of every response table (normalised response and wave parameters of one input
-# wave train, then the reference values)
-const HGRESP_VALUE_COLS = ("Fi_nrm", "Hmax_nrm", "H13_nrm", "Tp_nrm", "ess_nrm", "E_nrm",
-                           "Smax_nrm", "Cs_nrm", "Fi_ref", "Hs_ref", "Tp_ref", "E_NW",
-                           "Smax_NW", "Cs_NW")
+# Value columns of every response table: the response, the normalised wave parameters of one
+# input wave train (spectral_parameters: by the equivalent JONSWAP of the case) and the
+# reference values. The comments of init_hypergroupsresp_db give the definitions.
+const HGRESP_VALUE_COLS = ("t_Fmax", "F_max", "Fi_nrm", "Hmax_nrm", "H13_nrm", "Tp_nrm", "ess_nrm",
+                           "E_nrm", "Smax_nrm", "Cs_nrm", "P_nrm", "wdot", "E2m", "E2p",
+                           "Fi_ref", "Hs_ref", "Tp_ref", "E_JS", "Smax_JS", "Cs_JS")
 # Input sets: table prefix => keyed by the generated train (dhg_id) or by the event it
 # reconstructs (run_id, local_id, as in CWEs_<case>.db)
-const HGRESP_SETS = ("dhg" => :generated, "ncdhg" => :generated,
+const HGRESP_SETS = ("dhg" => :generated, "dhg_e99" => :generated,
                      "refogws" => :event, "refogws_p1" => :event)
+# Columns of the newwave table (one row per case)
+const NEWWAVE_COLS = ("Hs_ref", "Tp_ref", "gamma", "Nr", "Lr", "Tz", "Nwaves", "Hrem", "Hmax",
+                      "H13", "Smax", "Hmax_nrm", "H13_nrm", "E_nrm", "Smax_nrm", "t_Fmax", "F_max",
+                      "Fi_nrm", "Fi_ref")
 
 """
     init_hypergroupsresp_db(db_path)
 
 Create the tables of the per-case database of OpenFAST responses to input wave trains,
 `HyperGroupsResp_<case_label>.db` in `<case>/<d>/0/<FOWT>/HyperGroupsResponse/`
-(`hgresp_db_file`). Written by `PostOFastCalibration.jl` and `PostOFastValidation.jl`; read by
-`PostDHGsCalibration.jl`, `PostDHGsValidation.jl` and `BatchCleanDatasets.jl` (the event
-condition). One pair of tables per input set, for the nonlinear (`_nln_resp`) and the
-1st-order (`_lin_resp`) elevation of the train, with the same value columns: the normalised
-response and wave parameters (`Fi_nrm` = F_max/Fᵢʳᵉᶠ − 1, `Hmax_nrm`, …) and the reference values
-(`Fi_ref` = Fᵢʳᵉᶠ [kN], `Hs_ref`, `Tp_ref`, and those of the equivalent NewWave):
-- `dhg_*`, `ncdhg_*`: conditioned and non-conditioned DHGs, keyed by `(case_id, dhg_id)`;
-- `refogws_*`, `refogws_p1_*`: reconstructions from all GEEs and from the 1st pass, keyed by
-  the event they reconstruct, `(run_id, local_id)`, with the time of the peak tension `t_Fmax`
-  [s] of the run.
+(`hgresp_db_file`). Written by `PostOFastCalibration.jl` and `PostOFastValidation.jl`
+(through `HyperGroupsResponse.jl`); read by `PostDHGsCalibration.jl`, `PostDHGsValidation.jl`
+and `BatchCleanDatasets.jl` (the event condition).
 
-Until 2026-12-14 there was one file per input set (`_NCDHGs`, `_ReFoGWs`, `_ReFoGWs_P1`
-suffixes), all with the `dhg_*` tables keyed by a running number. Creates the file if needed
-(`CREATE TABLE IF NOT EXISTS`: a changed schema is not applied to an existing file; delete it
-and regenerate). Closes the connection and returns `nothing`.
+One pair of tables per input set, for the nonlinear (`_nln_resp`, OpenFAST's `Wave1Elev`) and
+the 1st-order (`_lin_resp`, `Wave1Elev1`) elevation of the train:
+- `dhg_*`: the DHGs generated without screening, keyed by `(case_id, dhg_id)`;
+- `dhg_e99_*`: the DHGs generated with the a-priori energy screening (E̅₁ ≥ E̅₉₉ₜₕ, from the
+  power law of the `dhg` set), keyed by `(case_id, dhg_id)`;
+- `refogws_*`, `refogws_p1_*`: reconstructions of the CWEs from all GEEs and from the 1st
+  pass, keyed by the event they reconstruct, `(run_id, local_id)`.
+
+Value columns (the response columns are the same in both tables of a pair):
+- `t_Fmax` [s], `F_max` [kN]: time and value of the peak fairlead tension of the run;
+  `Fi_nrm` = F_max/Fᵢʳᵉᶠ − 1;
+- `Hmax_nrm` = Hmax/Hₛᴿ (largest zero down-crossing wave), `H13_nrm` = H₁/₃/Hₛᴿ, `Tp_nrm` =
+  Tₚ/Tₚᴿ, `ess_nrm` (steepness H₁/₃·2π/(gTₚ²) over Hₛᴿ·2π/(gTₚᴿ²)), `E_nrm` = (H₁/₃²/16)/E_JS,
+  `Smax_nrm` = Sₘₐₓ/Smax_JS (maximum local envelope steepness κₘₐₓ·uₘₐₓ), `Cs_nrm` (spectral
+  centroid over that of the JONSWAP), `P_nrm` (spectral wave power over that of the JONSWAP);
+- `wdot` [m/s²]: maximum vertical acceleration of the elevation (breaking indicator);
+- `E2m`, `E2p`: energy of the 2nd-order difference- and sum-frequency parts of the train
+  (`Wave1Elev − Wave1Elev1`, split at the 1st-order peak frequency), over the 1st-order energy;
+- `Fi_ref` = Fᵢʳᵉᶠ [kN]; `Hs_ref` = Hₛᴿ [m], `Tp_ref` = Tₚᴿ [s]: the reference sea state, Hm0
+  and Tp of `Wave1Elev1` in `inp_sea_state` of `OFastResp_<case>.db` (as in `Events.jl`);
+  `E_JS` = Hₛᴿ²/16 [m²], `Smax_JS` = κₚHₛᴿ/2, `Cs_JS` [Hz]: the JONSWAP references
+  (`spectral_parameters`; `Cs_JS` depends slightly on the frequency step of the train).
+
+`newwave` (one row per case, `case_id`): the NewWave of the expected Rayleigh maximum wave
+height of the long runs, its response and parameters. `Nr`, `Lr` [s]: number and length of the
+long runs (`ext_resp_stats`); `Tz` [s]: zero up-crossing period of the JONSWAP (m₂ ≈ 0.043ωₚ²m₀,
+as before); `Nwaves` = Nr·Lr/Tz; `Hrem` = Hₛᴿ·√(ln(Nwaves)/2) [m]; `Hmax`, `H13`, `Smax` of the
+NewWave, normalised as above in `Hmax_nrm`, `H13_nrm`, `E_nrm`, `Smax_nrm`; `t_Fmax`, `F_max`,
+`Fi_nrm` of its OpenFAST run (`outD_NewWave`; NULL until it exists).
+
+Until 2026-12-14 the sets were in one file each and normalised by the NewWave (`E_NW`,
+`Smax_NW`, `Cs_NW`); `ncdhg` was the unscreened set and `dhg` the screened one. Creates the
+file if needed (`CREATE TABLE IF NOT EXISTS`: a changed schema is not applied to an existing
+file; delete it and regenerate). Closes the connection and returns `nothing`.
 """
 function init_hypergroupsresp_db(db_path::String)
     db = SQLite.DB(db_path)
@@ -217,7 +245,7 @@ function init_hypergroupsresp_db(db_path::String)
         for (set, key) in HGRESP_SETS, elev in ("nln", "lin")
             head, pk = key === :generated ?
                 ("case_id TEXT NOT NULL,\n    dhg_id INTEGER NOT NULL", "(case_id, dhg_id)") :
-                ("run_id INTEGER NOT NULL,\n    local_id INTEGER NOT NULL,\n    t_Fmax REAL", "(run_id, local_id)")
+                ("run_id INTEGER NOT NULL,\n    local_id INTEGER NOT NULL", "(run_id, local_id)")
             SQLite.DBInterface.execute(db, """
             CREATE TABLE IF NOT EXISTS $(set)_$(elev)_resp (
                 $head,
@@ -226,6 +254,13 @@ function init_hypergroupsresp_db(db_path::String)
             )
             """)
         end
+        nw = join(("$c $(c ∈ ("Nr",) ? "INTEGER" : "REAL")" for c in NEWWAVE_COLS), ",\n    ")
+        SQLite.DBInterface.execute(db, """
+        CREATE TABLE IF NOT EXISTS newwave (
+            case_id TEXT PRIMARY KEY,
+            $nw
+        )
+        """)
     finally
         close(db)
     end
@@ -833,24 +868,51 @@ end
 """
     init_dhgs_post_db(db_path)
 
-Create the tables of the post-processing summary over all cases, `DHGs_post.db` (or
-`NCDHGs_post.db`, `ReFoGWs_post.db`, …, in `TotStatsV02/P<fgee>/`), written by
-`PostOFastCalibration.jl`. One row per case (`case_no`, `case_id`):
-- `GEV_DHGs_Fi_norm`, `GEV_long_Fi_norm`: GEV fits of the normalised response to the input
-  wave trains and to the long simulations, with quantiles and goodness of fit;
-- `E1_power_law`: power-law fit between normalised energy and response, with its
-  99th-percentile thresholds and false positive/negative counts;
-- `breaking`: counts of breaking by the steepness and vertical-acceleration criteria;
-- `long_stats`: sea state and response 99th percentile of the long simulations;
-- `NewWave`: the reference NewWave (Rayleigh expected maximum height, its normalised height,
-  steepness and response).
+Create the tables of the post-processing summary of one set of input wave trains over all
+cases, `<Set>_post.db`: `DHGs_post.db`, `DHGs_E99_post.db`, `ReFoGWs_post.db`,
+`ReFoGWs_P1_post.db` in `TotStats/PostOFastCalibration/P<fgee>/` (`PostOFastCalibration.jl`),
+and `DHGs_post.db`, `DHGs_E99_post.db` in `TotStats/<FOWT>/` (`PostOFastValidation.jl`). One row
+per case (`case_no`, its index in the script's case list, and `case_id`):
+- `GEV_DHGs_Fi_norm`: GEV fit of the normalised peak tension F̅ᵢ of all the trains of the set,
+  with quantiles and goodness of fit (the name is kept for every set);
+- `GEV_DHGs_F99_Fi_norm`: the same fit post-hoc screened: only the trains with F̅ᵢ ≥ F̅ⁱ₉₉ₜₕ
+  (the threshold of the long runs), IQR outliers removed;
+- `GEV_long_Fi_norm`: the GEV of the CWE peak tensions of the long runs, copied from the
+  per-case `ERGEEsStats_<case>.db` of `StatsERGEEs` (calibration only);
+- `E1_power_law`: power law F̅ᵢ = aE̅₁ᵇ (1st-order energy), with E̅₉₉ₜₕ = (F̅ⁱ₉₉ₜₕ/a)^(1/b) and the
+  counts above it, false positives and negatives;
+- `breaking`: counts of trains below spilling (0.3) and plunging (0.5) breaking, by the
+  steepness Sₘₐₓ and by the vertical acceleration ẇ/g of the 1st-order elevation;
+- `long_stats`: reference sea state (Hm0, Tp of `Wave1Elev1`), its steepness, F̅ⁱ₉₉ₜₕ and Fᵢʳᵉᶠ.
 
-Creates the file if needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing
-tables and their rows are kept, and a changed schema is not applied to an existing file:
-delete it and regenerate. The full column lists are on the Database tables page. Closes the connection and returns `nothing`.
+The NewWave moved to the `newwave` table of `HyperGroupsResp_<case>.db` on 2026-12-14; the
+`Q99th` of `GEV_DHGs_Fi_norm` held the 1st percentile until then. Creates the file if needed.
+Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing tables and their rows are
+kept, and a changed schema is not applied to an existing file: delete it and regenerate.
+Closes the connection and returns `nothing`.
 """
 function init_dhgs_post_db(db_path::String)
     db = SQLite.DB(db_path)
+    # GEV fits of the set (all trains, and post-hoc screened at F̅ⁱ₉₉ₜₕ) and of the long runs
+    for tab ∈ ("GEV_DHGs_F99_Fi_norm",)
+        SQLite.DBInterface.execute(db, """
+        CREATE TABLE IF NOT EXISTS $tab (
+            case_no INTEGER,
+            case_id TEXT,
+            xi REAL,
+            sigma REAL,
+            mu REAL,
+            Q2 REAL,
+            Q1st REAL,
+            Q99th REAL,
+            NMSE REAL,
+            AIC REAL,
+            BIC REAL,
+            KS_stat REAL,
+            PRIMARY KEY (case_no, case_id)
+        )
+        """)
+    end
     # Create "GEV_DHGs_Fi_norm" table
     SQLite.DBInterface.execute(db, """
     CREATE TABLE IF NOT EXISTS GEV_DHGs_Fi_norm (
@@ -933,21 +995,6 @@ function init_dhgs_post_db(db_path::String)
     )
     """)
 
-    # Create "NewWave" table
-    SQLite.DBInterface.execute(db, """
-    CREATE TABLE IF NOT EXISTS NewWave (
-        case_no INTEGER,    
-        case_id TEXT,
-        Hrem REAL,
-        Nwaves INTEGER,
-        Hmax_norm REAL,
-        H13_norm REAL,
-        Smax REAL,
-        Fi_norm REAL,
-        PRIMARY KEY (case_no, case_id)
-    )
-    """)
-    
     close(db)
 end
 

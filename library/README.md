@@ -24,7 +24,8 @@ library/
 │   │           └── <FOWT>/          OFastResp_<label>.db, CWEs/, one folder per stage:
 │   │                                CleanDatasets/P<fgee>/, StatsERGEEs/P<fgee>/,
 │   │                                HyperGroupsResponse/ (HyperGroupsResp_<label>.db,
-│   │                                MaxFair/<set>/ OpenFAST outputs); old: V02/
+│   │                                MaxFair/: NewWave.Elev, outD_NewWave, set folders
+│   │                                DHGs/, DHGs_E99/, ReFoGWs/, ReFoGWs_P1/); old: V02/
 │   │                                CWEs/: CWEs_<label>.db and <case_str>/EV_<run>_<id>/
 │   │                                (event figures; <module>/ outputs, e.g. ERGEEs/)
 │   └── TotStats/<script>/P<fgee>/   databases combined over all cases, one folder per
@@ -215,7 +216,8 @@ OceanWave3D documentation.
 | FOWT | Floating offshore wind turbine |
 | GEE | Gaussian elementary envelope |
 | MPV | Most probable value (`_MPV` DHG sets use the modes of the fitted distributions) |
-| NCDHGs | Non-conditioned DHGs |
+| NCDHGs | Non-conditioned DHGs (generated without the energy screening; set `dhg` and folder `DHGs/` since 2026-12-14) |
+| DHGs_E99 | DHGs generated with the a-priori energy screening E̅₁ ≥ E̅₉₉ₜₕ (set `dhg_e99`; were the "conditioned" DHGs) |
 | OFAST | OpenFAST |
 | OW3D | OceanWave3D |
 | ReFoGWs | Reconstruction with focused Gaussian wave groups (CWE ReFoGWs: of critical wave events) |

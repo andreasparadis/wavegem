@@ -27,22 +27,24 @@ probabilistic DHG generation.
 stored CWE of `CWEs_<case>.db`: Gaussian regression of the event envelope into GEEs; writes
 `ERGEEs_<case>.db`) → `BatchReEvent` (calls `ReEvent.reevent_event` per event: builds the
 reconstruction hyper-groups, ReFoGWs and ReFoGWs_P1; writes `ReEvent_<case>.db` and the
-`.Elev` files) → OpenFAST on the ReFoGWs_P1 inputs → `PostOFastCalibration` (`wt_type = 2`:
-their responses) → `BatchCleanDatasets` (calls `CleanDatasets.clean_case` per case and pass:
+`.Elev` files) → OpenFAST on the ReFoGWs_P1 inputs → `PostOFastCalibration` (set
+`refogws_p1`, step `fresp`: their responses) → `BatchCleanDatasets` (calls `CleanDatasets.clean_case` per case and pass:
 events kept if their reconstruction reaches the threshold, then GEE fences; writes
 `CleanDsets_<case>.db`) → `AggregateCleanDBs` (pools the cases, plots) → `StatsERGEEs` →
 `HyperGroup` (joint
 distributions and surrogate models; coefficients currently hard-coded in `DHGen_IO.jl`) →
 `DHGenerator` → `PostOFastCalibration`. OW3D and OpenFAST run outside Julia before and between
-these. DHG post-processing has a **calibration chain** (`PostOFastCalibration` →
+these. `PostOFastCalibration` and `PostOFastValidation` are batch scripts on one core,
+`HyperGroupsResponse.jl` (responses normalised by the equivalent JONSWAP of the case). DHG post-processing has a **calibration chain** (`PostOFastCalibration` →
 `PostDHGsCalibration`, FOWT 1 on the calibration cases) and a **validation chain**
 (`PostOFastValidation` → `PostDHGsValidation`, other FOWTs, depths and sea states).
 `PostOpenFast` (V01, per run) is no longer read by the route (2026-12-12); retiring it waits for
 the baseline check. Stages are being turned into functions that the batch scripts call (plan,
-phase 5; `ERGEEs`, `ReEvent` and `CleanDatasets` are done): pass data and settings as
+phase 5; `ERGEEs`, `ReEvent`, `CleanDatasets` and `HyperGroupsResponse` are done): pass data and settings as
 arguments, not globals. Each stage has one script; the old V01 versions are in
 `sandbox/retired_src/`. The calibration chain no longer uses version folders (2026-12-14, see
-Data layout); the validation chain still reads `V02/` and writes `TotStats/<FOWT>/`.
+Data layout); the validation chain reads its OpenFAST outputs from the same
+`HyperGroupsResponse/MaxFair/` folders and writes `TotStats/<FOWT>/`.
 Check `docs/src/scripts.md` before editing a script outside the chain.
 
 ## Pitfalls
@@ -66,7 +68,7 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 - `test/` is the test suite: `julia --project=. test/runtests.jl` from the repo root (about
   30 s, no simulation data needed; there is no `Pkg.test` setup and no CI). One file per area
   (`test_database.jl`, `test_wave_theory.jl`, `test_regression.jl`,
-  `test_signal_processing.jl`, `test_decomposition.jl`, `test_ergees.jl`, `test_reevent.jl`, `test_peak_dist.jl`, `test_clean.jl`), each loading its helpers into its own module.
+  `test_signal_processing.jl`, `test_decomposition.jl`, `test_ergees.jl`, `test_reevent.jl`, `test_peak_dist.jl`, `test_clean.jl`, `test_hgresp.jl`), each loading its helpers into its own module.
 - Known bugs from `docs/issues.md` are `@test_broken`; when a fix makes one pass, the suite
   reports "Unexpected Pass": turn it into `@test`. Add a test for each fixed issue.
 - `test/data/schemas.txt` is a snapshot of all database schemas; after an intended schema
@@ -79,7 +81,8 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   `<case>/d100m/0/<FOWT>/` holds `OFastResp_*.db`, `CWEs/` (`CWEs_*.db`; `<CET label>/ERGEEs_*.db`,
   `ReEvent_*.db`) and one folder per stage (`stage_dir`, `src/func/directories.jl`):
   `CleanDatasets/P<fgee>/CleanDsets_*.db`, `StatsERGEEs/P<fgee>/`, `HyperGroupsResponse/`
-  (`HyperGroupsResp_*.db`, one per case, and the gathered OpenFAST outputs `MaxFair/<set>/`).
+  (`HyperGroupsResp_*.db`, one per case, and the OpenFAST outputs `MaxFair/<set folder>/`:
+  `DHGs/`, `DHGs_E99/`, `ReFoGWs/`, `ReFoGWs_P1/`).
   Old `V02/` folders (`P1`, `P2`, `P12`, old `ReEvent_*.db`, `postOFAST/`) are no longer
   written by the calibration chain. Per-event outputs:
   `CWEs/<case_str>/EV_<run_id>_<local_id>/<module>/` (`ERGEEs/`, `ReEvent/`), keyed like the CWEs database; the old run-folder `EV<n>/` numbering differs. Statistics and models of all
@@ -144,5 +147,5 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   (step E), `BatchPostOFast` on the 7 cases with the empirical threshold (step F) and the
   CWEs rebuild (step G) are done (2026-12-13, MaxFair); H: `BatchERGEEs` done on 6 cases
   (LAE pending), then `BatchReEvent` on the 7 cases. Step R (settings frontend and stage
-  functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets` done
-  (2026-12-14), `PostOFastCalibration` next (notes under R3 in the plan).
+  functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,
+  `PostOFastCalibration`/`PostOFastValidation` (`HyperGroupsResponse`) done (2026-12-14).

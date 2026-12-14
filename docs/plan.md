@@ -451,41 +451,29 @@ all). Open: FOWT 2 (same d100m
       1. `BatchReEvent` on the 7 cases (writes the ReFoGWs_P1 `.Elev` files).
       2. OpenFAST on the ReFoGWs_P1 inputs; `gather_outD(case; suffixes = ["ReFoGWs_P1"])`
          into `<FOWT>/HyperGroupsResponse/MaxFair/ReFoGWs_P1/`.
-      3. Put `dataHdr` and the NewWave run (`outD_NewWave`) of the case in
-         `<FOWT>/HyperGroupsResponse/MaxFair/` (were in `V02/postOFAST/MaxFair/`), then
-         `PostOFastCalibration` with `wt_type = 2` per case (its `case_no`, `case_F₉₉ₜₕ`
-         are still hard-coded and stale: the threshold is in `ext_resp_stats`).
+      3. `PostOFastCalibration` with `sets = ("refogws_p1",)`, `fresp = true`, `fstats = false`
+         (writes `NewWave.Elev` per case; run OpenFAST on it into `outD_NewWave` in
+         `<FOWT>/HyperGroupsResponse/MaxFair/`, then rerun with `fnewwave = true`).
       4. `BatchCleanDatasets` with `fcond = true`, then `AggregateCleanDBs`; check how many
          events fall out (`event_flags`, plot `sc_Fcwe_Frec`) and decide on `margin`.
       Not done: StatsERGEEs as `stats_case`; the window of F_max in the reconstruction runs
       (`methodology.md` §5.2, open).
-    - **PostOFastCalibration: next** *(to start in a new session; notes of 2026-12-14)*.
-      Today it is `module PostOFastCalibration` (613 lines) that runs a whole script on
-      include, for one case (`case_no`) and one set (`wt_type`, `screen`) at a time. Its paths
-      and response tables were switched on 2026-12-14 (one `HyperGroupsResp_<case>.db`,
-      `resp_set` = `dhg` for `screen = 2`, `ncdhg` for `screen` 0/1, `refogws`, `refogws_p1`;
-      ReFoGWs rows keyed through `EVmap.txt`, `add_refogws_resp`), **but that code was only
-      parse-checked, never run**: no gathered outputs exist in the new layout. Points for the
-      refactor (R3 pattern: a function per set and case, a batch over cases and sets):
-      - Hard-coded case data: `case_no`, the 20-run median Hₛ/Tₚ (`actual_d100m`), the stale
-        `case_F₉₉ₜₕ_OC4` (LEH 1226 kN vs 1249.1 kN in `ext_resp_stats`); Hₛᴿ, Tₚᴿ and the
-        threshold can be read from `OFastResp_<case>.db` (`inp_sea_state`, `ext_resp_stats`),
-        as `BatchCleanDatasets` does. Indexing by `whichFOWT` mixes depth groups (issues.md).
-      - `extreme_event_process` (`func/openfast.jl:181`) reads the globals `Hₛᴿ`, `JP` and
-        fills `enrg_2nd` without taking it as an argument; F_max is the maximum over the whole
-        run, with no window (`t_Fmax` is stored to check it; methodology §5.2).
-      - Inputs it expects in `<FOWT>/HyperGroupsResponse/MaxFair/`: `dataHdr`, `outD_NewWave`
-        (also writes `NewWave.Elev` there), and the set folders (`NonCondDHGs/`, `ReFoGWs/`,
-        `ReFoGWs_P1/` from `gather_outD`, the DHG outputs at the top level); these were in
-        `V02/postOFAST/MaxFair/` and are not moved yet.
-      - `screen` semantics: the conditioned DHG tables are reached only with `screen = 2`
-        (kept from the old file mapping); confirm the intended mapping of sets to tables.
-      - Outputs per set to `TotStats/PostOFastCalibration/P<fgee>/<set>_post.db` (`init_dhgs_post_db`,
-        GEV fits, power laws, breaking, NewWave, long-run stats); `fgee = 12` is still offered.
-      - First user of its ReFoGWs_P1 output: `BatchCleanDatasets` (`fcond = true`), which needs
-        only `refogws_p1_nln_resp` (Fi_nrm, Fi_ref per event).
-      - Check against a run of the current script on one case and set before changing numbers
-        (no baseline exists in the new layout).
+    - PostOFastCalibration, PostOFastValidation *(2026-12-14)*: `module HyperGroupsResponse`
+      (`train_response`, `set_responses`, `newwave`, `set_stats`, `long_gev`, `set_figures`,
+      `train_figure`, `SET_INFO`), `func/hgresp_io.jl` (file and database steps), and the two
+      scripts as batch loops over cases and sets (`fresp`, `fstats`; validation also over
+      FOWTs). Sets `dhg` (unscreened), `dhg_e99` (a-priori screening), `refogws`, `refogws_p1`;
+      post-hoc screening as a second GEV (`GEV_DHGs_F99_Fi_norm`). JONSWAP normalisation, the
+      NewWave as a `newwave` row, case data from `OFastResp`, long-run GEV per case from
+      `StatsERGEEs` (`decisions.md`, `methodology.md` §5.3). Tests: `test_hgresp.jl` and the
+      HyperGroupsResp/post sets of `test_database.jl` (470 pass, 6 broken). Run on the
+      archived LEH outputs in a scratch library (`dhg`, `dhg_e99`, `refogws`; both scripts):
+      matches the archived rows (decisions.md). Open, in `issues.md`: Tz of the NewWave;
+      `DHGenerator` still screens with the NewWave normalisation; `iskip` differs between the
+      chains; FOWT 1 calibration and validation share `HyperGroupsResp_<case>.db`; hard-coded
+      case data in `PostDHGsCalibration`/`PostDHGsValidation`. Before the validation chain
+      runs: `BatchPostOFast` on the validation cases (empirical threshold), and their DHG
+      outputs moved to `<FOWT>/HyperGroupsResponse/MaxFair/DHGs/`, `DHGs_E99/`.
   - [ ] **R4. Old single-pass scripts** (`Decomposition.jl` plot viewer, `PostOpenFast.jl`):
     thin viewers calling the stage functions, or retired. To decide per script.
   - Order: R1 and R2 first (small, no change in numbers, covered by the tests); then H's

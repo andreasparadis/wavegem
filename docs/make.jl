@@ -45,7 +45,8 @@ const HELPERS = [
     ("src/func/cosgress.jl", "Envelope regression with cosine elementary envelopes (variant of `gausgress.jl`)."),
     ("src/func/runge_kutta.jl", "Runge–Kutta integrators used by the envelope regressions."),
     ("src/func/stat_process.jl", "Sample statistics, outlier removal, distribution fitting, copulas and plotting of distributions."),
-    ("src/func/openfast.jl", "OpenFAST output processing: mooring tension, response envelopes, extreme events."),
+    ("src/func/openfast.jl", "OpenFAST output processing: mooring tension, response envelopes, channel statistics."),
+    ("src/func/hgresp_io.jl", "Database and file I/O shared by `PostOFastCalibration.jl` and `PostOFastValidation.jl`: NewWave of a case, set responses, set statistics, figures."),
     ("src/func/text_process.jl", "Reading and writing text files: fixed-width outputs, OceanWave3D input files."),
     ("src/func/directories.jl", "Library paths (`paths`), folder creation, case naming and file gathering."),
     ("src/func/calc_globals.jl", "Time limits derived from the global sea-state settings."),
@@ -53,6 +54,7 @@ const HELPERS = [
     ("src/func/SQLitePopulate.jl", "Functions that write rows into the database tables (`add_*`), plus a generic `insert_rows`. Loaded through `SQLiteQueries.jl`."),
     ("src/func/SQLiteQuery.jl", "Functions that read the databases (`read_*`), plus a generic `query_table`. Loaded through `SQLiteQueries.jl`."),
     ("src/DHGFunctions.jl", "Functions of the Design Hyper-Group generator (`DHGenerator.jl`)."),
+    ("src/HyperGroupsResponse.jl", "Stage module of the hyper-group responses: train response with JONSWAP normalisation, set statistics (power law, GEV, F99 truncation, breaking), NewWave reference and figures."),
 ]
 
 api_pages = Pair{String,String}[]

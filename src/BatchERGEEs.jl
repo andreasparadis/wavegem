@@ -22,7 +22,7 @@ include("func/cet.jl")
 Nruns = 20   # Runs per case
 
 # cases = WAVEGEM.cases   # all calibration cases
-cases = ([6.0 8.0],)
+cases = ([5.0 8.0],)
 
 # Flags
 fsave = true    # Save the quick-look figures of each event (GR, .svg)

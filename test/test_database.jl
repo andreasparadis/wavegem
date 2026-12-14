@@ -125,29 +125,57 @@ mktempdir() do dir
         @test !any(startswith.(tables, "dhg_"))   # moved to HyperGroupsResp (2026-12-13)
     end
 
-    @testset "HyperGroupsResp: writers" begin
+    @testset "HyperGroupsResp: writers and readers" begin
         p = fresh(dir, init_hypergroupsresp_db)
-        # One database per case: a nln/lin table pair per set of wave trains (2026-12-14)
+        # One database per case: a nln/lin table pair per set of wave trains, and the NewWave
         tables = sort(query(p, "SELECT name FROM sqlite_master WHERE type = 'table'").name)
-        @test tables == sort(["$(s)_$(e)_resp" for s ∈ ("dhg", "ncdhg", "refogws", "refogws_p1") for e ∈ ("nln", "lin")])
-        add_dhg_resp(p, "dhg_nln_resp", "LAE", ntuple(_ -> [1.0, 2.0, 3.0], 8), (1.0, 2, 3, 4, 5, 6))
-        r = query(p, "SELECT dhg_id, Fi_nrm, Cs_NW FROM dhg_nln_resp ORDER BY dhg_id")
-        @test r.dhg_id == [1, 2, 3] && r.Fi_nrm == [1.0, 2.0, 3.0] && all(r.Cs_NW .== 6.0)
-        add_dhg_resp(p, "ncdhg_lin_resp", "LAE", ntuple(_ -> [1.0], 8), ntuple(_ -> 1.0, 6))
-        @test nrows(p, "ncdhg_lin_resp") == 1
-        @test_throws ErrorException add_dhg_resp(p, "other", "LAE", ntuple(_ -> [1.0], 8), ntuple(_ -> 1.0, 6))
-        @test_throws ErrorException add_dhg_resp(p, "refogws_nln_resp", "LAE", ntuple(_ -> [1.0], 8), ntuple(_ -> 1.0, 6))
+        @test tables == sort(["newwave"; ["$(s)_$(e)_resp" for s ∈ ("dhg", "dhg_e99", "refogws", "refogws_p1") for e ∈ ("nln", "lin")]])
+        vals(N) = DataFrame([Symbol(c) => collect(1.0:N) .* i for (i, c) ∈ enumerate(HGRESP_VALUE_COLS)])
 
-        # Reconstructions: keyed by the event, with the time of the peak tension
-        k = DataFrame(run_id = [3, 1], local_id = [2, 5], t_Fmax = [100.0, 200.0])
-        add_refogws_resp(p, "refogws_p1_nln_resp", k, ntuple(i -> [0.5, 1.0] .* i, 8), (611.0, 2, 3, 4, 5, 6))
-        add_refogws_resp(p, "refogws_p1_nln_resp", k, ntuple(i -> [0.5, 1.0] .* i, 8), (611.0, 2, 3, 4, 5, 6))
-        r = query(p, "SELECT run_id, local_id, t_Fmax, Fi_nrm, Hmax_nrm, Fi_ref FROM refogws_p1_nln_resp ORDER BY run_id")
-        @test r.run_id == [1, 3] && r.local_id == [5, 2] && r.t_Fmax == [200.0, 100.0]
-        @test r.Fi_nrm == [1.0, 0.5] && r.Hmax_nrm == [2.0, 1.0] && all(r.Fi_ref .== 611.0)
-        @test_throws ErrorException add_refogws_resp(p, "dhg_nln_resp", k, ntuple(_ -> [1.0, 1.0], 8), ntuple(_ -> 1.0, 6))
-        @test_throws ErrorException add_refogws_resp(p, "refogws_nln_resp", k, ntuple(_ -> [1.0], 8), ntuple(_ -> 1.0, 6))
+        # Generated sets: keyed by (case_id, dhg_id)
+        rows = hcat(DataFrame(case_id = fill("LAE", 3), dhg_id = 1:3), vals(3))
+        add_hgresp(p, "dhg_nln_resp", rows)
+        r = read_hgresp(p, "dhg_nln_resp")
+        @test r.dhg_id == [1, 2, 3] && r.t_Fmax == [1.0, 2.0, 3.0] && r.Fi_nrm == [3.0, 6.0, 9.0]
+        @test r.Cs_JS == 20 .* [1.0, 2.0, 3.0]
+        add_hgresp(p, "dhg_nln_resp", rows[1:2, :]; clear = true)    # a rerun with fewer trains
+        @test nrows(p, "dhg_nln_resp") == 2
+        add_hgresp(p, "dhg_e99_lin_resp", rows)
+        @test nrows(p, "dhg_e99_lin_resp") == 3
+        @test_throws ErrorException add_hgresp(p, "ncdhg_lin_resp", rows)            # renamed dhg
+        @test_throws ErrorException add_hgresp(p, "refogws_nln_resp", rows)          # wrong keys
+        @test_throws ErrorException add_hgresp(p, "dhg_lin_resp", rows[:, Not(:E2m)]) # missing column
+
+        # Reconstructions: keyed by the event
+        k = DataFrame(run_id = [3, 1], local_id = [2, 5])
+        add_hgresp(p, "refogws_p1_nln_resp", hcat(k, vals(2)))
+        add_hgresp(p, "refogws_p1_nln_resp", hcat(k, vals(2)))
+        r = read_hgresp(p, "refogws_p1_nln_resp")
+        @test r.run_id == [1, 3] && r.local_id == [5, 2] && r.t_Fmax == [2.0, 1.0] && r.Fi_nrm == [6.0, 3.0]
+
+        # NewWave: one row per case, response NULL until its OpenFAST run exists
+        nw = NamedTuple{Tuple(Symbol.(NEWWAVE_COLS))}(Tuple(Float64(i) for i ∈ eachindex(NEWWAVE_COLS)))
+        add_newwave(p, "LAE", merge(nw, (F_max = missing, Fi_nrm = NaN)))
+        r = read_newwave(p, "LAE")
+        @test nrow(r) == 1 && r.Nr == [4] && ismissing(r.F_max[1]) && ismissing(r.Fi_nrm[1]) && r.Fi_ref == [19.0]
+        add_newwave(p, "LAE", nw)
+        @test nrows(p, "newwave") == 1 && read_newwave(p, "LAE").F_max == [17.0]
+        @test read_newwave(p, "LAF") === nothing
         @test init_hypergroupsresp_db(joinpath(dir, "hg_open.db")) === nothing
+    end
+
+    @testset "OFastResp and ERGEEsStats: references of the long runs" begin
+        p = fresh(dir, init_ofastresp_db)
+        db = SQLite.DB(p)
+        DBInterface.execute(db, "INSERT INTO inp_sea_state (source, Hm0, Tp, gamma) VALUES ('Wave1Elev1', 7.5, 11.8, 2.9)")
+        DBInterface.execute(db, "INSERT INTO ext_resp_stats (CET, threshold, Nr, Lr) VALUES ('MaxFair', 1249.1, 20, 7851.625)")
+        close(db)
+        @test read_long_ref(p) == (Hs = 7.5, Tp = 11.8, gamma = 2.9, threshold = 1249.1, Nr = 20, Lr = 7851.625)
+        @test_throws ErrorException read_long_ref(p; CET = "MaxPitch")
+        q = fresh(dir, init_ergees_stats_db)
+        add_gev_distr(q, ("Fi_moor", 0.1, 0.2, 1.0, 1.5, 0.01, 10.0, 12.0, 0.05))
+        @test read_gev_distr(q, "Fi_moor") == (xi = 0.1, sigma = 0.2, mu = 1.0, p99th = 1.5, NMSE = 0.01, AIC = 10.0, BIC = 12.0, KS_stat = 0.05)
+        @test read_gev_distr(q, "A") === nothing && read_gev_distr(joinpath(dir, "none.db"), "Fi_moor") === nothing
     end
 
     @testset "ERGEEs: event results" begin
@@ -438,9 +466,12 @@ mktempdir() do dir
         @test_throws ErrorException add_GEV_pars(p, "other", (1, "LAE"), ((0.1, 0.2, 0.3), (1.0, 2.0, 3.0), (0.0, 1.0, 2.0, 0.1)))
         add_E1_power_law(p, (1, "LAE"), 1.0, 2.0, 3.0, 4.0, 5, 6, 7, 8)
         add_breaking(p, (1, "LAE"), 1, 2, 3, 4)
-        add_NewWave(p, (1, "LAE"), 10.0, 1000, 1.0, 0.5, 0.2, 0.9)
         add_long_stats(p, (1, "LAE"), 5.0, 8.0, 0.05, 1.2, 1000.0)
-        @test all(nrows(p, t) == 1 for t in ("E1_power_law", "breaking", "NewWave", "long_stats"))
+        @test all(nrows(p, t) == 1 for t in ("E1_power_law", "breaking", "long_stats"))
+        add_GEV_pars(p, "GEV_DHGs_F99_Fi_norm", (1, "LAE"), ((0.1, 0.2, 0.3), (1.0, 2.0, 3.0), (0.0, 1.0, 2.0, 0.1)))
+        @test nrows(p, "GEV_DHGs_F99_Fi_norm") == 1
+        tables = query(p, "SELECT name FROM sqlite_master WHERE type = 'table'").name
+        @test "NewWave" ∉ tables      # moved to newwave of HyperGroupsResp (2026-12-14)
     end
 
     @testset "CET registry (labels of the CET columns)" begin
