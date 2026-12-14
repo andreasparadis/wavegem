@@ -34,7 +34,7 @@ gr()
 default(size = (630, 540), titlefontsize = 11, guidefontsize = 11, tickfontsize = 10,
         legendfontsize = 9, fontfamily = "Computer Modern")
 
-export SET_INFO, set_files, train_response, set_responses, newwave, set_stats, long_gev,
+export SET_INFO, set_files, set_keys, train_response, set_responses, newwave, set_stats, long_gev,
        set_figures, train_figure
 
 #############################################################################################
@@ -44,36 +44,49 @@ export SET_INFO, set_files, train_response, set_responses, newwave, set_stats, l
 
 The sets of input wave trains, by the table prefix of `HyperGroupsResp_<case>.db`:
 - `folder`: sub-folder of `<FOWT>/HyperGroupsResponse/MaxFair/` with the OpenFAST outputs
-  (`gather_outD` for the reconstructions);
-- `pattern`: their file names, the train number in the capture group;
-- `keyed`: `:generated` (keyed by `dhg_id`, the file number) or `:event` (keyed by the event
-  through the `EVmap.txt` of the folder);
+  (written there by ofpipe: `ofpipe dhg --set <folder>`, `ofpipe refogw --variant <folder>`);
+- `pattern`: their file names, the key in the capture groups;
+- `keyed`: `:generated` (keyed by `dhg_id`, the file number: `outD_DHG<n>`) or `:event` (keyed
+  by the event, `outD_EV<run_id>_<local_id>_<variant>`);
 - `post`: name of the statistics database, `<post>_post.db`.
 
 `dhg` are the DHGs generated without screening, `dhg_e99` those generated with the a-priori
 energy screening (E̅₁ ≥ E̅₉₉ₜₕ of the `dhg` power law). Before 2026-12-14 the screened set was
 at the top of `V02/postOFAST/MaxFair/` (table `dhg`) and the unscreened one in `NonCondDHGs/`
-(table `ncdhg`).
+(table `ncdhg`). Before 2026-12-15 the reconstructions were gathered from the run folders by
+`gather_outD`, renumbered `outD_EV<global_id>_<variant>`, with an `EVmap.txt`.
 """
 const SET_INFO = Dict(
-    "dhg"        => (folder = "DHGs",       pattern = r"^outD_HG(\d+)$",             keyed = :generated, post = "DHGs"),
-    "dhg_e99"    => (folder = "DHGs_E99",   pattern = r"^outD_HG(\d+)$",             keyed = :generated, post = "DHGs_E99"),
-    "refogws"    => (folder = "ReFoGWs",    pattern = r"^outD_EV(\d+)_ReFoGWs$",     keyed = :event,     post = "ReFoGWs"),
-    "refogws_p1" => (folder = "ReFoGWs_P1", pattern = r"^outD_EV(\d+)_ReFoGWs_P1$",  keyed = :event,     post = "ReFoGWs_P1"))
+    "dhg"        => (folder = "DHGs",       pattern = r"^outD_DHG(\d+)$",                 keyed = :generated, post = "DHGs"),
+    "dhg_e99"    => (folder = "DHGs_E99",   pattern = r"^outD_DHG(\d+)$",                 keyed = :generated, post = "DHGs_E99"),
+    "refogws"    => (folder = "ReFoGWs",    pattern = r"^outD_EV(\d+)_(\d+)_ReFoGWs$",    keyed = :event,     post = "ReFoGWs"),
+    "refogws_p1" => (folder = "ReFoGWs_P1", pattern = r"^outD_EV(\d+)_(\d+)_ReFoGWs_P1$", keyed = :event,     post = "ReFoGWs_P1"))
+
+"""
+    set_keys(files, set)
+
+The keys of the OpenFAST outputs `files` of `set`, from their names: `(n,)` for the generated
+sets (`outD_DHG<n>`), `(run_id, local_id)` for the reconstructions. Returns a vector of tuples.
+"""
+set_keys(files, set::AbstractString) =
+    [Tuple(parse.(Int, match(SET_INFO[set].pattern, basename(f)).captures)) for f ∈ files]
 
 """
     set_files(dir, set)
 
-The OpenFAST outputs of `set` in `dir`, ordered by their number, which must run 1, 2, …, N
-without gaps (an error otherwise). Returns a vector of paths.
+The OpenFAST outputs of `set` in `dir`, ordered by their key (`set_keys`). The generated sets
+must be numbered 1, 2, …, N without gaps (an error otherwise). Returns a vector of paths.
 """
 function set_files(dir::AbstractString, set::AbstractString)
     pat = SET_INFO[set].pattern
-    found = [(parse(Int, m[1]), f) for f ∈ readdir(dir) for m ∈ (match(pat, f),) if m !== nothing]
+    found = [joinpath(dir, f) for f ∈ readdir(dir) if occursin(pat, f)]
     isempty(found) && error("No OpenFAST outputs of set '$set' in $dir")
-    sort!(found)
-    first.(found) == 1:length(found) || error("The outputs of '$set' in $dir are not numbered 1:$(length(found))")
-    return [joinpath(dir, f) for (_, f) ∈ found]
+    k = set_keys(found, set)
+    p = sortperm(k)
+    found, k = found[p], k[p]
+    SET_INFO[set].keyed === :generated && first.(k) != 1:length(k) &&
+        error("The outputs of '$set' in $dir are not numbered 1:$(length(k))")
+    return found
 end
 
 #############################################################################################
@@ -98,13 +111,15 @@ function elev_params(η::Vector{Float64}, t::Vector{Float64}, JP::Tuple; η¹::V
 end
 
 """
-    train_response(cont, JP; Fref, resp_col = 8, iskip = 0)
+    train_response(cont, JP; Fref, resp_col = 8)
 
 Response and wave parameters of one OpenFAST run of an input wave train. `cont` is the output
 (`parse_fxw(<outD file>, 5)`: time, surge, heave, pitch, `Wave1Elev`, `Wave1Elev1`, `FAIRTEN1`,
 `FAIRTEN2`, …), `JP` the equivalent JONSWAP of the case (see `elev_params`), `Fref` the initial
 fairlead tension Fᵢʳᵉᶠ [kN], `resp_col` the column of the response (8 = `FAIRTEN2`; 7 for
-FOWT 4), and the peak is searched after the first `iskip` samples.
+FOWT 4). F_max is the maximum of the response over the whole record, wherever it comes: the
+input trains build up slowly from rest, so there is no start-up transient to skip, and a peak
+from another part of a reconstruction than the rebuilt event counts too (`decisions.md`).
 
 Returns `(nln, lin)`, two named tuples with the response (`t_Fmax`, `F_max`, `Fi_nrm` =
 F_max/Fref − 1), the 2nd-order energies `E2m`, `E2p` (difference- and sum-frequency parts of
@@ -113,13 +128,12 @@ the reference values and the `elev_params` of `Wave1Elev` (`nln`) and `Wave1Elev
 Replaces `extreme_event_process` of func/openfast.jl, which read `Hₛᴿ`, `JP` and filled
 `enrg_2nd` as globals.
 """
-function train_response(cont::AbstractMatrix, JP::Tuple; Fref::Real, resp_col::Int = 8, iskip::Int = 0)
+function train_response(cont::AbstractMatrix, JP::Tuple; Fref::Real, resp_col::Int = 8)
     t = Vector{Float64}(cont[:, 1])
     η, η¹ = Vector{Float64}(cont[:, 5]), Vector{Float64}(cont[:, 6])
     F = @view cont[:, resp_col]
-    j = (iskip + 1):length(t)
-    F_max, k = findmax(@view F[j])
-    resp = (t_Fmax = t[j[k]], F_max = F_max, Fi_nrm = F_max/Fref - 1)
+    F_max, k = findmax(F)
+    resp = (t_Fmax = t[k], F_max = F_max, Fi_nrm = F_max/Fref - 1)
 
     # Energy of the 2nd-order difference- and sum-frequency parts, over the 1st-order energy
     spec1 = spectral_analysis(η¹, t; window = :hann)
@@ -135,7 +149,7 @@ function train_response(cont::AbstractMatrix, JP::Tuple; Fref::Real, resp_col::I
 end
 
 """
-    set_responses(files, JP; Fref, resp_col = 8, iskip = 0)
+    set_responses(files, JP; Fref, resp_col = 8)
 
 `train_response` of every OpenFAST output in `files` (e.g. `set_files(dir, set)`), in order.
 Returns `(nln, lin)`, two `DataFrame`s with one row per file.

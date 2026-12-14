@@ -1,5 +1,6 @@
 # Post-processing of the OpenFAST responses to input wave trains: src/HyperGroupsResponse.jl
-# (set_files, train_response, set_stats, newwave, long_gev), on synthetic OpenFAST outputs.
+# (set_files, set_keys, train_response, set_stats, newwave, long_gev) and case_set_responses of
+# src/func/hgresp_io.jl, on synthetic OpenFAST outputs.
 module TestHGResp
 
 using Test, DataFrames, Statistics, Distributions, DelimitedFiles
@@ -7,6 +8,9 @@ using Test, DataFrames, Statistics, Distributions, DelimitedFiles
 include(joinpath(@__DIR__, "..", "src", "HyperGroupsResponse.jl"))
 using .HyperGroupsResponse
 const HGR = HyperGroupsResponse
+using SQLite
+include(joinpath(@__DIR__, "..", "src", "func", "SQLiteQueries.jl"))
+include(joinpath(@__DIR__, "..", "src", "func", "hgresp_io.jl"))
 
 # Synthetic OpenFAST output (columns as outD_: time, surge, heave, pitch, Wave1Elev,
 # Wave1Elev1, FAIRTEN1, FAIRTEN2): a focused wave group at t = 128 s on 256 s at 8 Hz, its
@@ -38,23 +42,28 @@ const Fref = 611.389
 
     @testset "set_files" begin
         for i ∈ (2, 1, 10, 3:9...)
-            write_outD(joinpath(dir, "outD_HG$i"), train())
+            write_outD(joinpath(dir, "outD_DHG$i"), train())
         end
-        write_outD(joinpath(dir, "outD_EV1_ReFoGWs_P1"), train())
+        for (r, l) ∈ ((10, 2), (2, 11), (2, 3))
+            write_outD(joinpath(dir, "outD_EV$(r)_$(l)_ReFoGWs_P1"), train())
+        end
         f = set_files(dir, "dhg")
-        @test basename.(f) == ["outD_HG$i" for i ∈ 1:10]        # numeric order
-        @test basename.(set_files(dir, "refogws_p1")) == ["outD_EV1_ReFoGWs_P1"]
-        @test_throws ErrorException set_files(dir, "refogws")    # none
-        rm(joinpath(dir, "outD_HG4"))
+        @test basename.(f) == ["outD_DHG$i" for i ∈ 1:10]        # numeric order
+        @test set_keys(f, "dhg") == [(i,) for i ∈ 1:10]
+        fp = set_files(dir, "refogws_p1")                        # by (run, local), numerically
+        @test basename.(fp) == ["outD_EV2_3_ReFoGWs_P1", "outD_EV2_11_ReFoGWs_P1", "outD_EV10_2_ReFoGWs_P1"]
+        @test set_keys(fp, "refogws_p1") == [(2, 3), (2, 11), (10, 2)]
+        @test_throws ErrorException set_files(dir, "refogws")    # none (P1 files do not match)
+        rm(joinpath(dir, "outD_DHG4"))
         @test_throws ErrorException set_files(dir, "dhg")        # gap
     end
 
     @testset "train_response" begin
-        M = train(F = 1300.0, tF = 150.0, spike = 2000.0)
+        nS, _ = train_response(train(F = 1300.0, tF = 150.0, spike = 2000.0), JP; Fref)
+        @test nS.F_max ≈ 611.389 + 2000 && nS.t_Fmax == 10.0      # over the whole record, wherever it is
+        M = train(F = 1300.0, tF = 150.0)
         nln, lin = train_response(M, JP; Fref)
-        @test nln.F_max ≈ 611.389 + 2000 && nln.t_Fmax == 10.0     # the spike, without iskip
-        nln, lin = train_response(M, JP; Fref, iskip = 511)
-        @test nln.F_max ≈ 1300.0 && nln.t_Fmax == 150.0 && lin.t_Fmax == 150.0   # time of the peak after skipping
+        @test nln.F_max ≈ 1300.0 && nln.t_Fmax == 150.0 && lin.t_Fmax == 150.0
         @test nln.Fi_nrm ≈ 1300.0/Fref - 1 && lin.Fi_nrm == nln.Fi_nrm
         t, η, η¹ = M[:, 1], M[:, 5], M[:, 6]
         @test lin.Hmax_nrm * JP[1] ≈ HGR.max_wave_height(η¹, t)[3]
@@ -66,17 +75,34 @@ const Fref = 611.389
         _, lin0 = train_response(train(bound = 0.0), JP; Fref)
         @test lin0.E2m == 0 && lin0.E2p == 0                                     # no 2nd order
         @test nln.wdot > 0 && lin.Smax ≈ lin.Smax_nrm * lin.Smax_JS
-        _, lin7 = train_response(hcat(M[:, 1:6], M[:, 7] .+ 100, M[:, 8]), JP; Fref, resp_col = 7, iskip = 511)
+        _, lin7 = train_response(hcat(M[:, 1:6], M[:, 7] .+ 100, M[:, 8]), JP; Fref, resp_col = 7)
         @test lin7.F_max ≈ 1400.0                                               # FAIRTEN1 for FOWT 4
     end
 
     @testset "set_responses" begin
         for (i, F) ∈ enumerate((900.0, 1000.0, 1100.0))
-            write_outD(joinpath(dir, "outD_EV$(i)_ReFoGWs"), train(F = F))
+            write_outD(joinpath(dir, "outD_EV1_$(i)_ReFoGWs"), train(F = F))
         end
         nln, lin = set_responses(set_files(dir, "refogws"), JP; Fref)
         @test nrow(nln) == nrow(lin) == 3 && lin.F_max ≈ [900.0, 1000.0, 1100.0]
         @test all(c ∈ names(lin) for c ∈ ("t_Fmax", "F_max", "Fi_nrm", "E_nrm", "Smax_nrm", "wdot", "E2m", "E_JS", "Smax_JS", "Cs_JS"))
+    end
+
+    @testset "case_set_responses: keys from the file names" begin
+        db = joinpath(mktempdir(), "HyperGroupsResp_test.db")
+        init_hypergroupsresp_db(db)
+        write_outD(joinpath(dir, "outD_EV12_2_ReFoGWs"), train(F = 1200.0))
+        nln, lin, files = case_set_responses(db, dir, "refogws", "LXX", JP; Fref)
+        @test (lin.run_id, lin.local_id) == ([1, 1, 1, 12], [1, 2, 3, 2])
+        @test lin.F_max ≈ [900.0, 1000.0, 1100.0, 1200.0]
+        r = read_hgresp(db, "refogws_lin_resp")
+        @test (r.run_id, r.local_id) == ([1, 1, 1, 12], [1, 2, 3, 2])
+        d2 = mktempdir()
+        for i ∈ 1:3
+            write_outD(joinpath(d2, "outD_DHG$i"), train())
+        end
+        nln, lin, _ = case_set_responses(db, d2, "dhg", "LXX", JP; Fref)
+        @test lin.dhg_id == 1:3 && all(==("LXX"), lin.case_id)
     end
 
     @testset "set_stats" begin

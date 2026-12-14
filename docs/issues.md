@@ -14,11 +14,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   normalises the CWE and GEE parameters is Hm0 (`read_sea_state`); it is also rounded to 5
   digits. `ERGEEs.ergees_norm` computes ϵₛₛ from Hm0 itself, so the stored column is not
   the ϵₛₛ of ΔT̅ₑᵥ. Decide which Hₛ the column should use. *(2026-12-12)*
-- **`src/HyperGroupsResponse.jl:120` — `train_response`** (was `extreme_event_process`) · F_max
-  of a response run is the maximum over the whole run (after `iskip` samples), with no window
-  about the time the peak is expected. For the ReFoGWs runs this is the F_rec of the event
-  condition (`methodology.md` §5.2); `t_Fmax` is stored in `HyperGroupsResp_<case>.db` to check
-  it. *(2026-12-14)*
 - **`src/HyperGroupsResponse.jl:168` — `newwave`** · The zero up-crossing period of the
   equivalent JONSWAP is taken from m₂ ≈ 0.043ωₚ²m₀, which gives Tz = Tₚ/√0.043 ≈ 4.82Tₚ. Tz is the
   mean zero up-crossing period, √(m₀/m₂) with the moments in Hz: for LEH (Hm0 7.691 m, Tp
@@ -40,12 +35,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   1249.1 kN in `ext_resp_stats`) and the peak and CWE counts (`Nₚʳᵐˢ`, `Nₚ⁹⁹ᵗʰ`, `Nᶜʷᵉ`) of the
   old runs. `long_stats` of the `<Set>_post.db` and `ext_resp_stats` of `OFastResp` hold the
   current values. *(2026-12-14)*
-- **`src/PostOFastValidation.jl` — `iskip = 511`** vs **`src/PostOFastCalibration.jl` —
-  `iskip = 0`** · The validation chain searches the peak tension after the first 511 samples
-  (64 s), the calibration chain over the whole run, as before the refactor. On the LEH
-  screened DHGs a few trains peak in the first 64 s (power law b 0.906 against 0.903). One rule
-  for both chains is to be decided. (The old validation script also took `t_Fmax` from the
-  wrong index, 511 samples early; fixed.) *(2026-12-14)*
 - **`src/func/signal_processing.jl:649` — `time_integration`** · Simpson's rule never sets
   `x[2]` or `x[end]` (they stay 0), so every even-index value is offset by the missing
   `x[2]`. Not called in `src/`; `trapez_integral` is correct. *(2026-12-10)*
@@ -250,7 +239,7 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 - **FOWT 1 cases at d100m are both calibration and validation cases** · `PostOFastCalibration`
   and `PostOFastValidation` (FOWT 1, validation cases 1–7) write to the same
   `HyperGroupsResp_<case>.db` (`dhg_*`, `dhg_e99_*`, `newwave`) and `NewWave.Elev`, with different
-  settings (fcut 17/32 Hz against 5/Tₚ, `iskip`): the last run wins, and a changed
+  settings (fcut 17/32 Hz against 5/Tₚ): the last run wins, and a changed
   `NewWave.Elev` makes the other chain's `outD_NewWave` stale. The same overlap existed before
   (both wrote `dhg_*` there). Either keep FOWT 1 out of the validation runs or give the
   validation chain its own folder. *(2026-12-14)*

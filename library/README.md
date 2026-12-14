@@ -25,7 +25,8 @@ library/
 │   │                                CleanDatasets/P<fgee>/, StatsERGEEs/P<fgee>/,
 │   │                                HyperGroupsResponse/ (HyperGroupsResp_<label>.db,
 │   │                                MaxFair/: NewWave.Elev, outD_NewWave, set folders
-│   │                                DHGs/, DHGs_E99/, ReFoGWs/, ReFoGWs_P1/); old: V02/
+│   │                                DHGs/, DHGs_E99/ (outD_DHG<n>), ReFoGWs/, ReFoGWs_P1/
+│   │                                (outD_EV<run>_<id>_<set>), written by ofpipe); old: V02/
 │   │                                CWEs/: CWEs_<label>.db and <case_str>/EV_<run>_<id>/
 │   │                                (event figures; <module>/ outputs, e.g. ERGEEs/)
 │   └── TotStats/<script>/P<fgee>/   databases combined over all cases, one folder per

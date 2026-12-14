@@ -38,26 +38,22 @@ function case_newwave(db_path, resp_dir, case_id, JP, ref; Fref, fₛ, resp_col 
 end
 
 """
-    case_set_responses(db_path, dir, set, case_id, JP; Fref, resp_col = 8, iskip = 0)
+    case_set_responses(db_path, dir, set, case_id, JP; Fref, resp_col = 8)
 
 Reads the OpenFAST outputs of `set` in `dir` (`set_files`), computes their responses
 (`set_responses`) and writes them to the table pair of the set in `db_path`, replacing the
 earlier rows. The generated sets are keyed by `(case_id, dhg_id)` with `dhg_id` the file number;
-the reconstructions by their event, through `<dir>/EVmap.txt` (`gather_outD`), whose global ids
-must be the file numbers. Returns `(nln, lin, files)`.
+the reconstructions by their event `(run_id, local_id)`, read from the file names
+(`outD_EV<run_id>_<local_id>_<variant>`, `set_keys`). Returns `(nln, lin, files)`.
 """
-function case_set_responses(db_path, dir, set, case_id, JP; Fref, resp_col = 8, iskip = 0)
+function case_set_responses(db_path, dir, set, case_id, JP; Fref, resp_col = 8)
     files = set_files(dir, set)
     N = length(files)
-    nln, lin = set_responses(files, JP; Fref = Fref, resp_col = resp_col, iskip = iskip)
-    if SET_INFO[set].keyed === :generated
-        keys = DataFrame(case_id = fill(String(case_id), N), dhg_id = 1:N)
-    else
-        ev = DataFrame(WAVEGEM.read_evmap(joinpath(dir, "EVmap.txt")))
-        nrow(ev) == N && ev.global_id == 1:N ||
-            error("EVmap.txt of $(dir) does not list the $(N) output files in order")
-        keys = ev[:, [:run_id, :local_id]]
-    end
+    nln, lin = set_responses(files, JP; Fref = Fref, resp_col = resp_col)
+    k = set_keys(files, set)
+    keys = SET_INFO[set].keyed === :generated ?
+        DataFrame(case_id = fill(String(case_id), N), dhg_id = first.(k)) :
+        DataFrame(run_id = first.(k), local_id = last.(k))
     nln, lin = hcat(keys, nln), hcat(keys, lin)
     add_hgresp(db_path, "$(set)_nln_resp", nln; clear = true)
     add_hgresp(db_path, "$(set)_lin_resp", lin; clear = true)

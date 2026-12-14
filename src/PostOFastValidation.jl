@@ -10,7 +10,7 @@
 #   OFastResp_<case>.db           reference sea state (inp_sea_state, Wave1Elev1), threshold of
 #                                 the extremes, number and length of the runs (ext_resp_stats;
 #                                 BatchPostOFast with the empirical threshold)
-#   HyperGroupsResponse/MaxFair/  outD_NewWave; DHGs/, DHGs_E99/ with outD_HG<n>
+#   HyperGroupsResponse/MaxFair/  outD_NewWave; DHGs/, DHGs_E99/ with outD_DHG<n>
 #                                 (were in V02/postOFAST/MaxFair/ until 2026-12-14)
 # Outputs:
 #   HyperGroupsResponse/HyperGroupsResp_<case>.db  dhg_*, dhg_e99_*, newwave
@@ -36,7 +36,6 @@ fresp = true       # Process the OpenFAST outputs into HyperGroupsResp_<case>.db
 fstats = true      # Statistics of the sets
 fnewwave = true    # NewWave of each case: NewWave.Elev and the response of outD_NewWave
 fsave = true       # Save the quick-look figures
-iskip = 511        # Samples skipped at the start of each run before searching the peak tension
                    # (as before; the calibration chain uses 0)
 
 case_str = cet_info(WAVEGEM.CET).label
@@ -79,7 +78,7 @@ for k ∈ fowts
                     @warn "$(fowt) $(case_id) $(set): $(dir) not found, skipped"
                     continue
                 end
-                nln, lin, files = case_set_responses(db_path, dir, set, case_id, JP; Fref, resp_col, iskip)
+                nln, lin, files = case_set_responses(db_path, dir, set, case_id, JP; Fref, resp_col)
                 println("$(fowt) $(case_id) $(set): $(length(files)) responses written to $(basename(db_path))")
                 if fsave
                     for i ∈ outlier_trains(lin.F_max)

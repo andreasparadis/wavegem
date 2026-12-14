@@ -445,12 +445,14 @@ all). Open: FOWT 2 (same d100m
       false`); not yet on the real library: needs `BatchReEvent` on the 7 cases.
       Downstream paths switched to the new layout: `StatsERGEEs`, `HyperGroup`,
       `PostOFastCalibration` (one `HyperGroupsResp_<case>.db`, table pair chosen by
-      `wt_type`/`screen`, ReFoGWs keyed through `EVmap.txt`), `PostDHGsCalibration`,
+      `wt_type`/`screen`, ReFoGWs keyed through `EVmap.txt`, since 2026-12-15 through the
+      file names), `PostDHGsCalibration`,
       `PostOFastValidation` and `PostDHGsValidation` (responses database only).
       Before the event condition can run:
-      1. `BatchReEvent` on the 7 cases (writes the ReFoGWs_P1 `.Elev` files).
-      2. OpenFAST on the ReFoGWs_P1 inputs; `gather_outD(case; suffixes = ["ReFoGWs_P1"])`
-         into `<FOWT>/HyperGroupsResponse/MaxFair/ReFoGWs_P1/`.
+      1. [x] `BatchReEvent` on the 7 cases (writes the ReFoGWs_P1 `.Elev` files). *(2026-12-15)*
+      2. OpenFAST on the ReFoGWs and ReFoGWs_P1 inputs (`ofpipe refogw`, which writes
+         `outD_EV<run>_<id>_<variant>` into `<FOWT>/HyperGroupsResponse/MaxFair/<variant>/`;
+         `gather_outD` removed 2026-12-15).
       3. `PostOFastCalibration` with `sets = ("refogws_p1",)`, `fresp = true`, `fstats = false`
          (writes `NewWave.Elev` per case; run OpenFAST on it into `outD_NewWave` in
          `<FOWT>/HyperGroupsResponse/MaxFair/`, then rerun with `fnewwave = true`).
@@ -469,8 +471,7 @@ all). Open: FOWT 2 (same d100m
       HyperGroupsResp/post sets of `test_database.jl` (470 pass, 6 broken). Run on the
       archived LEH outputs in a scratch library (`dhg`, `dhg_e99`, `refogws`; both scripts):
       matches the archived rows (decisions.md). Open, in `issues.md`: Tz of the NewWave;
-      `DHGenerator` still screens with the NewWave normalisation; `iskip` differs between the
-      chains; FOWT 1 calibration and validation share `HyperGroupsResp_<case>.db`; hard-coded
+      `DHGenerator` still screens with the NewWave normalisation; FOWT 1 calibration and validation share `HyperGroupsResp_<case>.db`; hard-coded
       case data in `PostDHGsCalibration`/`PostDHGsValidation`. Before the validation chain
       runs: `BatchPostOFast` on the validation cases (empirical threshold), and their DHG
       outputs moved to `<FOWT>/HyperGroupsResponse/MaxFair/DHGs/`, `DHGs_E99/`.

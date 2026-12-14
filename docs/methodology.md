@@ -685,10 +685,14 @@ intervals are gone, and the GEE fences are taken over the GEEs of the kept event
 1759 of 2124 2nd-pass ones; the floor removes no interval (`MinPeakDist` = 4Tᵢ already
 separates the peaks).
 
-**Open.** The peak tension of a reconstruction run: `extreme_event_process` takes the maximum
-over the whole run, with no window about the time the event's peak should come (`t_Fmax` is
-stored to check this). Whether the margin is needed, and how many events fall out, once the
-runs exist. Whether the condition should also bound F_rec from above or compare it with F_cwe
+**F_rec is the maximum tension over the whole reconstruction run** (`train_response`), with no
+window about the time the event's peak should come and no samples skipped at the start
+*(2026-12-15, author's decision)*. The reconstructions and the DHGs build up slowly from rest,
+so OpenFAST has no start-up transient in the first seconds; and if another part of a
+reconstruction induces a larger peak than the rebuilt event, that peak is the response of the
+input and is kept. `t_Fmax` stays stored.
+
+**Open.** Whether the margin is needed, and how many events fall out, once the runs exist. Whether the condition should also bound F_rec from above or compare it with F_cwe
 (the ratio is stored).
 
 ### 5.1 The DHG parameter model of `DHGenerator.jl` replaces the design-wave model of `DWGenerator.jl` *(2026-12-10; from `decisions.md`)*

@@ -1,12 +1,11 @@
 # Conditioning of the datasets of one case: src/CleanDatasets.jl (clean_case, iqr_fences,
-# sample_table), and the EVmap.txt reader of src/func/directories.jl.
+# sample_table).
 module TestClean
 
 using Test, DataFrames, Statistics
 
 include(joinpath(@__DIR__, "..", "src", "CleanDatasets.jl"))
 using .CleanDatasets
-include(joinpath(@__DIR__, "..", "src", "func", "directories.jl"))
 
 # Three events; event (1,3) has no 1st-pass GEE and is not in `keys`, but has a GEE
 function datasets()
@@ -56,17 +55,6 @@ end
         @test r.fences[3][2] < 0.3 && r.gee == [true, true, true, true, false, false, false]
         @test_throws ArgumentError clean_case(ds, F_cwe, F_rec; threshold = 1.0, margin = 1.0, dt_floor = 0.5)
         @test_throws ErrorException clean_case(ds, F_cwe[1:2], F_rec; threshold = 1.0, dt_floor = 0.5)
-    end
-
-    @testset "read_evmap" begin
-        p = joinpath(mktempdir(), "EVmap.txt")
-        write(p, "# global_id run local_id\n1 1 3\n2 1 7\n\n3 4 1\n")
-        m = read_evmap(p)
-        @test m.global_id == [1, 2, 3] && m.run_id == [1, 1, 4] && m.local_id == [3, 7, 1]
-        @test DataFrame(m).local_id == [3, 7, 1]
-        @test_throws ArgumentError read_evmap(p * ".none")
-        write(p, "1 1\n")
-        @test_throws ErrorException read_evmap(p)
     end
 end
 

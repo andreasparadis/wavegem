@@ -22,9 +22,9 @@
 # Inputs, per case, under library/SE/<case>/d100m/0/<FOWT>/:
 #   OFastResp_<case>.db           reference sea state (inp_sea_state, Wave1Elev1), threshold of
 #                                 the extremes, number and length of the runs (ext_resp_stats)
-#   HyperGroupsResponse/MaxFair/  outD_NewWave; <set folder>/ with the OpenFAST outputs
-#                                 (DHGs/, DHGs_E99/: outD_HG<n>; ReFoGWs/, ReFoGWs_P1/:
-#                                 outD_EV<n>_<suffix> and EVmap.txt, from gather_outD)
+#   HyperGroupsResponse/MaxFair/  outD_NewWave; <set folder>/ with the OpenFAST outputs, written
+#                                 there by ofpipe (DHGs/, DHGs_E99/: outD_DHG<n>; ReFoGWs/,
+#                                 ReFoGWs_P1/: outD_EV<run_id>_<local_id>_<suffix>)
 #   StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db, CleanDatasets/P<fgee>/CleanDsets_<case>.db
 #                                 the long-run GEV and the CWE peaks it was fitted to (fstats)
 # Outputs:
@@ -51,7 +51,6 @@ fstats = false     # Statistics of the sets (needs StatsERGEEs per case for the 
 fnewwave = true    # NewWave of each case: NewWave.Elev and the response of outD_NewWave
 fgee = 1           # Pass of the long-run statistics compared with (CleanDsets, StatsERGEEs)
 fsave = true       # Save the quick-look figures
-iskip = 0          # Samples skipped at the start of each run before searching the peak tension
 
 case_str = cet_info(WAVEGEM.CET).label
 case_str == "MaxFair" || error("The responses are normalised by the initial fairlead tension: set WAVEGEM.CET = 1 (MaxFair)")
@@ -98,7 +97,7 @@ for (case_no, case) ∈ enumerate(cases)
                 @warn "$(case_id) $(set): $(dir) not found, skipped"
                 continue
             end
-            nln, lin, files = case_set_responses(db_path, dir, set, case_id, JP; Fref, resp_col, iskip)
+            nln, lin, files = case_set_responses(db_path, dir, set, case_id, JP; Fref, resp_col)
             println("$(case_id) $(set): $(length(files)) responses written to $(basename(db_path))")
             if fsave   # figures of the trains with an outlying peak tension
                 for i ∈ outlier_trains(lin.F_max)

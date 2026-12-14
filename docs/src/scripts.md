@@ -53,8 +53,9 @@ calibration cases, and the **validation chain** (`PostOFastValidation` → `TotS
 8. `BatchReEvent.jl`, which calls `ReEvent.reevent_event` for each event of
    `ERGEEs_<case>.db`: the reconstruction hyper-groups (ReFoGWs, ReFoGWs_P1) with their
    errors (`CWEs/<CET label>/ReEvent_<case>.db`, `.Elev` files for OpenFAST).
-9. OpenFAST on the ReFoGWs_P1 `.Elev` files, outside Julia; `gather_outD` into
-   `<FOWT>/HyperGroupsResponse/MaxFair/ReFoGWs_P1/`; `PostOFastCalibration.jl` with
+9. OpenFAST on the ReFoGWs_P1 `.Elev` files, outside Julia (`ofpipe refogw --variant
+   ReFoGWs_P1`, which writes `outD_EV<run_id>_<local_id>_ReFoGWs_P1` into
+   `<FOWT>/HyperGroupsResponse/MaxFair/ReFoGWs_P1/`); `PostOFastCalibration.jl` with
    `sets = ("refogws_p1",)`, `fresp = true` (`refogws_p1_*` tables of
    `HyperGroupsResp_<case>.db`); its statistics (`fstats`) after step 11.
 10. `BatchCleanDatasets.jl` (`CleanDatasets/P<fgee>/CleanDsets_<case>.db`), then
@@ -63,7 +64,7 @@ calibration cases, and the **validation chain** (`PostOFastValidation` → `TotS
     the CWE peaks the sets are compared with).
 12. `HyperGroup.jl`: joint probability distributions and the surrogate models of the DHG
     parameters. Their coefficients are currently transcribed by hand into `DHGen_IO.jl`.
-13. `DHGenerator.jl` (with `DHGen_IO.jl`, `DHGFunctions.jl`) (`HG_<n>.Elev`, `DHG_<case>.db`).
+13. `DHGenerator.jl` (with `DHGen_IO.jl`, `DHGFunctions.jl`) (`DHG_<n>.Elev`, `DHG_<case>.db`).
 14. OpenFAST of the DHG wave trains, outside Julia; the outputs go to
     `<FOWT>/HyperGroupsResponse/MaxFair/DHGs/` (unscreened) or `DHGs_E99/` (screened).
 15. `PostOFastCalibration.jl` (calibration chain) or `PostOFastValidation.jl` (validation
@@ -343,7 +344,7 @@ with `correct` = 0, 1, 2, …
   wave groups and keeps a DHG only if its normalised spectral energy is ≥ E̅₉₉ₜₕ and its
   normalised maximum steepness ≤ 1.
 - **Inputs:** `DHGen_IO.jl`. No data files (`fsane` runs sanity checks).
-- **Outputs:** With `wout`: `library/DHGs/1_OC4Semi/<case>/ExtElev/HG_<n>.Elev` and
+- **Outputs:** With `wout`: `library/DHGs/1_OC4Semi/<case>/ExtElev/DHG_<n>.Elev` and
   `DHG_<case>.db` (`time_histories`, `gees`, `stats`); figures with `fplot`.
 - **Notes:** The current generator. `mpv` uses most probable values instead of random sampling.
 
@@ -383,9 +384,10 @@ with `correct` = 0, 1, 2, …
 - **Inputs:** `WAVEGEM.jl` (FOWT, Fᵢʳᵉᶠ, fₛ, Tₑ, CET, `stats_path`), `WAVEGEM.case` (fcut,
   paths); per case `OFastResp_<case>.db` (Hm0, Tp, γ of `Wave1Elev1`; threshold, `Nr`, `Lr` of
   `ext_resp_stats`), `<FOWT>/HyperGroupsResponse/MaxFair/` (`outD_NewWave`; `DHGs/`,
-  `DHGs_E99/`: `outD_HG<n>`; `ReFoGWs/`, `ReFoGWs_P1/`: `outD_EV<n>_<suffix>`, `EVmap.txt`),
+  `DHGs_E99/`: `outD_DHG<n>`; `ReFoGWs/`, `ReFoGWs_P1/`: `outD_EV<run_id>_<local_id>_<suffix>`;
+  all written there by ofpipe),
   `StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db` and `CleanDatasets/P<fgee>/CleanDsets_<case>.db`
-  (`fstats`). Its own `cases`, `sets`, `fresp`, `fstats`, `fnewwave`, `fgee`, `fsave`, `iskip`.
+  (`fstats`). Its own `cases`, `sets`, `fresp`, `fstats`, `fnewwave`, `fgee`, `fsave`.
 - **Outputs:** `<FOWT>/HyperGroupsResponse/HyperGroupsResp_<case>.db` (table pair per set,
   `newwave`), `MaxFair/NewWave.Elev`, `MaxFair/<set folder>/figures/` (`.svg`);
   `TotStats/PostOFastCalibration/P<fgee>/<Set>_post.db` (`DHGs`, `DHGs_E99`, `ReFoGWs`,

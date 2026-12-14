@@ -194,10 +194,10 @@ while iter < Nᴰᴴᴳ
     if wout && E̅_cond && S̅_cond
         # List all files in the directory
         files_ExtElev = readdir(gchild1)
-        # Filter files that start with "DWE_" and count them
-        HG_fcount = count(file -> startswith(file, "HG_"), files_ExtElev)
-        # Write the HyperGroup file
-        fid = joinpath(gchild1,"HG_$(HG_fcount+1).Elev")
+        # Count the DHG files written so far (DHG_<n>.Elev; not DHG_mean.Elev)
+        HG_fcount = count(file -> occursin(r"^DHG_\d+\.Elev$", file), files_ExtElev)
+        # Write the DHG file (read by ofpipe dhg)
+        fid = joinpath(gchild1,"DHG_$(HG_fcount+1).Elev")
         open(fid, "w")
         writedlm(fid, [t.+t[end] ηᴳ], '\t')
 

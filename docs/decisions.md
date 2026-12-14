@@ -48,7 +48,9 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   not a global. *(2026-12-09)*
 - **`gather_outD` renumbers per-run `outD_EV*_<suffix>` files into one global event numbering**
   and writes an `EVmap.txt` (global id, run, local id) for traceability. *(2026-12-07;
-  `src/func/directories.jl`; currently runs a fish script, a pure-Julia version was proposed)*
+  `src/func/directories.jl`; currently runs a fish script, a pure-Julia version was proposed;
+  superseded 2026-12-15: ofpipe writes the reconstructions to their set folder with the event
+  key in the file name, `gather_outD` and `read_evmap` are removed, see Repository/workflow)*
 
 ## Database
 
@@ -89,7 +91,8 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   pair per input set** (`dhg_*`, `ncdhg_*`, `refogws_*`, `refogws_p1_*`, each `_nln_resp` and
   `_lin_resp`; `init_hypergroupsresp_db`, path `hgresp_db_file`). The generated sets are keyed
   by `(case_id, dhg_id)`; the reconstructions by the event they rebuild, `(run_id, local_id)`
-  (from the `EVmap.txt` of `gather_outD`, `read_evmap`), with `t_Fmax`, the time of the peak
+  (from the `EVmap.txt` of `gather_outD`, `read_evmap`; since 2026-12-15 from the file names
+  `outD_EV<run_id>_<local_id>_<variant>`), with `t_Fmax`, the time of the peak
   tension in the run. Writers `add_dhg_resp` (generated sets) and `add_refogws_resp`. —
   Resolves the open decision of 2026-12-13: one file per case, as for the other per-case
   databases, and the reconstruction responses keyed so that `BatchCleanDatasets` can join
@@ -309,8 +312,8 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   are only in `StatsERGEEs` (the exploratory t̅ᶜ_d,dom and preceding-interval fits of the old
   script were dropped). The conditioning method is in `methodology.md` §5.2. *(2026-12-14)*
 - **The OpenFAST runs of the ReFoGWs_P1 reconstructions come before `CleanDatasets`.**
-  Pipeline: … → `BatchReEvent` (`.Elev` files) → OpenFAST → `gather_outD` → `PostOFastCalibration`
-  (`wt_type = 2`) → `BatchCleanDatasets` → `AggregateCleanDBs` → `StatsERGEEs` → … — the event
+  Pipeline: … → `BatchReEvent` (`.Elev` files) → OpenFAST (`ofpipe refogw`) →
+  `PostOFastCalibration` (`refogws_p1`) → `BatchCleanDatasets` → `AggregateCleanDBs` → `StatsERGEEs` → … — the event
   condition needs their response. `BatchCleanDatasets` has `fcond = false` (no event
   condition) until the runs exist. *(2026-12-14)*
 - **Layout of the calibration chain without version folders.** Per-case outputs of a stage go
@@ -322,11 +325,36 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   `PostOFastCalibration/P<fgee>/`, `HyperGroup/`. The validation chain keeps
   `TotStats/<FOWT>/` and its `V02/postOFAST/` inputs for now. `clear_case_databases` (paths
   of an older layout, its only call commented out) is removed; `gather_outD` writes to
-  `<FOWT>/HyperGroupsResponse/<sub>/<suffix>/` (keyword `outdir`, was `version = "V02"`).
+  `<FOWT>/HyperGroupsResponse/<sub>/<suffix>/` (keyword `outdir`, was `version = "V02"`;
+  superseded 2026-12-15, ofpipe writes there directly).
   — The author dropped the V0* naming: one folder per script makes clear what wrote what,
   and the per-case folders mirror it. Existing data under `V02/` and `TotStatsV02/` is not
   moved; the calibration chain is regenerated into the new folders. *(2026-12-14;
   `directories.jl`, `WAVEGEM.jl`; replaces the 4a proposal of `plan.md` for these folders)*
+- **F_max of a hyper-group run is the maximum response over the whole record**, wherever it
+  comes; `iskip` (samples skipped before the peak search: 0 in calibration, 511 = 64 s in
+  validation) is removed from `train_response`, `set_responses`, `case_set_responses` and
+  both PostOFast scripts. — The reconstructions and DHGs build up slowly from rest, so there is
+  no OpenFAST start-up transient to skip; a larger peak induced by another part of a
+  reconstruction is the response to that input and counts. With 128 s records the old 64 s
+  skip could cut off the event itself. Applies to both chains and to F_rec of the event
+  condition (`methodology.md` §5.2). *(2026-12-15; author's decision; `HyperGroupsResponse.jl`,
+  `func/hgresp_io.jl`)*
+- **ofpipe writes the hyper-group outputs straight into the set folders that
+  `PostOFastCalibration` and `PostOFastValidation` read**, `<case>/<d>/0/<FOWT>/
+  HyperGroupsResponse/<crit>/<set>/`: `ofpipe dhg --set DHGs|DHGs_E99` → `outD_DHG<n>` (input `DHG_<n>.Elev`, as `DHGenerator`
+  now names them; was `HG_<n>.Elev`, `outD_HG<n>`)
+  (`--version` removed; `--dhg-type` now only picks an input sub-folder of `ExtElev`),
+  `ofpipe refogw --variant <v>` → `<v>/outD_EV<run_id>_<local_id>_<v>`, and `ofpipe other
+  --like dhg --name NewWave` → `outD_NewWave` in `HyperGroupsResponse/<crit>/`. CWE and
+  full-run outputs keep the per-run `postOFAST/` folders. `set_files` / `set_keys`
+  (`HyperGroupsResponse.jl`) read the event key from the file name; `gather_outD`,
+  `read_evmap` and `EVmap.txt` are removed. — The copy step duplicated every output, its
+  global numbering changed if one run was redone or added, and the DHG outputs still went to
+  the dropped `<version>/postOFAST/` layout. With the key in the file name a run can be
+  redone alone, and ofpipe's skip check ("outD exists") looks where the post-processing reads.
+  *(2026-12-15; `ofpipe/jobs.py`, `config.py`, `cli.py`, README; `HyperGroupsResponse.jl`,
+  `func/hgresp_io.jl`, `func/directories.jl`)*
 - **Settings, case and single run are separated: `WAVEGEM.jl` holds settings that do not
   depend on the case; `WAVEGEM.case(Hₛ, Tₚ; run_id)` (`func/case_setup.jl`) computes what
   does; `SingleRun.jl` holds the case, run and event of the single-run scripts.** Batch
