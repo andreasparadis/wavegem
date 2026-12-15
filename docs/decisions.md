@@ -306,6 +306,27 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Repository and workflow
 
+- **`PostSetsCalibration.jl` with `module SetsSummary` replaces `PostDHGsCalibration.jl`: one
+  script for every set of input wave trains, with the set-specific parts as blocks.** The
+  module (no I/O) holds the summary of one set over the cases (GEV against the long runs,
+  efficiency, power law and its fits), the critical-event rates of the long runs, the sets side
+  by side, the paired per-event comparison of the two reconstructions with the CWE (only when
+  both exist) and the generator check (DHG sets only, the old method). The batch loops over
+  `sets` and skips a set without its `<Set>_post.db`. — The summary of a set reads the same
+  `<Set>_post.db` tables and response tables for every set, so one code path serves the
+  reconstructions and the DHGs. The parts that make sense for one kind of set only are
+  blocks: the reconstructions are keyed by event and can be compared with each other and with
+  their CWE, which the DHGs cannot; the generator check compares generated parameters with the
+  calibration data, which for a reconstruction would compare the data with itself. The module
+  is written so that `PostDHGsValidation` can use it as well. The hard-coded data of the old
+  campaign (`actual`, `F₉₉ₜₕ`, the peak and CWE counts, Nᵣ, Lᵣ = 7851.625 s) are replaced by
+  `long_stats` and `ext_resp_stats`, and the `whichFOWT == 1` guard is gone. Dropped: the
+  JONSWAP slope sum Gₛ, `eₛₛᴺᵂ`, N and M (computed, never used). The label of the fit of a
+  said quadratic; the fit was and is linear. Tables are written as `.csv` (comma-separated,
+  `DelimitedFiles`), figures as GR `.svg` (were `.svg` and `.png` in
+  `library/DHGs/<FOWT>/Processing/`). Checked: `test_sets_summary.jl` (40 tests), and the run
+  on the ReFoGWs and ReFoGWs_P1 outputs of the 7 cases. *(2026-12-15)*
+
 - **`TotStats` has one folder per FOWT, and figures go to a `figures/` sub-folder.** The
   statistics and models over all cases are in `library/SE/TotStats/<FOWT>/<script>/[P<fgee>]/`
   (`totstats_dir(stats_root, fowt, stage; fgee)`, `fowt` = `WAVEGEM.FOWT_mdl`; e.g.

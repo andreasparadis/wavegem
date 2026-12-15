@@ -29,7 +29,7 @@ The main database route is `BatchDecomposition` → OpenFAST (`ofpipe full`) →
 `PostOFastCalibration` (set `refogws_p1`, `fresp`) → `BatchCleanDatasets` → `AggregateCleanDBs` →
 `BatchStatsERGEEs` → `HyperGroup` → `DHGenerator` → `PostOFastCalibration`.
 DHG post-processing then follows two chains: the **calibration chain**
-(`PostOFastCalibration` → `TotStats/<FOWT>/PostOFastCalibration/` → `PostDHGsCalibration`) for FOWT 1 on the seven
+(`PostOFastCalibration` → `TotStats/<FOWT>/PostOFastCalibration/` → `PostSetsCalibration`) for FOWT 1 on the seven
 calibration cases, and the **validation chain** (`PostOFastValidation` → `TotStats/<FOWT>/PostOFastValidation/` →
 `PostDHGsValidation`) for other FOWTs, depths and sea states.
 
@@ -71,7 +71,10 @@ calibration cases, and the **validation chain** (`PostOFastValidation` → `TotS
     `<FOWT>/HyperGroupsResponse/MaxFair/DHGs/` (unscreened) or `DHGs_E99/` (screened).
 15. `PostOFastCalibration.jl` (calibration chain) or `PostOFastValidation.jl` (validation
     chain) (`dhg_*`, `dhg_e99_*` tables, `<Set>_post.db`).
-16. `PostDHGsCalibration.jl` or `PostDHGsValidation.jl` (validation figures).
+16. `PostSetsCalibration.jl` (calibration chain: every set, the sets side by side, the
+    reconstructions event by event, the generator check) or `PostDHGsValidation.jl`
+    (validation figures). `PostSetsCalibration` can run as soon as one set has its
+    `<Set>_post.db`, e.g. the reconstructions after step 11.
 
 Outside the main chain: the experimental-data scripts, and the OW3D
 re-simulation loop (`EventRecreat` → `EventCorrect`, `HGRecreate` → `HGCorrect`), run by hand
@@ -415,22 +418,43 @@ with `correct` = 0, 1, 2, …
 - **Outputs:** `HyperGroupsResp_<case>.db` (`dhg_*`, `dhg_e99_*`, `newwave`); `TotStats/<FOWT>/
   PostOFastValidation/DHGs_post.db`, `DHGs_E99_post.db`; figures.
 
-### `PostDHGsCalibration.jl` and `PostDHGsValidation.jl`
+### `SetsSummary.jl` and `PostSetsCalibration.jl`
+- **Purpose:** Summary of the responses to the sets of input wave trains over the calibration
+  cases (replaces `PostDHGsCalibration.jl`, formerly `PostDHGs.jl`, on 2026-12-15).
+  `SetsSummary.jl` is `module SetsSummary`, with no I/O. It holds:
+  - for every set: the per-case table (`set_table`: GEV of the set against the long runs,
+    Δμ, ΔQ₂, ΔF_NW, efficiency EL₀ and ELₜ, power law), `power_law_fits` (a against
+    W·F̅ⁱ₉₉ₜₕ, b against ϵₛₛ) and their figures;
+  - `cwe_table` and `cwe_figure`: the critical-event rates of the long runs;
+  - `compare_figure`: the sets side by side;
+  - for the reconstructions: `paired_recon`, `paired_summary` and `paired_figures` (F_P1
+    against F_all and F_cwe, event by event, with the time of each peak);
+  - for the DHGs: `generator_check` (joint PDFs of the generated GEE parameters against the
+    clean GEEs, ϕₙ(t̅), Δt̅ᶜ_d; the old method, until the DHGs are regenerated).
+
+  `PostSetsCalibration.jl` loops over `sets` and skips a set without its `<Set>_post.db`.
+- **Inputs:** `WAVEGEM.jl` (FOWT, T₀ᵖ, CET, `cases`, `stats_path`) and `WAVEGEM.case`; its own
+  `sets`, `fgee`, `fpaired`, `fgen`, `fsave`, `fdisp`, `watch` (events to print in the paired
+  comparison). It reads `TotStats/<FOWT>/PostOFastCalibration/P<fgee>/<Set>_post.db`, per case
+  `ext_resp_stats` of `OFastResp_<case>.db`, `<set>_lin_resp` and `newwave` of
+  `HyperGroupsResp_<case>.db`, `event_flags` of `CleanDatasets/P1/CleanDsets_<case>.db`
+  (`fpaired`), and for `fgen` `DHG_<case>.db` (`library/DHGs/<FOWT>/`) and the pooled
+  `CleanDsets.db`.
+- **Outputs:** `TotStats/<FOWT>/PostSetsCalibration/P<fgee>/`: `figures/<Set>/` (`box_set1`,
+  `box_set2`, `Dmed_ess`, `efficiency`, `pl_coeffs`, `power_law`), `figures/` (`CWE_stats`,
+  `compare_sets`, `paired_F`, `paired_ratios`, `paired_dt`), `figures/generator/`; the
+  tables `<Set>_summary.csv`, `paired_recon.csv`, `paired_summary.csv`. GR `.svg`.
+
+### `PostDHGsValidation.jl`
 - **Purpose:** Validation figures for the DHGs (conditioned vs non-conditioned): exceedance,
-  efficiency, power-law coefficients, joint-pdf heat maps and CWE statistics, against the
-  arrival rates of the long simulations. `PostDHGsCalibration.jl` (formerly `PostDHGs.jl`)
-  covers FOWT 1 on the seven calibration cases and reads `TotStats/<FOWT>/PostOFastCalibration/P1`
-  and `TotStats/<FOWT>/AggregateCleanDBs/P1`;
-  `PostDHGsValidation.jl` (formerly `PostDHGsSimple.jl`) covers several FOWTs and depths and
-  reads `TotStats/<FOWT>/PostOFastValidation`.
-- **Inputs:** `PostDHGsValidation.jl`: `WAVEGEM.jl` (ρ, g, `fₛ`, `Tₑ`, `whichFOWT` and its
-  depth, `T₀ₚ`, `Fᵢʳᵉᶠ`) and `WAVEGEM.case_setup` with the validation settings
-  (`fcoff = false`, `fgamma = true`) for fcut, names and paths; its own case tables and
-  flags. `PostDHGsCalibration.jl`: `WAVEGEM.jl` (FOWT 1 only; ρ, g, d, `Tₑ`, natural
-  periods, `Fᵢʳᵉᶠ`, `cases`, `stats_path`) and `WAVEGEM.case` per case (γ, fcut, names,
-  paths); its own case data (medians, thresholds, counts) and `conditioned`. Both read
-  `dhg_lin_resp` (`dhg_e99_lin_resp` for the screened DHGs, `conditioned = true`) and the
-  `newwave` row from `<FOWT>/HyperGroupsResponse/HyperGroupsResp_<case>.db`, and
+  efficiency, power-law coefficients and CWE statistics, against the arrival rates of the long
+  simulations, for several FOWTs and depths (formerly `PostDHGsSimple.jl`). Reads
+  `TotStats/<FOWT>/PostOFastValidation`. To move onto `SetsSummary` (plan, R3).
+- **Inputs:** `WAVEGEM.jl` (ρ, g, `fₛ`, `Tₑ`, `whichFOWT` and its depth, `T₀ₚ`, `Fᵢʳᵉᶠ`) and
+  `WAVEGEM.case_setup` with the validation settings (`fcoff = false`, `fgamma = true`) for
+  fcut, names and paths; its own case tables (hard-coded case data, `issues.md`) and flags.
+  It reads `dhg_lin_resp` (`dhg_e99_lin_resp` for the screened DHGs, `conditioned = true`)
+  and the `newwave` row from `<FOWT>/HyperGroupsResponse/HyperGroupsResp_<case>.db`, and
   `DHGs_post.db` (`DHGs_E99_post.db` when screened); "conditioned" means the a-priori energy
   screening.
 
@@ -493,3 +517,5 @@ history (commit `209edc5` and earlier). Their relative `include` lines no longer
   `ReEventAlt.jl` (text-file batch): superseded by `BatchReEvent.jl`.
 - `SamplingCompare.jl` (Gaussian copulas vs binned sampling, V01 statistics),
   `Organiser.jl` (copied `eta_nln`/`eta_lin` into `All_SEs/`), `Comparisons.jl` (placeholder).
+- `PostDHGsCalibration.jl` (2026-12-15; in git up to the commit before it was retired):
+  superseded by `PostSetsCalibration.jl` with `SetsSummary.jl`.

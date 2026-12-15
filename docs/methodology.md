@@ -539,6 +539,45 @@ last part of the forcing cycle; motion built up before the band is outside both 
 and the GEEs. The events off by more than 20 % with a well-fitted peak (EV_16_2, EV_11_3,
 EV_7_4, EV_17_1) are the first cases for the OpenFAST comparison.
 
+*OpenFAST test (the 7 calibration cases, 950 events, 2026-12-15; `PostSetsCalibration`,
+`SetsSummary.paired_recon`, tables `paired_recon.csv`, `paired_summary.csv` in
+`TotStats/1_OC4Semi/PostSetsCalibration/P1/`).* Each event was run in OpenFAST with ReFoGWs
+(all GEEs) and with ReFoGWs_P1 (1st pass only), and the peak fairlead tension over the whole
+run compared (F_max, `decisions.md`).
+
+| Case | n | F_P1/F_all median (10–90th) | \|F_P1/F_all − 1\| > 0.2 | r(F_P1, F_all) | F_P1/F_cwe median | F_all/F_cwe median |
+|---|---|---|---|---|---|---|
+| LAE | 113 | 0.977 (0.938–1.000) | 0 | 0.970 | 0.931 | 0.956 |
+| LAF | 105 | 0.961 (0.907–0.997) | 0 | 0.964 | 0.925 | 0.963 |
+| LCF | 166 | 0.991 (0.947–1.003) | 0 | 0.970 | 0.909 | 0.930 |
+| LCG | 149 | 0.987 (0.930–1.009) | 1 | 0.942 | 0.915 | 0.933 |
+| LCH | 146 | 0.982 (0.920–1.004) | 0 | 0.965 | 0.889 | 0.919 |
+| LEG | 135 | 0.992 (0.945–1.010) | 0 | 0.966 | 0.933 | 0.950 |
+| LEH | 136 | 0.993 (0.943–1.009) | 1 | 0.958 | 0.933 | 0.951 |
+| All | 950 | 0.986 (0.930–1.005) | 2 | 0.975 | 0.920 | 0.940 |
+
+- *Peak height.* Dropping the 2nd-pass GEEs lowers the peak tension by 1.4 % in the median;
+  32 of 950 events change by more than 10 %, 2 by more than 20 %. In 156 events the 1st-pass
+  reconstruction gives the larger peak. The loss is largest at Tₚ = 8 s (LAE, LAF: medians
+  0.977, 0.961), where the slow surge carries most of the extreme (§3.6), and smallest at
+  Tₚ = 12 s (0.992, 0.993).
+- *Peak time.* Both reconstructions share the time axis of the event. In 845 events the two
+  peaks come within 0.5 s of each other; in 100 they are more than 3 s apart (90th percentile
+  of |Δt| ≈ 7.5 s, about one wave period): the peak moves to a neighbouring wave, and the
+  ratio is then lower (median 0.959 against 0.987).
+- *The proxy did not single out the events that differ.* Of the four LEH events with the
+  largest proxy error, EV_16_2 (proxy ratio 0.49) responds almost identically to both
+  reconstructions (0.988), as do EV_11_3 (0.970) and EV_17_1 (0.921). EV_7_4 is the largest
+  difference of all 950, but the other way round: F_P1 = 1473 kN, F_all = 1119 kN, F_cwe =
+  1446 kN, so the 1st pass alone rebuilds the CWE response and the 2nd-pass groups reduce it.
+  The response depends on more than the squared envelope before the peak.
+
+*Reading.* The hypothesis holds for the response: the 2nd-pass groups, the smaller groups on
+the flanks of the band, change the extreme tension little, and the 1st-pass GEEs carry what
+makes it extreme. This supports building the DHGs from the 1st pass only. Both
+reconstructions, however, fall short of the CWE's own peak by 6–8 % in the median (§5.4);
+the 2nd pass accounts for only about 2 points of that.
+
 ### 4.2 Peak intervals and the pitch natural period: open *(2026-12-14)*
 
 **Question.** The intervals Δtᶜ between consecutive GEE centres of the 1st pass are normalised
@@ -626,6 +665,50 @@ pooling unlikely. If it holds, a shifted Gamma is a simpler interval model for t
 
 ## 5. DHG model
 
+### 5.4 The reconstructions fall short of the response to the CWE *(2026-12-15; analysis, open)*
+
+**Question.** How close is the response to a reconstructed event to the response to the CWE
+it rebuilds, and how close is the distribution of the reconstruction responses of a case to
+that of its CWE peaks?
+
+**Evidence (the 7 calibration cases, 950 events; `PostSetsCalibration`).**
+- *Event by event* (§4.1 table): F_P1/F_cwe has median 0.920 (10/25/75/90th percentiles 0.787,
+  0.845, 0.984, 1.034), F_all/F_cwe median 0.940 (0.803, 0.876, 1.005, 1.058). 181 of 950
+  ReFoGWs_P1 runs and 251 ReFoGWs runs reach or exceed the CWE peak. The shortfall is similar
+  across Tₚ (P1 medians 0.889–0.933; the lowest, LCH, at Tₚ = 10 s), so it does not follow the
+  share of the slow surge in the extreme, which falls from about 60 % at Tₚ = 8 s to 11 % at
+  12 s (§3.6).
+- *Per case, against the GEV of the CWE peaks* (`StatsERGEEs`, per case): the median of the
+  set's GEV lies below that of the long runs by ΔQ₂ = −12.7 to −24.8 % (ReFoGWs_P1) and −9.9 to
+  −20.7 % (ReFoGWs), least in the Tₚ = 12 s cases. Of the trains, EL₀ = 37–58 % (ReFoGWs_P1)
+  and 43–70 % (ReFoGWs) exceed the threshold of the long runs.
+
+**Possible causes, not tested.**
+1. The reconstruction starts from rest, so any surge motion built up before the band is
+   missing (§3.6, §4.1: the band starts a median 0.39 T₀ˢ before the peak). Against it: the
+   shortfall does not grow with the share of the slow surge.
+2. The reconstruction rebuilds the envelope and carrier of the band, not the exact linear
+   record: the time NMSE of the elevation (`recon_stats`) is not zero, and the wave-frequency
+   peak, which dominates at Tₚ = 10–12 s (§3.6), is sensitive to the shape of the largest wave.
+3. Selection: the CWEs are the extremes of the long runs, so their peaks include the
+   favourable part of the scatter of the response to a given wave group, and a
+   reconstruction of the same group regresses towards the mean. Checked *(2026-12-15)*: the
+   shortfall grows with the CWE peak within every case, but weakly (r(F_cwe, F_P1/F_cwe) =
+   −0.11 to −0.28; pooled over the cases on the standardised F_cwe −0.18, ReFoGWs −0.13).
+   F_P1/F_cwe in the lowest third of the CWE peaks of a case has median 0.912–0.949, in the
+   highest third 0.855–0.919. So selection explains part of it; a shortfall of 5–9 % remains
+   for the lowest CWE peaks of each case, which selection does not explain.
+
+**Consequences.** The event condition of `CleanDatasets` (§5.2) compares F_rec with the
+threshold of the long runs, so this shortfall decides a large part of which events stay.
+The DHGs, built from the 1st-pass statistics, will be compared with the same long-run GEV;
+a shortfall of the same size there would partly be this effect, not the generator's.
+
+**Open.** Test cause 2: F_rec/F_cwe
+against the time NMSE of the reconstruction and against Hmax of the reconstruction over Hmax
+of the CWE. Test cause 1: a reconstruction preceded by the linear record of the 1–2 surge
+periods before the band.
+
 ### 5.3 The responses to input wave trains are normalised by the equivalent JONSWAP, and compared per case *(2026-12-14)*
 
 **Decision.** The wave parameters of each input wave train (DHGs, ReFoGWs, ReFoGWs_P1) are
@@ -711,8 +794,19 @@ so OpenFAST has no start-up transient in the first seconds; and if another part 
 reconstruction induces a larger peak than the rebuilt event, that peak is the response of the
 input and is kept. `t_Fmax` stays stored.
 
-**Open.** Whether the margin is needed, and how many events fall out, once the runs exist. Whether the condition should also bound F_rec from above or compare it with F_cwe
-(the ratio is stored).
+**First run *(2026-12-15)*.** `fcond = true`, `margin = 0`, set `refogws_p1`: 473 of 950 events
+kept (LAE 56/113, LAF 59/105, LCF 62/166, LCG 79/149, LCH 62/146, LEG 76/135, LEH 79/136),
+the others `below_threshold`. The kept events' reconstructions reach a median 0.983 of the
+CWE peak, the dropped ones 0.860. With half the events dropped, the condition removes much
+more than events whose GEEs miss what made the response extreme: since the reconstructions
+fall short of the CWE by 6–8 % in the median (§5.4), an event with a CWE peak just above the
+threshold is dropped unless its reconstruction loses nothing. The statistics of
+`StatsERGEEs` and `HyperGroup` are now on these 473 events.
+
+**Open.** Whether the margin is needed: about half the events fall out at `margin = 0`, so
+the choice of margin, or a condition on F_rec/F_cwe instead of on the threshold, changes the
+datasets substantially; to decide together with the causes of the shortfall (§5.4). Whether
+the condition should also bound F_rec from above (the ratio is stored).
 
 ### 5.1 The DHG parameter model of `DHGenerator.jl` replaces the design-wave model of `DWGenerator.jl` *(2026-12-10; from `decisions.md`)*
 

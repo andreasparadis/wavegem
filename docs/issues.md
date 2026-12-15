@@ -30,11 +30,11 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   (`spectral_parameters`): its E̅₉₉ₜₕ (`E1_power_law`) is on another scale (E/Eᴶ, Eᴶ = Hₛᴿ²/16)
   and must not be copied into `DHGen_IO.jl` until the generator uses the same normalisation.
   *(2026-12-14)*
-- **`src/PostDHGsCalibration.jl:48-51`, `src/PostDHGsValidation.jl:54-71`** · Hard-coded case
-  data: the 20-run median Hₛ, Tₚ (`actual`), the old thresholds `F₉₉ₜₕ` (e.g. LEH 1226 kN against
-  1249.1 kN in `ext_resp_stats`) and the peak and CWE counts (`Nₚʳᵐˢ`, `Nₚ⁹⁹ᵗʰ`, `Nᶜʷᵉ`) of the
-  old runs. `long_stats` of the `<Set>_post.db` and `ext_resp_stats` of `OFastResp` hold the
-  current values. *(2026-12-14)*
+- **`src/PostDHGsValidation.jl:54-71`** · Hard-coded case data: the 20-run median Hₛ, Tₚ
+  (`actual`), the old thresholds `F₉₉ₜₕ` and the peak and CWE counts (`Nₚʳᵐˢ`, `Nₚ⁹⁹ᵗʰ`, `Nᶜʷᵉ`)
+  of the old runs. `long_stats` of the `<Set>_post.db` and `ext_resp_stats` of `OFastResp` hold
+  the current values. Fixed in the calibration chain by `PostSetsCalibration.jl` (2026-12-15).
+  *(2026-12-14)*
 - **`src/func/signal_processing.jl:649` — `time_integration`** · Simpson's rule never sets
   `x[2]` or `x[end]` (they stay 0), so every even-index value is offset by the missing
   `x[2]`. Not called in `src/`; `trapez_integral` is correct. *(2026-12-10)*

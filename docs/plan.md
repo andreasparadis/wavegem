@@ -446,21 +446,24 @@ all). Open: FOWT 2 (same d100m
       Downstream paths switched to the new layout: `StatsERGEEs`, `HyperGroup`,
       `PostOFastCalibration` (one `HyperGroupsResp_<case>.db`, table pair chosen by
       `wt_type`/`screen`, ReFoGWs keyed through `EVmap.txt`, since 2026-12-15 through the
-      file names), `PostDHGsCalibration`,
+      file names), `PostDHGsCalibration` (since 2026-12-15 `PostSetsCalibration`),
       `PostOFastValidation` and `PostDHGsValidation` (responses database only).
       Before the event condition can run:
       1. [x] `BatchReEvent` on the 7 cases (writes the ReFoGWs_P1 `.Elev` files). *(2026-12-15)*
-      2. OpenFAST on the ReFoGWs and ReFoGWs_P1 inputs (`ofpipe refogw`, which writes
+      2. [x] OpenFAST on the ReFoGWs and ReFoGWs_P1 inputs (`ofpipe refogw`, which writes
          `outD_EV<run>_<id>_<variant>` into `<FOWT>/HyperGroupsResponse/MaxFair/<variant>/`;
          `gather_outD` removed 2026-12-15).
-      3. `PostOFastCalibration` with `sets = ("refogws_p1",)`, `fresp = true`, `fstats = false`
+      3. [x] `PostOFastCalibration` with `sets = ("refogws_p1",)`, `fresp = true`, `fstats = false`
          (writes `NewWave.Elev` per case; run OpenFAST on it into `outD_NewWave` in
          `<FOWT>/HyperGroupsResponse/MaxFair/`, then rerun with `fnewwave = true`).
-      4. `BatchCleanDatasets` with `fcond = true`, then `AggregateCleanDBs`; check how many
+      4. [x] `BatchCleanDatasets` with `fcond = true`, then `AggregateCleanDBs`; check how many
          events fall out (`event_flags`, plot `sc_Fcwe_Frec`) and decide on `margin`.
-      5. `BatchStatsERGEEs` (per case and pool, both passes), then `PostOFastCalibration` with
-         `fstats = true` for `refogws_p1`.
-      Not done: the window of F_max in the reconstruction runs (`methodology.md` §5.2, open).
+         *(2026-12-15: `margin = 0` keeps 473 of 950 events, `methodology.md` §5.2; the margin
+         is still to decide, with the causes of the reconstruction shortfall, §5.4.)*
+      5. [x] `BatchStatsERGEEs` (per case and pool, both passes), then `PostOFastCalibration` with
+         `fstats = true` for `refogws_p1` (and `refogws`); `PostSetsCalibration` on both
+         *(2026-12-15)*.
+      The window of F_max: the whole record (decided 2026-12-15, `methodology.md` §5.2).
     - StatsERGEEs *(2026-12-15)*: `module StatsERGEEs` (`stats_dataset`, `stats_figures`,
       `fit_figure`) and `BatchStatsERGEEs.jl` (per case and pool, both passes; databases
       deleted and rewritten; GR `.svg`, `.tex` for the pool). Dropped `wtot`, the case
@@ -470,7 +473,7 @@ all). Open: FOWT 2 (same d100m
       LogNormal fits of Δt̅ᶜ_d for the §4.2 comparison; `student_fit` no longer stalls at its
       start values (`decisions.md`, Numerics; `methodology.md` §4.2). Tests: `test_stats.jl`,
       ERGEEsStats set of `test_database.jl` (suite 510 pass, 5 broken). Run on a scratch
-      library of 2 synthetic cases; not yet on data (needs `BatchCleanDatasets`). Dropped
+      library of 2 synthetic cases; run on the 7 cases on 2026-12-15. Dropped
       `HyperGroup`'s unused `t̅ᶜ_Fit`, which read a `tc` Student-t that is never written.
     - PostOFastCalibration, PostOFastValidation *(2026-12-14)*: `module HyperGroupsResponse`
       (`train_response`, `set_responses`, `newwave`, `set_stats`, `long_gev`, `set_figures`,
@@ -489,8 +492,18 @@ all). Open: FOWT 2 (same d100m
       outputs in `<FOWT>/HyperGroupsResponse/MaxFair/DHGs/`, `DHGs_E99/` as `outD_DHG<n>`
       (rerun with `ofpipe dhg --set …`, which writes there; old `outD_HG<n>` files and
       `HG_<n>.Elev` inputs, e.g. `ExtElev/{LEF,LGJ,LIL}`, must be renamed or regenerated).
-      In progress (2026-12-15): `~/OpenFAST_Simulations/refogws_calibration.fish`, the
-      ReFoGWs_P1 then ReFoGWs runs of the 7 cases (950 events each).
+      Done (2026-12-15): `~/OpenFAST_Simulations/refogws_calibration.fish`, the
+      ReFoGWs_P1 then ReFoGWs runs of the 7 cases (950 events each), and the NewWave runs.
+    - PostSetsCalibration *(2026-12-15)*: `module SetsSummary` (`set_table`, `power_law_fits`,
+      `cwe_table`, `box_figures`, `set_figures`, `cwe_figure`, `compare_figure`,
+      `paired_recon`, `paired_summary`, `paired_figures`, `generator_check`) and
+      `PostSetsCalibration.jl` (batch over the four sets; replaces `PostDHGsCalibration.jl`,
+      retired). The case data come from `long_stats` and `ext_resp_stats` (the hard-coded
+      counts of the old campaign are gone); new: the sets side by side, and the paired
+      per-event comparison of ReFoGWs_P1, ReFoGWs and the CWE. The generator check (DHG sets
+      only) keeps the old method until the DHGs are regenerated. Tests: `test_sets_summary.jl`
+      (40). Run on the ReFoGWs and ReFoGWs_P1 outputs of the 7 cases (950 events each).
+      - [ ] `PostDHGsValidation` onto `SetsSummary` (its case data are still hard-coded).
   - [ ] **R4. Old single-pass scripts** (`Decomposition.jl` plot viewer, `PostOpenFast.jl`):
     thin viewers calling the stage functions, or retired. To decide per script.
   - Order: R1 and R2 first (small, no change in numbers, covered by the tests); then H's

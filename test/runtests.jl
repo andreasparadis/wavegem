@@ -24,4 +24,5 @@ using Test
     include("test_clean.jl")
     include("test_stats.jl")
     include("test_hgresp.jl")
+    include("test_sets_summary.jl")
 end

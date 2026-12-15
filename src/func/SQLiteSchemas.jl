@@ -200,7 +200,7 @@ const NEWWAVE_COLS = ("Hs_ref", "Tp_ref", "gamma", "Nr", "Lr", "Tz", "Nwaves", "
 Create the tables of the per-case database of OpenFAST responses to input wave trains,
 `HyperGroupsResp_<case_label>.db` in `<case>/<d>/0/<FOWT>/HyperGroupsResponse/`
 (`hgresp_db_file`). Written by `PostOFastCalibration.jl` and `PostOFastValidation.jl`
-(through `HyperGroupsResponse.jl`); read by `PostDHGsCalibration.jl`, `PostDHGsValidation.jl`
+(through `HyperGroupsResponse.jl`); read by `PostSetsCalibration.jl`, `PostDHGsValidation.jl`
 and `BatchCleanDatasets.jl` (the event condition).
 
 One pair of tables per input set, for the nonlinear (`_nln_resp`, OpenFAST's `Wave1Elev`) and
@@ -764,7 +764,7 @@ end
 Create the tables of the clean-data database pooled over the calibration cases,
 `CleanDsets.db` in `TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/`, written by `AggregateCleanDBs.jl`
 (rebuilt from the per-case databases on every run) and read by `StatsERGEEs.jl`,
-`HyperGroup.jl` and `PostDHGsCalibration.jl`. The tables of [`init_clean_db`](@ref) with
+`HyperGroup.jl` and `PostSetsCalibration.jl`. The tables of [`init_clean_db`](@ref) with
 `case_id` leading every key; `samples` holds the statistics of the pooled kept rows.
 
 Until 2026-12-14 its rows were numbered by an auto-increment id, so that combining a case twice
