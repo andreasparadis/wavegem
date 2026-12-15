@@ -35,9 +35,13 @@ events kept if their reconstruction reaches the threshold, then GEE fences; writ
 `ERGEEsStats_<case>.db`, `ERGEEsStats.db`) → `FitDHGModel` (calls `DHGModel.fit_models`:
 the conditional models of the GEE parameters, `func/cond_model.jl`, in the variant `direct`
 (maximum likelihood on all GEEs, Ωₙ | (T̅_d, t̅ᶜ_d)) or `binned`, and the phase model,
-`func/phase_model.jl`; writes `FitDHGModel/P<fgee>/<variant>/DHGModel.db` with the marginals,
+`func/phase_model.jl`; writes `FitDHGModel/P<fgee>/<variant>/DHGModel.db` with the marginals
+(and `tcd_dom`, the location of the dominant group),
 most probable values and the checks of the models; no sampling, which is `DHGenerator`'s) →
-`DHGenerator` (reads `DHGModel.db`) → `PostOFastCalibration` → `PostSetsCalibration` (`SetsSummary.jl`: every set
+`CalibrationData` (writes `CalibrationData/P<fgee>/CalibrationData.db`: the reference sea state,
+cut-off and thresholds of the calibration cases, the FOWT) → `DHGenerator` (reads `DHGModel.db`
+and `CalibrationData.db`; with `DHGen_IO` and `DHGFunctions` a self-contained group that
+includes nothing from `src/func` or `WAVEGEM.jl`) → `PostOFastCalibration` → `PostSetsCalibration` (`SetsSummary.jl`: every set
 over the cases, the sets side by side, the reconstructions event by event, the generator check
 for the DHG sets). OW3D and OpenFAST run outside Julia before and between these. `PostOFastCalibration` and `PostOFastValidation` are batch scripts on one core,
 `HyperGroupsResponse.jl` (responses normalised by the equivalent JONSWAP of the case). DHG post-processing has a **calibration chain** (`PostOFastCalibration` →
@@ -55,9 +59,12 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 ## Pitfalls
 - **Same function names, different files.** `fcsd_wg`, `recon`, `gauss_fun`, `dTdτ`, … are
   defined in several of `fugees.jl`, `gausgress.jl`, `cosgress.jl` and `DHGFunctions.jl`, with
-  different return values; the file included last wins. `DHGFunctions.jl` also holds copies of
-  `src/func` functions, some of which have drifted. Check which file a script includes before
-  editing a helper.
+  different return values; the file included last wins. Check which file a script includes
+  before editing a helper.
+- **Copies in `DHGFunctions.jl`.** The generator group is self-contained, so `DHGFunctions.jl`
+  holds copies of the `src/func` functions it uses (`cond_model.jl`, `phase_model.jl`,
+  `SQLiteQuery.jl`, `wave_theory.jl`, …). Fix a function in `src/func`, then copy it there:
+  `test/test_dhgen.jl` fails while a copy differs from its source.
 - **Hidden globals.** Many helpers read globals of the calling script (`g`, `d`, `Ldom`, `Hₛᴿ`,
   `JP`, `cb`, `enrg_2nd`, …), so a helper's behaviour can depend on script state. Moving code
   into a function exposes them as `UndefVarError`s: turn them into arguments (as done for
@@ -73,7 +80,7 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 - `test/` is the test suite: `julia --project=. test/runtests.jl` from the repo root (about
   30 s, no simulation data needed; there is no `Pkg.test` setup and no CI). One file per area
   (`test_database.jl`, `test_wave_theory.jl`, `test_regression.jl`,
-  `test_signal_processing.jl`, `test_decomposition.jl`, `test_ergees.jl`, `test_reevent.jl`, `test_peak_dist.jl`, `test_clean.jl`, `test_stats.jl`, `test_jpd.jl`, `test_hgresp.jl`, `test_sets_summary.jl`), each loading its helpers into its own module.
+  `test_signal_processing.jl`, `test_decomposition.jl`, `test_ergees.jl`, `test_reevent.jl`, `test_peak_dist.jl`, `test_clean.jl`, `test_stats.jl`, `test_jpd.jl`, `test_hgresp.jl`, `test_sets_summary.jl`, `test_dhgen.jl`), each loading its helpers into its own module.
 - Known bugs from `docs/issues.md` are `@test_broken`; when a fix makes one pass, the suite
   reports "Unexpected Pass": turn it into `@test`. Add a test for each fixed issue.
 - `test/data/schemas.txt` is a snapshot of all database schemas; after an intended schema
@@ -161,8 +168,9 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   one carrier through the elevation crest, the dependence statistics and fit metrics stored,
   and two variants, `direct` (the default: Ωₙ | (T̅_d, t̅ᶜ_d), A̅ | t̅ᶜ_d by maximum likelihood with
   one shared second Gaussian) and `binned` (kept to revert to; `DHGen_IO.model_variant`));
-  next: `DHGenerator` (the DHG
-  sets) on the new model. The margin (0) and the ERGEEs low-pass
+  `DHGenerator` refactor started (2026-12-15): self-contained with checked copies,
+  `CalibrationData.db`, screening on the JONSWAP scale (`methodology.md` §5.13); next: the
+  rest of the refactor, then the DHG sets on the new model. The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,
   `PostOFastCalibration`/`PostOFastValidation` (`HyperGroupsResponse`) done (2026-12-14),

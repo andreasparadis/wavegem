@@ -1,7 +1,9 @@
 # FitDHGModel.jl: fits the DHG parameter model (src/DHGModel.jl) to the pooled clean GEEs of
 # the calibration cases and writes it for DHGenerator.jl.
 # Inputs:
-#   TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db   (AggregateCleanDBs.jl)
+#   TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db   (AggregateCleanDBs.jl); also its
+#                                         kept dominant GEEs (n = 1) for the location of the
+#                                         dominant group, t̅ᶜ_d ~ Student-t (§5.14)
 #   TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db        (BatchStatsERGEEs.jl): the marginals
 #                                         of t̅ᶜ_d (Student-t) and Δt̅ᶜ_d (Weibull above its shift)
 #   per case: CWEs/CWEs_<case>.db (params_lin dt_crest), OFastResp_<case>.db (Tₚ) and the
@@ -9,7 +11,8 @@
 #             tlag (§5.9) and the distance u of each GEE from the crest for the phase model (§5.10)
 # Outputs (deleted and rewritten on every run), in the folder of the variant (binned, direct):
 #   TotStats/<FOWT>/FitDHGModel/P<fgee>/<variant>/DHGModel.db  (init_dhgmodel_db; read by DHGenerator.jl):
-#                                            the conditional models, the marginals, the MPVs
+#                                            the conditional models, the marginals (with
+#                                            tcd_dom, the location of the dominant group), the MPVs
 #                                            (and in table mpv the crest lag tlag, T₀ₚ units),
 #                                            the phase model; with fchecks the dependence
 #                                            statistics and the fit metrics (§5.11)
@@ -62,6 +65,13 @@ direct = (μ₂_window = DHGModel.spacing_window(fΔ; q = qΔ),
 models = DHGModel.fit_models(gee; variant, nmin, direct)
 mpvs = DHGModel.most_probable(gee, cwe)
 
+# Location of the dominant group (methodology.md §5.14): t̅ᶜ_d of the dominant GEE (n = 1, the
+# largest A̅) of each event, where it is kept. Until 2026-12-15 a Normal(−0.089, 0.162) in
+# DHGen_IO.jl, fitted by the first CleanDatasets.jl on the V02 ReEvent databases (t = 0 at the
+# highest crest)
+D, _ = query_table(clean_db, "GEE"; cols = ["tcd"], cond = "n = 1 AND kept = 1")
+tdom = DHGModel.dominant_location(Vector{Float64}(D.tcd))
+
 # Lag of the elevation crest behind the response peak (methodology.md §5.9), from the events of
 # each case kept in pass fgee: dt_crest of params_lin (CWEs_<case>.db), Tₚ of Wave1Elev1; and
 # the kept GEEs of each case for the phase model: t̅ᶜ = tᶜ/Tₚ, ϕₙ, Tₚ
@@ -100,13 +110,15 @@ for s in DHGModel.MODELS
 end
 add_dhgmodel_marginal(db_path, "tcd", "TDist", td)
 add_dhgmodel_marginal(db_path, "Dtcd", dt.distribution, (dt.par1, dt.par2); shift = dt.shift)
+add_dhgmodel_marginal(db_path, "tcd_dom", "TDist", (tdom.μ, tdom.σ, tdom.ν))
 add_mpv(db_path, mpvs)
 add_phase_model(db_path, DHGModel.phase_rows(phase))
 add_phase_bands(db_path, bands)
 kϕ = DHGModel.nparams(phase)
 add_fit_metrics(db_path, [("phi_u", "loglik_mean", phase.loglik / phase.n, missing, missing, phase.n),
                           ("phi_u", "aic", 2kϕ - 2phase.loglik, missing, missing, phase.n),
-                          ("phi_u", "bic", kϕ * log(phase.n) - 2phase.loglik, missing, missing, phase.n)])
+                          ("phi_u", "bic", kϕ * log(phase.n) - 2phase.loglik, missing, missing, phase.n),
+                          ("tcd_dom", "loglik_mean", tdom.loglik / tdom.n, missing, missing, tdom.n)])
 
 # Checks of the models against the data (methodology.md §5.11)
 checks = ""
@@ -140,7 +152,8 @@ end
 
 # Text summary
 summary = DHGModel.model_summary(models) *
-          "Marginals: t̅ᶜ_d Student-t μ $(td[1]), σ $(td[2]), ν $(td[3]); Δt̅ᶜ_d $(dt.shift) + $(dt.distribution)($(dt.par1), $(dt.par2))\n" *
+          "Marginals: t̅ᶜ_d Student-t μ $(td[1]), σ $(td[2]), ν $(td[3]); Δt̅ᶜ_d $(dt.shift) + $(dt.distribution)($(dt.par1), $(dt.par2)); " *
+          "dominant t̅ᶜ_d Student-t μ $(round(tdom.μ, digits = 4)), σ $(round(tdom.σ, digits = 4)), ν $(round(tdom.ν, digits = 3)) ($(tdom.n) events)\n" *
           "Most probable values: " * join(("$(k) $(round(v, digits = 4))" for (k, v) in mpvs), ", ") * "\n" *
           "Crest lag (tlag, T₀ₚ units): mode $(round(lag.mode, digits = 4)), median $(round(lag.median, digits = 4)) " *
           "($(round(lag.mode * WAVEGEM.FOWT[3], digits = 2)) s, $(round(lag.median * WAVEGEM.FOWT[3], digits = 2)) s); " *
@@ -163,6 +176,7 @@ if fplot
     end
     fjpd && append!(figs, DHGModel.jpd_figures(gee, cwe))
     append!(figs, DHGModel.phase_figures(phase, u, ϕg; lag = lag.mode_Tp))
+    push!(figs, DHGModel.dominant_figure(tdom, D.tcd))
     for (name, p) in figs
         savefig(p, joinpath(dir, "$(name).svg"))
     end

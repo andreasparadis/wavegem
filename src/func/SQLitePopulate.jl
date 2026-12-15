@@ -1165,3 +1165,41 @@ se, p, n)`, `se` and `p` `missing` where they do not apply (`DHGModel.fit_checks
 add_fit_metrics(db_path::AbstractString, rows) =
     insert_rows(db_path, "fit_metrics", ["model", "metric", "value", "se", "p", "n"],
                 collect(rows); on_conflict = :replace)
+
+#############################################################################################
+# CalibrationData database (init_calibdata_db)
+"""
+    add_calib_fowt(db_path, row)
+
+Write the FOWT of a `CalibrationData.db` into `fowt`: `row` a named tuple with `fowt, depth,
+T0s, T0h, T0p, Fi_ref, CET`.
+"""
+add_calib_fowt(db_path::AbstractString, r) =
+    insert_rows(db_path, "fowt", ["fowt", "depth", "T0s", "T0h", "T0p", "Fi_ref", "CET"],
+                (r.fowt, r.depth, r.T0s, r.T0h, r.T0p, r.Fi_ref, r.CET); on_conflict = :replace)
+
+const CALIB_CASE_COLS = ["case_id", "case_no", "case_label", "Hs_nom", "Tp_nom", "Hs", "Tp", "gamma",
+                         "fcut", "Te", "Fthr", "Fi_norm_99th", "Nr", "Lr"]
+
+"""
+    add_calib_case(db_path, row)
+
+Write one calibration case into `cases` of a `CalibrationData.db`: `row` a named tuple with the
+fields of `CALIB_CASE_COLS` (`init_calibdata_db`).
+"""
+add_calib_case(db_path::AbstractString, r) =
+    insert_rows(db_path, "cases", CALIB_CASE_COLS, Tuple(r[Symbol(c)] for c in CALIB_CASE_COLS);
+                on_conflict = :replace)
+
+"""
+    add_energy_thresholds(db_path, source, rows)
+
+Write the power laws of the set `source` into `energy_thresholds` of a `CalibrationData.db`:
+`rows` with the fields `case_id, a, b, E1_norm_99th, Fi_norm_99th` (e.g. the `E1_power_law`
+table of its `<Set>_post.db` as a `DataFrame`).
+"""
+add_energy_thresholds(db_path::AbstractString, source::AbstractString, rows) =
+    insert_rows(db_path, "energy_thresholds", ["source", "case_id", "a", "b", "E1_norm_99th", "Fi_norm_99th"],
+                [(String(source), String(r.case_id), Float64(r.a), Float64(r.b), Float64(r.E1_norm_99th),
+                  Float64(r.Fi_norm_99th)) for r in (rows isa AbstractDataFrame ? eachrow(rows) : rows)];
+                on_conflict = :replace)

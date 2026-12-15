@@ -7,107 +7,102 @@ module DHGen_IO
 using StatsBase, Statistics, Distributions
 #############################################################################################
 # Input variables (change accordingly)
-const Nᴰᴴᴳ::Int64 = 100    # Number of DHGs to generate
+const Nᴰᴴᴳ::Int64 = 200    # Number of DHGs to generate
 const Tₑ::Float64 = 2^5    # [s] Return period (Tₑ = 1/fᵐⁱⁿ)
 const fₛ::Float64 = 2^3    # [Hz] Sampling frequency (fₛ = 1/dt)
-const case_no::Int64 = 1   # Training case to validate (1,2,3,4,5,6,7)
-Δf::Float64 = 2^(-1)       # [Hz] Frequency range (Δf = fᶜᵘᵗ-fᵐⁱⁿ)
-fᵐⁱⁿ = 1/Tₑ                # Lower frequency bound
 
 # Input tuple 1: Main parameters
 MainPars = (Nᴰᴴᴳ, Tₑ, fₛ)
 
 #############################################################################################
 # Flags (Choose accordingly)
-fcase = false    # Validation of training case? (If false, go to line 58 to redefine parameters)
+fcase = true    # A calibration case (from CalibrationData.db)? If false, the custom case below
 wout = true     # Write output (database + .Elev)?
 fplot = false   # Display & Save plots (.png & .svg)?
 fsane = false   # Perform sanity checks?
 mpv = false     # Use most probable value curves? (default: false -> random sampling)
+fscreen = false # A-priori energy screening (the DHGs_E99 set): keep a DHG only if E̅ ≥ E̅₉₉ₜₕ?
+fofpipe = true  # With wout, also write the .Elev files where ofpipe reads them (ofpipe_dir)?
 
 # Input tuple 2: Flags
-Flags = (fcase, wout, fplot, fsane, mpv)
+Flags = (fcase, wout, fplot, fsane, mpv, fscreen, fofpipe)
 
 #############################################################################################
-# Training datasets - DeepCwind / OC4 Semi-sub FOWT !! DO NOT CHANGE !!
-## Nominal JONSWAP parameters for case 1,2,3,4,5,6,7 (labels for case_id)
-cases = ([5.0 8.0], [6.0 8.0], [6.0 10.0], [7.0 10.0], [8.0 10.0], [7.0 12.0], [8.0 12.0])  
-## Actual Hₛ, Tₚ for case 1,2,3,4,5,6,7 (20-run medians)
-actual = ([4.6285 7.992], [5.3375 7.93], [5.767 10.0575], [6.616 9.929], [7.438 9.966], [6.811 11.941], [7.732 11.787]) 
-## 99th case threshold of line tension from exponential fit of long simulations
-case_F₉₉ₜₕ =  (1.021e3, 1.145e3, 9.481e2, 1.057e3, 1.170e3, 1.084e3, 1.226e3) 
-## Normalised spectral energy 99th threshold based on power law regressions
-case_E̅₉₉ₜₕ = (1.565, 1.406, 1.594, 1.487, 1.333, 1.267, 1.243)
+# Screening of a generated DHG. Its parameters are normalised by the equivalent JONSWAP of the
+# case (spectral_parameters, as PostOFastCalibration does; until 2026-12-15 by a NewWave):
+# E̅ = H₁/₃²/Hₛ², Hₛ the reference Hm0.
+Sₘₐₓˡⁱᵐ = 0.4       # Largest maximum local envelope steepness Sₘₐₓ = κu [-] (absolute)
+## The energy threshold E̅₉₉ₜₕ (fscreen) of a calibration case is that of the power law
+## F̅ᵢ = aE̅₁ᵇ of this set of input wave trains in CalibrationData.db ("refogws_p1", "refogws",
+## "dhg"; the 1st-pass reconstructions until the DHG set exists)
+e99_source = "refogws_p1"
+
+#############################################################################################
+# Calibration case (fcase = true): the code of the case (js_case: LAE, LAF, LCF, LCG, LCH, LEG,
+# LEH). Its reference sea state (Hm0, Tp, γ of the JONSWAP fitted to the linear elevation of the
+# long runs), cut-off, energy threshold and the FOWT are read from CalibrationData.db
+# (CalibrationData.jl); until 2026-12-15 they were hard-coded here (20-run medians, γ = 3.3).
+calib_case = "LAE"
+
+#############################################################################################
+# Custom case (fcase = false): a sea state or FOWT outside the calibration data
+Hₛⱼ, Tₚⱼ = 12.0, 16.0           # Nominal (for the label)
+CustomCase = (
+    label = "CC_Hs$(Int(div(Hₛⱼ,1)))_Tp$(Int(div(Tₚⱼ,1)))",   # Label of the folders
+    Hₛ = 12.075, Tₚ = 16.0,                  # Reference sea state [m], [s]
+    γ = exp(5.75-1.15*16.0/sqrt(12.075)),    # JONSWAP peakedness parameter
+    fᶜᵘᵗ = 5/Tₚⱼ,                            # [Hz] Cut-off frequency
+    d = 100.0,                               # water depth [m]
+    T₀ₛ = 102.388, T₀ₚ = 26.253,             # FOWT eigenperiods (surge, pitch) [s]
+    E̅₉₉ₜₕ = 0.0,                             # Energy threshold (fscreen; 0: none)
+    code = "LIL")                            # Case code of ofpipe's ExtElev/ (fofpipe)
 
 ## Other parameters
 const ρ, g::Float64 = 1025.0, 9.81  # Sea water density [kg/m³], Accel. of gravity [m/s²]
-γ = 3.3                      # JONSWAP peakedness parameter
-T₀ₛ, T₀ₚ = 102.388, 26.253   # FOWT eigenperiods (surge, pitch)
-Fᵢʳᵉᶠ = 611.389              # Initial fairlead tension [kN]
-d = 100.0                    # water depth [m]
-
-#############################################################################################
-## Assignments
-Hₛⱼ, Tₚⱼ = cases[case_no]   
-Hₛ, Tₚ = actual[case_no]
-F₉₉ₜₕ = case_F₉₉ₜₕ[case_no]
-E̅₉₉ₜₕ = case_E̅₉₉ₜₕ[case_no]
-
-F̅ⁱ₉₉ₜₕ = F₉₉ₜₕ/Fᵢʳᵉᶠ.-1   # Normalised 99th threshold of sea-state case
-case_id = "Hs$(Int(div(Hₛⱼ,1)))_Tp$(Int(div(Tₚⱼ,1)))"   # Label for the directory names
-
-### -------- Custom Case ------- ###
-## Redefine parameters if case not in the training dataset or different FOWT
-if !fcase
-    d = 100.0                    # water depth [m]
-    Hₛⱼ, Tₚⱼ = 12.0, 16.0        # Nominal
-    Hₛ, Tₚ = 12.075, 16.0         # Actual
-    γ = exp(5.75-1.15*Tₚ/sqrt(Hₛ))  # JONSWAP peakedness parameter
-    Δf = 5/Tₚⱼ - fᵐⁱⁿ            # [Hz] Frequency range (Δf = fᶜᵘᵗ-fᵐⁱⁿ)
-    T₀ₛ, T₀ₚ = 102.388, 26.253   # FOWT eigenperiods (surge, pitch)
-    Fᵢʳᵉᶠ = 611.389              # Initial fairlead tension [kN]
-    F̅ⁱ₉₉ₜₕ = 1.000               # Normalised tension 99th threshold (if unknown set = 1.0)
-    E̅₉₉ₜₕ = 0.0                  # Normalised spectral energy 99th threshold (if unknown set = 1.5) 
-    case_id = "CC_Hs$(Int(div(Hₛⱼ,1)))_Tp$(Int(div(Tₚⱼ,1)))"   # Label 
-    println("Custom Case: Hₛ=$(Hₛ), Tₚ=$(Tₚ)")
-end
-### ---------------------------- ###
-
-#############################################################################################
-# Return input variables to main script (DHGenerator)
-fᶜᵘᵗ = fᵐⁱⁿ + Δf  # Cut-off frequency
-
-# Input tuple 3: Sea-state parameters
-SeaStatePars = (Hₛ, Tₚ, γ, fᶜᵘᵗ, fᵐⁱⁿ, d, g, ρ) 
-# Input tuple 4: Structural parameters
-StructPars = (T₀ₛ, T₀ₚ, Fᵢʳᵉᶠ, F̅ⁱ₉₉ₜₕ, E̅₉₉ₜₕ) 
 
 #############################################################################################
 ## Paths (Change accordingly if needed)
-libpath = joinpath(pwd(),"library") # pwd() gives the location of the script 
+libpath = joinpath(pwd(),"library") # pwd() gives the location of the script
 parent = joinpath(libpath,"DHGs","1_OC4Semi")    # Parent directory
-child = joinpath(parent, case_id)
-db_path = joinpath(parent,"DHG_"*case_id*".db") # Path to the SQLite database
-if mpv
-    child = joinpath(parent, case_id*"_MPV")
-    db_path = joinpath(parent,"DHG_"*case_id*"_MPV.db")
-end
-gchild1 = joinpath(child,"ExtElev") # Directory of .Elev files for OpenFAST
 
-# Input tuple 5: Paths
-Paths = (parent, child, gchild1, db_path)
+"""
+    case_paths(label)
+
+The folders of the DHGs of the case `label` (e.g. `Hs5_Tp8`): `(parent, child, gchild1,
+db_path)`, the parent, the case folder (`<label>[_MPV]`, figures), its `ExtElev/` (the `.Elev`
+files for OpenFAST) and the database `DHG_<label>[_MPV].db`.
+"""
+function case_paths(label::AbstractString)
+    sfx = mpv ? "_MPV" : ""
+    child = joinpath(parent, label*sfx)
+    return parent, child, joinpath(child,"ExtElev"), joinpath(parent,"DHG_"*label*sfx*".db")
+end
+
+## ofpipe (fofpipe): it reads the DHGs from <ofpipe_root>/<case code>/d<depth>m/<ofpipe_wt>/DHG_<n>.Elev
+## (`ofpipe dhg <case code> --wt N --set DHGs|DHGs_E99`). Outside the repository: set for the machine.
+ofpipe_root = joinpath(homedir(), "OpenFAST_Simulations", "ExtElev")
+ofpipe_wt = "OC4Semi"     # ofpipe's name of the FOWT in ExtElev/ (Turbine.ext_name of ofpipe/config.py)
+
+"""
+    ofpipe_dir(code, d)
+
+The folder ofpipe reads the DHGs of the case `code` (e.g. `LEG`) in depth `d` [m] from.
+"""
+ofpipe_dir(code::AbstractString, d::Real) = joinpath(ofpipe_root, code, "d$(Int(d))m", ofpipe_wt)
+
+## The calibration data (CalibrationData.jl; FOWT 1, pass 1)
+calib_db = joinpath(libpath, "SE", "TotStats", "1_OC4Semi", "CalibrationData", "P1", "CalibrationData.db")
 
 #############################################################################################
 # DHG Stochastic Framework: the DHG parameter model
-## Input tuple 6: the model database, written by FitDHGModel.jl (FOWT 1, 1st-pass GEEs): the
-## conditional models A̅ | t̅ᶜ_d, T̅_d | A̅, Ωₙ | T̅_d (or Ωₙ | (T̅_d, t̅ᶜ_d)), the marginals of t̅ᶜ_d
-## and Δt̅ᶜ_d and the most probable values (read_dhg_model). `model_variant`: the folder of the
+## The model database, written by FitDHGModel.jl (FOWT 1, 1st-pass GEEs): the
+## conditional models A̅ | t̅ᶜ_d, T̅_d | A̅, Ωₙ | T̅_d (or Ωₙ | (T̅_d, t̅ᶜ_d)), the marginals of t̅ᶜ_d,
+## Δt̅ᶜ_d and the location of the dominant GEE (tcd_dom) and the most probable values (read_dhg_model). `model_variant`: the folder of the
 ## variant (`direct` or `binned`, methodology.md §5.12). Until 2026-12-15 their coefficients,
 ## fitted ranges, MPVs and marginals were hard-coded here, copied by hand from the log of DHGModel.jl.
 model_variant = "direct"
 model_db = joinpath(libpath, "SE", "TotStats", "1_OC4Semi", "FitDHGModel", "P1", model_variant, "DHGModel.db")
 
-## Input tuple 7: the position of the dominant GEE, t̅ᶜ_d of the central GEE (not in the database:
-## no stage fits it now; value of the earlier model)
-t̅ᵈᵒᵐᵣ_Fit = Normal(-0.089, 0.162)
+## (Until 2026-12-15 also the location of the dominant GEE, t̅ᵈᵒᵐᵣ_Fit = Normal(−0.089, 0.162), of
+## the first CleanDatasets.jl; now tcd_dom of DHGModel.db, methodology.md §5.14)
 end

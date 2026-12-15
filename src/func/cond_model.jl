@@ -651,8 +651,8 @@ end
 One value of x₂ per value of x₁ in `x` (and of x₃ in `x₃`, a vector of the same length, for a
 model conditioned on it), from the model `m`: a random draw, or with
 `mode = true` the mode of each conditional distribution (the "most probable value" curves of
-`DHGenerator`). `lims = (lo, hi)` truncates each conditional distribution to [lo, hi] (the
-same as redrawing until a value falls inside; the mode is not truncated). Returns
+`DHGenerator`). `lims = (lo, hi)` truncates each conditional distribution to the interval from lo to hi,
+the same as redrawing until a value falls inside (the mode is not truncated). Returns
 `(x₂, Π₁, Π₂)`: the values and the parameters at each x.
 """
 function cond_samp(m::AbstractCondModel, x::AbstractVector{<:Real}; x₃ = nothing, mode::Bool = false,

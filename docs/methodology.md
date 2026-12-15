@@ -665,6 +665,73 @@ pooling unlikely. If it holds, a shifted Gamma is a simpler interval model for t
 
 ## 5. DHG model
 
+### 5.14 The location of the dominant group: Student-t of the dominant GEEs, fitted with the model and truncated to the realisation *(2026-12-15; replacement asked by the author; the family and the truncation as implemented, open to review)*
+
+**Decision.** `FitDHGModel` fits t̅ᶜ_d of the dominant GEE of each event (`n = 1`, the largest
+A̅; the kept rows of the pooled `CleanDsets.db`) with a location-scale Student-t by maximum
+likelihood (`DHGModel.dominant_location`, ν in [0.5, 100]) and stores it in `DHGModel.db` as the
+marginal `tcd_dom`. `DHGenerator` draws the centre of the dominant GEE of each DHG from it,
+truncated to the realisation, |t̅| ≤ t̅ₑ/2 (unless `mpv`, which keeps the most probable t̅ᶜ_d).
+
+**Problem.** The draw came from `t̅ᵈᵒᵐᵣ_Fit = Normal(−0.089, 0.162)`, hard-coded in `DHGen_IO.jl`:
+the first `CleanDatasets.jl` (commit `0553b1c`) fitted it to the dominant GEEs of the V02
+`ReEvent` databases, after removing IQR outliers twice. That is before the reruns
+(decomposition, CWE band rule, empirical threshold) and before t = 0 moved from the highest
+crest to the response peak (§3.3, 2026-12-10), so on another time axis than the current GEEs. No
+stage fitted it any more.
+
+**Reasoning.** The dominant GEEs are concentrated just before the response peak but have heavy
+tails; a Normal fitted to all of them is too wide at the centre (σ 0.83) and one fitted after
+removing outliers drops the 8 % of events whose dominant group is more than one T₀ₚ away. The
+Student-t follows both, and is the family of the marginal `tcd`. With ν near 1 its tails reach
+past the realisation (about 1 % of draws beyond ±4.9), hence the truncation, where a draw would
+otherwise place the dominant group outside the signal.
+
+**Evidence (P1, 451 events, 2026-12-15).** Quantiles of the data 1, 5, 25, 50, 75, 95, 99 %:
+−3.80, −1.01, −0.35, −0.15, −0.05, 0.52, 2.52; 83 % before the response peak, 3.1 % with
+|t̅ᶜ_d| > 3. Student-t μ −0.145, σ 0.141, ν 1.02, log-likelihood −248.5 (Normal −556.9, Laplace
+−336.3). The truncated draws (t̅ₑ/2 = 4.88): −2.40, −0.90, −0.28, −0.15, −0.01, 0.60, 2.16. By
+case the mean runs from −0.63 (LAE) to −0.01 (LEG); the fit pools the cases, as the other
+marginals do. 22 kept events have no kept `n = 1` GEE and do not enter. Figure `tcd_dom` of
+`FitDHGModel`.
+
+**Open.** The asymmetry about the mode (heavier before the peak) that a symmetric Student-t
+does not follow; whether the location should depend on the case (Tₚ) or be conditioned on the
+event like the other GEE parameters.
+
+### 5.13 The generator screens a DHG on the JONSWAP scale: Sₘₐₓ ≤ 0.5 absolute, and optionally E̅ ≥ E̅₉₉ₜₕ of the reconstructions *(2026-12-15; author's decision)*
+
+**Decision.** `DHGenerator` normalises each generated DHG by the equivalent JONSWAP of the case
+(`spectral_parameters`, as `PostOFastCalibration` and `Events` do, §5.3): E̅ = H₁/₃²/Hₛ², Hₛ the
+reference Hm0 of the long runs (now read from `CalibrationData.db`, with Tp and γ; before, the
+20-run medians and γ = 3.3). A DHG is kept if
+- its maximum local envelope steepness, absolute, is Sₘₐₓ ≤ `Sₘₐₓˡⁱᵐ` = 0.5 (the limit of the
+  `qualified` and `PB_Smax` counts of `HyperGroupsResponse.set_stats`), in place of S̅ ≤ 1, the
+  steepness of the NewWave of the expected maximum height;
+- with `fscreen` (the `DHGs_E99` set), E̅ ≥ E̅₉₉ₜₕ, the threshold of the power law F̅ᵢ = aE̅₁ᵇ of
+  the set `e99_source` (`refogws_p1`, the 1st-pass reconstructions, until the unscreened DHG
+  set has its own). Without `fscreen` there is no energy condition (the `DHGs` set).
+
+**Problem.** The screening compared E/Eᴺᵂ with `case_E̅₉₉ₜₕ` of `DHGen_IO.jl`, from the
+NewWave-normalised power law of the old DHGs, while the responses are normalised by the JONSWAP
+since 2026-12-14 (§5.3): the generator and the post-processing were on different scales. On the
+JONSWAP scale S̅ = Sₘₐₓ/(κₚHₛ/2) of a DHG is 2–3.5, so S̅ ≤ 1 would reject every DHG; a limit on
+S̅ would also depend on the case through κₚHₛ.
+
+**Reasoning (author).** A steepness limit is a breaking limit and should not depend on the sea
+state: the absolute Sₘₐₓ. The energy threshold of the reconstructions is a starting point only;
+the author may drop the energy screening altogether.
+
+**Evidence (LEG, the direct model, 71 candidates, 2026-12-15).** E̅ 0.63–5.27 (median 1.63);
+with E̅₉₉ₜₕ = 1.567 (`refogws_p1`) 40 of 71 kept. Sₘₐₓ 0.14–0.34 (median 0.21): the limit of 0.5
+never binds. Thresholds of `refogws_p1` per case 1.23–1.75, of `refogws` 1.05–1.59
+(`CalibrationData.db`).
+
+**Open.** Whether the energy screening stays; if it does, the threshold of the unscreened DHG
+set (`dhg`, once run through OpenFAST and `PostOFastCalibration`) in place of that of the
+reconstructions, whose power law differs (b 0.25–0.86 for ReFoGWs_P1, against ≈ 0.9 for the old
+DHGs). Whether a breaking limit of 0.5 is the right one for the linear input of OpenFAST.
+
 ### 5.12 Two variants of the DHG model: `binned` and `direct`, the direct one with Ωₙ conditioned on t̅ᶜ_d as well *(2026-12-15; author's decision; `direct` the default, `binned` kept to revert to)*
 
 **Decision.** `FitDHGModel` fits the model in one of two variants (`variant`; each written to
@@ -1346,7 +1413,7 @@ long runs are made per case.
 
 **Consequences.** E̅₉₉ₜₕ (`E1_power_law`) is now on the JONSWAP scale; `DHGenerator` still screens
 with the NewWave normalisation and the hard-coded `case_E̅₉₉ₜₕ` of `DHGen_IO.jl` (issues.md): the
-two must be brought together before a new screened set is generated. The power-law
+two must be brought together before a new screened set is generated. *Done 2026-12-15, §5.13.* The power-law
 coefficients of the reconstructions change; those of the DHGs only in a.
 
 **Addition *(2026-12-15; author's decision, implemented the same day)*: the long-run reference

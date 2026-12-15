@@ -10,7 +10,7 @@ include(joinpath(@__DIR__, "..", "src", "func", "cet.jl"))
 include(joinpath(@__DIR__, "..", "src", "func", "openfast.jl"))
 
 const INITS = [init_reevent_db, init_ofastresp_db, init_hypergroupsresp_db, init_cwes_db, init_ergees_db, init_decomp_db,
-               init_clean_db, init_allclean_db, init_ergees_stats_db, init_dhgs_post_db]
+               init_clean_db, init_allclean_db, init_ergees_stats_db, init_dhgs_post_db, init_calibdata_db]
 const SNAPSHOT = joinpath(@__DIR__, "data", "schemas.txt")
 
 # Create a fresh database with `init` in `dir` and return its path

@@ -1,0 +1,147 @@
+# The generator group (src/DHGenerator.jl, DHGen_IO.jl, DHGFunctions.jl), which is self-contained:
+# the copies of src/func in DHGFunctions.jl against their sources, DHGFunctions.jl loading on its
+# own, and CalibrationData.db written by the src/func writers and read by the generator's copy.
+module TestDHGen
+
+using Test
+
+const SRC = joinpath(@__DIR__, "..", "src")
+# The files DHGFunctions.jl copies from
+const SOURCES = ["func/wave_theory.jl", "func/jonswap.jl", "func/signal_processing.jl", "func/gausgress.jl",
+                 "func/cond_model.jl", "func/phase_model.jl", "func/SQLiteQuery.jl", "func/stat_process.jl"]
+# Defined in DHGFunctions.jl only, or on purpose different from a function of the same name
+# (joint_pdf_hmap: without the dependence statistics of stat_process.jl)
+const LOCAL = Set(["tcr_cond_samp", "joint_pdf_hmap", "initialize_database", "add_time_history",
+                   "add_gee_pars", "write_stats"])
+
+isdoc(e) = e isa Expr && e.head == :macrocall && e.args[1] == GlobalRef(Core, Symbol("@doc"))
+undoc(e) = isdoc(e) ? e.args[end] : e
+
+# Line numbers removed (in a macro call replaced by nothing), so that only the code is compared
+strip_lines(x) = x
+function strip_lines(e::Expr)
+    args = Any[]
+    for (i, a) in enumerate(e.args)
+        if a isa LineNumberNode
+            e.head == :macrocall && i == 2 && push!(args, nothing)
+        else
+            push!(args, strip_lines(a))
+        end
+    end
+    return Expr(e.head, args...)
+end
+
+# The name a top-level expression defines (a call overload `(g::T)(x)` as "(T)"), or nothing
+function defname(e)
+    e isa Expr || return nothing
+    if e.head == :struct
+        n = e.args[2]
+        return string(n isa Expr ? n.args[1] : n)
+    elseif e.head == :abstract
+        n = e.args[1]
+        return string(n isa Expr ? n.args[1] : n)
+    elseif e.head == :const
+        return defname(e.args[1])
+    elseif e.head in (:function, :(=))
+        s = e.args[1]
+        while s isa Expr && s.head == :where
+            s = s.args[1]
+        end
+        s isa Expr && s.head == :(::) && s.args[1] isa Expr && s.args[1].head == :call && (s = s.args[1])
+        s isa Symbol && return string(s)
+        s isa Expr && s.head == :call || return nothing
+        f = s.args[1]
+        return f isa Expr && f.head == :(::) ? "(" * string(f.args[end]) * ")" : string(f)
+    end
+    return nothing
+end
+
+# Name => the definitions of that name in a file (all methods), as code
+function defs(path)
+    ex = Meta.parseall(replace(read(path, String), "\r\n" => "\n"); filename = path)
+    d = Dict{String, Vector{Any}}()
+    for e in ex.args
+        u = undoc(e)
+        n = defname(u)
+        isnothing(n) || push!(get!(d, n, Any[]), strip_lines(u))
+    end
+    return d
+end
+
+const D = defs(joinpath(SRC, "DHGFunctions.jl"))
+const S = mergewith(vcat, (defs(joinpath(SRC, f)) for f in SOURCES)...)
+
+# DHGFunctions.jl on its own, with the packages and globals DHGenerator.jl provides
+module Gen
+    using Statistics, StatsBase, Distributions, Random, FFTW, DSP, SpecialFunctions
+    using SQLite, DataFrames, Plots, LaTeXStrings
+    import ColorSchemes.darkrainbow
+    const ρ, g = 1025.0, 9.81
+    cb = darkrainbow
+    include(joinpath(@__DIR__, "..", "src", "DHGFunctions.jl"))
+end
+# The writers of src/func
+module W
+    using SQLite, DataFrames
+    include(joinpath(@__DIR__, "..", "src", "func", "SQLiteQueries.jl"))
+end
+
+@testset "DHG generator group" begin
+
+@testset "DHGFunctions.jl copies match src/func" begin
+    copied = sort([n for n in keys(D) if n ∉ LOCAL])
+    @test length(copied) > 30
+    for n in copied
+        @test haskey(S, n)                  # every other definition is a copy
+        haskey(S, n) || (@info "Not in src/func: $n"; continue)
+        for e in D[n]
+            same = any(==(e), S[n])
+            same || @info "DHGFunctions.jl: $n differs from its source"
+            @test same
+        end
+    end
+    # The group includes nothing from src/func or WAVEGEM.jl
+    for f in ("DHGenerator.jl", "DHGen_IO.jl", "DHGFunctions.jl")
+        txt = read(joinpath(SRC, f), String)
+        @test !occursin(r"^\s*include\(\"(func/|WAVEGEM)"m, txt)
+    end
+end
+
+@testset "CalibrationData.db round trip" begin
+    mktempdir() do dir
+        p = joinpath(dir, "CalibrationData.db")
+        W.init_calibdata_db(p)
+        W.add_calib_fowt(p, (fowt = "1_OC4Semi", depth = 100.0, T0s = 102.388, T0h = 17.354, T0p = 26.253,
+                             Fi_ref = 611.389, CET = "MaxFair"))
+        W.add_calib_case(p, (case_id = "LEG", case_no = 6, case_label = "Hs7_Tp12", Hs_nom = 7.0, Tp_nom = 12.0,
+                             Hs = 6.788, Tp = 11.907, gamma = 3.2, fcut = 17/32, Te = 32.0, Fthr = 1107.0,
+                             Fi_norm_99th = 0.811, Nr = 20, Lr = 7851.625))
+        W.add_energy_thresholds(p, "refogws_p1",
+                                [(case_id = "LEG", a = 0.66, b = 0.46, E1_norm_99th = 1.567, Fi_norm_99th = 0.811)])
+        c = Gen.read_calibration_data(p, "LEG")
+        @test (c.Hs, c.Tp, c.gamma, c.fcut, c.case_label) == (6.788, 11.907, 3.2, 17/32, "Hs7_Tp12")
+        @test (c.depth, c.T0p, c.Fi_ref, c.Nr) == (100.0, 26.253, 611.389, 20)
+        @test (c.E1_norm_99th, c.a, c.b) == (1.567, 0.66, 0.46)
+        @test isnothing(Gen.read_calibration_data(p, "LEG"; source = "dhg").E1_norm_99th)
+        @test_throws ErrorException Gen.read_calibration_data(p, "LAE")
+        @test_throws ErrorException Gen.read_calibration_data(joinpath(dir, "none.db"), "LEG")
+    end
+end
+
+@testset "JONSWAP normalisation of a DHG" begin
+    # A focused group of crest amplitude Hₛ on a JONSWAP: E̅ = H₁/₃²/Hₛ² and S̅ = Sₘₐₓ/(κₚHₛ/2)
+    Hₛ, Tₚ, γ, d = 7.0, 12.0, 3.3, 100.0
+    JP = (Hₛ, Tₚ, γ, 1/(17/32), 32.0, d, 9.81)
+    t = collect(-128.0:0.125:128.0)
+    f, S = Gen.spectrum(Hₛ, Tₚ, γ, JP[4], JP[5], 512)
+    η, _ = Gen.fcsd_wg(f, S, t, Hₛ, 0.0, 0.0)
+    nrm, ab, js, _ = Gen.spectral_parameters(η, t, JP)
+    @test js[4] ≈ Hₛ^2/16                              # Eᴶ
+    @test nrm[4] ≈ ab[1]^2/16 / (Hₛ^2/16)              # E̅
+    κₚ = 2π / first(Gen.dispersion(Tₚ, d))
+    @test nrm[5] ≈ ab[5] / (κₚ*Hₛ/2)                   # S̅
+    @test isapprox(maximum(η), Hₛ; rtol = 0.02)        # the group focuses to its crest amplitude
+end
+
+end   # testset
+end   # module

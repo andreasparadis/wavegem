@@ -27,7 +27,7 @@ As far as the code shows it; the data passed from one step to the next is in par
 The main database route is `BatchDecomposition` → OpenFAST (`ofpipe full`) →
 `BatchPostOFast` → `Events` → `BatchERGEEs` → `BatchReEvent` → OpenFAST (ReFoGWs_P1) →
 `PostOFastCalibration` (set `refogws_p1`, `fresp`) → `BatchCleanDatasets` → `AggregateCleanDBs` →
-`BatchStatsERGEEs` → `FitDHGModel` → `DHGenerator` → `PostOFastCalibration`.
+`BatchStatsERGEEs` → `FitDHGModel` → `CalibrationData` → `DHGenerator` → `PostOFastCalibration`.
 DHG post-processing then follows two chains: the **calibration chain**
 (`PostOFastCalibration` → `TotStats/<FOWT>/PostOFastCalibration/` → `PostSetsCalibration`) for FOWT 1 on the seven
 calibration cases, and the **validation chain** (`PostOFastValidation` → `TotStats/<FOWT>/PostOFastValidation/` →
@@ -67,7 +67,10 @@ calibration cases, and the **validation chain** (`PostOFastValidation` → `TotS
 12. `FitDHGModel.jl` (with `DHGModel.jl`): the DHG parameter model (conditional models of the
     GEE parameters, marginals, most probable values, phase model; dependence statistics and fit
     metrics) in `TotStats/<FOWT>/FitDHGModel/P<fgee>/<variant>/DHGModel.db`, with `model.txt` and figures.
-13. `DHGenerator.jl` (with `DHGen_IO.jl`, `DHGFunctions.jl`; reads `DHGModel.db`)
+13. `CalibrationData.jl` (after `PostOFastCalibration` with `fstats` of the reconstructions):
+    what the generator needs of the calibration cases in
+    `TotStats/<FOWT>/CalibrationData/P<fgee>/CalibrationData.db`. Then `DHGenerator.jl` (with
+    `DHGen_IO.jl`, `DHGFunctions.jl`; reads `DHGModel.db` and `CalibrationData.db`)
     (`DHG_<n>.Elev`, `DHG_<case>.db`).
 14. OpenFAST of the DHG wave trains, outside Julia; the outputs go to
     `<FOWT>/HyperGroupsResponse/MaxFair/DHGs/` (unscreened) or `DHGs_E99/` (screened).
@@ -300,14 +303,17 @@ with `correct` = 0, 1, 2, …
   (`ProductCondModel`, `fit_conditional_product`). Also the most probable values (`most_probable`), the lag of the elevation crest
   behind the response peak (`crest_lag`, §5.9), the phase model ϕₙ | u ~ VonMises(c − 2πΩ±u,
   κ(|u|)) of the distance u from the crest (`fit_phase_model`, `func/phase_model.jl`, §5.10),
+  the location of the dominant group, t̅ᶜ_d of the `n = 1` GEEs ~ Student-t
+  (`dominant_location`, the marginal `tcd_dom`, §5.14),
   the checks of the models against the data (`dependence_table`, `fit_checks`, §5.11) and the
-  figures (`model_figures`, `jpd_figures`, `phase_figures`). It generates no hyper-group:
+  figures (`model_figures`, `jpd_figures`, `phase_figures`, `dominant_figure`). It generates no hyper-group:
   sampling is `DHGenerator`'s.
 - **Inputs:** `WAVEGEM.jl` (`FOWT`); in the driver `fgee`, `nmin`, `variant`, `qΔ` (the
   window of the second Gaussian of the direct A̅ | t̅ᶜ_d from the spacing Δt̅ᶜ_d), `δw` (its
   sensitivity refits), `fplot`, `fjpd`, `fchecks`
   (the checks, a few minutes), `nboot`, `nrep`, `seed`;
-  `library/SE/TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db` and
+  `library/SE/TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db` (also its kept `n = 1`
+  GEEs, for `tcd_dom`) and
   `TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db` (marginals of t̅ᶜ_d and Δt̅ᶜ_d); per case
   `CWEs/CWEs_<case>.db` (`params_lin` `dt_crest`), `OFastResp_<case>.db` (Tₚ) and the clean
   database of pass `fgee` (`event_flags`, the kept GEEs), for the crest lag and the phase model.
@@ -315,7 +321,7 @@ with `correct` = 0, 1, 2, …
   `cond_models`, `cond_coefs`, `cond_bins`, `marginals`, `mpv`, `phase_model`, `phase_bands`,
   `dependence`, `fit_metrics`; `init_dhgmodel_db`), `model.txt` and GR `.svg` figures in
   `figures/` (`<model>_pars`, `<model>_jpd`, `<model>_bins` (the joint PDF with the bin
-  boundaries), `A_tcd_joint`, with the direct variant `Omn_Td_jpd_x3` and `Omn_Td_factors`, the empirical joint PDFs, `t_phin_scat` and `phase_coherence`). Until 2026-12-15 `logfile.txt`, `.pdf` + `.svg` in `DHGModel/`.
+  boundaries), `A_tcd_joint`, with the direct variant `Omn_Td_jpd_x3` and `Omn_Td_factors`, the empirical joint PDFs, `t_phin_scat`, `phase_coherence` and `tcd_dom`). Until 2026-12-15 `logfile.txt`, `.pdf` + `.svg` in `DHGModel/`.
 
 ## Statistics
 
@@ -376,32 +382,59 @@ with `correct` = 0, 1, 2, …
 ### `DHGenerator.jl`
 - **Purpose:** Generates `Nᴰᴴᴳ` Design Hyper-Groups. Samples the centre times, amplitudes,
   durations, carrier frequencies and phases of the elementary envelopes, synthesises focused
-  wave groups and keeps a DHG only if its normalised spectral energy is ≥ E̅₉₉ₜₕ and its
-  normalised maximum steepness ≤ 1.
-- **Inputs:** `DHGen_IO.jl`; `DHGModel.db` of `FitDHGModel.jl`, the variant `model_variant` (`read_dhg_model`: the
-  conditional models, the marginals of t̅ᶜ_d and Δt̅ᶜ_d, the most probable values, the crest lag
+  wave groups and keeps a DHG only if its maximum local envelope steepness Sₘₐₓ is ≤ `Sₘₐₓˡⁱᵐ`
+  (0.5) and, with `fscreen`, its energy E̅ = H₁/₃²/Hₛ² ≥ E̅₉₉ₜₕ, both normalised by the equivalent
+  JONSWAP of the case (`spectral_parameters`, as `PostOFastCalibration`; until 2026-12-15 by a
+  NewWave, with S̅ ≤ 1).
+- **Inputs:** `DHGen_IO.jl`; for a calibration case (`fcase`, `calib_case`) `CalibrationData.db`
+  (reference sea state, cut-off, FOWT, the E̅₉₉ₜₕ of the set `e99_source`); `DHGModel.db` of `FitDHGModel.jl`, the variant `model_variant` (`read_dhg_model`: the
+  conditional models, the marginals of t̅ᶜ_d and Δt̅ᶜ_d, the location of the dominant GEE
+  `tcd_dom`, drawn truncated to the realisation (`methodology.md` §5.14), the most probable values, the crest lag
   tₗ, the phase model: ϕₙ sampled about c − 2πΩ±u with von Mises scatter of concentration
   κ(|u|), u = (tᶜ − tₗ)/Tₚ, `methodology.md` §5.10; until 2026-12-15 −π erf(e·wrap(u)),
   §5.9). `fsane` runs
   sanity checks: the generator's chain on 2¹⁶ draws against the model curves.
 - **Outputs:** With `wout`: `library/DHGs/1_OC4Semi/<case>/ExtElev/DHG_<n>.Elev` and
-  `DHG_<case>.db` (`time_histories`, `gees`, `stats`); figures with `fplot`.
+  `DHG_<case>.db` (`time_histories`, `gees`, `stats`); with `fofpipe` also a copy of each
+  `.Elev` file where ofpipe reads it, `<ofpipe_root>/<case code>/d<depth>m/<ofpipe_wt>/`
+  (`~/OpenFAST_Simulations/ExtElev/LEG/d100m/OC4Semi/`; the run stops if that folder and the local
+  `ExtElev/` hold different numbers of DHGs); figures with `fplot`.
 - **Notes:** The current generator. `mpv` uses most probable values instead of random sampling.
+  With `DHGen_IO.jl` and `DHGFunctions.jl` a self-contained group: it includes nothing from
+  `src/func` or `WAVEGEM.jl`, and runs with `DHGModel.db` and `CalibrationData.db` alone.
 
 ### `DHGen_IO.jl`
-- **Purpose:** Inputs of `DHGenerator.jl`: number of DHGs, flags, calibration-case tables
-  (nominal and actual Hₛ, Tₚ, F₉₉ₜₕ, E̅₉₉ₜₕ), paths, the path of the model database
-  (`model_db`) and the distribution of the position of the dominant GEE (`t̅ᵈᵒᵐᵣ_Fit`).
+- **Purpose:** Inputs of `DHGenerator.jl`: number of DHGs, flags, the calibration case
+  (`calib_case`) or the custom case (`CustomCase`), the screening (`Sₘₐₓˡⁱᵐ`, `e99_source`),
+  paths (`case_paths`), the paths of the calibration and model databases (`calib_db`,
+  `model_db`).
 - **Notes:** Until 2026-12-15 it also held the model coefficients, fitted ranges, MPVs and
-  marginals, copied by hand from the log of `DHGModel.jl`; now in `DHGModel.db`.
+  marginals, copied by hand from the log of `DHGModel.jl` (now in `DHGModel.db`), and the
+  calibration-case tables (20-run medians of Hₛ, Tₚ, γ = 3.3, old thresholds, NewWave-scale
+  E̅₉₉ₜₕ; now in `CalibrationData.db`), and the location of the dominant GEE, `t̅ᵈᵒᵐᵣ_Fit` =
+  Normal(−0.089, 0.162) of the first `CleanDatasets.jl` (now `tcd_dom` of `DHGModel.db`).
+
+### `CalibrationData.jl`
+- **Purpose:** Gathers what `DHGenerator.jl` needs of the calibration cases into
+  `TotStats/<FOWT>/CalibrationData/P<fgee>/CalibrationData.db` (`init_calibdata_db`): the FOWT,
+  per case the reference sea state of the long runs (Hm0, Tp, γ of `Wave1Elev1`), cut-off,
+  threshold and long runs, and the power laws and E̅₉₉ₜₕ of the sets in `sets` that have a
+  `<Set>_post.db`.
+- **Inputs:** `WAVEGEM.jl`; `OFastResp_<case>.db` of each calibration case;
+  `TotStats/<FOWT>/PostOFastCalibration/P<fgee>/<Set>_post.db` (`E1_power_law`).
+- **Outputs:** `CalibrationData.db`, deleted and rewritten on every run.
 
 ### `DHGFunctions.jl`
-- **Purpose:** Functions of the DHG generator: the sampler of the GEE positions
-  (`tcr_cond_samp`; A̅, T̅_d and Ωₙ are sampled by `cond_samp` of `func/cond_model.jl` since
-  2026-12-15), JONSWAP, NewWave, spectral analysis,
-  Gaussian envelopes, joint-pdf heat maps and database helpers. See the
-  [function reference](api/DHGFunctions.md).
-- **Notes:** Has its own copies of `dispersion` and the JONSWAP functions.
+- **Purpose:** Every function of the DHG generator. Its own: the sampler of the GEE positions
+  (`tcr_cond_samp`), a joint-pdf heat map without the dependence statistics and the writers
+  of `DHG_<case>.db`. Copies of `src/func`: the conditional and phase models and their readers
+  (`cond_samp`, `phase_samp`, `read_dhg_model`, `read_calibration_data`), the JONSWAP spectrum
+  and normalisation (`spectrum`, `spectral_parameters`), spectral analysis, Gaussian envelopes
+  and focused wave groups. See the [function reference](api/DHGFunctions.md).
+- **Notes:** The copies keep the generator self-contained; `test/test_dhgen.jl` checks that each
+  is the same code as its source (fix in `src/func`, then copy). Until 2026-12-15 several had
+  drifted (`one_side_asp`, `spectral_analysis`, `max_wave_height`), and the generator included
+  `func/cond_model.jl`, `func/phase_model.jl` and the SQLite files.
 
 ### `HyperGroupsResponse.jl`
 - **Purpose:** `module HyperGroupsResponse`, the computation shared by the two chains

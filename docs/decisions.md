@@ -54,6 +54,28 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Database
 
+- **`CalibrationData.db`: what the generator needs of the calibration cases, in one database
+  written by `CalibrationData.jl`** (`TotStats/<FOWT>/CalibrationData/P<fgee>/`,
+  `init_calibdata_db`, deleted and rewritten on every run): `fowt` (depth, natural periods,
+  `Fi_ref`, CET), `cases` (per case the code and folder label, the nominal Hₛ, Tₚ, the reference
+  sea state of the long runs, Hm0, Tp and γ of `Wave1Elev1` (`read_long_ref`), `fcut`, `Te`, the
+  threshold `Fthr` and `Fi_norm_99th`, `Nr`, `Lr`) and `energy_thresholds` (the power law
+  F̅ᵢ = aE̅₁ᵇ and E̅₉₉ₜₕ per set and case, from `E1_power_law` of each `<Set>_post.db`, so that
+  the reconstructions' and later the DHGs' can be chosen, `DHGen_IO.e99_source`). Writers
+  `add_calib_fowt`, `add_calib_case`, `add_energy_thresholds`; reader `read_calibration_data`
+  (copied into `DHGFunctions.jl`). `DHGen_IO.jl` loses the case tables: the 20-run medians of Hₛ
+  and Tₚ with γ = 3.3, the thresholds of an old exponential fit and the NewWave-scale
+  `case_E̅₉₉ₜₕ`; a calibration case is chosen by its code (`calib_case`), a custom case is typed
+  in (`CustomCase`). — The author wants the hard-coded data in a database for portability, as
+  the model coefficients went to `DHGModel.db`; one database gathered from the calibration chain
+  rather than the generator reading `OFastResp_<case>.db` and the post databases, so that it
+  travels with the generator. The generator now dimensionalises A̅ and Ωₙ with the same Hm0 and
+  Tp that normalise the GEEs (`methodology.md` §2.3). Checked: round trip in
+  `test/test_dhgen.jl`; the database built from the 7 cases (thresholds of `refogws_p1` and
+  `refogws`; `Fi_norm_99th` equal to `long_stats`). *(2026-12-15; author's decision;
+  `SQLiteSchemas.jl`, `SQLitePopulate.jl`, `SQLiteQuery.jl`, `CalibrationData.jl`,
+  `DHGen_IO.jl`, `DHGenerator.jl`)*
+
 - **`cond_models` of `DHGModel.db` gains `x3` and `fit`; `kind` may be `product`.** `x3`: the
   second conditioning variable of a model (NULL if none; `tcd` for Ωₙ | (T̅_d, t̅ᶜ_d) of the
   direct variant); `fit`: `binned` (the curves through the bin fits) or `direct` (by maximum
@@ -98,8 +120,8 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   `model_record`), `add_dhgmodel_marginal`, `add_mpv`; reader `read_dhg_model` (rebuilds the
   models with `model_from_rows` of `func/cond_model.jl`). The SQLite functions take plain rows,
   not the model types, because those live in the module of the caller (`DHGModel`, or `Main` in
-  `DHGenerator`). `DHGen_IO.jl` keeps the generator's settings, the path `model_db` and
-  `t̅ᵈᵒᵐᵣ_Fit` (no stage fits it, `issues.md`); without the database the generator stops
+  `DHGenerator`). `DHGen_IO.jl` keeps the generator's settings and the path `model_db` (and kept
+  `t̅ᵈᵒᵐᵣ_Fit` until it became the marginal `tcd_dom`, `methodology.md` §5.14); without the database the generator stops
   (no fallback: the database is small and travels with the generator). Checked: round trip in
   `test/test_jpd.jl`; `BatchDHGModel` on the pooled P1 data; a dry run of `DHGenerator` (2 DHGs,
   sanity checks, nothing written). — With it the generator changes in three ways: the
@@ -407,6 +429,43 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   *(2026-12-10; `ERGEEs.jl`)*
 
 ## Repository and workflow
+
+- **`DHGenerator` can also write the `.Elev` files where ofpipe reads them (`fofpipe`, on by
+  default)**: `<ofpipe_root>/<case code>/d<depth>m/<ofpipe_wt>/DHG_<n>.Elev`
+  (`DHGen_IO.ofpipe_dir`; `ofpipe_root` = `~/OpenFAST_Simulations/ExtElev`, `ofpipe_wt` = ofpipe's
+  name of the FOWT, `CustomCase.code` the case code of a custom case), a copy of each local file,
+  `DHG_mean.Elev` included. The run stops if the two folders hold different numbers of DHGs,
+  since both are numbered from the local count. — The copy by hand is dropped; a flag and two
+  settings rather than a fixed path, so the generator still runs on a machine without ofpipe.
+  Both sets (`DHGs`, `DHGs_E99`) go to the same folder, as locally (`issues.md`, output
+  folders). Checked: dry run on LEG into scratch folders, the copies identical, the guard
+  stops a run with a mismatched folder. *(2026-12-15; author's request; `DHGen_IO.jl`,
+  `DHGenerator.jl`)*
+
+- **The generator group stays self-contained: `DHGFunctions.jl` holds copies of every
+  `src/func` function the generator uses, checked against their sources by
+  `test/test_dhgen.jl`.** `DHGenerator` no longer includes `func/cond_model.jl`,
+  `func/phase_model.jl` and `func/SQLiteQueries.jl`; their parts it needs (the model types,
+  `cond_samp`, `model_from_rows`, the phase model and `phase_samp`, `query_table`,
+  `read_dhg_model`, `read_calibration_data`) are copied into `DHGFunctions.jl`, with
+  `spectral_parameters`, `spectrum`, `spectral_analysis`, `one_side_asp`, `fcsd_wg` and the other
+  helpers, taken over unchanged from `src/func` (docstrings kept, their `@ref` links made plain).
+  The drifted copies are replaced by the current sources: `spectral_analysis` gains the L/Nfft
+  correction of the variance spectrum, `one_side_asp` the odd Nfft and true amplitudes (the
+  generator's FWGs are now built on the same frequency grid as the ReFoGWs, `ReEvent`;
+  `fcsd_wg` normalises the amplitudes, so only the grid changes); unused copies removed
+  (`wave_qnts`, `Wave`, `DNV_gamma`, `jonswap`, `NewWave`, `max_wave_height`,
+  `spec_pars_NW_norm`). Generator-only: `tcr_cond_samp`, its own `joint_pdf_hmap` (the
+  one of `stat_process.jl` also computes the distance correlation, n² steps on the 2¹⁶ samples
+  of the sanity checks) and the writers of `DHG_<case>.db`. The test compares the parsed code
+  of each definition (comments and docstrings ignored) with the definitions of the same name in
+  the source files, and that no file of the group includes `src/func` or `WAVEGEM.jl`; on the
+  old file it reports exactly the drifted copies. — Confirms the decision of 2026-12-11
+  (`plan.md`): the generator is handed to designers with `DHGModel.db` and `CalibrationData.db`
+  alone; the copies are the price, and the test keeps them in step (fix in `src/func`, then
+  copy). Checked: the suite; a dry run of the generator from a copy of the three files (LEG, 3
+  DHGs with the sanity checks and `write_stats`). *(2026-12-15; author's decision;
+  `DHGFunctions.jl`, `DHGenerator.jl`, `test/test_dhgen.jl`)*
 
 - **`FitDHGModel` writes each variant of the DHG model in its own folder,
   `TotStats/<FOWT>/FitDHGModel/P<fgee>/<variant>/` (`binned`, `direct`).** The setting

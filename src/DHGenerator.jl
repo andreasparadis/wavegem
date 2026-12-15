@@ -6,15 +6,14 @@
 using LinearAlgebra, DelimitedFiles, Plots, LaTeXStrings
 using FFTW, DSP, SpecialFunctions
 using StatsBase, Statistics, Distributions, Random
-using SQLite, DataFrames, Optim
+using SQLite, DataFrames
 import ColorSchemes.darkrainbow
 
+# Self-contained: DHGFunctions.jl holds every function the generator needs, copies of src/func
+# among them (the conditional and phase models, read_dhg_model, spectral_parameters, …)
 include("DHGen_IO.jl")
 import .DHGen_IO
 include("DHGFunctions.jl")
-include("func/cond_model.jl")       # the conditional models: cond_samp, cond_params
-include("func/phase_model.jl")      # the phase model: phase_samp, phase_mean
-include("func/SQLiteQueries.jl")    # read_dhg_model
 
 gr()   
 default(
@@ -26,11 +25,38 @@ cb = darkrainbow
 #############################################################################################   
 # Import global variables from input file (DHGen_IO)
 Nᴰᴴᴳ, Tₑ, fₛ = DHGen_IO.MainPars
-fcase, wout, fplot, fsane, mpv = DHGen_IO.Flags
-Hₛ, Tₚ, γ, fᶜᵘᵗ, fᵐⁱⁿ, d, g, ρ = DHGen_IO.SeaStatePars
-T₀ₛ, T₀ₚ, Fᵢʳᵉᶠ, F̅ⁱ₉₉ₜₕ, E̅₉₉ₜₕ = DHGen_IO.StructPars
-parent, child, gchild1, db_path = DHGen_IO.Paths
-t̅ᵈᵒᵐᵣ_Fit = DHGen_IO.t̅ᵈᵒᵐᵣ_Fit
+fcase, wout, fplot, fsane, mpv, fscreen, fofpipe = DHGen_IO.Flags
+ρ, g = DHGen_IO.ρ, DHGen_IO.g
+Sₘₐₓˡⁱᵐ = DHGen_IO.Sₘₐₓˡⁱᵐ
+
+# The case: a calibration case from CalibrationData.db (reference sea state of the long runs,
+# cut-off, energy threshold, FOWT), or the custom case of DHGen_IO
+if fcase
+    C = read_calibration_data(DHGen_IO.calib_db, DHGen_IO.calib_case; source = DHGen_IO.e99_source)
+    Hₛ, Tₚ, γ, fᶜᵘᵗ, d = C.Hs, C.Tp, C.gamma, C.fcut, C.depth
+    T₀ₛ, T₀ₚ = C.T0s, C.T0p
+    E̅₉₉ₜₕ = C.E1_norm_99th          # nothing if the database has no power law of e99_source
+    case_label = C.case_label
+    case_code = C.case_id
+    C.Te == Tₑ || @warn "Tₑ = $Tₑ s, while the case was simulated with Tₑ = $(C.Te) s"
+    println("Calibration case $(C.case_id) ($case_label): Hₛ = $Hₛ m, Tₚ = $Tₚ s, γ = $γ, fᶜᵘᵗ = $fᶜᵘᵗ Hz")
+else
+    CC = DHGen_IO.CustomCase
+    Hₛ, Tₚ, γ, fᶜᵘᵗ, d = CC.Hₛ, CC.Tₚ, CC.γ, CC.fᶜᵘᵗ, CC.d
+    T₀ₛ, T₀ₚ = CC.T₀ₛ, CC.T₀ₚ
+    E̅₉₉ₜₕ = CC.E̅₉₉ₜₕ
+    case_label = CC.label
+    case_code = CC.code
+    println("Custom case: Hₛ = $Hₛ m, Tₚ = $Tₚ s, γ = $γ, fᶜᵘᵗ = $fᶜᵘᵗ Hz")
+end
+if fscreen
+    isnothing(E̅₉₉ₜₕ) && error("No energy threshold of '$(DHGen_IO.e99_source)' for $(DHGen_IO.calib_case) in $(DHGen_IO.calib_db)")
+    println("Energy screening: E̅ ≥ E̅₉₉ₜₕ = $E̅₉₉ₜₕ")
+else
+    E̅₉₉ₜₕ = 0.0
+end
+parent, child, gchild1, db_path = DHGen_IO.case_paths(case_label)
+ofp_dir = DHGen_IO.ofpipe_dir(case_code, d)   # where ofpipe reads the DHG_<n>.Elev files (fofpipe)
 
 # The DHG parameter model (FitDHGModel.jl): conditional models, marginals, most probable values.
 # Beyond the fitted range of a model its parameters are held at the edge (cond_samp, clamp).
@@ -38,6 +64,7 @@ DHGM = read_dhg_model(DHGen_IO.model_db)
 m_At, m_TA, m_ΩT = DHGM.models["A_tcd"], DHGM.models["Td_A"], DHGM.models["Omn_Td"]
 Δtᶜᵣ_Fit = DHGM.marginals["Dtcd"]    # shift (MinPeakDist/T₀ₚ) + Weibull
 t̅ᶜᵣ_Fit = DHGM.marginals["tcd"]      # Student-t (sanity checks)
+haskey(DHGM.marginals, "tcd_dom") || error("$(DHGen_IO.model_db) has no tcd_dom: rerun FitDHGModel.jl")
 ΔT̅ₑᵥ_mpv, N̅_mpv, t̅ᶜᵣ_mpv = DHGM.mpv["DTev"], DHGM.mpv["N"], DHGM.mpv["tcd"]
 tₗ = DHGM.mpv["tlag"] * T₀ₚ          # Lag of the elevation crest behind the response peak [s] (methodology.md §5.9)
 m_ϕ = DHGM.phase                     # Phase model ϕₙ | u (methodology.md §5.10)
@@ -67,6 +94,15 @@ db = SQLite.DB(db_path)
 # Initialize the database and table (only needed once per case)
 initialize_database(db)
 
+# ofpipe's folder must hold the same DHGs as gchild1, since both are numbered from the count in gchild1
+ndhg(dir) = isdir(dir) ? count(f -> occursin(r"^DHG_\d+\.Elev$", f), readdir(dir)) : 0
+if wout && fofpipe
+    mkpath(ofp_dir)
+    ndhg(ofp_dir) == ndhg(gchild1) || error("$ofp_dir holds $(ndhg(ofp_dir)) DHG_<n>.Elev files and ",
+        "$gchild1 $(ndhg(gchild1)): archive one of them, or set fofpipe = false")
+    println("The .Elev files are also written to $ofp_dir (ofpipe)")
+end
+
 #############################################################################################
 # 1: Effective steepness
 ϵₛₛ = Hₛ/Tₚ^2 * 2π/g 
@@ -92,6 +128,10 @@ t = zeros(Float64,Nₜ)   # Initialise non-dimensional time vector
 [t[i] = (i-1)*dt-ΔTₑᵥ/2 for i ∈ 1:Nₜ] # Non-dimensional time vector
 t̅ = t./T₀ₚ   # Dimensional time vector
 
+# Location of the dominant group (Student-t, methodology.md §5.14), truncated to the realisation:
+# its tails are heavy (ν near 1)
+t̅ᵈᵒᵐᵣ_Fit = truncated(DHGM.marginals["tcd_dom"], -t̅ₑ/2, t̅ₑ/2)
+
 #############################################################################################
 iter = 0
 while iter < Nᴰᴴᴳ
@@ -104,7 +144,7 @@ while iter < Nᴰᴴᴳ
 
     ## 3: Define vector t̅ᶜᵣ of temporal locations
     ### Position of dominant FWG (central GEE)
-    t̅ᶜᵣ_dom = rand(t̅ᵈᵒᵐᵣ_Fit) # Randomly (default)
+    t̅ᶜᵣ_dom = rand(t̅ᵈᵒᵐᵣ_Fit) # Randomly (default; tcd_dom of DHGModel.db)
     if mpv
         t̅ᶜᵣ_dom = t̅ᶜᵣ_mpv  # Based on most propable value (mpv)
     end
@@ -173,16 +213,16 @@ while iter < Nᴰᴴᴳ
     end
 
     # 8: Spectral Analysis
-    spec = spectral_analysis(ηᴳ, t; window=:none)
-    ## Normalise to corresponding NewWave
-    norm_quants, abs_quants, _, _, plt_DHGS = spec_pars_NW_norm(spec, ηᴳ, t, JP)
+    ## Normalise by the equivalent JONSWAP of the case (as PostOFastCalibration; until
+    ## 2026-12-15 by a NewWave, spec_pars_NW_norm)
+    norm_quants, abs_quants, _, plt_DHGS = spectral_parameters(ηᴳ, t, JP)
     plot!(plt_DHGS, xlim=(0, fᶜᵘᵗ/fₚ))
-    H̅₁₃, T̅ₚ, ϵ̅¹³ₛₛ, E̅, S̅, C̅ₛ = norm_quants
-    H₁₃, _, ϵ¹³ₛₛ, _, Sₘₐₓ, _, _ = abs_quants
+    H̅₁₃, T̅ₚ, ϵ̅¹³ₛₛ, E̅, S̅, C̅ₛ, _ = norm_quants
+    H₁₃, _, ϵ¹³ₛₛ, _, Sₘₐₓ, _, _, _ = abs_quants
 
     # 9: DHG pass or reject conditions
-    E̅_cond = E̅ ≥ E̅₉₉ₜₕ     # Normalised spectral energy condition (E/Eᴺᵂ ≥ E̅(F > F₉₉ₜₕ))
-    S̅_cond = S̅ ≤ 1         # Normalised maximum envelope local steepness condition (Sₘₐₓ<Sᴺᵂₘₐₓ)
+    E̅_cond = E̅ ≥ E̅₉₉ₜₕ        # Normalised energy condition (E/Eᴶ ≥ E̅₉₉ₜₕ; 0 without screening)
+    S̅_cond = Sₘₐₓ ≤ Sₘₐₓˡⁱᵐ   # Maximum local envelope steepness condition (absolute)
 
     if E̅_cond && S̅_cond
         iter += 1
@@ -216,8 +256,8 @@ while iter < Nᴰᴴᴳ
         fid = joinpath(gchild1,"DHG_$(HG_fcount+1).Elev")
         open(fid, "w")
         writedlm(fid, [t.+t[end] ηᴳ], '\t')
+        fofpipe && cp(fid, joinpath(ofp_dir, basename(fid)); force = true)
 
-        
         println("Writing into database $db_path ...")
         # Generate a unique run_id for this run (e.g., sequential integer)
         run_count = SQLite.DBInterface.execute(db, """
@@ -356,6 +396,7 @@ while iter < Nᴰᴴᴳ
         fid = joinpath(gchild1,"DHG_mean.Elev")
         open(fid, "w")
         writedlm(fid, [t.+t[end] η̅ᴳ], '\t')
+        fofpipe && cp(fid, joinpath(ofp_dir, basename(fid)); force = true)
 
         display(plt_HGS_mean)
         savefig(plt_HGS_mean,joinpath(child,"HG_mean_spectrum.png"))

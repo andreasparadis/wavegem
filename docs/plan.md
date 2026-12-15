@@ -821,7 +821,8 @@ Then, in order:
 8. **Smaller**: `derivatives` end points (used via `DHGenerator` and `PostOFastCalibration`,
    for maximum vertical acceleration; low impact); `value_range_logspace` bounds (comment says
    symmetric, code is −4σ/+3σ: decide which is meant); `gmm_cluster` comment;
-   `DHGFunctions.jl` copies that drifted from `src/func` (decide which version is definitive).
+   `DHGFunctions.jl` copies that drifted from `src/func` (*done 2026-12-15: the `src/func`
+   versions are definitive, the copies are synced and checked by `test/test_dhgen.jl`*).
 
 Rerun `test/runtests.jl` after each fix, and from item 2 on compare with the baseline;
 differences should be explainable by the fix.

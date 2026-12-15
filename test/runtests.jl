@@ -26,4 +26,5 @@ using Test
     include("test_jpd.jl")
     include("test_hgresp.jl")
     include("test_sets_summary.jl")
+    include("test_dhgen.jl")
 end

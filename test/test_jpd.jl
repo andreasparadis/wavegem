@@ -333,6 +333,26 @@ mode_ref(x) = (h = fit(Histogram, x, nbins = 40); m = argmax(h.weights); (h.edge
         @test -0.5 <= lag.median_Tp < 0
     end
 
+    @testset "location of the dominant group: Student-t recovered, marginal round trip" begin
+        rng = MersenneTwister(8)
+        d₀ = LocationScale(-0.15, 0.14, TDist(1.0))
+        x = rand(rng, d₀, 2000)
+        f = DHGModel.dominant_location(x)
+        @test f.n == 2000
+        @test abs(f.μ + 0.15) < 0.02 && abs(f.σ / 0.14 - 1) < 0.1 && abs(f.ν - 1) < 0.15
+        @test f.loglik ≈ loglikelihood(f.dist, x)
+        @test f.loglik > loglikelihood(fit_mle(Normal, x), x)
+        mktempdir() do dir
+            db = joinpath(dir, "DHGModel.db")
+            init_dhgmodel_db(db)
+            add_dhgmodel_marginal(db, "tcd_dom", "TDist", (f.μ, f.σ, f.ν))
+            m = read_dhg_model(db).marginals["tcd_dom"]
+            @test m isa LocationScale && m.μ ≈ f.μ && m.σ ≈ f.σ && m.ρ.ν ≈ f.ν
+            t = truncated(m, -4.9, 4.9)          # as DHGenerator.jl draws it
+            @test all(abs.(rand(rng, t, 1000)) .<= 4.9)
+        end
+    end
+
     @testset "phase model: fit recovers the parameters, sampling, rows" begin
         rng = MersenneTwister(21)
         truth = PhaseModel(0.1, (1.04, 0.98), ((50.0, 0.3, 1.8), (50.0, 0.3, 1.8)), true, false, 0.0, 0)

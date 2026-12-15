@@ -1045,7 +1045,8 @@ written by `FitDHGModel.jl` (deleted and rewritten on every run) and read by `DH
 - `cond_bins`: the bin fits each model was fitted on (centre, x₁ extent, count, the two
   parameters, log-likelihood);
 - `marginals`: the marginal distributions the generator draws from, copied from
-  `ERGEEsStats.db` (`tcd`: Student-t, `par1..3` = μ, σ, ν; `Dtcd`: `shift` + the distribution);
+  `ERGEEsStats.db` (`tcd`: Student-t, `par1..3` = μ, σ, ν; `Dtcd`: `shift` + the distribution),
+  and `tcd_dom`, the location of the dominant GEE (Student-t, fitted by `FitDHGModel`);
 - `mpv`: the most probable values of the joint histograms (`DTev`, `N`, `tcd`, `A`, `Td`) and
   `tlag`, the lag of the elevation crest behind the response peak (T₀ₚ units);
 - `phase_model`: the phase model ϕₙ | u (`func/phase_model.jl`, `methodology.md` §5.10) as
@@ -1176,6 +1177,80 @@ function init_dhgmodel_db(db_path::String)
         p REAL,
         n INTEGER NOT NULL,
         PRIMARY KEY (model, metric)
+    )
+    """)
+
+    close(db)
+end
+
+#############################################################################################
+# CalibrationData database (CalibrationData.jl; read by DHGenerator.jl)
+"""
+    init_calibdata_db(db_path)
+
+Create the tables of `TotStats/<FOWT>/CalibrationData/P<fgee>/CalibrationData.db`, written by
+`CalibrationData.jl`: what `DHGenerator.jl` needs of the calibration cases, gathered from the
+databases of the calibration chain so that the generator travels with it and `DHGModel.db`
+alone (it was hard-coded in `DHGen_IO.jl` until 2026-12-15).
+- `fowt`: the FOWT the model is calibrated on (one row): water depth [m], natural periods
+  `T0s`, `T0h`, `T0p` [s], the initial fairlead tension `Fi_ref` [kN] and the `CET`;
+- `cases`: per calibration case (`case_id`, the code of `js_case`, e.g. `LEG`; `case_label`,
+  e.g. `Hs7_Tp12`, the label of the generator's folders): the nominal `Hs_nom`, `Tp_nom`, the
+  reference sea state of the long runs (`Hs` = Hm0, `Tp`, `gamma` of the JONSWAP fitted to
+  `Wave1Elev1`, `read_long_ref`; `methodology.md` §2.3, §5.3), the cut-off `fcut` [Hz] and
+  return period `Te` [s] of the case, the 99th-percentile threshold of the response `Fthr`
+  [kN] and normalised, `Fi_norm_99th` = Fthr/Fi_ref − 1, and the long runs (`Nr` of `Lr` s);
+- `energy_thresholds`: the power law F̅ᵢ = aE̅₁ᵇ of a set of input wave trains (`source`, e.g.
+  `refogws_p1`, `dhg`) per case, from `E1_power_law` of its `<Set>_post.db`, and the energy
+  threshold `E1_norm_99th` = (Fi_norm_99th/a)^(1/b) on the JONSWAP scale (E̅₁ = H₁/₃²/Hₛᴿ²).
+
+Creates the file if needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing
+tables and their rows are kept, and a changed schema is not applied to an existing file:
+delete it and regenerate. Closes the connection and returns `nothing`.
+"""
+function init_calibdata_db(db_path::String)
+    db = SQLite.DB(db_path)
+
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS fowt (
+        fowt TEXT PRIMARY KEY,
+        depth REAL NOT NULL,
+        T0s REAL NOT NULL,
+        T0h REAL NOT NULL,
+        T0p REAL NOT NULL,
+        Fi_ref REAL NOT NULL,
+        CET TEXT NOT NULL
+    )
+    """)
+
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS cases (
+        case_id TEXT PRIMARY KEY,
+        case_no INTEGER NOT NULL,
+        case_label TEXT NOT NULL,
+        Hs_nom REAL NOT NULL,
+        Tp_nom REAL NOT NULL,
+        Hs REAL NOT NULL,
+        Tp REAL NOT NULL,
+        gamma REAL NOT NULL,
+        fcut REAL NOT NULL,
+        Te REAL NOT NULL,
+        Fthr REAL NOT NULL,
+        Fi_norm_99th REAL NOT NULL,
+        Nr INTEGER NOT NULL,
+        Lr REAL NOT NULL
+    )
+    """)
+
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS energy_thresholds (
+        source TEXT NOT NULL,
+        case_id TEXT NOT NULL,
+        a REAL NOT NULL,
+        b REAL NOT NULL,
+        E1_norm_99th REAL NOT NULL,
+        Fi_norm_99th REAL NOT NULL,
+        PRIMARY KEY (source, case_id)
     )
     """)
 

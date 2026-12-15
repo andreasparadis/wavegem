@@ -810,3 +810,37 @@ function read_model_checks(db_path::AbstractString)
             fit_metrics = first(query_table(db_path, "fit_metrics")),
             phase_bands = first(query_table(db_path, "phase_bands")))
 end
+
+#############################################################################################
+# CalibrationData database (init_calibdata_db)
+"""
+    read_calibration_data(db_path, case_id; source = "refogws_p1")
+
+What `DHGenerator.jl` needs of the calibration case `case_id` (the code of `js_case`, e.g.
+`"LEG"`) from a `CalibrationData.db` (`CalibrationData.jl`): a named tuple with the columns of
+`cases` (`case_id`, `case_label`, `Hs_nom`, `Tp_nom`, `Hs`, `Tp`, `gamma`, `fcut`, `Te`, `Fthr`,
+`Fi_norm_99th`, `Nr`, `Lr`), of `fowt` (`fowt`, `depth`, `T0s`, `T0h`, `T0p`, `Fi_ref`, `CET`),
+and `E1_norm_99th`, `a`, `b` of the power law of the set `source` (`nothing` if the database
+has none for the case).
+"""
+function read_calibration_data(db_path::AbstractString, case_id::AbstractString; source::AbstractString = "refogws_p1")
+    isfile(db_path) || error("Database not found: $db_path (run CalibrationData.jl)")
+    F, _ = query_table(db_path, "fowt")
+    nrow(F) == 1 || error("$db_path: table fowt holds $(nrow(F)) rows, expected 1")
+    C, _ = query_table(db_path, "cases"; cond = "case_id = ?", params = (case_id,))
+    if nrow(C) != 1
+        all_ids, _ = query_table(db_path, "cases"; cols = "case_id", order = "case_no")
+        error("No case '$case_id' in $db_path; it holds $(join(all_ids.case_id, ", "))")
+    end
+    E, _ = query_table(db_path, "energy_thresholds"; cond = "source = ? AND case_id = ?", params = (source, case_id))
+    c, f = C[1, :], F[1, :]
+    return (case_id = String(c.case_id), case_label = String(c.case_label),
+            Hs_nom = Float64(c.Hs_nom), Tp_nom = Float64(c.Tp_nom),
+            Hs = Float64(c.Hs), Tp = Float64(c.Tp), gamma = Float64(c.gamma),
+            fcut = Float64(c.fcut), Te = Float64(c.Te), Fthr = Float64(c.Fthr),
+            Fi_norm_99th = Float64(c.Fi_norm_99th), Nr = Int(c.Nr), Lr = Float64(c.Lr),
+            fowt = String(f.fowt), depth = Float64(f.depth), T0s = Float64(f.T0s), T0h = Float64(f.T0h),
+            T0p = Float64(f.T0p), Fi_ref = Float64(f.Fi_ref), CET = String(f.CET),
+            E1_norm_99th = nrow(E) == 1 ? Float64(E.E1_norm_99th[1]) : nothing,
+            a = nrow(E) == 1 ? Float64(E.a[1]) : nothing, b = nrow(E) == 1 ? Float64(E.b[1]) : nothing)
+end

@@ -21,15 +21,8 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   m₂ = 1.62ωₚ²m₀. So Nwaves = Nr·Lr/Tz is ≈ 6× too small (2690 against 16530 on LEH) and the
   expected maximum height Hrem = Hₛ√(ln(Nwaves)/2) is low (1.99Hₛ against 2.20Hₛ, −10 %); the
   NewWave and its response are scaled with it. Kept as in the earlier scripts
-  (`PostOFastCalibration`, `PostOFastValidation`, the copy in `spec_pars_NW_norm`) until
+  (`PostOFastCalibration`, `PostOFastValidation`, `spec_pars_NW_norm` of `wave_theory.jl`) until
   decided; `test_hgresp.jl` checks the current formula. *(2026-12-14)*
-- **`src/DHGenerator.jl:162` — energy screening (`dhg_e99`)** · The generator normalises the
-  energy of a candidate DHG by the NewWave (`spec_pars_NW_norm` of `DHGFunctions.jl`) and
-  compares it with the hard-coded `case_E̅₉₉ₜₕ` of `DHGen_IO.jl:40`, which came from the old
-  NewWave-normalised power law. `PostOFastCalibration` now normalises by the JONSWAP
-  (`spectral_parameters`): its E̅₉₉ₜₕ (`E1_power_law`) is on another scale (E/Eᴶ, Eᴶ = Hₛᴿ²/16)
-  and must not be copied into `DHGen_IO.jl` until the generator uses the same normalisation.
-  *(2026-12-14)*
 - **`src/PostDHGsValidation.jl:54-71`** · Hard-coded case data: the 20-run median Hₛ, Tₚ
   (`actual`), the old thresholds `F₉₉ₜₕ` and the peak and CWE counts (`Nₚʳᵐˢ`, `Nₚ⁹⁹ᵗʰ`, `Nᶜʷᵉ`)
   of the old runs. `long_stats` of the `<Set>_post.db` and `ext_resp_stats` of `OFastResp` hold
@@ -98,7 +91,7 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   did). `recon_cos`'s comment
   says "Gaussian EWG envelope" but the envelope is a cosine lobe. *(2026-12-10)*
 - **`fcsd_wg`, `recon`, `gauss_fun`, `dTdτ`** · Defined with the same names in several of
-  `fugees.jl`, `gausgress.jl`, `cosgress.jl` (and `DHGFunctions.jl`), with
+  `fugees.jl`, `gausgress.jl`, `cosgress.jl` (`DHGFunctions.jl` copies those of `gausgress.jl`), with
   different return values; whichever file a script includes last wins. *(2026-12-10)*
 
 - **`src/func/text_process.jl:137`, `:323`, `:409` — `read_ow3d_inp`, `write_ow3d_inp`,
@@ -107,16 +100,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   Tₚ, d, g, ρ from script globals (`write_ow3d_inp` takes them as keywords since 2026-12-11).
   *(2026-12-10)*
 
-- **`src/DHGFunctions.jl:644` — `spec_pars_NW_norm`** · Uses the global palette `cb`. In the plot
-  legend the NewWave energy `E` is absolute while the DHG values are normalised.
-  The `src/func/wave_theory.jl` version has a different signature and outputs (see its
-  docstring), so the two cannot be swapped. *(2026-12-10)*
-- **`src/DHGFunctions.jl`** · Copies of `src/func` functions: `dispersion`, `wave_qnts`,
-  `NewWave`, `Hs13`, `inst_freq_extra`, `derivatives`, `gauss_envelope`, `gauss_fun`,
-  `DNV_gamma` are code-identical; `fcsd_wg` differs only in a variable name;
-  `spectral_analysis`, `one_side_asp`, `max_wave_height`, `joint_pdf_hmap`,
-  `spec_pars_NW_norm` have drifted. Fixes made in one place do not reach the other.
-  *(2026-12-10)*
 
 - **`src/func/SQLitePopulate.jl` — `add_lin_elev!`** · Checks only that `nln` matches the
   time length. *(2026-12-10)* (`add_gee_clean`'s assert message and `add_ev_pars` were
@@ -134,10 +117,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   IncWaveType = 2: the OW3D logs of the SE runs show id 2 means "incident wave read from file",
   so it prints "Stream Function" for every SE input. *(2026-12-10)*
 
-- **`src/DHGFunctions.jl:578` — `one_side_asp`** · Own copy (used by `DHGenerator.jl`): even
-  Nfft, correct frequency axis, amplitudes divided by Nfft (low by L/Nfft for true component
-  amplitudes; see `one_side_asp` in `signal_processing.jl`, which now takes `norm`).
-  *(2026-12-10)*
 - **`recon` (prop 0) and `dϕdτ` in `gausgress.jl`, `fugees.jl`, `cosgress.jl`** · Pass
   `0.5/df·MAG²` (an |H|² shape) to `fcsd_wg`, where ERGEEs passes the magnitude spectrum M(f);
   the two build different wave groups. None is on the current ERGEEs path. *(2026-12-10)*
@@ -165,9 +144,17 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   data N̅ = 4.83 (was 6.253 in `DHGen_IO.jl`), A̅ = 0.88 (0.766), T̅_d = 0.18 (0.281). N̅ and
   ΔT̅ₑᵥ set the number of GEEs of a DHG (`DHGenerator`). The mode of a fitted marginal (or of a
   smoothed histogram) would be steadier. *(2026-12-15)*
-- **`src/DHGen_IO.jl` — `t̅ᵈᵒᵐᵣ_Fit`** · The position of the dominant GEE, Normal(−0.089, 0.162),
-  is the value of an earlier model: no stage fits it now, so it is not in `DHGModel.db`.
-  *(2026-12-15)*
+- **`src/func/wave_theory.jl:627` — `spectral_parameters`** · Reads the globals `ρ` (for the
+  spectral power P̅) and `cb` (the plot palette) of the calling script; `HyperGroupsResponse`,
+  `Events` and `DHGenerator` (its copy in `DHGFunctions.jl`) define both. Pass them in, in the
+  source and the copy together. *(2026-12-15)*
+- **`src/DHGenerator.jl` — output folders** · The generator appends to an existing
+  `DHG_<case>.db` (`run_id` and the `stats` rows continue) and numbers the new `DHG_<n>.Elev`
+  after those already in `ExtElev/`. `library/DHGs/1_OC4Semi/` holds the DHGs of the old model
+  for every case, with `stats` normalised by a NewWave: move or archive them before generating
+  the sets of the new model, or the two sets mix. The unscreened and screened sets
+  (`fscreen`) of a case also share these folders, and the ofpipe folder (`fofpipe`); ofpipe's
+  `--dhg-type` sub-folder could keep them apart. *(2026-12-15)*
 - **`src/DHGModel.jl` — `jpd_figures`, the `*_chain` figures** · Kept as the script computed
   them: products of the row-normalised histograms (`conditional_matrix`), which are
   conditional on the row variable, not E_A[P(T̅_d | A̅) | t̅ᶜ_d] as the titles say; `ATt_chain`
@@ -209,9 +196,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 
 - **`src/func/directories.jl:153` — `js_case`** · Argument `γ` is not used. *(2026-12-10)*
 
-- **`src/DHGFunctions.jl:197` — `jonswap`** · Computes values it never uses: α, x̃, U₁₉, U₁₀, x,
-  m₋₁ … m₃, T1, Tz (and `ωᵢ`/`ωₑ`, whose names are swapped). Its local `g = 9.81` shadows the
-  global. *(2026-12-10)*
 
 ## Unused or legacy code
 
