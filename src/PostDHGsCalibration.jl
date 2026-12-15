@@ -64,8 +64,8 @@ Cᶜʷᵉ = Nᶜʷᵉ./Nₚ⁹⁹ᵗʰ  # Declustering ratio (grouping of extrem
 
 # Paths
 libpath = joinpath(pwd(),"library")
-tot_path = WAVEGEM.totstats_dir(WAVEGEM.stats_path, "PostOFastCalibration"; fgee = 1)   # *_post.db
-allclean_db_path = joinpath(WAVEGEM.totstats_dir(WAVEGEM.stats_path, "AggregateCleanDBs"; fgee = 1), "CleanDsets.db")
+tot_path = WAVEGEM.totstats_dir(WAVEGEM.stats_path, WAVEGEM.FOWT_mdl, "PostOFastCalibration"; fgee = 1)   # *_post.db
+allclean_db_path = joinpath(WAVEGEM.totstats_dir(WAVEGEM.stats_path, WAVEGEM.FOWT_mdl, "AggregateCleanDBs"; fgee = 1), "CleanDsets.db")
 tot_stats_db = joinpath(tot_path,"DHGs_E99_post.db")
 figpath = joinpath(libpath,"DHGs",WAVEGEM.FOWT_mdl,"Processing","Conditioned")
 

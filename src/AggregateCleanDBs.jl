@@ -2,9 +2,9 @@
 # (BatchCleanDatasets.jl) into one per pass, and draws the box plots per case and the scatter
 # plots of the pooled datasets (grey: all rows, red: kept rows).
 # Inputs:  library/SE/<case>/d<depth>m/0/<FOWT>/CleanDatasets/P<fgee>/CleanDsets_<case>.db
-# Outputs: library/SE/TotStats/AggregateCleanDBs/P<fgee>/
+# Outputs: library/SE/TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/
 #            CleanDsets.db  (init_allclean_db; rebuilt from the per-case databases on every run)
-#            box_*.pdf, sc_*.pdf
+#            figures/box_*.pdf, figures/sc_*.pdf
 # The fits of the marginal distributions are in StatsERGEEs.jl.
 using SQLite, DataFrames
 using Plots, PGFPlotsX, LaTeXStrings, StatsPlots
@@ -42,7 +42,8 @@ function read_pooled(db_path, tab)
 end
 
 for fgee ∈ fgees
-    out_dir = WAVEGEM.totstats_dir(WAVEGEM.stats_path, "AggregateCleanDBs"; fgee)
+    out_dir = WAVEGEM.totstats_dir(WAVEGEM.stats_path, WAVEGEM.FOWT_mdl, "AggregateCleanDBs"; fgee)
+    figs = WAVEGEM.fig_dir(out_dir)
     mkpath(out_dir)
     pooled = joinpath(out_dir, "CleanDsets.db")
     isfile(pooled) && rm(pooled)
@@ -78,6 +79,7 @@ for fgee ∈ fgees
     show(combine(groupby(fl, [:case_id, :reason]), nrow => :events), allrows = true); println()
 
     fplot || continue
+    mkpath(figs)
     ##########################################################################################
     # PLOTS
     ## Box plots per case, of every row (as conditioned on: events and GEEs before dropping)
@@ -96,7 +98,7 @@ for fgee ∈ fgees
             boxplot!(p, g[:, col], label = labels[g.case_id[1]], leg = :outerright)
         end
         fdisp && display(p)
-        savefig(p, joinpath(out_dir, "$(name).pdf"))
+        savefig(p, joinpath(figs, "$(name).pdf"))
     end
 
     ## Scatter plots of the main pairs (grey: all rows, red: kept rows)
@@ -125,6 +127,6 @@ for fgee ∈ fgees
     end
     for (p, name) ∈ scatters
         fdisp && display(p)
-        savefig(p, joinpath(out_dir, "$(name).pdf"))
+        savefig(p, joinpath(figs, "$(name).pdf"))
     end
 end

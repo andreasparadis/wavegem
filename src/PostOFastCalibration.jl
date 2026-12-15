@@ -16,7 +16,7 @@
 #            "refogws_p1" this comes before BatchCleanDatasets (the event condition).
 #   fstats : statistics of each set from the stored responses, compared with the GEV of the
 #            CWE peaks of the long runs (per case, from StatsERGEEs); written to
-#            TotStats/PostOFastCalibration/P<fgee>/<Set>_post.db. Needs StatsERGEEs (per
+#            TotStats/<FOWT>/PostOFastCalibration/P<fgee>/<Set>_post.db. Needs StatsERGEEs (per
 #            case); without it the comparison is skipped with a warning.
 #
 # Inputs, per case, under library/SE/<case>/d100m/0/<FOWT>/:
@@ -31,7 +31,7 @@
 #   HyperGroupsResponse/HyperGroupsResp_<case>.db  table pair per set, newwave
 #   HyperGroupsResponse/MaxFair/NewWave.Elev       input of the NewWave run
 #   HyperGroupsResponse/MaxFair/<set folder>/figures/   quick-look figures (fsave)
-#   library/SE/TotStats/PostOFastCalibration/P<fgee>/<Set>_post.db
+#   library/SE/TotStats/<FOWT>/PostOFastCalibration/P<fgee>/<Set>_post.db
 # Settings from WAVEGEM.jl (FOWT, reference tension, fₛ, Tₑ, CET) and WAVEGEM.case (fcut, paths).
 using SQLite, DataFrames, DelimitedFiles, Statistics, Plots
 
@@ -47,7 +47,7 @@ cases = WAVEGEM.cases          # all calibration cases
 # cases = ([8.0 12.0],)
 sets = ("refogws_p1",)         # any of "refogws_p1", "refogws", "dhg", "dhg_e99"
 fresp = true       # Process the OpenFAST outputs into HyperGroupsResp_<case>.db
-fstats = false     # Statistics of the sets (needs StatsERGEEs per case for the comparison)
+fstats = true     # Statistics of the sets (needs StatsERGEEs per case for the comparison)
 fnewwave = true    # NewWave of each case: NewWave.Elev and the response of outD_NewWave
 fgee = 1           # Pass of the long-run statistics compared with (CleanDsets, StatsERGEEs)
 fsave = true       # Save the quick-look figures
@@ -57,7 +57,7 @@ case_str == "MaxFair" || error("The responses are normalised by the initial fair
 fowt = WAVEGEM.FOWT_mdl
 Fref = WAVEGEM.Fᵢʳᵉᶠ[WAVEGEM.whichFOWT]       # Initial fairlead tension [kN]
 resp_col = WAVEGEM.whichFOWT == 4 ? 7 : 8     # FAIRTEN2 (FAIRTEN1 for FOWT 4)
-post_dir = WAVEGEM.totstats_dir(WAVEGEM.stats_path, "PostOFastCalibration"; fgee)
+post_dir = WAVEGEM.totstats_dir(WAVEGEM.stats_path, fowt, "PostOFastCalibration"; fgee)
 
 #############################################################################################
 for (case_no, case) ∈ enumerate(cases)

@@ -83,7 +83,7 @@ Cᶜʷᵉ = Nᶜʷᵉ./Nₚ⁹⁹ᵗʰ  # Declustering ratio (grouping of extrem
 
 # Paths
 libpath = joinpath(pwd(),"library")
-tot_path = joinpath(libpath,WAVEGEM.pdir,"TotStats",WAVEGEM.FOWT_mdl)
+tot_path = WAVEGEM.totstats_dir(WAVEGEM.stats_path, WAVEGEM.FOWT_mdl, "PostOFastValidation")   # *_post.db
 tot_stats_db = joinpath(tot_path, conditioned ? "DHGs_E99_post.db" : "DHGs_post.db")
 proc_path = joinpath(libpath,"DHGs",WAVEGEM.FOWT_mdl,"Processing")
 

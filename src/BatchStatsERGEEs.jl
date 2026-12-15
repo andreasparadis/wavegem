@@ -2,11 +2,11 @@
 # (src/StatsERGEEs.jl), per calibration case and for their pool, one pass at a time.
 # Inputs:
 #   <case>/d<depth>m/0/<FOWT>/CleanDatasets/P<fgee>/CleanDsets_<case>.db   (BatchCleanDatasets.jl)
-#   TotStats/AggregateCleanDBs/P<fgee>/CleanDsets.db                       (AggregateCleanDBs.jl)
+#   TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db               (AggregateCleanDBs.jl)
 # Outputs (each database deleted and rewritten; init_ergees_stats_db):
 #   <case>/d<depth>m/0/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db   (its F̅ⁱ GEV is the long-run
-#                                         reference of PostOFastCalibration.jl), figures if fplot_case
-#   TotStats/StatsERGEEs/P<fgee>/ERGEEsStats.db   (read by HyperGroup.jl), figures if fplot_pool
+#                                         reference of PostOFastCalibration.jl), figures/ if fplot_case
+#   TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db   (read by HyperGroup.jl), figures/ if fplot_pool
 # Figures: GR quick-looks (.svg); for the pool also PGFPlotsX .tex (ftex), not compiled.
 # Settings from WAVEGEM.jl (FOWT, CET, ERGEEs MinPeakDist) and WAVEGEM.case (paths, Tᵢ).
 using SQLite, DataFrames, Random
@@ -27,7 +27,7 @@ cases = WAVEGEM.cases        # all calibration cases
 fgees = (1, 2)       # Passes: the statistics treat the 1st- and 2nd-pass GEEs apart
 fcases = true        # Fits per case
 fpool = true         # Fits of the pool (all cases in the pooled CleanDsets.db)
-fplot_case = false   # Figures per case (.svg)
+fplot_case = true   # Figures per case (.svg)
 fplot_pool = true    # Figures of the pool (.svg)
 ftex = true          # and their PGFPlotsX .tex versions
 seed = 1             # Random seed before each dataset (k-means start of the Gaussian mixture)
@@ -54,7 +54,9 @@ function write_stats(db_path, res)
     return nothing
 end
 
-function save_figures(dir, res; tex = false)
+function save_figures(out_dir, res; tex = false)
+    dir = WAVEGEM.fig_dir(out_dir)
+    mkpath(dir)
     gr()
     for (name, p) ∈ StatsERGEEs.stats_figures(res)
         savefig(p, joinpath(dir, "$(name).svg"))
@@ -99,7 +101,7 @@ for fgee ∈ fgees
     end
 
     if fpool
-        pooled = joinpath(WAVEGEM.totstats_dir(WAVEGEM.stats_path, "AggregateCleanDBs"; fgee), "CleanDsets.db")
+        pooled = joinpath(WAVEGEM.totstats_dir(WAVEGEM.stats_path, WAVEGEM.FOWT_mdl, "AggregateCleanDBs"; fgee), "CleanDsets.db")
         if !isfile(pooled)
             @warn "Pass $(fgee): $pooled not found (run AggregateCleanDBs.jl); pool skipped"
             continue
@@ -108,7 +110,7 @@ for fgee ∈ fgees
         Random.seed!(seed)
         res = StatsERGEEs.stats_dataset(gee, cwe, dt, Fi; dtc_floor = dtc_floor(pooled),
                                         dtcd_floor = minimum(dtcd_floor, case_sets))
-        out_dir = WAVEGEM.totstats_dir(WAVEGEM.stats_path, "StatsERGEEs"; fgee)
+        out_dir = WAVEGEM.totstats_dir(WAVEGEM.stats_path, WAVEGEM.FOWT_mdl, "StatsERGEEs"; fgee)
         write_stats(joinpath(out_dir, "ERGEEsStats.db"), res)
         fplot_pool && save_figures(out_dir, res; tex = ftex)
         summary("Pool, pass $(fgee)", res, gee, dt)

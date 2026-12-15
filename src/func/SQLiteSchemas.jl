@@ -762,7 +762,7 @@ end
     init_allclean_db(db_path)
 
 Create the tables of the clean-data database pooled over the calibration cases,
-`CleanDsets.db` in `TotStats/AggregateCleanDBs/P<fgee>/`, written by `AggregateCleanDBs.jl`
+`CleanDsets.db` in `TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/`, written by `AggregateCleanDBs.jl`
 (rebuilt from the per-case databases on every run) and read by `StatsERGEEs.jl`,
 `HyperGroup.jl` and `PostDHGsCalibration.jl`. The tables of [`init_clean_db`](@ref) with
 `case_id` leading every key; `samples` holds the statistics of the pooled kept rows.
@@ -786,7 +786,7 @@ end
     init_ergees_stats_db(db_path)
 
 Create the tables of a fitted-distribution database, per case (`<FOWT>/StatsERGEEs/P<fgee>/
-ERGEEsStats_<case>.db`) or pooled over the calibration cases (`TotStats/StatsERGEEs/P<fgee>/
+ERGEEsStats_<case>.db`) or pooled over the calibration cases (`TotStats/<FOWT>/StatsERGEEs/P<fgee>/
 ERGEEsStats.db`), written by `BatchStatsERGEEs.jl` (deleted and rewritten on every run):
 - `distributions`: the distribution fitted to each variable, its two parameters, the `shift`
   subtracted from the sample before the fit (0 if none: the variable is `shift` + the
@@ -894,8 +894,8 @@ end
 
 Create the tables of the post-processing summary of one set of input wave trains over all
 cases, `<Set>_post.db`: `DHGs_post.db`, `DHGs_E99_post.db`, `ReFoGWs_post.db`,
-`ReFoGWs_P1_post.db` in `TotStats/PostOFastCalibration/P<fgee>/` (`PostOFastCalibration.jl`),
-and `DHGs_post.db`, `DHGs_E99_post.db` in `TotStats/<FOWT>/` (`PostOFastValidation.jl`). One row
+`ReFoGWs_P1_post.db` in `TotStats/<FOWT>/PostOFastCalibration/P<fgee>/` (`PostOFastCalibration.jl`),
+and `DHGs_post.db`, `DHGs_E99_post.db` in `TotStats/<FOWT>/PostOFastValidation/` (`PostOFastValidation.jl`). One row
 per case (`case_no`, its index in the script's case list, and `case_id`):
 - `GEV_DHGs_Fi_norm`: GEV fit of the normalised peak tension F̅ᵢ of all the trains of the set,
   with quantiles and goodness of fit (the name is kept for every set);

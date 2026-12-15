@@ -187,14 +187,24 @@ stage_dir(cs, fowt::AbstractString, stage::AbstractString; fgee = nothing) =
     fgee === nothing ? joinpath(cs.summ_dir, fowt, stage) : joinpath(cs.summ_dir, fowt, stage, "P$(fgee)")
 
 """
-    totstats_dir(stats_root, stage; fgee = nothing)
+    totstats_dir(stats_root, fowt, stage; fgee = nothing)
 
-Folder of the statistics and models pooled over the calibration cases: `<stats_root>/<stage>`,
-or `…/<stage>/P<fgee>`, with `stats_root` = `WAVEGEM.stats_path` (`library/SE/TotStats`) and
-`stage` the name of the script that writes there (e.g. `"AggregateCleanDBs"`). Not created.
+Folder of the statistics and models over all cases of a FOWT: `<stats_root>/<fowt>/<stage>`,
+or `…/<stage>/P<fgee>`, with `stats_root` = `WAVEGEM.stats_path` (`library/SE/TotStats`),
+`fowt` the FOWT folder name (`WAVEGEM.FOWT_mdl`, e.g. `"1_OC4Semi"`) and `stage` the name of
+the script that writes there (e.g. `"AggregateCleanDBs"`). The script's figures go to its
+`figures/` sub-folder (`fig_dir`). Not created.
 """
-totstats_dir(stats_root::AbstractString, stage::AbstractString; fgee = nothing) =
-    fgee === nothing ? joinpath(stats_root, stage) : joinpath(stats_root, stage, "P$(fgee)")
+totstats_dir(stats_root::AbstractString, fowt::AbstractString, stage::AbstractString; fgee = nothing) =
+    fgee === nothing ? joinpath(stats_root, fowt, stage) : joinpath(stats_root, fowt, stage, "P$(fgee)")
+
+"""
+    fig_dir(dir)
+
+The `figures/` sub-folder of an output folder (`stage_dir`, `totstats_dir`), where a script
+saves its figures next to its databases. Not created.
+"""
+fig_dir(dir::AbstractString) = joinpath(dir, "figures")
 
 """
     clean_db_file(cs, fowt, fgee)

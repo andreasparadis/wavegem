@@ -53,7 +53,9 @@ fgee::Int = 1  # GEEs of the 1st (1) or the 2nd (2) pass; statistics treat the p
 case_id, _, rundir = SingleRun.GlobPaths[2:4]
 OFASTpath = SingleRun.GlobPaths[end]
 ## Other
-stats_path, gen_method, wout = SingleRun.HyperGroupInp[1:3]
+hg_dir, gen_method, wout = SingleRun.HyperGroupInp[1:3]   # output folder (TotStats/<FOWT>/HyperGroup)
+hg_figs = WAVEGEM.fig_dir(hg_dir)
+mkpath(hg_figs)
 ρ, g, _, _, Hₛⱼ, Tₚⱼ, γ, fᶜᵘᵗ = SingleRun.GlobInp0
 Tₑ = WAVEGEM.Tₑ
 T₀ₛ, T₀ₕ, T₀ₚ = WAVEGEM.FOWT[:]
@@ -70,9 +72,9 @@ plt_img_names = Array{String}(undef,0)
 #############################################################################################
 # Load the total, clean datasets
 # Pooled clean datasets (AggregateCleanDBs.jl) and fitted distributions (StatsERGEEs.jl)
-allclean_db_path = joinpath(WAVEGEM.totstats_dir(WAVEGEM.stats_path, "AggregateCleanDBs"; fgee), "CleanDsets.db")
-allergees_db_path = joinpath(WAVEGEM.totstats_dir(WAVEGEM.stats_path, "StatsERGEEs"; fgee), "ERGEEsStats.db")
-log_file_path = joinpath(stats_path,"HyperGroup","logfile.txt")
+allclean_db_path = joinpath(WAVEGEM.totstats_dir(WAVEGEM.stats_path, WAVEGEM.FOWT_mdl, "AggregateCleanDBs"; fgee), "CleanDsets.db")
+allergees_db_path = joinpath(WAVEGEM.totstats_dir(WAVEGEM.stats_path, WAVEGEM.FOWT_mdl, "StatsERGEEs"; fgee), "ERGEEsStats.db")
+log_file_path = joinpath(hg_dir,"logfile.txt")
 
 GEE_dsets, CWE_dsets, Δt_dsets, Fmoor = read_combined_clean_db(allclean_db_path)
 
@@ -725,8 +727,8 @@ push!(AllPlots,ATᵣ_FuncPlots[2]);    push!(plt_img_names,"A_Bins_wsamp")
 
 for i ∈ 1:length(AllPlots)
     display(AllPlots[i])
-    savefig(AllPlots[i],joinpath(stats_path,"HyperGroup","$(plt_img_names[i]).pdf"))
-    savefig(AllPlots[i],joinpath(stats_path,"HyperGroup","$(plt_img_names[i]).svg"))
+    savefig(AllPlots[i],joinpath(hg_figs,"$(plt_img_names[i]).pdf"))
+    savefig(AllPlots[i],joinpath(hg_figs,"$(plt_img_names[i]).svg"))
 end
 
 #############################################################################################
@@ -742,7 +744,7 @@ if wout
     open(fid, "w")
     writedlm(fid, [t.+t[end] ηᵣ], '\t')
 
-    fid = joinpath(stats_path,"HyperGroup","HG_$(HG_fcount+1)_parameters")
+    fid = joinpath(hg_dir,"HG_$(HG_fcount+1)_parameters")
     head = ["t̅ᶜᵣ [-]" "T̅ᵣ [-]" "A̅ [-]" "Ωₙ [-]" "ϕₙ [rad]" ""]
     head2 = ["Ω" "T̅ₚᴳ" "H̅ₛᴳ" "Eᴳ" "ϵₛₛᴳ" "ΔTₑᵥᴳ"]
     row = round.([t̅ᶜᵣ T̅ᵣ A̅ Ωₙ ϕₙ]*1e3)./1e3

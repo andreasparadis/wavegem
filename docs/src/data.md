@@ -72,7 +72,7 @@ unless they start with `library/`.
 | `CleanDsets_*.db` | `CleanDatasets/P1`, `P2`, written by `BatchCleanDatasets.jl` | Data sets for the statistics (per pass): every event, GEE and interval with its key and a `kept` flag, the conditioning outcome per event (`event_flags`) and its settings (`conditioning`). In `V02/P1`, `P2` until 2026-12-14 |
 | `ERGEEsStats_*.db` | `StatsERGEEs/P1`, `P2` (was `V02/P1`, `P2`) | Fitted distributions |
 | `HG_Resp*.db` | `library/SE/<case>/d100m/<run>/0/postOFAST/<FOWT>/MaxFair/` | Hyper-group responses per run |
-| `CleanDsets.db`, `ERGEEsStats.db`, `<Set>_post.db` | `library/SE/TotStats/<script>/P<fgee>/` (`AggregateCleanDBs`, `StatsERGEEs`, `PostOFastCalibration`); validation chain `TotStats/<FOWT>/` | Combined over all cases (was `TotStatsV02/P<fgee>/`). `<Set>_post.db` (`DHGs`, `DHGs_E99`, `ReFoGWs`, `ReFoGWs_P1`): one row per case of the set's GEV fits (all trains, post-hoc screened), the long-run GEV, power law, breaking counts; `NCDHGs_post.db` until 2026-12-14 |
+| `CleanDsets.db`, `ERGEEsStats.db`, `<Set>_post.db` | `library/SE/TotStats/<FOWT>/<script>/P<fgee>/` (`AggregateCleanDBs`, `StatsERGEEs`, `PostOFastCalibration`; figures in `figures/`); validation chain `TotStats/<FOWT>/PostOFastValidation/` | Combined over all cases (was `TotStatsV02/P<fgee>/`). `<Set>_post.db` (`DHGs`, `DHGs_E99`, `ReFoGWs`, `ReFoGWs_P1`): one row per case of the set's GEV fits (all trains, post-hoc screened), the long-run GEV, power law, breaking counts; `NCDHGs_post.db` until 2026-12-14 |
 | `DHG_Hs<H>_Tp<T>.db` | `library/DHGs/<FOWT>/` | Generated Design Hyper-Groups |
 
 The columns of every table are on the [Database tables](database.md) page.

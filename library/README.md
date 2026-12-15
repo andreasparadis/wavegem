@@ -29,8 +29,9 @@ library/
 │   │                                (outD_EV<run>_<id>_<set>), written by ofpipe); old: V02/
 │   │                                CWEs/: CWEs_<label>.db and <case_str>/EV_<run>_<id>/
 │   │                                (event figures; <module>/ outputs, e.g. ERGEEs/)
-│   └── TotStats/<script>/P<fgee>/   databases combined over all cases, one folder per
-│                                    writing script (validation chain: TotStats/<FOWT>/)
+│   └── TotStats/<FOWT>/<script>/[P<fgee>]/   databases combined over all cases, one folder
+│                                    per FOWT and writing script, figures in figures/
+│                                    (e.g. 1_OC4Semi/StatsERGEEs/P1/, 3_OC4Semi_OG/PostOFastValidation/)
 ├── databases/                       CreateTables.sql, var_naming
 └── DHGs/<FOWT>/                     generated Design Hyper-Groups (DHG_<case>.db)
 ```

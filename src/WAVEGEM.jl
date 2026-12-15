@@ -130,9 +130,9 @@ gen_method::Int8 = 0     # Generation method = 0:Monte-Carlo, 1:GR, 2:GR mean
 # Generate from the total statistics, or (specific = true) from those of the case selected
 # in SingleRun.jl (path set there)
 specific = false
-# Statistics and models pooled over the calibration cases: one sub-folder per writing script,
-# with P<fgee> where the passes are apart (func/directories.jl: totstats_dir). The validation
-# chain keeps TotStats/<FOWT>/ for now.
+# Statistics and models over all cases of a FOWT: TotStats/<FOWT>/<script>/, with P<fgee>
+# where the passes are apart, figures in figures/ (func/directories.jl: totstats_dir, fig_dir).
+# Both chains: e.g. TotStats/1_OC4Semi/PostOFastCalibration/, TotStats/3_OC4Semi_OG/PostOFastValidation/.
 stats_path = joinpath(pwd(),"library","SE","TotStats")
 ## ----------------------------------------------------------------------------------------##
 

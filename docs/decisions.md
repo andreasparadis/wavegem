@@ -306,6 +306,22 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Repository and workflow
 
+- **`TotStats` has one folder per FOWT, and figures go to a `figures/` sub-folder.** The
+  statistics and models over all cases are in `library/SE/TotStats/<FOWT>/<script>/[P<fgee>]/`
+  (`totstats_dir(stats_root, fowt, stage; fgee)`, `fowt` = `WAVEGEM.FOWT_mdl`; e.g.
+  `TotStats/1_OC4Semi/AggregateCleanDBs/P1/`), for both chains: the validation chain writes
+  `TotStats/<FOWT>/PostOFastValidation/` (was `TotStats/<FOWT>/`). Every script saves its
+  figures in `figures/` next to its databases (`fig_dir`): `AggregateCleanDBs`,
+  `BatchStatsERGEEs` (per case and pool), `HyperGroup` (its `logfile.txt` and
+  `HG_*_parameters` stay in `TotStats/<FOWT>/HyperGroup/`; `SingleRun.HyperGroupInp[1]` is now
+  that folder), as `PostOFastCalibration` already did. — Author's request: the pooled
+  calibration outputs belong to FOWT 1 like the per-case ones, and the databases should not be
+  mixed with dozens of figures. The existing outputs were moved (`mv`, not rerun): the
+  calibration ones into `TotStats/1_OC4Semi/`, the old validation `*_post.db` of FOWTs 3 and 4
+  into `PostOFastValidation/`, and the figures of `TotStats` and of the per-case
+  `StatsERGEEs/P<fgee>/` into `figures/`. *(2026-12-15; `directories.jl`, `WAVEGEM.jl`,
+  `SingleRun.jl` and the scripts)*
+
 - **`StatsERGEEs` follows the R3 pattern: `module StatsERGEEs` (`stats_dataset`,
   `stats_figures`) and `BatchStatsERGEEs.jl`.** The function fits one clean dataset, a case or
   the pool, with no I/O; the batch loops over the passes, the calibration cases and the pool,
@@ -363,7 +379,8 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   apart): `CleanDatasets/P<fgee>/`, `StatsERGEEs/P<fgee>/`, `HyperGroupsResponse/` (the
   responses database and the gathered OpenFAST outputs, `MaxFair/<set>/`). Statistics and
   models of all cases go to `library/SE/TotStats/<script>/` (`totstats_dir`;
-  `WAVEGEM.stats_path` = `TotStats`): `AggregateCleanDBs/P<fgee>/`, `StatsERGEEs/P<fgee>/`,
+  `WAVEGEM.stats_path` = `TotStats`; superseded 2026-12-15: `TotStats/<FOWT>/<script>/`, see
+  above): `AggregateCleanDBs/P<fgee>/`, `StatsERGEEs/P<fgee>/`,
   `PostOFastCalibration/P<fgee>/`, `HyperGroup/`. The validation chain keeps
   `TotStats/<FOWT>/` and its `V02/postOFAST/` inputs for now. `clear_case_databases` (paths
   of an older layout, its only call commented out) is removed; `gather_outD` writes to

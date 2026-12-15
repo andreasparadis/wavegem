@@ -15,7 +15,7 @@
 # Outputs:
 #   HyperGroupsResponse/HyperGroupsResp_<case>.db  dhg_*, dhg_e99_*, newwave
 #   HyperGroupsResponse/MaxFair/NewWave.Elev, <set folder>/figures/
-#   library/SE/TotStats/<FOWT>/<Set>_post.db (DHGs_post.db, DHGs_E99_post.db)
+#   library/SE/TotStats/<FOWT>/PostOFastValidation/<Set>_post.db (DHGs_post.db, DHGs_E99_post.db)
 using SQLite, DataFrames, DelimitedFiles, Statistics, Plots
 
 include("WAVEGEM.jl");               import .WAVEGEM          # settings
@@ -49,7 +49,7 @@ for k ∈ fowts
     S = merge(WAVEGEM.SETTINGS, (fcoff = false, fgamma = true, whichFOWT = k, d = WAVEGEM.FOWT_depths[k]))
     resp_col = k == 4 ? 7 : 8                 # FAIRTEN2 (FAIRTEN1 for FOWT 4)
     cases = S.d == 100 ? cases_d100m : cases_d200m
-    post_dir = joinpath(WAVEGEM.stats_path, fowt)
+    post_dir = WAVEGEM.totstats_dir(WAVEGEM.stats_path, fowt, "PostOFastValidation")
 
     for case_no ∈ (case_sel === nothing ? eachindex(cases) : case_sel)
         cs = WAVEGEM.case_setup(cases[case_no][1], cases[case_no][2], S)

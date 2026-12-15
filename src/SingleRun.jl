@@ -34,8 +34,10 @@ SeaStateInp = (WAVEGEM.fₛ, Nₛ, WAVEGEM.Cr, WAVEGEM.Aid)
 ## ERGEEs settings of this case
 ERGEEsInp = WAVEGEM.ergees_inp(cs)
 
-## HyperGroup: total statistics, or those of this case (WAVEGEM.specific)
-stats_path = WAVEGEM.specific ? joinpath(pwd(),"library","SE",GlobPaths[2],"0") : WAVEGEM.stats_path
-HyperGroupInp = (stats_path, WAVEGEM.gen_method, WAVEGEM.HGwout)
+## HyperGroup: output folder of the total statistics (TotStats/<FOWT>/HyperGroup), or of those
+## of this case (WAVEGEM.specific)
+hg_dir = WAVEGEM.specific ? joinpath(pwd(),"library","SE",GlobPaths[2],"0","HyperGroup") :
+                            WAVEGEM.totstats_dir(WAVEGEM.stats_path, WAVEGEM.FOWT_mdl, "HyperGroup")
+HyperGroupInp = (hg_dir, WAVEGEM.gen_method, WAVEGEM.HGwout)
 
 end

@@ -25,7 +25,7 @@ include("func/cet.jl")
 cases = WAVEGEM.cases        # all calibration cases
 # cases = ([8.0 12.0],)
 fgees = (1, 2)    # Passes: 1st-pass GEEs (1) and 2nd-pass GEEs (2) are conditioned apart
-fcond = false     # Event condition on the ReFoGWs_P1 response (pass 1 only; needs the
+fcond = true     # Event condition on the ReFoGWs_P1 response (pass 1 only; needs the
                   # OpenFAST runs of the reconstructions in HyperGroupsResp_<case>.db)
 margin = 0.0      # Fraction of the threshold a reconstruction may fall short by
 iqr_k = 1.5       # IQR factor of the fences on T̅_d, t̅ᶜ_d, Ωₙ

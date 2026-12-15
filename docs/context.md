@@ -45,7 +45,7 @@ phase 5; `ERGEEs`, `ReEvent`, `CleanDatasets`, `HyperGroupsResponse` and `StatsE
 arguments, not globals. Each stage has one script; the old V01 versions are in
 `sandbox/retired_src/`. The calibration chain no longer uses version folders (2026-12-14, see
 Data layout); the validation chain reads its OpenFAST outputs from the same
-`HyperGroupsResponse/MaxFair/` folders and writes `TotStats/<FOWT>/`.
+`HyperGroupsResponse/MaxFair/` folders and writes `TotStats/<FOWT>/PostOFastValidation/`.
 Check `docs/src/scripts.md` before editing a script outside the chain.
 
 ## Pitfalls
@@ -87,8 +87,10 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   Old `V02/` folders (`P1`, `P2`, `P12`, old `ReEvent_*.db`, `postOFAST/`) are no longer
   written by the calibration chain. Per-event outputs:
   `CWEs/<case_str>/EV_<run_id>_<local_id>/<module>/` (`ERGEEs/`, `ReEvent/`), keyed like the CWEs database; the old run-folder `EV<n>/` numbering differs. Statistics and models of all
-  cases: `library/SE/TotStats/<script>/[P<fgee>]/` (`totstats_dir`; e.g. `AggregateCleanDBs/P1/CleanDsets.db`,
-  `StatsERGEEs/P1/ERGEEsStats.db`); `TotStats/<FOWT>/` is the validation chain's.
+  cases of a FOWT: `library/SE/TotStats/<FOWT>/<script>/[P<fgee>]/` (`totstats_dir`; e.g.
+  `1_OC4Semi/AggregateCleanDBs/P1/CleanDsets.db`, `1_OC4Semi/StatsERGEEs/P1/ERGEEsStats.db`,
+  `3_OC4Semi_OG/PostOFastValidation/`). The chain scripts from `AggregateCleanDBs` on save their figures in a `figures/`
+  sub-folder of their output folder (`fig_dir`), per case and in `TotStats`.
   The pipeline uses runs 1–20. See `library/README.md` (layout, case names, OW3D files,
   acronyms).
 - Case codes come from `js_case` (`src/func/directories.jl`): `L` (long run), a letter for Tₚ
