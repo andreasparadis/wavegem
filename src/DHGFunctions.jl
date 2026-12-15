@@ -21,93 +21,9 @@ function tcr_cond_samp(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs)
     return t̅ᶜᵣ, Δtᶜᵣ
 end
 
-function A_cond_samp(t̅ᶜᵣ, tᶜᵣA_GK, tᶜᵣA_FK, tᶜᵣA_GΛ, tᶜᵣA_FΛ, NoGEEs, mpv)
-    # Sampling using interpolated Weibull parameters
-    A̅, κ, λ = [Vector{Float64}(undef, NoGEEs) for _ in 1:3]
-
-    sₜₖ, K, Tₖ, sₖ = tᶜᵣA_GK
-    K₀ᶠ = tᶜᵣA_FK[1][1]
-    tᶜᵣA_Π₁¹ = tᶜᵣA_FK[1][2:end]
-    tᶜᵣA_Π₁² = tᶜᵣA_FK[2]
-    tᶜᵣA_Π₁³ = tᶜᵣA_FK[3]
-
-    sₜₗ, Λ, Tₗ, sₗ = tᶜᵣA_GΛ
-    Λ₀ᶠ = tᶜᵣA_FΛ[1][1]
-    tᶜᵣA_Π₂¹ = tᶜᵣA_FΛ[1][2:end]
-    tᶜᵣA_Π₂² = tᶜᵣA_FΛ[2]
-    tᶜᵣA_Π₂³ = tᶜᵣA_FΛ[3]
-
-    for i ∈ 1:NoGEEs
-        gₖ = K*exp(-((t̅ᶜᵣ[i]-sₜₖ)/Tₖ)^2) + sₖ
-        κ[i] = gₖ + K₀ᶠ + sum(tᶜᵣA_Π₁¹ .* cos.(tᶜᵣA_Π₁².* t̅ᶜᵣ[i] .+ tᶜᵣA_Π₁³))
-
-        gₗ = Λ*exp(-((t̅ᶜᵣ[i]-sₜₗ)/Tₗ)^2) + sₗ
-        λ[i] = gₗ + Λ₀ᶠ + sum(tᶜᵣA_Π₂¹ .* cos.(tᶜᵣA_Π₂².* t̅ᶜᵣ[i] .+ tᶜᵣA_Π₂³))
-
-        fitted_dist = Weibull(κ[i],λ[i])
-
-        if mpv
-            A̅[i] = mode(fitted_dist) # Most probable value of Weibull(κ,λ)
-        else
-            A̅[i] = rand(fitted_dist) # Random A̅ value from Weibull(κ,λ)
-        end
-    end
-
-    return A̅, κ, λ
-end
-
-function Tr_cond_samp(A̅, ATᵣ_Π₁ᵖ_coefs, ATᵣ_Π₂ᵖ_coefs, NoGEEs, mpv)
-    # Sampling using interpolated InverseGaussian parameters
-    T̅ᵣ, μᴸᴺ, σᴸᴺ = [Vector{Float64}(undef, NoGEEs) for _ in 1:3]
-    c₁ = ATᵣ_Π₁ᵖ_coefs
-    c₂ = ATᵣ_Π₂ᵖ_coefs
-
-    for i ∈ 1:NoGEEs
-        # Evaluate the polynomial using Horner's Method 
-        # Equivalent to: c₁[1] + c₁[2]*a + c₁[3]*a^2 + c₁[4]*a^3
-        a = A̅[i]
-        μᴸᴺ[i] = c₁[1] + a * (c₁[2] + a * (c₁[3] + a * c₁[4]))
-        σᴸᴺ[i] = c₂[1] + a * (c₂[2] + a * (c₂[3] + a * c₂[4]))
-
-        fitted_dist = InverseGaussian(μᴸᴺ[i],σᴸᴺ[i])
-
-        if mpv
-            T̅ᵣⁱ = mode(fitted_dist)
-        else
-            T̅ᵣⁱ = rand(fitted_dist)
-            # Reject values < cut-off period
-            while T̅ᵣⁱ < Tᶜᵘᵗ/T₀ₚ || T̅ᵣⁱ > Tₑ/2/T₀ₚ
-                T̅ᵣⁱ = rand(fitted_dist)
-            end
-        end
-        T̅ᵣ[i] = T̅ᵣⁱ
-    end
-
-    return T̅ᵣ, μᴸᴺ, σᴸᴺ
-end
-
-function Omn_cond_samp(T̅ᵣ, TᵣΩₙ_Π₁ᴾ_coefs, TᵣΩₙ_Π₂ᴾ_coefs, NoGEEs, mpv)
-    # Sampling using interpolated Gamma parameters
-    Ωₙ, Π₁, Π₂ = [Vector{Float64}(undef, NoGEEs) for _ in 1:3]
-    c₁ = TᵣΩₙ_Π₁ᴾ_coefs
-    c₂ = TᵣΩₙ_Π₂ᴾ_coefs
-
-    for i ∈ 1:NoGEEs
-        # Horner's Method
-        a = T̅ᵣ[i]
-        Π₁[i] = c₁[1] + a * (c₁[2] + a * (c₁[3] + a * c₁[4]))
-        Π₂[i] = c₂[1] + a * (c₂[2] + a * (c₂[3] + a * c₂[4]))
-
-        fitted_dist = Gamma(Π₁[i], Π₂[i])
-        if mpv
-            Ωₙ[i] = mode(fitted_dist)
-        else
-            Ωₙ[i] = rand(fitted_dist)
-        end
-    end
-
-    return Ωₙ, Π₁, Π₂
-end
+# A̅ | t̅ᶜ_d, T̅_d | A̅ and Ωₙ | T̅_d are sampled with `cond_samp` of func/cond_model.jl (the
+# models read from DHGModel.db); A_cond_samp, Tr_cond_samp and Omn_cond_samp, which evaluated
+# the hard-coded coefficients of DHGen_IO.jl, were removed on 2026-12-15.
 
 function dispersion(T, d)
     # Linear dispersion relation ω² = g k tanh(k d), solved for k with Newton's method.
@@ -793,15 +709,22 @@ function derivatives(x,t)
     return ẋ, ẍ
 end
 
-function joint_pdf_hmap(x₁, x₂, fbin)
+function joint_pdf_hmap(x₁, x₂, fbin; lims = nothing)
     # fbin: Bin flag = 0: sqrt, [1:∞]: Freedman-Diaconis rule
+    # lims: nothing (the edges span the samples) or ((x₁ˡᵇ, x₁ᵘᵇ), (x₂ˡᵇ, x₂ᵘᵇ)): the edges span
+    #   these limits and the pairs outside them are dropped (as joint_pdf_hmap of stat_process.jl)
+    if !isnothing(lims)
+        (x₁ˡᵇ, x₁ᵘᵇ), (x₂ˡᵇ, x₂ᵘᵇ) = lims
+        inl = (x₁ˡᵇ .<= x₁ .<= x₁ᵘᵇ) .& (x₂ˡᵇ .<= x₂ .<= x₂ᵘᵇ)
+        x₁, x₂ = x₁[inl], x₂[inl]
+    else
+        x₁ᵘᵇ = maximum(x₁)
+        x₁ˡᵇ = minimum(x₁)
+        x₂ᵘᵇ = maximum(x₂)
+        x₂ˡᵇ = minimum(x₂)
+    end
     n₁ = length(x₁)
     n₂ = length(x₂)
-
-    x₁ᵘᵇ = maximum(x₁) 
-    x₁ˡᵇ = minimum(x₁) 
-    x₂ᵘᵇ = maximum(x₂) 
-    x₂ˡᵇ = minimum(x₂) 
 
     if fbin == 0
         # Number of bins

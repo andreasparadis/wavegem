@@ -1,6 +1,6 @@
 module SingleRun
 # Single-run frontend: the case, run and event that the single-run scripts process
-# (SeaState, Decomposition, ExtremeWaveStats, PostOpenFast, HyperGroup), and what depends
+# (SeaState, Decomposition, ExtremeWaveStats, PostOpenFast), and what depends
 # on them. Shared settings stay in WAVEGEM.jl; batch scripts do not use this file, they call
 # WAVEGEM.case(Hₛ, Tₚ; run_id) per case. Include it after WAVEGEM.jl, in the same module:
 #   include("WAVEGEM.jl");   import .WAVEGEM
@@ -33,11 +33,5 @@ SeaStateInp = (WAVEGEM.fₛ, Nₛ, WAVEGEM.Cr, WAVEGEM.Aid)
 
 ## ERGEEs settings of this case
 ERGEEsInp = WAVEGEM.ergees_inp(cs)
-
-## HyperGroup: output folder of the total statistics (TotStats/<FOWT>/HyperGroup), or of those
-## of this case (WAVEGEM.specific)
-hg_dir = WAVEGEM.specific ? joinpath(pwd(),"library","SE",GlobPaths[2],"0","HyperGroup") :
-                            WAVEGEM.totstats_dir(WAVEGEM.stats_path, WAVEGEM.FOWT_mdl, "HyperGroup")
-HyperGroupInp = (hg_dir, WAVEGEM.gen_method, WAVEGEM.HGwout)
 
 end

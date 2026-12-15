@@ -29,11 +29,12 @@ before running.
   names, paths) comes from `WAVEGEM.case(Hₛ, Tₚ; run_id)` (`src/func/case_setup.jl`). Batch
   scripts call it once per case.
 - `src/SingleRun.jl` is the frontend of the single-run scripts (`SeaState`, `Decomposition`,
-  `ExtremeWaveStats`, `PostOpenFast`, `HyperGroup`, and for now `Events`): set the case
+  `ExtremeWaveStats`, `PostOpenFast`, and for now `Events`): set the case
   (Hₛ, Tₚ), `run_id` and `evID` there. It calls `WAVEGEM.case` and gives the scripts the
   same names they used to read from `WAVEGEM.jl` (`GlobInp0`, `GlobInp1`, `GlobPaths`,
   `tstart`, `tend`, `SeaStateInp`, `ERGEEsInp`, …). Include it after `WAVEGEM.jl`.
-- `src/DHGen_IO.jl` holds the inputs of the DHG generator (`src/DHGenerator.jl`).
+- `src/DHGen_IO.jl` holds the inputs of the DHG generator (`src/DHGenerator.jl`); the model
+  it samples comes from `DHGModel.db` (`src/BatchDHGModel.jl`).
 
 Common identifiers:
 

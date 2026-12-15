@@ -733,3 +733,52 @@ function read_long_ref(db_path::AbstractString; CET::AbstractString = "MaxFair")
     nrow(df) == 1 || error("No '$CET' row in ext_resp_stats of $db_path")
     return (Hs = Hs, Tp = Tp, gamma = γ, threshold = df.threshold[1], Nr = df.Nr[1], Lr = df.Lr[1])
 end
+
+#############################################################################################
+# DHGModel database (init_dhgmodel_db)
+"""
+    read_cond_models(db_path; build = model_from_rows)
+
+The conditional models of a `DHGModel.db` (`BatchDHGModel.jl`): a `Dict` of name (`"A_tcd"`,
+`"Td_A"`, `"Omn_Td"`) to model, each rebuilt by `build(kind, family, binning, range, coefs,
+bins; parametrisation)`, by default `model_from_rows` of `func/cond_model.jl` (which the caller must include).
+"""
+function read_cond_models(db_path::AbstractString; build = model_from_rows)
+    isfile(db_path) || error("Database not found: $db_path (run BatchDHGModel.jl)")
+    M, _ = query_table(db_path, "cond_models")
+    C, _ = query_table(db_path, "cond_coefs")
+    B, _ = query_table(db_path, "cond_bins")
+    models = Dict{String, Any}()
+    for r in eachrow(M)
+        c = [(Int(x.param), String(x.term), Int(x.k), Float64(x.value)) for x in eachrow(C) if x.name == r.name]
+        b = [(Int(x.i), x.centre, x.lo, x.hi, Int(x.count), x.par1, x.par2, x.loglik) for x in eachrow(B) if x.name == r.name]
+        models[r.name] = build(r.kind, r.family, r.binning, (r.lo, r.hi), c, b; parametrisation = r.parametrisation)
+    end
+    return models
+end
+
+"""
+    read_dhg_model(db_path; build = model_from_rows, family = family_type)
+
+Everything `DHGenerator.jl` reads from a `DHGModel.db`: a named tuple of
+- `models`: [`read_cond_models`](@ref) (`build`);
+- `marginals`: a `Dict` of variable to distribution (`TDist` as `LocationScale(μ, σ, TDist(ν))`,
+  others as `shift` + the distribution, a `LocationScale` when the shift is not 0; the type of
+  a name from `family`, by default `family_type` of `func/cond_model.jl`);
+- `mpv`: a `Dict` of variable to most probable value.
+"""
+function read_dhg_model(db_path::AbstractString; build = model_from_rows, family = family_type)
+    models = read_cond_models(db_path; build)
+    D, _ = query_table(db_path, "marginals")
+    marg = Dict{String, Any}()
+    for r in eachrow(D)
+        if r.distribution == "TDist"
+            marg[r.variable] = LocationScale(r.par1, r.par2, TDist(r.par3))
+        else
+            d = family(r.distribution)(r.par1, r.par2)
+            marg[r.variable] = r.shift == 0 ? d : LocationScale(r.shift, 1.0, d)
+        end
+    end
+    P, _ = query_table(db_path, "mpv")
+    return (models = models, marginals = marg, mpv = Dict(String(r.variable) => Float64(r.value) for r in eachrow(P)))
+end

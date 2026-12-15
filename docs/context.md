@@ -32,9 +32,10 @@ reconstruction hyper-groups, ReFoGWs and ReFoGWs_P1; writes `ReEvent_<case>.db` 
 events kept if their reconstruction reaches the threshold, then GEE fences; writes
 `CleanDsets_<case>.db`) → `AggregateCleanDBs` (pools the cases, plots) → `BatchStatsERGEEs`
 (calls `StatsERGEEs.stats_dataset` per case and on the pool: marginal fits; writes
-`ERGEEsStats_<case>.db`, `ERGEEsStats.db`) → `HyperGroup` (joint
-distributions and surrogate models; coefficients currently hard-coded in `DHGen_IO.jl`) →
-`DHGenerator` → `PostOFastCalibration` → `PostSetsCalibration` (`SetsSummary.jl`: every set
+`ERGEEsStats_<case>.db`, `ERGEEsStats.db`) → `BatchDHGModel` (calls `DHGModel.fit_models`:
+the conditional models of the GEE parameters, `func/cond_model.jl`; writes `DHGModel.db` with
+the marginals and most probable values; no sampling, which is `DHGenerator`'s) →
+`DHGenerator` (reads `DHGModel.db`) → `PostOFastCalibration` → `PostSetsCalibration` (`SetsSummary.jl`: every set
 over the cases, the sets side by side, the reconstructions event by event, the generator check
 for the DHG sets). OW3D and OpenFAST run outside Julia before and between these. `PostOFastCalibration` and `PostOFastValidation` are batch scripts on one core,
 `HyperGroupsResponse.jl` (responses normalised by the equivalent JONSWAP of the case). DHG post-processing has a **calibration chain** (`PostOFastCalibration` →
@@ -70,7 +71,7 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 - `test/` is the test suite: `julia --project=. test/runtests.jl` from the repo root (about
   30 s, no simulation data needed; there is no `Pkg.test` setup and no CI). One file per area
   (`test_database.jl`, `test_wave_theory.jl`, `test_regression.jl`,
-  `test_signal_processing.jl`, `test_decomposition.jl`, `test_ergees.jl`, `test_reevent.jl`, `test_peak_dist.jl`, `test_clean.jl`, `test_stats.jl`, `test_hgresp.jl`, `test_sets_summary.jl`), each loading its helpers into its own module.
+  `test_signal_processing.jl`, `test_decomposition.jl`, `test_ergees.jl`, `test_reevent.jl`, `test_peak_dist.jl`, `test_clean.jl`, `test_stats.jl`, `test_jpd.jl`, `test_hgresp.jl`, `test_sets_summary.jl`), each loading its helpers into its own module.
 - Known bugs from `docs/issues.md` are `@test_broken`; when a fix makes one pass, the suite
   reports "Unexpected Pass": turn it into `@test`. Add a test for each fixed issue.
 - `test/data/schemas.txt` is a snapshot of all database schemas; after an intended schema
@@ -152,8 +153,10 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   CWEs rebuild (step G) are done (2026-12-13, MaxFair); H: `BatchERGEEs`, `BatchReEvent`, the
   ReFoGWs/ReFoGWs_P1 OpenFAST runs, `BatchCleanDatasets` (event condition, `margin = 0`: 473 of
   950 events kept), `BatchStatsERGEEs` and `PostSetsCalibration` done on the 7 cases
-  (2026-12-15), with the long-run reference GEV on all CWEs (`methodology.md` §5.3); next:
-  `HyperGroup` on the new data. The margin (0) and the ERGEEs low-pass
+  (2026-12-15), with the long-run reference GEV on all CWEs (`methodology.md` §5.3);
+  `DHGModel` refactored and run on the new data (2026-12-15: module + `BatchDHGModel`,
+  `DHGModel.db` read by `DHGenerator`; `methodology.md` §5.5–5.9, ϕₙ's erf centred on the crest lag); next: `DHGenerator` (the DHG
+  sets) on the new model. The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,
   `PostOFastCalibration`/`PostOFastValidation` (`HyperGroupsResponse`) done (2026-12-14),

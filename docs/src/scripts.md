@@ -27,7 +27,7 @@ As far as the code shows it; the data passed from one step to the next is in par
 The main database route is `BatchDecomposition` → OpenFAST (`ofpipe full`) →
 `BatchPostOFast` → `Events` → `BatchERGEEs` → `BatchReEvent` → OpenFAST (ReFoGWs_P1) →
 `PostOFastCalibration` (set `refogws_p1`, `fresp`) → `BatchCleanDatasets` → `AggregateCleanDBs` →
-`BatchStatsERGEEs` → `HyperGroup` → `DHGenerator` → `PostOFastCalibration`.
+`BatchStatsERGEEs` → `BatchDHGModel` → `DHGenerator` → `PostOFastCalibration`.
 DHG post-processing then follows two chains: the **calibration chain**
 (`PostOFastCalibration` → `TotStats/<FOWT>/PostOFastCalibration/` → `PostSetsCalibration`) for FOWT 1 on the seven
 calibration cases, and the **validation chain** (`PostOFastValidation` → `TotStats/<FOWT>/PostOFastValidation/` →
@@ -64,9 +64,11 @@ calibration cases, and the **validation chain** (`PostOFastValidation` → `TotS
     `AggregateCleanDBs.jl` (`TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db`, plots).
 11. `BatchStatsERGEEs.jl` (with `StatsERGEEs.jl`): `ERGEEsStats.db` of the pool, and per case
     `ERGEEsStats_<case>.db`, whose GEV of the CWE peaks the sets are compared with.
-12. `HyperGroup.jl`: joint probability distributions and the surrogate models of the DHG
-    parameters. Their coefficients are currently transcribed by hand into `DHGen_IO.jl`.
-13. `DHGenerator.jl` (with `DHGen_IO.jl`, `DHGFunctions.jl`) (`DHG_<n>.Elev`, `DHG_<case>.db`).
+12. `BatchDHGModel.jl` (with `DHGModel.jl`): the DHG parameter model (conditional models of the
+    GEE parameters, marginals, most probable values) in
+    `TotStats/<FOWT>/DHGModel/P<fgee>/DHGModel.db`, with `model.txt` and figures.
+13. `DHGenerator.jl` (with `DHGen_IO.jl`, `DHGFunctions.jl`; reads `DHGModel.db`)
+    (`DHG_<n>.Elev`, `DHG_<case>.db`).
 14. OpenFAST of the DHG wave trains, outside Julia; the outputs go to
     `<FOWT>/HyperGroupsResponse/MaxFair/DHGs/` (unscreened) or `DHGs_E99/` (screened).
 15. `PostOFastCalibration.jl` (calibration chain) or `PostOFastValidation.jl` (validation
@@ -285,16 +287,25 @@ with `correct` = 0, 1, 2, …
   (`fWG`, `WG`, `fHG`), built from the ERGEEs parameters. Amplitude correction at x = 500 m.
 - **Notes:** Read the `ERGEEs/` folders written by the retired first-version `ERGEEs.jl`.
 
-### `HyperGroup.jl`
-- **Purpose:** Module `HyperGroup` (formerly `HyperGroup_V02.jl`). Reads the cleaned data sets
-  and the fitted distributions (GEV, Student-t, …), builds the joint probability distributions
-  (e.g. P(ΔTₑᵥ, N̅)) and the surrogate models of the DHG parameters used by `DHGenerator`, and
-  samples a hyper-group conditionally.
-- **Inputs:** `SingleRun.jl` (`HyperGroupInp`, the case), `WAVEGEM.jl` (`FOWT`), `fgee`;
+### `DHGModel.jl`, `BatchDHGModel.jl`
+- **Purpose:** `module DHGModel`, the DHG parameter model (was a script, `HyperGroup.jl` before
+  2026-12-15, `HyperGroup_V02.jl` before that), run by `BatchDHGModel.jl`. Fits the conditional
+  models the generator samples (`fit_models`, `func/cond_model.jl`; `methodology.md` §5.5–5.6):
+  A̅ | t̅ᶜ_d Weibull with κ, λ each a constant plus two Gaussians; T̅_d | A̅ InverseGaussian, cubic;
+  Ωₙ | T̅_d Gamma, its mean quadratic and its shape linear (§5.8); in equal-count bins of `nmin` GEEs, the parameters held beyond the
+  fitted range. Also the most probable values (`most_probable`), the lag of the elevation crest
+  behind the response peak that centres the generator's ϕₙ = −π erf(e t̅) (`crest_lag`, §5.9), and the figures
+  (`model_figures`, `jpd_figures`). It generates no hyper-group: sampling is `DHGenerator`'s.
+- **Inputs:** `WAVEGEM.jl` (`FOWT`); in the driver `fgee`, `nmin`, `fplot`, `fjpd`;
   `library/SE/TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db` and
-  `TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db`. Outputs under `TotStats/<FOWT>/HyperGroup/`
-  (figures in `figures/`).
-- **Outputs:** Figures and `logfile.txt`; with `wout`, `ExtElev/<case>/HG_<n>.Elev` and its parameters.
+  `TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db` (marginals of t̅ᶜ_d and Δt̅ᶜ_d); per case
+  `CWEs/CWEs_<case>.db` (`params_lin` `dt_crest`), `OFastResp_<case>.db` (Tₚ) and the clean
+  database of pass `fgee` (`event_flags`), for the crest lag.
+- **Outputs:** `TotStats/<FOWT>/DHGModel/P<fgee>/DHGModel.db` (deleted and rewritten;
+  `cond_models`, `cond_coefs`, `cond_bins`, `marginals`, `mpv`; `init_dhgmodel_db`), `model.txt`
+  and GR `.svg` figures in `figures/` (`<model>_pars`, `<model>_jpd`, `<model>_bins` (the joint
+  PDF with the bin boundaries), `A_tcd_joint`, the
+  empirical joint PDFs). Until 2026-12-15 `logfile.txt`, `.pdf` + `.svg` in `DHGModel/`.
 
 ## Statistics
 
@@ -340,7 +351,8 @@ with `correct` = 0, 1, 2, …
   figures in `figures/` next to each database (`GEV_*`, `TDist_tcd`, `GMM_Dtcd`, `fit_<variable>`), for the pool also PGFPlotsX
   `.tex`.
 - **Notes:** Formerly `StatsERGEEs_V02.jl`; until 2026-12-15 one script of one case or of the
-  pool (`wtot`). `DHGen_IO.jl` holds a hard-coded transcription of its fitted parameters.
+  pool (`wtot`). `BatchDHGModel.jl` copies the marginals of t̅ᶜ_d and Δt̅ᶜ_d of the pool into
+  `DHGModel.db` (until 2026-12-15 `DHGen_IO.jl` held a hand-made transcription).
 
 ### `TemporalProcess.jl`
 - **Purpose:** Timing of CWEs against the response, with Morlet wavelets: phase of the 1st-
@@ -356,20 +368,25 @@ with `correct` = 0, 1, 2, …
   durations, carrier frequencies and phases of the elementary envelopes, synthesises focused
   wave groups and keeps a DHG only if its normalised spectral energy is ≥ E̅₉₉ₜₕ and its
   normalised maximum steepness ≤ 1.
-- **Inputs:** `DHGen_IO.jl`. No data files (`fsane` runs sanity checks).
+- **Inputs:** `DHGen_IO.jl`; `DHGModel.db` of `BatchDHGModel.jl` (`read_dhg_model`: the
+  conditional models, the marginals of t̅ᶜ_d and Δt̅ᶜ_d, the most probable values, the crest lag
+  tₗ: ϕₙ = −π erf(e · wrap((tᶜ − tₗ)/Tₚ)), `methodology.md` §5.9). `fsane` runs
+  sanity checks: the generator's chain on 2¹⁶ draws against the model curves.
 - **Outputs:** With `wout`: `library/DHGs/1_OC4Semi/<case>/ExtElev/DHG_<n>.Elev` and
   `DHG_<case>.db` (`time_histories`, `gees`, `stats`); figures with `fplot`.
 - **Notes:** The current generator. `mpv` uses most probable values instead of random sampling.
 
 ### `DHGen_IO.jl`
 - **Purpose:** Inputs of `DHGenerator.jl`: number of DHGs, flags, calibration-case tables
-  (nominal and actual Hₛ, Tₚ, F₉₉ₜₕ, E̅₉₉ₜₕ), fitted distributions, interpolation
-  coefficients and paths.
-- **Notes:** The fitted parameters are hard-coded for the OC4 semi-sub.
+  (nominal and actual Hₛ, Tₚ, F₉₉ₜₕ, E̅₉₉ₜₕ), paths, the path of the model database
+  (`model_db`) and the distribution of the position of the dominant GEE (`t̅ᵈᵒᵐᵣ_Fit`).
+- **Notes:** Until 2026-12-15 it also held the model coefficients, fitted ranges, MPVs and
+  marginals, copied by hand from the log of `DHGModel.jl`; now in `DHGModel.db`.
 
 ### `DHGFunctions.jl`
-- **Purpose:** Functions of the DHG generator: conditional samplers (`tcr_cond_samp`,
-  `A_cond_samp`, `Tr_cond_samp`, `Omn_cond_samp`), JONSWAP, NewWave, spectral analysis,
+- **Purpose:** Functions of the DHG generator: the sampler of the GEE positions
+  (`tcr_cond_samp`; A̅, T̅_d and Ωₙ are sampled by `cond_samp` of `func/cond_model.jl` since
+  2026-12-15), JONSWAP, NewWave, spectral analysis,
   Gaussian envelopes, joint-pdf heat maps and database helpers. See the
   [function reference](api/DHGFunctions.md).
 - **Notes:** Has its own copies of `dispersion` and the JONSWAP functions.
@@ -501,7 +518,7 @@ with `correct` = 0, 1, 2, …
 ### `SingleRun.jl`
 - **Purpose:** Frontend of the single-run scripts: the selected case (Hₛ, Tₚ), `run_id` and
   `evID`, and what depends on them (`cs = WAVEGEM.case(…)`, `GlobInp0`, `GlobInp1`,
-  `GlobPaths`, `tstart`, `tend`, `SeaStateInp`, `ERGEEsInp`, `HyperGroupInp`). Batch scripts
+  `GlobPaths`, `tstart`, `tend`, `SeaStateInp`, `ERGEEsInp`; `DHGModelInp` until 2026-12-15). Batch scripts
   do not use it.
 
 ## Retired scripts
@@ -512,7 +529,7 @@ history (commit `209edc5` and earlier). Their relative `include` lines no longer
 - `ERGEEs.jl` (first version, `fugees.jl` elementary wave groups, `ERGEEs/` folders),
   `ERCEEs.jl` (cosine-envelope variant), `StatsERGEEs.jl` and `HyperGroup.jl` (V01 text-file
   statistics and hyper-group): superseded by the current `ERGEEs.jl`, `StatsERGEEs.jl` (with
-  `BatchStatsERGEEs.jl`), `HyperGroup.jl`.
+  `BatchStatsERGEEs.jl`), `HyperGroup.jl` (renamed `DHGModel.jl` on 2026-12-15).
 - `ReEvent.jl` (single event, with the propagation options `Mprop` = DAM, 2AM, a2AM) and
   `ReEventAlt.jl` (text-file batch): superseded by `BatchReEvent.jl`.
 - `SamplingCompare.jl` (Gaussian copulas vs binned sampling, V01 statistics),

@@ -50,9 +50,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   the full spectrum can also pick both members of a conjugate pair. The reconstruction is
   wrong in general. Not called in `src/`; `fourier_approx` does this correctly.
   *(2026-12-10)*
-- **`src/func/stat_process.jl:1335` — `fourier_approx`** · The mean is taken as `abs(H[1])/L`,
-  so a negative mean comes out positive; frequencies use `T_total = t[end] − t[1]`
-  = (L − 1)Δt instead of LΔt, so they are too high by L/(L − 1). *(2026-12-10)*
 - **`src/func/gausgress.jl:114` — `recon`** with `prop = 0` · `fcsd_wg` in this file returns
   `(η, η̂)`, and the whole tuple is assigned to `ηₙ`; the clean-up loop then fails with a
   `MethodError` (reproduced). The `fugees.jl` version, whose `fcsd_wg` returns η only, works;
@@ -144,8 +141,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 - **`recon` (prop 0) and `dϕdτ` in `gausgress.jl`, `fugees.jl`, `cosgress.jl`** · Pass
   `0.5/df·MAG²` (an |H|² shape) to `fcsd_wg`, where ERGEEs passes the magnitude spectrum M(f);
   the two build different wave groups. None is on the current ERGEEs path. *(2026-12-10)*
-- **`src/func/stat_process.jl:1420`, `:1468` — `fourier_interp_jpd`** · Applies the phase as
-  −ϕ and references it to x = 0 rather than `x₁_range[1]`. No caller. *(2026-12-10)*
 - **`src/func/gausgress.jl:52` — `fcsd_wg` docstring** · Calls the amplitudes NewWave-type
   and the input a spectrum `Sⱼ`; ERGEEs passes the magnitude spectrum M(f) on purpose (the
   FWG then keeps the GEE width), which the docstring should say. *(2026-12-10)*
@@ -165,6 +160,19 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   `dist_fit` (location fixed at 0) gets k = 3 instead of 2. Effect: AIC and BIC too high by 2
   and log(n) for such fits. No effect now (only Weibull is fitted); matters when the GPD
   returns for the tail study. *(2026-12-11)*
+- **`src/DHGModel.jl` — `most_probable`** · The MPVs are the centre of the fullest cell of a
+  Freedman–Diaconis histogram, which on 473 events and 2982 GEEs is noisy: on the 2026-12-15
+  data N̅ = 4.83 (was 6.253 in `DHGen_IO.jl`), A̅ = 0.88 (0.766), T̅_d = 0.18 (0.281). N̅ and
+  ΔT̅ₑᵥ set the number of GEEs of a DHG (`DHGenerator`). The mode of a fitted marginal (or of a
+  smoothed histogram) would be steadier. *(2026-12-15)*
+- **`src/DHGen_IO.jl` — `t̅ᵈᵒᵐᵣ_Fit`** · The position of the dominant GEE, Normal(−0.089, 0.162),
+  is the value of an earlier model: no stage fits it now, so it is not in `DHGModel.db`.
+  *(2026-12-15)*
+- **`src/DHGModel.jl` — `jpd_figures`, the `*_chain` figures** · Kept as the script computed
+  them: products of the row-normalised histograms (`conditional_matrix`), which are
+  conditional on the row variable, not E_A[P(T̅_d | A̅) | t̅ᶜ_d] as the titles say; `ATt_chain`
+  multiplies two joint histograms. To redo from the fitted models or drop. *(2026-12-15)*
+
 
 ## Unused arguments and values
 
@@ -190,6 +198,14 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   global. *(2026-12-10)*
 
 ## Unused or legacy code
+
+- **`src/func/stat_process.jl` — `distros_from_jpd`, `poly_interp_jpd`, `fourier_approx`,
+  `fourier_interp_jpd`** · No caller in `src/` since 2026-12-15: `func/cond_model.jl` replaced
+  them (`DHGModel`). Known faults, if they are used again: `distros_from_jpd` never fits the last
+  bin with enough samples and drops samples on bin edges; `fourier_approx` takes the mean as
+  |mean| and its frequencies are too high by L/(L − 1); `fourier_interp_jpd` applies the phase as
+  −ϕ, referenced to x = 0. `poly_interp_jpd` is still tested (`test_jpd.jl`). *(2026-12-15)*
+
 
 - **`src/func/event_proc.jl:257` — `separate_duplicates`** · Not called anywhere in `src/`.
   *(2026-12-10)*
@@ -229,9 +245,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   `BatchReEvent.jl`, 2026-12-12), but no script in `src/` writes them any more. *(2026-12-10)*
 - **`Decomposition/eta0`–`eta3`** · The step that writes them from the OceanWave3D output is
   not in `src/`. *(2026-12-10)*
-- **`src/DHGen_IO.jl`** · Fitted distribution parameters are a hard-coded transcription of
-  `StatsERGEEs.jl` output; they must be updated by hand if the statistics change.
-  *(2026-12-10)*
 
 - **`~/OW3D_Out/WAVEGEM/ReadKinematics.m`** · The step that turns the OW3D kinematics into
   `postOW3D/<probe>/` files and `Decomposition/eta0`–`eta3` lives outside the repository, so it

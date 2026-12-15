@@ -67,7 +67,7 @@ such as `ERGEEs_V02/` are left for phase 4, so the scripts keep finding their da
 
 Main route: `Decomposition` → `ofpipe full` (OpenFAST, `~/OpenFAST_Simulations/ofpipe`) →
 `BatchPostOFast` → `Events` → `BatchERGEEs` (+ `ERGEEs`) → `BatchReEvent` → `CleanDatasets` →
-`StatsERGEEs` → `HyperGroup` → `DHGenerator` → `PostOFastCalibration`.
+`StatsERGEEs` → `DHGModel` (was `HyperGroup`) → `DHGenerator` → `PostOFastCalibration`.
 
 **0. Redo the decomposition and the OpenFAST runs** *(decided 2026-12-10)*. The two
 `decomp_3rd` bugs (`decisions.md`, Numerics) were in the linear elevation given to OpenFAST
@@ -432,7 +432,7 @@ all). Open: FOWT 2 (same d100m
     | ERGEEs | `ergees_event` (exists) | event |
     | ReEvent | `reevent_event` (exists, 2026-12-12) | event |
     | CleanDatasets, StatsERGEEs | `clean_case` (done 2026-12-14), `stats_dataset` (done 2026-12-15) | case / pool |
-    | HyperGroup, DHGenerator | later, with phase 5 item 2 (database-driven model) | model |
+    | DHGModel (was HyperGroup), DHGenerator | `fit_models` + `BatchDHGModel` (done 2026-12-15, with phase 5 item 2); `DHGenerator` reads `DHGModel.db`, still a script | model |
 
     - CleanDatasets *(2026-12-14)*: `module CleanDatasets` (`clean_case`, `iqr_fences`,
       `sample_table`), `BatchCleanDatasets.jl` (per case and pass, writes
@@ -707,6 +707,16 @@ all). Open: FOWT 2 (same d100m
   does most work) is one hypothesis to test, not a requirement. First
   step: a superposed-epoch analysis around the CWE peaks (u², slow surge X and Ẋ, slow
   tension, against controls) to set k and the timing of a driver group.
+- Future consideration *(pinned 2026-12-15; for the next version of `DHGenerator`, not the
+  current paper)*: **the state of the FOWT at the start of a reconstruction or DHG** (cause 1
+  of the reconstruction shortfall, `methodology.md` §5.4). The reconstructions start from
+  rest and fall short of the CWE peak by 6–8 % in the median; reconstruction error and
+  selection explain only part of it, and about 4–6 % remains for near-exact reconstructions of
+  the lower CWE peaks. Tests: a reconstruction preceded by the linear record of the 1–2 surge
+  periods before the band, or the surge displacement and velocity of the long run at the
+  start of the band against F_rec/F_cwe. If confirmed, the generator would need a way to set
+  that initial state (a lead-in sequence or initial conditions), which links to the driver
+  group of the previous item.
 - Loose ends *(2026-12-11)*:
   - Which other batch scripts switch to GR with `.svg` only, like `BatchPostOFast`
     (`decisions.md`, Repository and workflow): `ERGEEs.jl` done (2026-12-14), the others
@@ -878,7 +888,9 @@ Later refactors, after phase 4. To be detailed when started.
    with explicit arguments (no `WAVEGEM` or `Main` globals), so that a run or event can be
    processed selectively and the batch scripts call these functions instead of repeating the
    code. Reconcile gradually, taking the batch version as the reference where they differ.
-2. **Surrogate model coefficients from a database.** `HyperGroup` writes the joint
+2. **DHG model coefficients from a database.** *(Done 2026-12-15: `DHGModel.db`, written by
+   `BatchDHGModel`, read by `DHGenerator`; no fallback without the database. `decisions.md`,
+   Database.)* `DHGModel` writes the joint
    distributions and surrogate model coefficients to a database; `DHGenerator` reads them
    from there instead of the hard-coded copy in `DHGen_IO.jl` (keep an export or fallback if
    portability without the database is still needed).

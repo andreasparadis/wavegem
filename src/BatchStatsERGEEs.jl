@@ -8,7 +8,7 @@
 #                                         reference of PostOFastCalibration.jl), figures/ if fplot_case
 # The F̅ⁱ GEV is fitted to all CWEs (read_cwe_peaks), the GEE, event and interval statistics to
 # the kept rows (read_clean_dbs); before 2026-12-15 the GEV used the kept CWEs too.
-#   TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db   (read by HyperGroup.jl), figures/ if fplot_pool
+#   TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db   (read by DHGModel.jl), figures/ if fplot_pool
 # Figures: GR quick-looks (.svg); for the pool also PGFPlotsX .tex (ftex), not compiled.
 # Settings from WAVEGEM.jl (FOWT, CET, ERGEEs MinPeakDist) and WAVEGEM.case (paths, Tᵢ).
 using SQLite, DataFrames, Random

@@ -1065,3 +1065,59 @@ function add_long_stats(
         DBInterface.close!(db)
     end
 end
+
+#############################################################################################
+# DHGModel database (init_dhgmodel_db)
+"""
+    add_cond_model(db_path, name, rec; x1, x2, n, nmin, fgee)
+
+Write a conditional model under `name` into `cond_models`, `cond_coefs` and `cond_bins` of a
+`DHGModel.db`, replacing any model of that name. `rec` is its `model_record`
+(`func/cond_model.jl`): `family`, `kind`, `parametrisation`, `binning`, `range`, and the rows
+`coefs` and `bins`.
+`x1`, `x2`: the variable names; `n`: the number of GEEs; `nmin`: the bin size; `fgee`: the pass.
+"""
+function add_cond_model(db_path::AbstractString, name::AbstractString, rec; x1::AbstractString,
+                        x2::AbstractString, n::Integer, nmin::Integer, fgee::Integer)
+    db = SQLite.DB(db_path)
+    try
+        for tab in ("cond_coefs", "cond_bins")
+            DBInterface.execute(db, "DELETE FROM $tab WHERE name = ?", [name])
+        end
+    finally
+        close(db)
+    end
+    insert_rows(db_path, "cond_models",
+                ["name", "x1", "x2", "family", "kind", "parametrisation", "binning", "nmin", "lo", "hi", "n", "fgee"],
+                (name, x1, x2, rec.family, rec.kind, rec.parametrisation, rec.binning, Int(nmin),
+                 rec.range[1], rec.range[2], Int(n), Int(fgee)); on_conflict = :replace)
+    insert_rows(db_path, "cond_coefs", ["name", "param", "term", "k", "value"],
+                [(name, r...) for r in rec.coefs])
+    insert_rows(db_path, "cond_bins", ["name", "i", "centre", "lo", "hi", "count", "par1", "par2", "loglik"],
+                [(name, r...) for r in rec.bins])
+    return nothing
+end
+
+"""
+    add_dhgmodel_marginal(db_path, variable, distribution, pars; shift = 0.0)
+
+Write a marginal distribution into `marginals` of a `DHGModel.db`: its bare type name, two or
+three parameters (`TDist`: μ, σ, ν) and the `shift` added to it.
+"""
+function add_dhgmodel_marginal(db_path::AbstractString, variable::AbstractString,
+                               distribution::AbstractString, pars; shift::Real = 0.0)
+    p = collect(Float64, pars)
+    length(p) in (2, 3) || throw(ArgumentError("2 or 3 parameters, got $(length(p))"))
+    insert_rows(db_path, "marginals", ["variable", "distribution", "par1", "par2", "par3", "shift"],
+                (variable, distribution, p[1], p[2], length(p) == 3 ? p[3] : missing, Float64(shift));
+                on_conflict = :replace)
+end
+
+"""
+    add_mpv(db_path, values)
+
+Write the most probable values (`variable => value` pairs) into `mpv` of a `DHGModel.db`.
+"""
+add_mpv(db_path::AbstractString, values) =
+    insert_rows(db_path, "mpv", ["variable", "value"], [(String(k), Float64(v)) for (k, v) in values];
+                on_conflict = :replace)

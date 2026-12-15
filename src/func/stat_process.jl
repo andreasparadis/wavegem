@@ -1037,15 +1037,24 @@ function distance_corr(x::Vector{Float64}, y::Vector{Float64})
     end
 end
 
-function joint_pdf_hmap(x₁, x₂, fbin)
+function joint_pdf_hmap(x₁, x₂, fbin; lims = nothing)
     # fbin: Bin flag = 0: sqrt, [1:∞]: Freedman-Diaconis rule
+    # lims: nothing (the edges span the samples) or ((x₁ˡᵇ, x₁ᵘᵇ), (x₂ˡᵇ, x₂ᵘᵇ)): the edges span
+    #   these limits and the pairs outside them are dropped. For samples drawn from a fitted
+    #   model, pass the range of the data: one extreme sample would otherwise set the range,
+    #   and with the Freedman-Diaconis width the number of bins (up to an OutOfMemoryError).
+    if !isnothing(lims)
+        (x₁ˡᵇ, x₁ᵘᵇ), (x₂ˡᵇ, x₂ᵘᵇ) = lims
+        inl = (x₁ˡᵇ .<= x₁ .<= x₁ᵘᵇ) .& (x₂ˡᵇ .<= x₂ .<= x₂ᵘᵇ)
+        x₁, x₂ = x₁[inl], x₂[inl]
+    else
+        x₁ᵘᵇ = maximum(x₁) 
+        x₁ˡᵇ = minimum(x₁) 
+        x₂ᵘᵇ = maximum(x₂) 
+        x₂ˡᵇ = minimum(x₂) 
+    end
     n₁ = length(x₁)
     n₂ = length(x₂)
-
-    x₁ᵘᵇ = maximum(x₁) 
-    x₁ˡᵇ = minimum(x₁) 
-    x₂ᵘᵇ = maximum(x₂) 
-    x₂ˡᵇ = minimum(x₂) 
 
     if fbin == 0
         # Number of bins
@@ -1311,23 +1320,28 @@ function poly_interp_jpd(x₁, x₂, x₁_Fit, dist_type, lab_x₁, lab_x₂, Π
 
     plt_Π = plot(plt_Π₁, plt_Π₂, layout=@layout [a;b])
 
-    # Generate a smoothed joint pdf as a sanity check for the interpolation
+    # Generate a smoothed joint pdf as a sanity check for the interpolation.
+    # x₁ is drawn only within the fitted range (the outer bin centres): beyond it the
+    # polynomials are extrapolated and can give parameters near zero (on the A̅ | T̅_d Weibull,
+    # 2026-12-15: shape 7e-5 and an infinite A̅).
+    x₁_lims = (x₁_bins[1], x₁_bins[end])
+    x₁_Fitᵗ = truncated(x₁_Fit, x₁_lims...)
     Ø = Array{Float64}(undef,0)
     x₁_samp = Ø[:]
     x₂_samp = Ø[:]
     for i ∈ 1:2^16
-        x₁_tmp = rand(x₁_Fit)
+        x₁_tmp = rand(x₁_Fitᵗ)
         Π₁_tmp = Π₁_poly(x₁_tmp)
         Π₂_tmp = Π₂_poly(x₁_tmp)
         if dist_type == Gamma || dist_type == Weibull
             while Π₁_tmp < 0 || Π₂_tmp < 0
-                x₁_tmp = rand(x₁_Fit)
+                x₁_tmp = rand(x₁_Fitᵗ)
                 Π₁_tmp = Π₁_poly(x₁_tmp)
                 Π₂_tmp = Π₂_poly(x₁_tmp)
             end
         else
             while Π₂_tmp < 0
-                x₁_tmp = rand(x₁_Fit)
+                x₁_tmp = rand(x₁_Fitᵗ)
                 Π₁_tmp = Π₁_poly(x₁_tmp)
                 Π₂_tmp = Π₂_poly(x₁_tmp)
             end
@@ -1337,14 +1351,16 @@ function poly_interp_jpd(x₁, x₂, x₁_Fit, dist_type, lab_x₁, lab_x₂, Π
         push!(x₂_samp, rand(fitted_dist))
     end
 
-    hmap_smooth,_ = joint_pdf_hmap(x₁_samp, x₂_samp, 1)
+    # Histogram edges on the fitted range of x₁ and the data range of x₂, not the samples'
+    hmap_smooth,_ = joint_pdf_hmap(x₁_samp, x₂_samp, 1; lims = (x₁_lims, (minimum(x₂), maximum(x₂))))
     plot!(hmap_smooth, xlab=latexstring(lab_x₁), ylab=latexstring(lab_x₂), 
             title=latexstring(raw"\mathrm{Theoretical~-~P(",lab_x₁,",",lab_x₂,")}"), 
             xlim=(minimum(x₁),maximum(x₁)), ylim=(minimum(x₂),maximum(x₂))) # xlim=(x₁_bins[1]-Δb,x₁_bins[end]+Δb)
 
     FuncPlots = (plt_Π, plt_hmap, hmap_smooth, plt_NMSEs)
 
-    return Π₁_poly, Π₂_poly, Π₁ᴾ_coefs, Π₂ᴾ_coefs, FuncPlots
+    # x₁_lims: the range of x₁ the polynomials were fitted on (outer bin centres)
+    return Π₁_poly, Π₂_poly, Π₁ᴾ_coefs, Π₂ᴾ_coefs, FuncPlots, x₁_lims
 end
 
 """

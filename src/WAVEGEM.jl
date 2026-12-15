@@ -124,12 +124,7 @@ ReEvflags = true    # Record?
 Mprop::Int8 = 0     # Propagation method = 0:ReFoGWs, 1:DAM, 2:2AM, 3:a2AM
 ## ----------------------------------------------------------------------------------------##
 
-##---------------------------------------- HyperGroup ----------------------------------------##
-HGwout = false   # Write HyperGroup file to OpenFast ExtElev directory
-gen_method::Int8 = 0     # Generation method = 0:Monte-Carlo, 1:GR, 2:GR mean
-# Generate from the total statistics, or (specific = true) from those of the case selected
-# in SingleRun.jl (path set there)
-specific = false
+##------------------------------------- Total statistics -----------------------------------##
 # Statistics and models over all cases of a FOWT: TotStats/<FOWT>/<script>/, with P<fgee>
 # where the passes are apart, figures in figures/ (func/directories.jl: totstats_dir, fig_dir).
 # Both chains: e.g. TotStats/1_OC4Semi/PostOFastCalibration/, TotStats/3_OC4Semi_OG/PostOFastValidation/.

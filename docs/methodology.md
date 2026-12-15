@@ -657,13 +657,297 @@ pooling unlikely. If it holds, a shifted Gamma is a simpler interval model for t
   Weibull above the floor, Δt̅ᶜ_d is fitted with a Gamma and a LogNormal above the floor
   (`Dtcd_gamma`, `Dtcd_lognormal`), all on the same sample, so their AIC and BIC compare
   directly (a shift does not change the likelihood). The test above is then repeated on each
-  case and the pool once the clean data exist; `HyperGroup` still uses the Weibull (`Dtcd`).
+  case and the pool once the clean data exist; `DHGModel` (was `HyperGroup`) still uses the Weibull (`Dtcd`).
 - *Student-t of t̅ᶜ_d.* The old fit could return its start values (`decisions.md`, Numerics);
   stored t̅ᶜ_d fits before 2026-12-15 may be the start (0.183, 2.918) and not the optimum.
 
 ---
 
 ## 5. DHG model
+
+### 5.9 ϕₙ = −π erf(e t̅) about the elevation crest, which leads the response peak by the most probable lag *(2026-12-15; author's decision)*
+
+**Decision.** The phase model of the generator stays ϕₙ = −π erf(e t̅) (the author's model, kept
+for the wave physics it suggests), but t̅ is measured from the crest of the elevation and not from
+the response peak: ϕₙ = −π erf(e · wrap((tᶜ − tₗ)/Tₚ)), wrap into [−½, ½), tₗ the most probable
+lag of the highest 1st-order crest behind the response peak. tₗ = −0.0557 T₀ₚ = −1.46 s (the
+crest comes first), the mode of a kernel density estimate over the 473 kept events of pass 1;
+median −1.50 s. It is stored in units of T₀ₚ, like t̅ᶜ_d, as `tlag` in table `mpv` of
+`DHGModel.db` (`DHGModel.crest_lag`, `BatchDHGModel.jl`) and dimensionalised with T₀ₚ by
+`DHGenerator`.
+
+**Problem.** Until 2026-12-10 ERGEEs put t = 0 at the event's highest crest; since then t = 0 is
+the response peak (§3.3). The erf, centred at t = 0, no longer passed through the data: the
+scatter of ϕₙ against tᶜ/Tₚ was offset to the left of the curve in every period
+(`figures/t_phin_scat.svg` of the first run of `BatchDHGModel`).
+
+**Evidence (pass 1, kept events; `dt_crest` of `params_lin` in `CWEs_<case>.db`, the time of the
+highest crest of the 1st-order elevation from the response peak, MaxFair).** In the two Tₚ = 8 s
+cases the highest crest is often one period earlier (raw median −9.6 s), so each lag is wrapped
+into [−Tₚ/2, Tₚ/2) about the response peak. R = |mean exp(i(ϕₙ − model))| over the GEEs with
+|t̅ᶜ| < 2; "ϕ-fit" is the shift that maximises the agreement of the erf with ϕₙ directly.
+
+| Case | Events | Lag, median [s] | [Tₚ] | IQR [s] | ϕ-fit shift [s] | R, no shift | R, lag | R, ϕ-fit |
+|---|---|---|---|---|---|---|---|---|
+| Hs5_Tp8 | 113 | −1.62 | −0.203 | 0.78 | −1.37 | 0.813 | 0.829 | 0.828 |
+| Hs6_Tp8 | 105 | −1.75 | −0.215 | 0.69 | −1.30 | 0.867 | 0.832 | 0.844 |
+| Hs6_Tp10 | 166 | −1.38 | −0.137 | 0.53 | −1.19 | 0.848 | 0.866 | 0.863 |
+| Hs7_Tp10 | 149 | −1.38 | −0.137 | 0.33 | −1.18 | 0.819 | 0.843 | 0.840 |
+| Hs8_Tp10 | 146 | −1.50 | −0.149 | 0.50 | −1.07 | 0.814 | 0.815 | 0.813 |
+| Hs7_Tp12 | 135 | −1.38 | −0.115 | 0.31 | −1.24 | 0.858 | 0.874 | 0.873 |
+| Hs8_Tp12 | 136 | −1.38 | −0.115 | 0.38 | −1.33 | 0.851 | 0.873 | 0.874 |
+| Pooled | 473 | −1.50 (mode −1.46) | −0.137 (mode −0.130) | | | | | |
+
+**Reasoning.** The lag measured on the elevation does as well as the shift fitted to the phases
+(R within 0.01 in six cases), so the offset of the phases is the crest-to-response lag and not a
+free parameter: in t̅ measured from the crest the erf holds as it did before §3.3. The lag is
+nearly constant in seconds (−1.38 to −1.75 s) but not as a fraction of Tₚ (−0.115 to −0.215),
+which points to the response of the structure rather than to the waves; hence T₀ₚ units. Most
+probable value rather than mean: the wrapped lags have tails to ±Tₚ/2.
+
+**Consequences.** `DHGenerator` places the crest of the generated elevation tₗ before t = 0 (the
+response peak), as in the data. `jpd_figures(...; lag)` draws the shifted curve and the lag
+(`t_phin_scat`, lag in Tₚ: the pooled mode −0.130); sanity check 4 of `DHGenerator` likewise.
+Script: `sandbox/crest_lag.jl`.
+
+**Open.** (1) In Hs6_Tp8 the shift lowers R (0.867 to 0.832); in the steep Tₚ = 8 s cases the
+crest nearest the response peak is not always the highest. (2) The lag is one constant; its
+spread between events (IQR 0.3–0.8 s) is not sampled. (3) A linear sawtooth ϕₙ = −2π Ω t̅ (Ω
+≈ 0.98–1.00, with its own fitted shift) fits better than the erf (R 0.89–0.92 against 0.81–0.87);
+kept as a comparison, not adopted.
+
+### 5.8 Ωₙ | T̅_d: the mean and the shape of the Gamma as the fitted curves *(2026-12-15; author's decision)*
+
+**Decision.** The curves of Ωₙ | T̅_d ~ Gamma(α, θ) are fitted to the mean m = αθ (quadratic in
+T̅_d) and the shape α (linear) of the bin fits, instead of to α and θ (quadratic each, §5.5);
+θ = m/α when evaluated (`fit_conditional(...; parametrisation = :mean_shape)`,
+`func/cond_model.jl`; stored as `parametrisation` in `cond_models` of `DHGModel.db`). The same
+option exists for the Weibull (mean λΓ(1 + 1/κ), shape κ); the InverseGaussian's parameters
+already are its mean and shape, so T̅_d | A̅ is unchanged.
+
+**Problem.** In a bin of 100 the maximum-likelihood α and θ are strongly anticorrelated (their
+product, the sample mean, is well fixed; α is uncertain by about ±14 %). Fitted as separate
+polynomials, their noise does not cancel in the product: below T̅_d ≈ 0.17 two bins (α 74,
+θ 0.0148; α 80, θ 0.0137) pulled the model mean up to 1.217 in the lowest bin, against 1.118 in
+the data, and widened the 10–90 % band there (`figures/Omn_Td_jpd.svg` of the first run).
+
+**Evidence (pooled P1, 2982 GEEs; 5-fold CV, held-out log-likelihood per GEE, paired against
+the natural quadratic; mean of Ωₙ of the model against the bins on all data).**
+
+| Curves, degrees | LL | ΔLL all | ΔLL T̅_d < 0.17 (480 GEEs) | Folds positive | Mean, lowest bin (data 1.118) | RMS of the mean over the bins |
+|---|---|---|---|---|---|---|
+| α, θ: 2, 2 (§5.5) | 0.8563 | 0 | 0 | | 1.217 | 0.0298 |
+| α, θ: 3, 3 | 0.8558 | −0.0005 ± 0.0077 | +0.015 ± 0.009 | 1 | 1.130 | 0.0235 |
+| m, α: 1, 1 | 0.8872 | +0.0309 ± 0.0144 | +0.033 ± 0.006 | 5 | 1.099 | 0.0085 |
+| **m, α: 2, 1** | **0.8881** | **+0.0318 ± 0.0146** | **+0.035 ± 0.006** | **5** | **1.111** | **0.0066** |
+| m, α: 2, 2 | 0.8877 | +0.0315 ± 0.0134 | +0.035 ± 0.008 | 5 | 1.111 | 0.0066 |
+| m, α: 3, 1 | 0.8882 | +0.0320 ± 0.0145 | +0.036 ± 0.006 | 5 | 1.115 | 0.0064 |
+
+Fit on all data: m = 1.15839 − 0.481248 T̅_d + 0.467844 T̅_d², α = 64.1939 + 204.578 T̅_d, over
+T̅_d 0.111 to 0.516.
+
+**Reasoning.** The gain is the largest of the model changes (three times that of the two
+Gaussians of §5.6) and holds in every fold and at low T̅_d. The degree hardly matters once the
+mean and the shape are separated; quadratic and linear is the smallest that follows the bin
+means (the linear mean is 0.02 low at the lowest bin). The mean of Ωₙ sets the carrier
+frequency of a GEE, the quantity that matters most of the two; it is now fitted directly.
+
+**Consequences.** `DHGModel.fit_models` defaults to it; `DHGenerator` reads it from
+`DHGModel.db` and samples as before. The `<model>_pars` figures show the fitted curves (mean and
+shape here). Script: `sandbox/cond_model_meanshape.jl`.
+
+**Open.** A̅ | t̅ᶜ_d (Weibull) in mean and shape, with its two-Gaussian curves, was not tested.
+
+### 5.7 The paper's JPMD metrics measure the sample size as much as the model: the text needs fixing *(2026-12-15; analysis, to fix in the paper)*
+
+**Finding.** The four metrics of the paper's table of empirical against modelled JPMDs (D_KL,
+NRMSE, Hellinger H, Log-MSE; `compare_jpmds`, called by `SetsSummary.generator_check`) are
+dominated by the sampling noise of the 2-D histograms, and their values depend on how many DHGs
+are generated. They cannot rank models that fit the data about equally well, and the thresholds
+and claims the paper attaches to them do not hold.
+
+**Evidence (A̅ | t̅ᶜ_d only, pooled P1 data, 2982 GEEs).** Each model draws A̅ at the empirical
+t̅ᶜ_d values, so only the conditional differs; grid and metrics as in `generator_check`
+(Freedman–Diaconis edges of the generated set); mean of 50 repetitions, s.d. 0.004–0.009. The
+"perfect model" row is the floor: the empirical set is replaced by a draw of the same size from
+the two-Gaussian model, which is then compared with that model.
+
+| Model | Generated / empirical size | D_KL | NRMSE | H | Log-MSE |
+|---|---|---|---|---|---|
+| DHGen_IO coefficients (in the generator now) | 1 | 0.168 | 0.061 | 0.318 | 0.087 |
+| One Gaussian, refitted | 1 | 0.135 | 0.054 | 0.294 | 0.078 |
+| Gaussian + 4 Fourier, refitted | 1 | 0.124 | 0.053 | 0.285 | 0.073 |
+| Two Gaussians (§5.6) | 1 | 0.131 | 0.054 | 0.291 | 0.077 |
+| Perfect model (floor) | 1 | 0.125 | 0.053 | 0.281 | 0.074 |
+| DHGen_IO coefficients | 20 | 0.279 | 0.037 | 0.528 | 0.168 |
+| Two Gaussians | 20 | 0.258 | 0.036 | 0.504 | 0.161 |
+| Perfect model (floor) | 20 | 0.260 | 0.039 | 0.495 | 0.160 |
+
+- Every refitted model sits at the floor; the differences between them (≈ 0.01 in D_KL) are of the
+  order of the spread between repetitions. The gain over the generator's present coefficients
+  comes from refitting on the current data, not from the form of the model.
+- With 20 times more generated DHGs, D_KL and H about double for every model, the perfect one
+  included: the Freedman–Diaconis grid of the generated set gets finer, and the 2982 empirical
+  GEEs spread thinner over it. A value of these metrics without the sample sizes and the grid
+  says little about the model.
+
+**To fix in the paper text.**
+
+1. "the standard threshold for high-fidelity 2D distribution matching (D_KL < 0.30)": no such
+   standard is known to us; drop it unless a source exists. Here a perfect model reaches 0.26.
+2. "the joint covariance and dependence structure are faithfully preserved" does not follow from
+   a histogram D_KL; state it from a direct check of the dependence (e.g. the conditional
+   quantiles against the bin quantiles, as in the figure of §5.6) or drop it.
+3. Report the number of generated DHGs and of empirical GEEs and how the grid is set, and give the
+   floor of a perfect model next to the values, so that 0.222 or H = 0.337 can be read.
+4. "H ≤ 0.337 … low" and "NRMSE … highest localized peak accuracy": H = 0.3 is moderate on its
+   [0, 1] scale, and here it is mostly noise; NRMSE is a global measure over all cells, not a
+   peak accuracy. Rank the JPMDs only if their differences exceed the floor's spread.
+5. D_KL and Log-MSE are computed on the cells where both histograms are non-zero, renormalised
+   there (`compare_jpmds`): the text should say so, since empty model cells under data are
+   ignored rather than penalised.
+
+**Open.** The same check for P(A̅, T̅_d) and P(T̅_d, Ωₙ), and for the full chain of the generator
+(t̅ᶜ_d drawn from its marginal). A held-out log-likelihood, or a test with a known null
+distribution, would rank the models better than histogram distances. Script:
+`sandbox/metrics_A_tcd.jl`.
+
+### 5.6 A̅ | t̅ᶜ_d: Weibull parameters on two Gaussians, the second one the preceding group *(2026-12-15; author's decision)*
+
+**Decision.** The Weibull shape κ and scale λ of A̅ | t̅ᶜ_d are each a constant plus two
+Gaussians of t̅ᶜ_d,
+
+  Π(t) = s + K exp(−((t − μ)/T)²) + K₂ exp(−((t − μ₂)/T₂)²),  Π ∈ {κ, λ},
+
+7 coefficients per curve, 14 in all, replacing a Gaussian + 4 Fourier terms per curve (32). They
+are fitted by least squares through the Weibull MLEs of equal-count bins (§5.5): s, K, K₂
+linearly, μ, T, μ₂, T₂ by Nelder–Mead with μ₂ started at every bin centre
+(`fit_conditional_gf(t, A, Weibull; nf = 0, bump = true)`, `func/cond_model.jl`). Beyond the
+fitted range the parameters are held (§5.5). Fourier terms and a split (two-width) Gaussian stay
+options of the same function.
+
+**Problem.** The old fit was done in two stages (Gaussian, then Fourier terms on its residual),
+which biases both, and its frequencies are the strongest FFT lines of the residual, i.e. multiples
+of 2π/L for the length L of the fitted range. With fixed-width bins of ≥ 100 GEEs it had 8–9 bin
+values for 16 coefficients per curve (underdetermined). Its evaluation also carried a sign error
+in the check (`−ϕ`) and the Fourier mean added twice (`issues.md`).
+
+**Evidence (pooled P1, 2982 GEEs; 5-fold CV, held-out log-likelihood per GEE, paired per fold
+against one symmetric Gaussian per curve; all held-out GEEs; Fourier fitted jointly).**
+
+| Curves (κ and λ) | Coefficients | ΔLL (mean ± s.e.) | Folds positive |
+|---|---|---|---|
+| Gaussian + 4 Fourier (the old form) | 32 | +0.0082 ± 0.0050 | 4 of 5 |
+| Split Gaussian | 10 | +0.0022 ± 0.0014 | |
+| Split + 1 Fourier | 16 | +0.0117 ± 0.0030 | 5 of 5 (one +0.001) |
+| **Two Gaussians** | **14** | **+0.0104 ± 0.0022** | **5 of 5** |
+| Two Gaussians + 1 Fourier | 20 | +0.0180 ± 0.0030 | 5 of 5 |
+| Second Gaussian in κ only | 11 | +0.0013 ± 0.0006 | |
+| κ two Gaussians, λ split | 12 | +0.0047 ± 0.0023 | 4 of 5 |
+| Split + second Gaussian | 16 | −0.061 ± 0.041 | unstable (−0.17 in two folds) |
+
+Fit on all data: κ: s 2.937, K 3.988, μ −0.160, T 0.332, K₂ 0.813, μ₂ −0.943, T₂ 0.271;
+λ: s 0.489, K 0.446, μ −0.341, T 0.678, K₂ −0.188, μ₂ −0.577, T₂ 0.251; fitted range
+−4.757 to 4.795. The model's median and 10–90 % quantiles follow those of the bins across the
+range, the plateau included. On the paper's JPMD metrics all refitted forms are equal within
+noise (§5.7).
+
+- Between about −1.1 and −0.65 T₀ᵖ both κ and λ form a plateau (κ ≈ 3.6–3.75, λ ≈ 0.62–0.69),
+  with a slight dip before the main peak at −0.16. One Gaussian, or a wider left flank, cannot
+  make a plateau with a dip after it. The residual of κ about one Gaussian is +0.5 to +0.65 at
+  −1.10 to −0.80 (about 2.5 s.e. of a bin of 100 each), and nothing comparable on the right
+  (+0.55 to +0.95: +0.01, +0.02, −0.25).
+- The Fourier sums of the old form do place a maximum there (DHGen_IO coefficients: −0.92;
+  refitted on current data: −0.84), so the old model did capture the preceding group. But a
+  periodic sum also places maxima where the data have none, with similar amplitude: DHGen_IO κ at
+  −0.34, +0.80, ±1.4–2.8 (sum within ±0.28); the refit at +0.40, +1.46, −2.04, +2.74. Its periods
+  (DHGen_IO κ: 1.38, 6.22, 0.59, 0.89; refit: 4.78, 2.39, 1.20, 1.59) are the FFT lines of the
+  fitted range, not a group spacing, and they differ between the two fits.
+
+**Reasoning.** The preceding group is one-sided: GEEs about 0.8–0.9 T₀ᵖ before the dominant group
+are larger and more regular than those further out, and no such effect shows after it, which is
+consistent with the preceding group setting up the platform before the extreme response (§3.6).
+A second Gaussian describes one bump at one place, and κ's μ₂, K₂ and T₂ are its position,
+strength and width; a periodic term repeats the bump on both sides and over the whole range. A
+fixed group spacing would also be blurred on the pooled data, where Tₚ/T₀ᵖ is 0.30, 0.38 or 0.46
+by case (§5.5). Two Gaussians gain more than the old form with less than half its coefficients
+and in every fold. Two Gaussians + 1 Fourier gains more again (+0.018), but brings back a periodic
+term; it is kept as an option, not the default. λ builds the same plateau as a broad peak minus a
+narrow Gaussian at −0.58, so λ is to be described by its shape, not by its component parameters.
+
+**Consequences.** `DHGModel` fits it with `fit_conditional_gf` (`BatchDHGModel`, the values
+above), and `DHGenerator` samples it with `cond_samp` from `DHGModel.db`, the parameters held at
+the edges (done 2026-12-15, `decisions.md`).
+Scripts: `sandbox/cond_model_gf.jl`, `sandbox/cond_model_asym.jl`; figure of the model on the
+empirical JPD: `sandbox/model_on_jpd.jl`.
+
+**Open.** The +1 Fourier variant if a further gain is wanted; whether μ₂ scales with Tₚ when
+the cases are fitted apart (a test of the preceding-group reading); the same per FOWT.
+
+### 5.5 Conditional models of the GEE parameters: equal-count bins, the parameters held at the edge of the fitted range *(2026-12-15; author's decision)*
+
+**Decision.** The conditional models of the DHG parameter model (A̅ | t̅ᶜ_d, T̅_d | A̅, Ωₙ | T̅_d)
+are fitted in bins of the conditioning variable that hold the same number of GEEs, 100 by
+default (`bin_conditional`, `binning = :count`, `func/cond_model.jl`), instead of bins of fixed
+(Freedman–Diaconis) width with at least 100 GEEs. The centre of a bin is the median of its
+conditioning values. Beyond the fitted range (the outer bin centres) the parameters are held at
+their values at the nearest end, not extrapolated, in the model checks and in the generator.
+The polynomial degree is chosen per model: cubic for T̅_d | A̅, quadratic for Ωₙ | T̅_d (was
+cubic; then fitted in its mean and shape, §5.8). The count, the binning and the degrees stay
+options.
+
+**Problem.** After `CleanDatasets` kept 473 of 950 events (§5.2), the pooled 1st-pass dataset
+holds 2982 GEEs. Fixed-width bins put 200–290 GEEs in the centre and 20–50 in the tails, so the
+rule of at least 100 per bin confined the fitted range to 66 % (t̅ᶜ_d), 88 % (A̅) and 74 % (T̅_d)
+of the data, and the code dropped the last qualifying bin as well (`issues.md`). Outside the
+range the polynomials were extrapolated: in the first run of `DHGModel` the check of A̅ | T̅_d
+drew a Weibull shape of 7·10⁻⁵ and an infinite A̅ (`decisions.md`, Numerics), and
+`DHGenerator` evaluates its polynomials at any sampled A̅ or T̅_d. The largest groups lie there,
+so they cannot be excluded from the generation: every A̅ needs a T̅_d.
+
+**Evidence (pooled P1 data, 2982 GEEs; 5-fold cross-validation, mean log-likelihood per
+held-out GEE; within the range on the GEEs inside the ranges of all settings).**
+
+| Model, binning, count, degree | Bins | Data within the range | LL within the range | LL outside: extrapolated / held |
+|---|---|---|---|---|
+| T̅_d \| A̅, width, ≥ 100, 3 (before) | 15 | 82 % | 0.9842 | 0.778 (32 of 538 invalid) / 0.855 |
+| T̅_d \| A̅, count, 100, 3 | 29 | 96 % | 0.9850 | 0.762 / 0.770 |
+| T̅_d \| A̅, count, 200, 3 | 14 | 91 % | 0.9853 | 0.794 / 0.812 |
+| Ωₙ \| T̅_d, width, ≥ 100, 3 (before) | 12 | 68 % | 0.851 | −28.3 (227 of 964 invalid) / 0.932 |
+| Ωₙ \| T̅_d, count, 100, 3 | 29 | 96 % | 0.843 | −6.79 / 0.875 |
+| Ωₙ \| T̅_d, count, 100, 2 | 29 | 96 % | 0.854 | 0.760 / 1.000 |
+| Ωₙ \| T̅_d, count, 200, 3 | 14 | 91 % | 0.857 | −34.8 / 0.967 |
+| Ωₙ \| T̅_d, count, 50, 3 | 59 | 98 % | 0.771 | 0.440 / 0.817 |
+
+(Extrapolated: the mean over the GEEs where the extrapolated parameters are valid.)
+
+- Within the range the binning hardly changes the fit (a few thousandths of a nat per GEE);
+  equal-count bins of 100 cover 96 % of the data instead of 68–82 %.
+- For Ωₙ | T̅_d the degree matters more than the binning: the Gamma shape (≈ 74) is uncertain
+  by about ±14 % per bin of 100, and a cubic follows that noise; 50 per bin is too few.
+- Outside the range, holding the parameters at the edge describes the held-out GEEs about as
+  well as the model describes those inside; extrapolating the cubic of Ωₙ | T̅_d fails even over
+  the short distance beyond 96 % of the data.
+- A̅ | t̅ᶜ_d (bin fits only; its parameter curves are Gaussian + Fourier): equal-count bins are
+  narrow where the GEEs are dense, which is where the Weibull shape peaks: κ reaches 7.3 at
+  t̅ᶜ_d ≈ −0.15 (bins ≈ 0.06 wide), against 6.4 averaged over a fixed bin of 0.33; the peak spans
+  about −0.4 to +0.2. Beyond about ±1.5 both give κ ≈ 3 and λ ≈ 0.47–0.55, flat.
+
+**Reasoning.** With equal counts every bin is about equally precise, so an unweighted
+polynomial fit through the bin parameters is the right one, and the polynomial pools the bins:
+about 30 noisier points (100 each) constrain it about as well as 15 less noisy ones (200
+each), with a finer resolution and a wider range. The fixed widths had no physical basis in the
+code (Freedman–Diaconis, changing with the data), and a link to Tₚ could not hold on the pooled
+data, where Tₚ/T₀ᵖ is 0.30, 0.38 or 0.46 depending on the case. Holding the parameters at the
+edge states that the GEEs beyond the last bin centre are distributed like those in the last
+bin; the held-out data support it, and it cannot produce invalid or extreme parameters.
+
+**Consequences.** `DHGModel` and `DHGenerator` use `func/cond_model.jl`; the coefficients and
+the fitted ranges are refitted and stored in `DHGModel.db` (done 2026-12-15, `decisions.md`).
+Script: `sandbox/cond_model_binning.jl`.
+
+**Open.** Whether the per-model degrees hold on new data (the cross-validation is cheap to
+repeat); the CV differences within the range have no standard error attached.
 
 ### 5.4 The reconstructions fall short of the response to the CWE *(2026-12-15; analysis, open)*
 
@@ -747,7 +1031,9 @@ condition as they are (§5.2).
 
 **Open.** Test cause 1: a reconstruction preceded by the linear record of the 1–2 surge
 periods before the band, or the surge displacement and velocity of the long run at the start
-of the band against F_rec/F_cwe.
+of the band against F_rec/F_cwe. Deferred to the next version of `DHGenerator` *(2026-12-15;
+author's decision)*: pinned in `plan.md` as a future consideration, not part of the current
+paper.
 
 ### 5.3 The responses to input wave trains are normalised by the equivalent JONSWAP, and compared per case *(2026-12-14)*
 
@@ -856,7 +1142,7 @@ CWE peak, the dropped ones 0.860. With half the events dropped, the condition re
 more than events whose GEEs miss what made the response extreme: since the reconstructions
 fall short of the CWE by 6–8 % in the median (§5.4), an event with a CWE peak just above the
 threshold is dropped unless its reconstruction loses nothing. The statistics of
-`StatsERGEEs` and `HyperGroup` are now on these 473 events.
+`StatsERGEEs` and `DHGModel` (was `HyperGroup`) are now on these 473 events.
 
 **Margin kept at 0 *(2026-12-15; author's decision)*.** A margin would only keep more data
 points for the surrogate models; it is not expected to improve, and more likely lowers, the
@@ -869,9 +1155,9 @@ follow the reconstruction error, and a rerun of all events is costly.
 
 **Open.**
 - *Resolution of the surrogate models.* The pooled 1st-pass dataset now holds 2982 of 6118
-  GEEs and 2912 of 5168 intervals (473 events). The joint PDFs of `HyperGroup` are pooled, so
+  GEEs and 2912 of 5168 intervals (473 events). The joint PDFs of `DHGModel` are pooled, so
   this is workable in the body; the tails (high A̅, t̅ᶜ_d near 0), which matter most for the
-  DHGs, are the sparse part. Test once `HyperGroup` is on the new data: fit the surrogates on
+  DHGs, are the sparse part. Test once `DHGModel` is on the new data: fit the surrogates on
   the kept and on all events and compare them there.
 - *An alternative to dropping events* (not decided): keep all events in the statistics and
   model the probability that an event's reconstruction exceeds the threshold given its

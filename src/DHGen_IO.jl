@@ -98,51 +98,14 @@ gchild1 = joinpath(child,"ExtElev") # Directory of .Elev files for OpenFAST
 Paths = (parent, child, gchild1, db_path)
 
 #############################################################################################
-# DHG Stochastic Framework: Methodological variables (do not change)
-## Input tuple 6: MPVs (Most Probable Values)
-mpvPars = (20.056, 6.253, -0.124, 0.766, 0.281) # ΔT̅ₑᵥ_mpv, N̅_mpv, t̅ᶜᵣ_mpv, A̅_mpv, T̅_mpv
+# DHG Stochastic Framework: the DHG parameter model
+## Input tuple 6: the model database, written by BatchDHGModel.jl (FOWT 1, 1st-pass GEEs): the
+## conditional models A̅ | t̅ᶜ_d, T̅_d | A̅, Ωₙ | T̅_d, the marginals of t̅ᶜ_d and Δt̅ᶜ_d and the most
+## probable values (read_dhg_model). Until 2026-12-15 their coefficients, fitted ranges, MPVs and
+## marginals were hard-coded here, copied by hand from the log of DHGModel.jl.
+model_db = joinpath(libpath, "SE", "TotStats", "1_OC4Semi", "DHGModel", "P1", "DHGModel.db")
 
-## Fitted distributions
-Δtᶜᵣₛ_Fit = Weibull(1.472, 0.352)
-Δtᶜᵣ_shift = 4/(fᶜᵘᵗ*T₀ₚ)  # (4Tᶜᵘᵗ/T₀ₚ)
-Δtᶜᵣ_Fit = LocationScale(Δtᶜᵣ_shift, 1.0, Δtᶜᵣₛ_Fit) 
-A̅_Fit = Weibull(2.595, 0.545) 
-T̅ᵣ_Fit = InverseGaussian(0.25, 1.585)   
-Ωₙ_Fit = Gamma(73.951, 0.014)
-ϕₙ_Fit = Uniform(-3.14, 3.14)
-t̅ᶜᵣ_Fit = LocationScale(0.181, 2.66, TDist(11.446))
+## Input tuple 7: the position of the dominant GEE, t̅ᶜ_d of the central GEE (not in the database:
+## no stage fits it now; value of the earlier model)
 t̅ᵈᵒᵐᵣ_Fit = Normal(-0.089, 0.162)
-
-## Input tuple 7: Fitted distributions
-FitDists = (Δtᶜᵣ_Fit, A̅_Fit, T̅ᵣ_Fit, Ωₙ_Fit, ϕₙ_Fit, t̅ᶜᵣ_Fit, t̅ᵈᵒᵐᵣ_Fit)
-
-## Modelling of JPDs: Interpolating functions
-### P(A̅|t̅ᶜᵣ)
-#### κ(t̅ᶜᵣ) = Gaussian + Fourier
-Gₖ = (-0.035301, 2.358174, 0.249078, 2.876221)          # (sₜₖ, K, Tₖ, sₖ) : Gaussian
-Kₖ = (0.013290, 0.095673, 0.093429, 0.068357, 0.065671) # (K₀ᶠ, K₁ᶠ, K₂ᶠ, K₃ᶠ, K₄ᶠ)
-ωₖ = (4.545188, 1.010042, 10.60544, 7.070293)           # (ω₁ᶠᵏ, ω₂ᶠᵏ, ω₃ᶠᵏ, ω₄ᶠᵏ)
-ϕₖ = (2.259187, 0.88333, -2.833046, 2.00856)            # (ϕ₁ᶠᵏ, ϕ₂ᶠᵏ, ϕ₃ᶠᵏ, ϕ₄ᶠᵏ)
-Fₖ = (Kₖ, ωₖ, ϕₖ)
-#### λ(t̅ᶜᵣ) = Gaussian + Fourier
-Gₗ = (-0.110024, 0.3397, 0.44834, 0.48287)              # (sₜₗ, Λ, Tₗ, sₗ) : Gaussian
-Λₗ = (0.003048, 0.027992, 0.014299, 0.01424, 0.013545)  # (Λ₀ᶠ, Λ₁ᶠ, Λ₂ᶠ, Λ₃ᶠ, Λ₄ᶠ)
-ωₗ = (1.515063, 2.020084, 2.525105, 1.010042)           # (ω₁ᶠˡ, ω₂ᶠˡ, ω₃ᶠˡ, ω₄ᶠˡ)
-ϕₗ = (0.36958, 2.136794, 2.758452, -1.141837)           # (ϕ₁ᶠˡ, ϕ₂ᶠˡ, ϕ₃ᶠˡ, ϕ₄ᶠˡ)
-Fₗ = (Λₗ, ωₗ, ϕₗ)   
-
-### P(T̅ᵣ|A̅)
-μ_coefs = (0.189827, 0.260667, -0.444704, 0.318665)
-σ_coefs = (0.441772, 4.455963, -5.379526, 3.608241)
-
-### P(Ωₙ|A̅)
-κ_coefs = (55.826999, -144.677758, 1650.284418, -2512.648189)
-θ_coefs = (0.03181, -0.12589, 0.221116, -0.093659)
-
-# Input tuple 8: P(A̅|t̅ᶜᵣ)
-Atᶜᵣ = (Gₖ, Fₖ, Gₗ, Fₗ)
-# Input tuple 9: P(T̅ᵣ|A̅)
-TᵣA = (μ_coefs, σ_coefs)
-# Input tuple 10: P(Ωₙ|A̅)
-ΩₙA = (κ_coefs, θ_coefs)
 end

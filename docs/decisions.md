@@ -54,6 +54,33 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Database
 
+- **`DHGModel.db`: `DHGenerator` reads the DHG parameter model from a database written by
+  `BatchDHGModel`, not from coefficients copied into `DHGen_IO.jl`.** `TotStats/<FOWT>/DHGModel/
+  P<fgee>/DHGModel.db` (`init_dhgmodel_db`, deleted and rewritten on every run): `cond_models`
+  (one row per conditional model: variables, family, kind `poly` or `curves`, the
+  `parametrisation` of the curves (`natural` or `mean_shape`, `methodology.md` §5.8), binning, `nmin`,
+  fitted range, n, pass), `cond_coefs` (`name, param, term, k, value`: polynomial coefficients
+  as `term = c`, `k` the power; the Gaussian curves as their named scalars and the Fourier terms
+  `a, omega, phi` by `k`), `cond_bins` (the bin fits, so the figures and checks can be redrawn
+  from the database), `marginals` (t̅ᶜ_d Student-t; Δt̅ᶜ_d shift + Weibull, copied from
+  `ERGEEsStats.db`) and `mpv` (the most probable values, and `tlag`, the crest-to-response lag
+  of the phase model in units of T₀ₚ, `methodology.md` §5.9). A long format rather than one column per coefficient, so that a
+  change of degree or of the curve form needs no schema change. Writers `add_cond_model` (from
+  `model_record`), `add_dhgmodel_marginal`, `add_mpv`; reader `read_dhg_model` (rebuilds the
+  models with `model_from_rows` of `func/cond_model.jl`). The SQLite functions take plain rows,
+  not the model types, because those live in the module of the caller (`DHGModel`, or `Main` in
+  `DHGenerator`). `DHGen_IO.jl` keeps the generator's settings, the path `model_db` and
+  `t̅ᵈᵒᵐᵣ_Fit` (no stage fits it, `issues.md`); without the database the generator stops
+  (no fallback: the database is small and travels with the generator). Checked: round trip in
+  `test/test_jpd.jl`; `BatchDHGModel` on the pooled P1 data; a dry run of `DHGenerator` (2 DHGs,
+  sanity checks, nothing written). — With it the generator changes in three ways: the
+  conditional models are those of `methodology.md` §5.5–5.6 with the parameters held beyond the
+  fitted range; the Δt̅ᶜ_d shift is the stored MinPeakDist/T₀ₚ (0.287) instead of
+  4Tᶜᵘᵗ/T₀ₚ of the generated case, which did not match the shift the Weibull was fitted above;
+  and the MPVs are those of the current data (N̅ 4.83 instead of 6.253, so fewer GEEs per DHG;
+  `issues.md`). *(2026-12-15; author's decision "database now"; `SQLiteSchemas.jl`,
+  `SQLitePopulate.jl`, `SQLiteQuery.jl`, `cond_model.jl`, `DHGenerator.jl`, `DHGen_IO.jl`)*
+
 - **`read_cwe_peaks(db_path)`: every `Fmoor` row of a clean-data database, kept or not.** The
   long-run reference GEV of F̅ⁱ is fitted to all CWEs (`methodology.md` §5.3): `BatchStatsERGEEs`
   passes it to `stats_dataset` as `Fi`, `PostOFastCalibration` to `long_gev`. A separate reader
@@ -241,6 +268,31 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Numerics
 
+- **The model checks draw the conditioning variable only within the range its model was fitted
+  on, and their histograms span fixed limits.** The smoothed ("Theoretical") joint PDFs that
+  check a conditional model (`poly_interp_jpd`, the P(t̅ᶜ_d, A̅) check of `DHGModel`, the sanity
+  checks 1–3 of `DHGenerator`) drew the conditioning variable from its whole marginal fit, so
+  many draws fell beyond the outer bins the parameter functions were fitted on, where the
+  polynomials are extrapolated. On the pooled P1 data (2026-12-15), A̅ | T̅_d: 18,925 of 2¹⁶ T̅_d
+  draws outside 0.144–0.336, a Weibull shape down to 7·10⁻⁵ (the rejection only refuses
+  negative parameters), an infinite A̅, and then a Freedman–Diaconis bin count of Inf: the
+  `OutOfMemoryError` of the first `DHGModel` run. Now the conditioning variable is drawn from
+  the marginal truncated to the outer bin centres, and `joint_pdf_hmap` takes `lims` (edges
+  over the given limits, pairs outside dropped): the fitted range and the data range of the
+  conditional variable in `DHGModel`, the fitted range and the plotted window in `DHGenerator`.
+  `poly_interp_jpd` returns the fitted range as a 6th value, `DHGModel` logs the three ranges
+  `DHGenerator` needs, and `DHGen_IO.FitRanges` holds them (values of the 2026-12-15 data, the
+  coefficients there are older: to be refreshed together). Check 3 of `DHGenerator` keeps the
+  T̅_d of check 2 within the fitted range of Ωₙ | T̅_d. Checked: the A̅ | T̅_d fit runs (11 s,
+  0.15 GiB); `test/test_jpd.jl`. The generation itself still extrapolates (`issues.md`).
+  *(2026-12-15; `stat_process.jl`, `DHGModel.jl`, `DHGenerator.jl`, `DHGen_IO.jl`)* — Partly
+  superseded the same day: the models now hold their parameters beyond the fitted range
+  (`methodology.md` §5.5), in the generation too; the fitted ranges are stored in `DHGModel.db`
+  (`DHGen_IO.FitRanges` removed); the checks of `DHGenerator` run the generator's chain
+  (t̅ᶜ_d within the range of A̅ | t̅ᶜ_d, then A̅, T̅_d, Ωₙ from the models). `DHGFunctions.jl` has its
+  own `joint_pdf_hmap`, which did not take `lims` until then: the checks would have failed with
+  `fsane = true`.
+
 - **`student_fit` minimises over (μ, log σ, logit of ν in its bounds) with Nelder-Mead,
   instead of Fminbox(NelderMead()) within box bounds.** — When the optimum lies towards large
   ν (near-Normal data), Fminbox stopped after one outer iteration with μ and σ still at their
@@ -312,6 +364,46 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   *(2026-12-10; `ERGEEs.jl`)*
 
 ## Repository and workflow
+
+- **`DHGModel.jl` is a module of functions, run by `BatchDHGModel.jl`.** `module DHGModel`:
+  `fit_models` (the three conditional models of `MODELS`, `func/cond_model.jl`),
+  `most_probable`, `model_figures` (per model: bin parameters and curves; the empirical joint PDF
+  with the model's and the bins' quantiles; the joint PDF of `joint_pdf_hmap` with the bin
+  boundaries, as the script drew them (`<model>_bins`, were `tc_bins`, `A_Bins`, `TdOmn_Bins`);
+  for A̅ | t̅ᶜ_d the model's joint PDF beside the data),
+  `jpd_figures` (the empirical joint PDFs of the script), `model_summary`; it reads no globals,
+  files or databases. `BatchDHGModel.jl` reads `CleanDsets.db` and `ERGEEsStats.db` of the pool
+  and writes `DHGModel.db`, `model.txt` and GR `.svg` figures in `TotStats/<FOWT>/DHGModel/
+  P<fgee>/` (was `DHGModel/` with `logfile.txt` and `.pdf` + `.svg`). Removed: the fits nothing
+  used (A̅ | T̅_d, Ωₙ | A̅), the B-spline and heuristic Gaussian + Fourier fit of A̅ | t̅ᶜ_d, the
+  commented copula study (in `sandbox/`), the dependence on `SingleRun.jl` (its `DHGModelInp`
+  and `WAVEGEM.specific`, which only set the output folder: the input was always the pool), and
+  the case's Hₛ, Tₚ, which only set axis limits (now the central 99 % of each variable).
+  `A_cond_samp`, `Tr_cond_samp`, `Omn_cond_samp` of `DHGFunctions.jl` are replaced by
+  `cond_samp`, shared with the model figures. The MPVs are the centre of the fullest cell (were
+  its lower edge). *(2026-12-15; follows phase 3 step R; `DHGModel.jl`, `BatchDHGModel.jl`,
+  `DHGenerator.jl`, `DHGFunctions.jl`, `SingleRun.jl`, `WAVEGEM.jl`)*
+
+- **`HyperGroup.jl` is renamed `DHGModel.jl` (`module DHGModel`), and it no longer samples a
+  hyper-group.** It builds the DHG parameter model: joint PDFs of the GEE parameters,
+  conditional distributions by binning, and the functions fitted to their parameters across
+  the bins (the coefficients `DHGen_IO.jl` holds). Removed: the conditional sampling of one
+  hyper-group (Δt̅ᶜ, A̅, T̅_d, Ωₙ, ϕₙ), its reconstruction, spectrum and figures, the
+  sampled values drawn on the binned PDFs, and the `wout` writing of `ExtElev/<case>/HG_<n>.Elev`
+  with its parameter file; with them `HGwout` and `gen_method` (`WAVEGEM.jl`, used nowhere
+  else), the time vector and `NoGEEs`. Kept: the model figures (the binned PDFs now without the
+  sampled points: `TrA_hist`, `tc_bins`, `A_Bins`) and the smoothed P(t̅ᶜ_d, A̅) drawn from the
+  fitted model, which checks the model rather than generating a train. The log now also
+  records the Δt̅ᶜ_d fit (distribution, parameters, stored shift), which `DHGen_IO.jl` hard-codes
+  with the old 4Tᶜᵘᵗ/T₀ₚ shift. Output folder `TotStats/<FOWT>/DHGModel/` (was `HyperGroup/`,
+  never written in the new layout); `SingleRun.DHGModelInp = (model_dir,)` replaces
+  `HyperGroupInp`. — "Surrogate model" was considered and rejected: in engineering it means a
+  cheap emulator of an input→output model (of the response), which this is not; "DHG model"
+  matches the "DHG parameter model" of `methodology.md` §5.1 and reads with the chain
+  `DHGModel` → `DHGenerator`. The sampling duplicated `DHGenerator`, which already samples,
+  builds and writes the DHGs (`DHG_<n>.Elev`) and draws the same figures, so it was removed
+  rather than moved: one place generates. *(2026-12-15; author's decision)* — Its model part
+  was rewritten the same day (module + `BatchDHGModel.jl`, `DHGModel.db`; entries above).
 
 - **`PostSetsCalibration.jl` with `module SetsSummary` replaces `PostDHGsCalibration.jl`: one
   script for every set of input wave trains, with the set-specific parts as blocks.** The
@@ -477,7 +569,8 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 - **`HyperGroup.jl` is on the main route** (between `StatsERGEEs` and `DHGenerator`): it builds
   the joint probability distributions and surrogate models of the DHG parameters. Their
   coefficients are hard-coded in `DHGen_IO.jl` so that the generator runs without the
-  databases; reading them from a database is planned (phase 5). *(2026-12-10)*
+  databases; reading them from a database is planned (phase 5). *(2026-12-10)* — Superseded
+  2026-12-15: `DHGenerator` reads `DHGModel.db` (Database).
 - **`PostOpenFast.jl` is kept for now**: `BatchReEvent` reads its `MaxFair_tinsts_1ptile`
   (see `docs/issues.md`). *(2026-12-10)*
 - **`BatchDatabases.jl` is retired** (to `sandbox/retired_src/`): it moved text outputs into

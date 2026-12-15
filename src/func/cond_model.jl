@@ -1,0 +1,527 @@
+# Conditional models of the DHG parameters: x₂ | x₁ ~ family(Π₁(x₁), Π₂(x₁)). The parameters are
+# fitted by maximum likelihood in bins of x₁ (`bin_conditional`), then as curves of x₁:
+# polynomials (`fit_conditional`) or a Gaussian plus Fourier terms (`fit_conditional_gf`, for
+# A̅ | t̅ᶜ_d: two Gaussians, §5.6). `cond_params`, `cond_dist`, `cond_logpdf` and `cond_samp`
+# evaluate a fitted model, in `DHGModel` and `DHGenerator` alike; beyond the fitted range the
+# parameters are held at their values at the nearest end by default (`methodology.md` §5.5).
+# `coef_rows`, `bin_rows` and `model_from_rows` convert a model to and from the rows of
+# `DHGModel.db` (`add_cond_model`, `read_cond_models`). No globals, files or figures. Replaces
+# `distros_from_jpd`, `poly_interp_jpd` and `fourier_approx` of `stat_process.jl`, the Gaussian +
+# Fourier fit of `DHGModel.jl` and `A_cond_samp`, `Tr_cond_samp`, `Omn_cond_samp` of
+# `DHGFunctions.jl` (2026-12-15).
+#
+# Needs `Statistics`, `Distributions`, `Optim` and `FFTW` in the including module.
+
+"""
+    BinnedFits
+
+The fits of one two-parameter `family` in bins of the conditioning variable x₁: per bin, the
+centre, the smallest and largest x₁ of its samples (`lo`, `hi`), the number of samples, the
+fitted parameters (one row per bin, in the order of `Distributions.params`) and the
+log-likelihood of the bin's samples under its fit. `binning` is `:count` or `:width`.
+"""
+struct BinnedFits
+    family::Type
+    binning::Symbol
+    centres::Vector{Float64}
+    lo::Vector{Float64}
+    hi::Vector{Float64}
+    counts::Vector{Int}
+    params::Matrix{Float64}
+    loglik::Vector{Float64}
+end
+
+abstract type AbstractCondModel end
+
+"""
+    CondModel
+
+A fitted conditional model: x₂ | x₁ ~ `family`(Π₁(x₁), Π₂(x₁)), fitted over `range` (the outer
+bin centres), with the bin fits it was fitted on. The curves are polynomials,
+`evalpoly(x, coefs[j])` (coefficients in ascending order), of the parameters of
+`parametrisation`: `:natural`, those of `Distributions.params`; or `:mean_shape`, the mean and
+the shape of the family ([`to_mean_shape`](@ref)), converted back to the natural parameters
+when evaluated.
+"""
+struct CondModel <: AbstractCondModel
+    family::Type
+    degrees::NTuple{2, Int}
+    coefs::NTuple{2, Vector{Float64}}
+    range::Tuple{Float64, Float64}
+    bins::BinnedFits
+    parametrisation::Symbol
+end
+CondModel(family, degrees, coefs, range, bins) = CondModel(family, degrees, coefs, range, bins, :natural)
+
+"""
+    to_mean_shape(family, θ), from_mean_shape(family, ψ)
+
+The mean and the shape (ψ = (m, k)) of a two-parameter family from its natural parameters θ
+(the order of `Distributions.params`), and back:
+- `Gamma(α, θ)`: (αθ, α), back θ = m/α;
+- `Weibull(κ, λ)`: (λ Γ(1 + 1/κ), κ), back λ = m/Γ(1 + 1/κ);
+- `InverseGaussian(μ, λ)`: (μ, λ), its parameters already are the mean and the shape.
+For these families the maximum-likelihood fit of a bin fixes its mean well (for the Gamma it
+is the sample mean), while the two natural parameters are strongly correlated: curves of the
+mean and the shape do not let the noise of one parameter shift the mean (`methodology.md` §5.8).
+"""
+function to_mean_shape(F::Type, θ)
+    F === Gamma && return (θ[1] * θ[2], θ[1])
+    F === Weibull && return (θ[2] * mean(Weibull(θ[1], 1.0)), θ[1])
+    F === InverseGaussian && return (θ[1], θ[2])
+    throw(ArgumentError("no mean–shape parametrisation for $(nameof(F))"))
+end
+function from_mean_shape(F::Type, ψ)
+    F === Gamma && return (ψ[2], ψ[1] / ψ[2])
+    F === Weibull && return (ψ[2], ψ[1] / mean(Weibull(ψ[2], 1.0)))
+    F === InverseGaussian && return (ψ[1], ψ[2])
+    throw(ArgumentError("no mean–shape parametrisation for $(nameof(F))"))
+end
+
+# Freedman–Diaconis bin width, as `joint_pdf_hmap` computes it
+fd_width(x) = 2 * (quantile(x, 0.75) - quantile(x, 0.25)) * length(x)^(-1/3)
+
+"""
+    bin_conditional(x₁, x₂, family; binning = :count, nmin = 100, width = nothing)
+
+Fit `family` (two parameters, `Distributions.fit`) to the x₂ of each bin of x₁.
+
+- `binning = :count`: ⌊n/nmin⌋ bins of consecutive x₁ (sorted), of equal size to within one
+  sample, so each holds at least `nmin`; the centre of a bin is the median of its x₁.
+- `binning = :width`: bins of equal width over the range of x₁ (`width`, by default the
+  Freedman–Diaconis width, the edges built as in `joint_pdf_hmap`), each sample in exactly one
+  bin (half-open, the last bin closed); bins with fewer than `nmin` samples are not fitted;
+  the centre of a bin is its midpoint.
+
+Returns a [`BinnedFits`](@ref).
+"""
+function bin_conditional(x₁::AbstractVector{<:Real}, x₂::AbstractVector{<:Real}, family::Type;
+                         binning::Symbol = :count, nmin::Integer = 100, width = nothing)
+    n = length(x₁)
+    length(x₂) == n || throw(ArgumentError("x₁ and x₂ differ in length"))
+    all(isfinite, x₁) && all(isfinite, x₂) || throw(ArgumentError("non-finite values"))
+    nmin ≥ 2 || throw(ArgumentError("nmin must be at least 2"))
+    n ≥ nmin || throw(ArgumentError("fewer samples ($n) than nmin ($nmin)"))
+
+    members = Vector{Vector{Int}}()
+    centres = Float64[]
+    if binning == :count
+        nb = n ÷ nmin
+        p = sortperm(x₁)
+        b = round.(Int, range(0, n, length = nb + 1))
+        for i in 1:nb
+            idx = p[b[i]+1:b[i+1]]
+            push!(members, idx)
+            push!(centres, median(x₁[idx]))
+        end
+    elseif binning == :width
+        w = isnothing(width) ? fd_width(x₁) : Float64(width)
+        w > 0 || throw(ArgumentError("bin width must be positive"))
+        x₁ˡᵇ, x₁ᵘᵇ = extrema(x₁)
+        Nₑ = Int(floor((x₁ᵘᵇ - x₁ˡᵇ) / w)) + 1   # number of edges
+        Nₑ ≥ 2 || throw(ArgumentError("bin width larger than the range of x₁"))
+        e = range(x₁ˡᵇ, x₁ᵘᵇ, length = Nₑ)
+        j = clamp.(searchsortedlast.(Ref(e), x₁), 1, Nₑ - 1)
+        for i in 1:Nₑ-1
+            idx = findall(==(i), j)
+            length(idx) ≥ nmin || continue
+            push!(members, idx)
+            push!(centres, (e[i] + e[i+1]) / 2)
+        end
+    else
+        throw(ArgumentError("binning must be :count or :width"))
+    end
+    isempty(members) && throw(ArgumentError("no bin holds nmin = $nmin samples"))
+
+    nb = length(members)
+    pars = zeros(nb, 2)
+    ll = zeros(nb)
+    for (i, idx) in enumerate(members)
+        d = fit(family, x₂[idx])
+        θ = collect(Float64, params(d))
+        length(θ) == 2 || throw(ArgumentError("$(nameof(family)) is not a two-parameter family"))
+        pars[i, :] = θ
+        ll[i] = sum(logpdf.(d, x₂[idx]))
+    end
+    lo = [minimum(x₁[idx]) for idx in members]
+    hi = [maximum(x₁[idx]) for idx in members]
+    return BinnedFits(family, binning, centres, lo, hi, length.(members), pars, ll)
+end
+
+# Least-squares polynomial of degree d through (x, y); coefficients in ascending order
+function poly_coefs(x::AbstractVector{<:Real}, y::AbstractVector{<:Real}, d::Integer)
+    length(x) > d || throw(ArgumentError("$(length(x)) bins for a polynomial of degree $d"))
+    V = [xᵢ^k for xᵢ in x, k in 0:d]
+    return V \ collect(Float64, y)
+end
+
+"""
+    fit_conditional(x₁, x₂, family; degree = 3, parametrisation = :natural, binning = :count,
+                    nmin = 100, width = nothing)
+
+Fit the conditional model x₂ | x₁ ~ `family`(Π₁(x₁), Π₂(x₁)): the bin fits of
+[`bin_conditional`](@ref), then a least-squares polynomial of x₁ through each parameter
+(`degree`: one degree for both, or a tuple (d₁, d₂)) of `parametrisation` (`:natural`, or
+`:mean_shape`: the mean and the shape, [`to_mean_shape`](@ref)). With `binning = :count` the
+bins have equal sizes, so the parameters are about equally noisy and an unweighted fit is the
+right one. Returns a [`CondModel`](@ref), valid over the outer bin centres (`range`).
+"""
+function fit_conditional(x₁, x₂, family::Type; degree = 3, parametrisation::Symbol = :natural,
+                         binning::Symbol = :count, nmin::Integer = 100, width = nothing)
+    parametrisation in (:natural, :mean_shape) ||
+        throw(ArgumentError("parametrisation must be :natural or :mean_shape"))
+    bins = bin_conditional(x₁, x₂, family; binning, nmin, width)
+    d = degree isa Integer ? (Int(degree), Int(degree)) : (Int(degree[1]), Int(degree[2]))
+    P = parametrisation == :natural ? bins.params :
+        reduce(vcat, [collect(to_mean_shape(family, bins.params[i, :]))' for i in axes(bins.params, 1)])
+    c = (poly_coefs(bins.centres, P[:, 1], d[1]), poly_coefs(bins.centres, P[:, 2], d[2]))
+    return CondModel(family, d, c, (first(bins.centres), last(bins.centres)), bins, parametrisation)
+end
+
+# The parameter curves of a model at x (no range rule), as the natural parameters of the family
+function param_curves(m::CondModel, x::Real)
+    p = (evalpoly(x, m.coefs[1]), evalpoly(x, m.coefs[2]))
+    return m.parametrisation == :natural ? p : from_mean_shape(m.family, p)
+end
+
+"""
+    cond_params(m, x; outside = :clamp)
+
+The parameters (Π₁, Π₂) of the model `m` at x₁ = `x`. Beyond the fitted range the parameters
+are held at their values at the nearest end of the range (`outside = :clamp`, the default,
+`methodology.md` §5.5) or the curves are extrapolated (`:extrapolate`).
+"""
+function cond_params(m::AbstractCondModel, x::Real; outside::Symbol = :clamp)
+    outside in (:extrapolate, :clamp) || throw(ArgumentError("outside must be :extrapolate or :clamp"))
+    return param_curves(m, outside == :clamp ? clamp(x, m.range...) : x)
+end
+
+"""
+    cond_dist(m, x; outside = :clamp)
+
+The distribution of x₂ given x₁ = `x` (see [`cond_params`](@ref)); throws if the parameters
+are invalid for the family there (e.g. a negative Weibull shape).
+"""
+cond_dist(m::AbstractCondModel, x::Real; outside::Symbol = :clamp) =
+    m.family(cond_params(m, x; outside)...)
+
+"""
+    cond_logpdf(m, x₁, x₂; outside = :clamp)
+
+The log-density of x₂ given x₁ under the model `m`; −Inf where the parameters are invalid.
+"""
+function cond_logpdf(m::AbstractCondModel, x₁::Real, x₂::Real; outside::Symbol = :clamp)
+    d = try
+        cond_dist(m, x₁; outside)
+    catch e
+        e isa DomainError || e isa ArgumentError || rethrow()
+        return -Inf
+    end
+    return logpdf(d, x₂)
+end
+
+#############################################################################################
+# Gaussian + Fourier parameter curves (A̅ | t̅ᶜ_d)
+
+"""
+    GaussFourier
+
+A parameter curve s + K·exp(−((x − μ)/T)²) + K₂·exp(−((x − μ₂)/T₂)²) + c₀ + Σᵢ aᵢ·cos(ωᵢx + ϕᵢ),
+called as `g(x)`. The main Gaussian has the width T = Tₗ before its peak (x < μ) and T = Tᵣ
+after it: symmetric when Tₗ = Tᵣ, split otherwise. The second Gaussian (a secondary bump, e.g.
+the preceding group) is absent when K₂ = 0. Constructors: `GaussFourier(μ, K, T, s, c₀, a, ω, ϕ)`
+(symmetric, no bump), `GaussFourier(μ, K, Tₗ, Tᵣ, s, c₀, a, ω, ϕ)` (no bump), or all fields. The
+layout of `DHGen_IO.jl` (symmetric, no bump): (μ, K, T, s) = (sₜ, K, T, s),
+(c₀, a₁, …) = (K₀ᶠ, K₁ᶠ, …), ω, ϕ.
+"""
+struct GaussFourier
+    μ::Float64
+    K::Float64
+    Tₗ::Float64
+    Tᵣ::Float64
+    μ₂::Float64
+    K₂::Float64
+    T₂::Float64
+    s::Float64
+    c₀::Float64
+    a::Vector{Float64}
+    ω::Vector{Float64}
+    ϕ::Vector{Float64}
+end
+GaussFourier(μ, K, Tₗ, Tᵣ, s, c₀, a, ω, ϕ) = GaussFourier(μ, K, Tₗ, Tᵣ, 0.0, 0.0, 1.0, s, c₀, a, ω, ϕ)
+GaussFourier(μ, K, T, s, c₀, a, ω, ϕ) = GaussFourier(μ, K, T, T, s, c₀, a, ω, ϕ)
+
+# The Gaussian part with widths Tₗ (x < μ) and Tᵣ (x ≥ μ)
+split_gauss(x, μ, Tₗ, Tᵣ) = exp(-((x - μ) / (x < μ ? Tₗ : Tᵣ))^2)
+
+(g::GaussFourier)(x::Real) = g.s + g.K * split_gauss(x, g.μ, g.Tₗ, g.Tᵣ) +
+                             g.K₂ * exp(-((x - g.μ₂) / g.T₂)^2) + g.c₀ +
+                             sum(g.a .* cos.(g.ω .* x .+ g.ϕ); init = 0.0)
+
+"""
+    fourier_terms(r, t, nf)
+
+The `nf` largest Fourier components of `r` sampled on the uniform grid `t`: returns the mean
+c₀ (with its sign; `fourier_approx` of `stat_process.jl` took its absolute value), and the
+amplitudes, angular frequencies [rad per unit of t] and phases of r ≈ c₀ + Σ a·cos(ωt + ϕ),
+largest first, phases in (−π, π]. The frequencies are the harmonics k/(L·Δt) of the grid.
+"""
+function fourier_terms(r::AbstractVector{<:Real}, t::AbstractRange, nf::Integer)
+    L = length(r)
+    L == length(t) || throw(ArgumentError("r and t differ in length"))
+    H = fft(collect(Float64, r))
+    c₀ = real(H[1]) / L
+    nf == 0 && return c₀, Float64[], Float64[], Float64[]
+    k = 1:(L ÷ 2)
+    mags = 2 .* abs.(H[k .+ 1]) ./ L
+    top = sortperm(mags, rev = true)[1:min(nf, length(k))]
+    f = k[top] ./ (L * step(t))
+    ϕ = rem2pi.(angle.(H[k[top] .+ 1]) .- 2π .* f .* first(t), RoundNearest)
+    return c₀, mags[top], 2π .* f, ϕ
+end
+
+# Linear interpolation of (x, y), x sorted, at xq inside [x[1], x[end]]
+function lin_interp(x::AbstractVector, y::AbstractVector, xq::Real)
+    j = clamp(searchsortedlast(x, xq), 1, length(x) - 1)
+    w = (xq - x[j]) / (x[j+1] - x[j])
+    return (1 - w) * y[j] + w * y[j+1]
+end
+
+"""
+    fit_gauss_fourier(x, y; nf = 4, asym = false, bump = false, ngrid = 1000)
+
+Fit a [`GaussFourier`](@ref) curve to the points (x, y) (bin centres, sorted, and a parameter of
+the bin fits), by least squares at the points. Given the positions and widths of the Gaussians
+and the frequencies, the curve is linear in s, K, K₂ and the cosine and sine amplitudes, which
+are solved; the positions and log-widths are searched by Nelder–Mead.
+
+1. The main Gaussian alone: symmetric (μ, T) or with `asym = true` split (μ, Tₗ, Tᵣ), started
+   at the largest y with the width between the crossings of s + K·e^(−1/4) (as `DHGModel.jl`
+   set it).
+2. With `bump = true`, the main and a second Gaussian jointly; the search is started with μ₂
+   at every point x and the main Gaussian of step 1, and the best is kept.
+3. The frequencies: the `nf` largest Fourier components of the residual, interpolated linearly
+   on `ngrid` uniform points over [x₁, xₙ] (harmonics of that window, [`fourier_terms`](@ref));
+   then all terms jointly, so that the Gaussians do not absorb part of the oscillation.
+
+The constant is s; c₀ = 0. The earlier fit was step 1 (by heuristics) and step 3 without the
+joint refit, on a B-spline through the bin values, with c₀ = |mean|.
+"""
+function fit_gauss_fourier(x::AbstractVector{<:Real}, y::AbstractVector{<:Real};
+                           nf::Integer = 4, asym::Bool = false, bump::Bool = false,
+                           ngrid::Integer = 1000)
+    n = length(x)
+    n == length(y) || throw(ArgumentError("x and y differ in length"))
+    issorted(x) || throw(ArgumentError("x must be sorted"))
+    n ≥ 5 + asym + 3bump + 2nf ||
+        throw(ArgumentError("$n points for the Gaussians and $nf Fourier terms"))
+    xs, ys = collect(Float64, x), collect(Float64, y)
+
+    # Start: peak, baseline, width at the level s + K e^(−1/4) (|x − μ| = T/2 there)
+    i = argmax(ys)
+    s₀ = median(ys);  K₀ = ys[i] - s₀
+    lvl = s₀ + K₀ * exp(-1/4)
+    l = findlast(<(lvl), ys[1:i]);  r = findfirst(<(lvl), ys[i:end])
+    T₀ = (isnothing(l) || isnothing(r)) ? (xs[end] - xs[1]) / 10 : xs[i+r-1] - xs[l]
+    T₀ = max(T₀, minimum(diff(xs)))
+
+    # θ = (μ, log T) or (μ, log Tₗ, log Tᵣ), then (μ₂, log T₂) if the bump is fitted
+    nm = asym ? 3 : 2
+    main(θ) = asym ? (θ[1], exp(θ[2]), exp(θ[3])) : (θ[1], exp(θ[2]), exp(θ[2]))
+    function design(θ, wb, ω)
+        μ, Tₗ, Tᵣ = main(θ)
+        cols = [ones(n) split_gauss.(xs, μ, Tₗ, Tᵣ)]
+        wb && (cols = [cols exp.(-((xs .- θ[nm+1]) ./ exp(θ[nm+2])).^2)])
+        return hcat(cols, cos.(xs .* ω'), sin.(xs .* ω'))
+    end
+    function sse(θ, wb, ω)
+        X = design(θ, wb, ω)
+        c = X \ ys
+        return c, sum(abs2, ys .- X * c)
+    end
+    function search(θ₀, wb, ω)
+        res = Optim.optimize(θ -> sse(θ, wb, ω)[2], θ₀, Optim.NelderMead(),
+                             Optim.Options(g_tol = 1e-12, iterations = 20000))
+        return Optim.minimizer(res), Optim.minimum(res)
+    end
+
+    θ, _ = search(asym ? [xs[i], log(T₀), log(T₀)] : [xs[i], log(T₀)], false, Float64[])
+    if bump
+        T₂₀ = max(log(T₀), log(minimum(diff(xs))))
+        best = nothing
+        for μ₂ in xs
+            θb, f = search([θ; μ₂; T₂₀], true, Float64[])
+            (isnothing(best) || f < best[2]) && (best = (θb, f))
+        end
+        θ = best[1]
+    end
+    ω = Float64[]
+    if nf > 0
+        c, _ = sse(θ, bump, ω)
+        resid = ys .- design(θ, bump, ω) * c
+        tg = range(xs[1], xs[end], length = ngrid)
+        _, _, ω, _ = fourier_terms([lin_interp(xs, resid, t) for t in tg], tg, nf)
+        θ, _ = search(θ, bump, ω)
+    end
+    c, _ = sse(θ, bump, ω)
+    μ, Tₗ, Tᵣ = main(θ)
+    μ₂, K₂, T₂ = bump ? (θ[nm+1], c[3], exp(θ[nm+2])) : (0.0, 0.0, 1.0)
+    k = length(ω);  o = 2 + bump
+    α, β = c[o+1:o+k], c[o+k+1:o+2k]      # α cos(ωx) + β sin(ωx) = a cos(ωx + ϕ)
+    return GaussFourier(μ, c[2], Tₗ, Tᵣ, μ₂, K₂, T₂, c[1], 0.0, hypot.(α, β), ω, atan.(-β, α))
+end
+
+"""
+    CurveCondModel
+
+A conditional model x₂ | x₁ ~ `family`(g₁(x₁), g₂(x₁)) with [`GaussFourier`](@ref) parameter
+curves, fitted over `range` (the outer bin centres), with its bin fits.
+"""
+struct CurveCondModel <: AbstractCondModel
+    family::Type
+    curves::NTuple{2, GaussFourier}
+    range::Tuple{Float64, Float64}
+    bins::BinnedFits
+end
+
+param_curves(m::CurveCondModel, x::Real) = (m.curves[1](x), m.curves[2](x))
+
+"""
+    fit_conditional_gf(x₁, x₂, family; nf = 4, asym = false, bump = false, binning = :count,
+                       nmin = 100, width = nothing)
+
+Fit x₂ | x₁ ~ `family`(g₁(x₁), g₂(x₁)), each parameter curve a [`GaussFourier`](@ref) with `nf`
+Fourier terms, a symmetric or (`asym = true`) split main Gaussian and (`bump = true`) a second
+Gaussian (each one value for both curves or a tuple), through the bin fits of
+[`bin_conditional`](@ref). Returns a [`CurveCondModel`](@ref).
+"""
+function fit_conditional_gf(x₁, x₂, family::Type; nf = 4, asym = false, bump = false,
+                            binning::Symbol = :count, nmin::Integer = 100, width = nothing)
+    bins = bin_conditional(x₁, x₂, family; binning, nmin, width)
+    k = nf isa Integer ? (Int(nf), Int(nf)) : (Int(nf[1]), Int(nf[2]))
+    as = asym isa Bool ? (asym, asym) : (Bool(asym[1]), Bool(asym[2]))
+    bp = bump isa Bool ? (bump, bump) : (Bool(bump[1]), Bool(bump[2]))
+    g = (fit_gauss_fourier(bins.centres, bins.params[:, 1]; nf = k[1], asym = as[1], bump = bp[1]),
+         fit_gauss_fourier(bins.centres, bins.params[:, 2]; nf = k[2], asym = as[2], bump = bp[2]))
+    return CurveCondModel(family, g, (first(bins.centres), last(bins.centres)), bins)
+end
+
+#############################################################################################
+# Sampling, and the rows of a model for a database (`add_cond_model`, `read_cond_models` of the
+# SQLite files)
+
+"""
+    cond_samp(m, x; mode = false, lims = nothing, outside = :clamp)
+
+One value of x₂ per value of x₁ in `x`, from the model `m`: a random draw, or with
+`mode = true` the mode of each conditional distribution (the "most probable value" curves of
+`DHGenerator`). `lims = (lo, hi)` truncates each conditional distribution to [lo, hi] (the
+same as redrawing until a value falls inside; the mode is not truncated). Returns
+`(x₂, Π₁, Π₂)`: the values and the parameters at each x.
+"""
+function cond_samp(m::AbstractCondModel, x::AbstractVector{<:Real}; mode::Bool = false,
+                   lims = nothing, outside::Symbol = :clamp)
+    n = length(x)
+    y, Π₁, Π₂ = zeros(n), zeros(n), zeros(n)
+    for i in 1:n
+        d = cond_dist(m, x[i]; outside)
+        Π₁[i], Π₂[i] = params(d)
+        y[i] = mode ? Distributions.mode(d) : rand(isnothing(lims) ? d : truncated(d, lims...))
+    end
+    return y, Π₁, Π₂
+end
+
+# The families a model may be stored with, by the bare type name
+const COND_FAMILIES = Dict(string(nameof(D)) => D for D in
+                           (Weibull, InverseGaussian, Gamma, LogNormal, Normal))
+
+"""
+    family_type(name)
+
+The distribution type of a stored family name (`"Weibull"`, `"InverseGaussian"`, `"Gamma"`,
+`"LogNormal"`, `"Normal"`).
+"""
+family_type(name::AbstractString) = haskey(COND_FAMILIES, name) ? COND_FAMILIES[name] :
+    throw(ArgumentError("unknown family $name; known: $(join(sort(collect(keys(COND_FAMILIES))), ", "))"))
+
+model_kind(::CondModel) = "poly"
+model_kind(::CurveCondModel) = "curves"
+
+const GF_SCALARS = ("mu", "K", "T_l", "T_r", "mu2", "K2", "T2", "s", "c0")
+
+"""
+    coef_rows(m)
+
+The coefficients of the model `m` as rows `(param, term, k, value)`: `param` 1 or 2 (the
+parameter of the family, in the order of `Distributions.params`); for a [`CondModel`](@ref)
+`term = "c"` and `k` the power of x (`param` 1 and 2 the mean and the shape if the model is
+fitted in `:mean_shape`); for a [`CurveCondModel`](@ref) the scalars of each
+[`GaussFourier`](@ref) curve (`mu, K, T_l, T_r, mu2, K2, T2, s, c0`, `k = 0`) and its Fourier
+terms (`a, omega, phi`, `k = 1, 2, …`).
+"""
+function coef_rows(m::CondModel)
+    return [(j, "c", k - 1, m.coefs[j][k]) for j in 1:2 for k in eachindex(m.coefs[j])]
+end
+function coef_rows(m::CurveCondModel)
+    rows = Tuple{Int, String, Int, Float64}[]
+    for (j, g) in enumerate(m.curves)
+        for (t, v) in zip(GF_SCALARS, (g.μ, g.K, g.Tₗ, g.Tᵣ, g.μ₂, g.K₂, g.T₂, g.s, g.c₀))
+            push!(rows, (j, t, 0, v))
+        end
+        for i in eachindex(g.a)
+            push!(rows, (j, "a", i, g.a[i]), (j, "omega", i, g.ω[i]), (j, "phi", i, g.ϕ[i]))
+        end
+    end
+    return rows
+end
+
+"""
+    bin_rows(b)
+
+The bins of a [`BinnedFits`](@ref) as rows `(i, centre, lo, hi, count, par1, par2, loglik)`.
+"""
+bin_rows(b::BinnedFits) = [(i, b.centres[i], b.lo[i], b.hi[i], b.counts[i], b.params[i, 1],
+                            b.params[i, 2], b.loglik[i]) for i in eachindex(b.centres)]
+
+"""
+    model_record(m)
+
+What `add_cond_model` stores of the model `m`, as plain values: `family` (bare type name),
+`kind`, `binning`, `range`, and the rows `coefs` ([`coef_rows`](@ref)) and `bins`
+([`bin_rows`](@ref)).
+"""
+model_record(m::AbstractCondModel) = (family = string(nameof(m.family)), kind = model_kind(m),
+                                      parametrisation = string(parametrisation(m)),
+                                      binning = string(m.bins.binning), range = m.range,
+                                      coefs = coef_rows(m), bins = bin_rows(m.bins))
+parametrisation(m::CondModel) = m.parametrisation
+parametrisation(::CurveCondModel) = :natural
+
+"""
+    model_from_rows(kind, family, binning, range, coefs, bins; parametrisation = "natural")
+
+Rebuild a model from its stored rows: `kind` `"poly"` or `"curves"`, `family` a type or its
+name, `binning` the binning of its bins, `range` the fitted range, `coefs` rows as
+[`coef_rows`](@ref) gives them (any order), `bins` rows as [`bin_rows`](@ref) gives them,
+`parametrisation` of a `"poly"` model (`"natural"` or `"mean_shape"`).
+"""
+function model_from_rows(kind::AbstractString, family, binning, range, coefs, bins;
+                         parametrisation = "natural")
+    F = family isa Type ? family : family_type(family)
+    bs = sort(collect(bins), by = r -> r[1])
+    b = BinnedFits(F, Symbol(binning), [Float64(r[2]) for r in bs], [Float64(r[3]) for r in bs],
+                   [Float64(r[4]) for r in bs], [Int(r[5]) for r in bs],
+                   [Float64(r[c]) for r in bs, c in 6:7], [Float64(r[8]) for r in bs])
+    rg = (Float64(range[1]), Float64(range[2]))
+    val(j, t, k) = only(Float64(r[4]) for r in coefs if r[1] == j && r[2] == t && r[3] == k)
+    terms(j, t) = [Float64(r[4]) for r in sort([r for r in coefs if r[1] == j && r[2] == t], by = r -> r[3])]
+    if kind == "poly"
+        c = (terms(1, "c"), terms(2, "c"))
+        return CondModel(F, (length(c[1]) - 1, length(c[2]) - 1), c, rg, b, Symbol(parametrisation))
+    elseif kind == "curves"
+        g = ntuple(j -> GaussFourier((val(j, t, 0) for t in GF_SCALARS)..., terms(j, "a"),
+                                     terms(j, "omega"), terms(j, "phi")), 2)
+        return CurveCondModel(F, g, rg, b)
+    end
+    throw(ArgumentError("kind must be \"poly\" or \"curves\""))
+end

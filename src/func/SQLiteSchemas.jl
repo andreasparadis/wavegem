@@ -764,7 +764,7 @@ end
 Create the tables of the clean-data database pooled over the calibration cases,
 `CleanDsets.db` in `TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/`, written by `AggregateCleanDBs.jl`
 (rebuilt from the per-case databases on every run) and read by `StatsERGEEs.jl`,
-`HyperGroup.jl` and `PostSetsCalibration.jl`. The tables of [`init_clean_db`](@ref) with
+`DHGModel.jl` and `PostSetsCalibration.jl`. The tables of [`init_clean_db`](@ref) with
 `case_id` leading every key; `samples` holds the statistics of the pooled kept rows.
 
 Until 2026-12-14 its rows were numbered by an auto-increment id, so that combining a case twice
@@ -1022,3 +1022,98 @@ function init_dhgs_post_db(db_path::String)
     close(db)
 end
 
+
+#############################################################################################
+# DHGModel database
+"""
+    init_dhgmodel_db(db_path)
+
+Create the tables of the DHG parameter model, `TotStats/<FOWT>/DHGModel/P<fgee>/DHGModel.db`,
+written by `BatchDHGModel.jl` (deleted and rewritten on every run) and read by `DHGenerator.jl`
+(`read_dhg_model`):
+- `cond_models`: one row per conditional model x₂ | x₁ (`name`: `A_tcd`, `Td_A`, `Omn_Td`):
+  the variables, the `family` of x₂ (bare type name), `kind` (`poly`: polynomial parameter
+  curves; `curves`: Gaussian(s) + Fourier terms), the `parametrisation` of the curves
+  (`natural`: the parameters of the family; `mean_shape`: its mean and shape, since
+  2026-12-15 for `Omn_Td`), the binning and `nmin` of its bins, the
+  fitted range [`lo`, `hi`] of x₁ (outer bin centres; beyond it the parameters are held), the
+  number of GEEs `n` and the pass `fgee`;
+- `cond_coefs`: the coefficients of each model, `(name, param, term, k, value)` as
+  `coef_rows` (`func/cond_model.jl`) gives them;
+- `cond_bins`: the bin fits each model was fitted on (centre, x₁ extent, count, the two
+  parameters, log-likelihood);
+- `marginals`: the marginal distributions the generator draws from, copied from
+  `ERGEEsStats.db` (`tcd`: Student-t, `par1..3` = μ, σ, ν; `Dtcd`: `shift` + the distribution);
+- `mpv`: the most probable values of the joint histograms (`DTev`, `N`, `tcd`, `A`, `Td`).
+
+Since 2026-12-15 (replaces the coefficients hard-coded in `DHGen_IO.jl`). Creates the file if
+needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing tables and their rows
+are kept, and a changed schema is not applied to an existing file: delete it and regenerate.
+Closes the connection and returns `nothing`.
+"""
+function init_dhgmodel_db(db_path::String)
+    db = SQLite.DB(db_path)
+
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS cond_models (
+        name TEXT PRIMARY KEY,
+        x1 TEXT NOT NULL,
+        x2 TEXT NOT NULL,
+        family TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('poly', 'curves')),
+        parametrisation TEXT NOT NULL CHECK (parametrisation IN ('natural', 'mean_shape')),
+        binning TEXT NOT NULL,
+        nmin INTEGER NOT NULL,
+        lo REAL NOT NULL,
+        hi REAL NOT NULL,
+        n INTEGER NOT NULL,
+        fgee INTEGER NOT NULL
+    )
+    """)
+
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS cond_coefs (
+        name TEXT NOT NULL,
+        param INTEGER NOT NULL CHECK (param IN (1, 2)),
+        term TEXT NOT NULL,
+        k INTEGER NOT NULL,
+        value REAL NOT NULL,
+        PRIMARY KEY (name, param, term, k)
+    )
+    """)
+
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS cond_bins (
+        name TEXT NOT NULL,
+        i INTEGER NOT NULL,
+        centre REAL NOT NULL,
+        lo REAL NOT NULL,
+        hi REAL NOT NULL,
+        count INTEGER NOT NULL,
+        par1 REAL NOT NULL,
+        par2 REAL NOT NULL,
+        loglik REAL NOT NULL,
+        PRIMARY KEY (name, i)
+    )
+    """)
+
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS marginals (
+        variable TEXT PRIMARY KEY,
+        distribution TEXT NOT NULL,
+        par1 REAL NOT NULL,
+        par2 REAL NOT NULL,
+        par3 REAL,
+        shift REAL NOT NULL
+    )
+    """)
+
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS mpv (
+        variable TEXT PRIMARY KEY,
+        value REAL NOT NULL
+    )
+    """)
+
+    close(db)
+end
