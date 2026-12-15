@@ -432,7 +432,7 @@ all). Open: FOWT 2 (same d100m
     | ERGEEs | `ergees_event` (exists) | event |
     | ReEvent | `reevent_event` (exists, 2026-12-12) | event |
     | CleanDatasets, StatsERGEEs | `clean_case` (done 2026-12-14), `stats_dataset` (done 2026-12-15) | case / pool |
-    | DHGModel (was HyperGroup), DHGenerator | `fit_models` + `BatchDHGModel` (done 2026-12-15, with phase 5 item 2); `DHGenerator` reads `DHGModel.db`, still a script | model |
+    | DHGModel (was HyperGroup), DHGenerator | `fit_models` + `BatchDHGModel` (done 2026-12-15, with phase 5 item 2; renamed `FitDHGModel` the same day, two variants `binned`/`direct`, `methodology.md` §5.12); `DHGenerator` reads `DHGModel.db`, still a script | model |
 
     - CleanDatasets *(2026-12-14)*: `module CleanDatasets` (`clean_case`, `iqr_fences`,
       `sample_table`), `BatchCleanDatasets.jl` (per case and pass, writes
@@ -889,7 +889,7 @@ Later refactors, after phase 4. To be detailed when started.
    processed selectively and the batch scripts call these functions instead of repeating the
    code. Reconcile gradually, taking the batch version as the reference where they differ.
 2. **DHG model coefficients from a database.** *(Done 2026-12-15: `DHGModel.db`, written by
-   `BatchDHGModel`, read by `DHGenerator`; no fallback without the database. `decisions.md`,
+   `BatchDHGModel` (now `FitDHGModel`, one database per variant), read by `DHGenerator`; no fallback without the database. `decisions.md`,
    Database.)* `DHGModel` writes the joint
    distributions and surrogate model coefficients to a database; `DHGenerator` reads them
    from there instead of the hard-coded copy in `DHGen_IO.jl` (keep an export or fallback if

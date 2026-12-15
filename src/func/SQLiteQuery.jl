@@ -739,12 +739,13 @@ end
 """
     read_cond_models(db_path; build = model_from_rows)
 
-The conditional models of a `DHGModel.db` (`BatchDHGModel.jl`): a `Dict` of name (`"A_tcd"`,
+The conditional models of a `DHGModel.db` (`FitDHGModel.jl`): a `Dict` of name (`"A_tcd"`,
 `"Td_A"`, `"Omn_Td"`) to model, each rebuilt by `build(kind, family, binning, range, coefs,
-bins; parametrisation)`, by default `model_from_rows` of `func/cond_model.jl` (which the caller must include).
+bins; parametrisation, fit)`, by default `model_from_rows` of `func/cond_model.jl` (which the
+caller must include). A `product` model is conditioned on `x3` as well (`cond_samp(m, x; x₃)`).
 """
 function read_cond_models(db_path::AbstractString; build = model_from_rows)
-    isfile(db_path) || error("Database not found: $db_path (run BatchDHGModel.jl)")
+    isfile(db_path) || error("Database not found: $db_path (run FitDHGModel.jl)")
     M, _ = query_table(db_path, "cond_models")
     C, _ = query_table(db_path, "cond_coefs")
     B, _ = query_table(db_path, "cond_bins")
@@ -752,7 +753,8 @@ function read_cond_models(db_path::AbstractString; build = model_from_rows)
     for r in eachrow(M)
         c = [(Int(x.param), String(x.term), Int(x.k), Float64(x.value)) for x in eachrow(C) if x.name == r.name]
         b = [(Int(x.i), x.centre, x.lo, x.hi, Int(x.count), x.par1, x.par2, x.loglik) for x in eachrow(B) if x.name == r.name]
-        models[r.name] = build(r.kind, r.family, r.binning, (r.lo, r.hi), c, b; parametrisation = r.parametrisation)
+        models[r.name] = build(r.kind, r.family, r.binning, (r.lo, r.hi), c, b; parametrisation = r.parametrisation,
+                               fit = r.fit)
     end
     return models
 end
@@ -765,9 +767,13 @@ Everything `DHGenerator.jl` reads from a `DHGModel.db`: a named tuple of
 - `marginals`: a `Dict` of variable to distribution (`TDist` as `LocationScale(μ, σ, TDist(ν))`,
   others as `shift` + the distribution, a `LocationScale` when the shift is not 0; the type of
   a name from `family`, by default `family_type` of `func/cond_model.jl`);
-- `mpv`: a `Dict` of variable to most probable value.
+- `mpv`: a `Dict` of variable to most probable value;
+- `phase`: the phase model, rebuilt from the rows of `phase_model` by `phase`, by default
+  `phase_from_rows` of `func/phase_model.jl` (which the caller must include); `nothing` if the
+  table is empty (a database written before 2026-12-15, evening).
 """
-function read_dhg_model(db_path::AbstractString; build = model_from_rows, family = family_type)
+function read_dhg_model(db_path::AbstractString; build = model_from_rows, family = family_type,
+                        phase = phase_from_rows)
     models = read_cond_models(db_path; build)
     D, _ = query_table(db_path, "marginals")
     marg = Dict{String, Any}()
@@ -780,5 +786,27 @@ function read_dhg_model(db_path::AbstractString; build = model_from_rows, family
         end
     end
     P, _ = query_table(db_path, "mpv")
-    return (models = models, marginals = marg, mpv = Dict(String(r.variable) => Float64(r.value) for r in eachrow(P)))
+    db = SQLite.DB(db_path)
+    hasphase = try
+        !isempty(DataFrame(DBInterface.execute(db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'phase_model'")))
+    finally
+        close(db)
+    end
+    Φ = hasphase ? first(query_table(db_path, "phase_model")) : DataFrame()
+    return (models = models, marginals = marg, mpv = Dict(String(r.variable) => Float64(r.value) for r in eachrow(P)),
+            phase = nrow(Φ) == 0 ? nothing : phase([(String(r.param), Float64(r.value)) for r in eachrow(Φ)]))
+end
+
+"""
+    read_model_checks(db_path)
+
+The checks of the DHG model stored in a `DHGModel.db`: a named tuple of the tables
+`dependence`, `fit_metrics` and `phase_bands` as `DataFrame`s (`hi` of the last band 1e300, i.e.
+unbounded).
+"""
+function read_model_checks(db_path::AbstractString)
+    isfile(db_path) || throw(ArgumentError("$db_path not found"))
+    return (dependence = first(query_table(db_path, "dependence")),
+            fit_metrics = first(query_table(db_path, "fit_metrics")),
+            phase_bands = first(query_table(db_path, "phase_bands")))
 end

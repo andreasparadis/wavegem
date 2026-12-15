@@ -665,7 +665,286 @@ pooling unlikely. If it holds, a shifted Gamma is a simpler interval model for t
 
 ## 5. DHG model
 
-### 5.9 ϕₙ = −π erf(e t̅) about the elevation crest, which leads the response peak by the most probable lag *(2026-12-15; author's decision)*
+### 5.12 Two variants of the DHG model: `binned` and `direct`, the direct one with Ωₙ conditioned on t̅ᶜ_d as well *(2026-12-15; author's decision; `direct` the default, `binned` kept to revert to)*
+
+**Decision.** `FitDHGModel` fits the model in one of two variants (`variant`; each written to
+`FitDHGModel/P<fgee>/<variant>/`, `decisions.md`), and `DHGen_IO.model_variant` chooses the one
+the generator reads. The default is `direct`.
+- `binned` (§5.5–5.8): the curves through the maximum-likelihood fits of equal-count bins;
+  Ωₙ | T̅_d.
+- `direct`: the curves fitted by maximum likelihood on all GEEs, Σᵢ log f(x₂ᵢ | x₁ᵢ), in place of
+  least squares through the bin values (the bins are still fitted, for the start, the figures and
+  the checks):
+  - A̅ | t̅ᶜ_d: the curves of §5.6, but one second Gaussian (μ₂, T₂) shared by κ and λ, its centre
+    kept in a window set by the group spacing, and its width at least the median spacing of the
+    bin centres (0.24); 12 parameters (`fit_conditional_gf_ml`). The window runs from two long
+    spacings to one short spacing before the main peak, (μ − 2Δ₉₀, μ − Δ₁₀), with μ the main
+    peak of κ in the binned fit and Δ₁₀, Δ₉₀ the 10 and 90 % quantiles of the fitted
+    Δt̅ᶜ_d marginal (`DHGModel.spacing_window`; setting `qΔ`); on P1 (−2.11, −0.52);
+  - T̅_d | A̅: as binned;
+  - Ωₙ | (T̅_d, t̅ᶜ_d) ~ Gamma with mean P_m(T̅_d)·g(t̅ᶜ_d) and shape P_k(T̅_d)·h(t̅ᶜ_d), P_m quadratic
+    and P_k linear as in §5.8, and
+    g(t) = 1 + a(t − t₀) exp(−((t − t₀)/w_g)²),  h(t) = exp(b exp(−((t − μ_h)/w_h)²));
+    11 parameters (`ProductCondModel`, `fit_conditional_product`). g is odd about t₀: it raises
+    the mean carrier before the dominant group and lowers it after; h sharpens the distribution
+    near the peak. Both go to 1 away from the peak, where the model is Ωₙ | T̅_d again.
+
+**Why.** §5.11 found that the chain misses the dependence of Ωₙ on t̅ᶜ_d (ρ −0.162 in the data,
+0.001 in the chain), and that refits of A̅ | t̅ᶜ_d on cross-validation folds are unstable: the
+second Gaussian of κ took the preceding group in some folds and a broad component near the main
+peak in others, and one fold failed (`issues.md`). The author had modelled Ωₙ | t̅ᶜ_d before, with
+Gamma fits per bin and Gaussian + Fourier curves, and found it hard because the asymmetry about
+the peak is on both axes (mean and spread). Both factors above are one feature each, so the
+model stays small; in the binned two-stage fit they would have to be fitted to bins of two
+variables, so they are fitted directly. The direct fit also lets the second Gaussian of
+A̅ | t̅ᶜ_d be constrained where the bins cannot constrain it.
+
+The author's criterion: the model will be handed to designers, and researchers may refit it for
+another FOWT or sea, so models of many parameters and fitting methods that need specialised
+packages count against a choice. The direct fits need only Nelder–Mead (`Optim`) and the
+log-densities of `Distributions`.
+
+**Method.**
+- *Ωₙ forms compared* (scratch, pooled P1, 5-fold cross-validation against Ωₙ | T̅_d), the
+  held-out log-likelihood gain per GEE: h alone (8 parameters) +0.026; two Gaussians in g (11)
+  +0.063; two Gaussians in g and h (14) +0.095; odd g and h (11) +0.094 ± 0.008, BIC −5788.8
+  against −5271.2. The odd g with h was chosen: the gain of the 14-parameter form with 3
+  parameters fewer. The data had shown before: the ratio Ω/m(T̅_d) is about +7 % at t̅ᶜ_d = −0.9
+  and −6.5 % at +0.4, and its s.d. is 0.06 near the peak against 0.10–0.12 away from it; the median
+  T̅_d does not change with t̅ᶜ_d.
+- *Start and search.* Ωₙ: the polynomials from the binned mean–shape fit, g and h from 1 (a =
+  ±0.1, b = 0.5, centres at the median of t̅ᶜ_d, widths from its interquartile range), both signs
+  of a tried. A̅: the binned fit, and μ₂ started at 3 points of its window; the best kept.
+  Nelder–Mead restarted until it gains less than 10⁻⁶. The parameters must be positive on a grid
+  of the fitted range and at the GEEs, or the likelihood is −∞.
+- *The window from the group spacing.* At first the window was set by hand, (−1.6, −0.5): the
+  upper edge one main width (T ≈ 0.33) before the main peak at −0.17, to keep out the broad
+  component near the main peak that the second Gaussian took in some binned folds; the lower
+  edge with no rule. To carry over to another FOWT or sea it is now set from the spacing
+  Δt̅ᶜ_d, a marginal the model stores anyway. Where the bump sits in terms of spacing (471 kept
+  events; spacing quantiles 10/25/50/75/90 % 0.36/0.44/0.58/0.76/0.98): the GEE just before the
+  dominant one has median t̅ᶜ_d −0.71 to −0.81 (dominant = nearest the response peak or largest
+  A̅), the one before that −1.27 to −1.38. The bump at −1.01 lies between the two, about 1.5
+  median spacings before the main peak: not "one spacing", but within the region of the GEEs
+  that precede the dominant one, which the window spans.
+- *Sensitivity to the window* (`DHGModel.window_sensitivity`, with `fchecks`; rows in
+  `fit_metrics`): refits with each edge moved by ±0.2 (setting `δw`). All four give the same
+  fit, μ₂ = −1.012, T₂ = 0.279, the log-likelihood within 10⁻¹⁴ and the curves within 10⁻⁶
+  (relative), also with the upper edge at −0.32, inside the region of the broad component. On
+  the full data the window does not bind; it acts on subsets (the folds below), and this check
+  is of the full fit only.
+- *Shared or separate second Gaussian* (A̅ | t̅ᶜ_d, two 5-fold splits, the hand-set window): with the window, separate
+  bumps (14 parameters) degenerated in 5 of 10 folds (μ₂ at the window edge, T₂ from 1.0 to
+  1490); shared (12) gave μ₂ = −1.00 ± 0.03 and T₂ 0.27–0.33 in all 10, and the higher held-out
+  log-likelihood (0.3787 and 0.3790 against 0.3776 and 0.3762). Without the window, the
+  separate bumps of the full fit also split: κ's at the preceding group, λ's at −0.57.
+- Both variants checked as in §5.11 (seed 1); the checks take 315 s for `direct` (the
+  cross-validation and the window refits), about 1 min for `binned`. The fit and the checks are
+  the same with the hand-set and the spacing window.
+
+**Evidence (pooled P1, 2982 GEEs).** The direct model: κ and λ share μ₂ = −1.012, T₂ = 0.279;
+g: a = −0.124, t₀ = −0.319, w_g = 1.06; h: b = 1.08, μ_h = 0.098, w_h = 0.64 (the shape about 3
+times larger at the peak); P_m = 1.143 − 0.387 T̅_d + 0.374 T̅_d² (binned −0.481, 0.468).
+
+| | A̅ \| t̅ᶜ_d binned | A̅ \| t̅ᶜ_d direct | Ωₙ \| T̅_d (binned) | Ωₙ \| (T̅_d, t̅ᶜ_d) (direct) |
+|---|---|---|---|---|
+| Parameters | 14 | 12 | 5 | 11 |
+| Log-likelihood per GEE, in-sample / CV (s.e.) | 0.382 / 0.376 (0.018) | 0.383 / 0.379 (0.018) | 0.891 / 0.887 (0.016) | 0.985 / 0.981 (0.016) |
+| PIT: Anderson–Darling p | 0.030 | 0.048 | 0.001 | 0.179 |
+| ρ(PIT, t̅ᶜ_d) | – | – | −0.157 (p 6·10⁻¹⁸) | −0.003 (p 0.89) |
+| Coverage 10 / 50 / 90 % | 0.098 / 0.525 / 0.889 | 0.094 / 0.523 / 0.893 | 0.090 / 0.532 / 0.891 | 0.093 / 0.513 / 0.897 |
+| Largest bin deviation | 0.162 | 0.143 | 0.092 | 0.112 |
+| Histogram D_KL / floor | 0.131 / 0.123 | 0.130 / 0.125 | 0.138 / 0.131 | 0.137 / 0.135 |
+
+Dependence of the chain, data [95 %] | binned | direct (bold: outside the data's interval):
+
+| Pair | Spearman ρ | Distance correlation | MI [nats] |
+|---|---|---|---|
+| t̅ᶜ_d, Ωₙ | −0.162 [−0.204, −0.121] \| **0.001** \| −0.150 | 0.185 [0.159, 0.215] \| **0.033** \| 0.175 | 0.099 [0.063, 0.141] \| **0.020** \| 0.108 |
+| A̅, Ωₙ | 0.011 [−0.026, 0.045] \| −0.021 \| **−0.036** | 0.169 [0.154, 0.189] \| **0.037** \| **0.076** | 0.088 [0.048, 0.126] \| **0.018** \| **0.027** |
+| T̅_d, Ωₙ | −0.207 [−0.242, −0.173] \| −0.186 \| **−0.154** | 0.204 [0.173, 0.233] \| 0.184 \| **0.155** | 0.038 [0.005, 0.074] \| 0.042 \| 0.036 |
+
+The other pairs are as in §5.11 in both variants (t̅ᶜ_d–A̅ and A̅–T̅_d inside the data's
+intervals).
+
+**Reading.**
+- Ωₙ | (T̅_d, t̅ᶜ_d) removes the misfit of Ωₙ | T̅_d: the held-out log-likelihood rises by 0.094
+  per GEE (6 parameters more, BIC −518), the PIT is uniform and no longer depends on t̅ᶜ_d, and the
+  chain reproduces the dependence of Ωₙ on t̅ᶜ_d in all three statistics. It agrees with the phase
+  model, found independently: the carrier slope is higher before the crest than after it (Ω₋ =
+  1.041, Ω₊ = 0.979, §5.10), and g is above 1 before t₀ and below after.
+- The chain now falls short on T̅_d–Ωₙ. A likely reason, not tested: T̅_d and t̅ᶜ_d are weakly
+  dependent in the data (ρ 0.034, MI 0.063) but not in the chain (−0.010, 0.024; no model links
+  them), and with t̅ᶜ_d in the Ωₙ model the T̅_d polynomial is flatter, so the part of the T̅_d–Ωₙ
+  dependence that ran through t̅ᶜ_d is lost. A̅–Ωₙ is recovered only in part (distance correlation
+  0.076 of 0.169).
+- A̅ | t̅ᶜ_d: the direct fit gains no likelihood worth the name (+0.003 held-out, within the
+  s.e.), but it is stable, and it has 2 parameters fewer. The fitted shared bump is where the
+  binned κ put it (−0.94), and λ then also rises there (K₂ > 0), where the binned fit had a dip
+  at −0.58.
+- The histogram distances stay at their floor in both variants (§5.7): they do not separate the
+  variants, though the other checks do.
+
+**Consequences.** `direct` is the default of `FitDHGModel` and of `DHGen_IO`; `binned` is
+kept and rerun with it, so the generator can go back to it by changing `model_variant`.
+`DHGenerator` passes t̅ᶜ_d to the Ωₙ model (`cond_samp(m, T̅_d; x₃ = t̅ᶜ_d)`; a binned model ignores
+it). `DHGModel.db`: `cond_models` gains `x3` and `fit`, and `kind` may be `product`
+(`decisions.md`).
+
+**Open.** (1) T̅_d–Ωₙ in the chain: model T̅_d | (A̅, t̅ᶜ_d), or check whether the shortfall
+matters for the generated DHGs. (2) The window of μ₂ follows the group spacing (above); the
+sensitivity check covers the full fit, not the cross-validation folds, where the window acts. (3) `DHGenerator` not yet run on the direct model; the figures
+`Omn_Td_factors` and `Omn_Td_jpd_x3` not yet reviewed.
+
+### 5.11 Checks of the DHG model: dependence statistics and fit metrics, stored with the model *(2026-12-15; author's decision)*
+
+**Decision.** `FitDHGModel` stores with the model (`DHGModel.db`, `dependence` and
+`fit_metrics`, `decisions.md`) the dependence statistics of the data against those of the
+generator's chain, and per conditional model a set of fit metrics; all are kept, and the paper
+picks the most conclusive. For the paper the proposal is Spearman ρ and the mutual information
+(MI) of each pair, data with its interval against the chain with its spread, together with the
+figure of the model's conditional quantiles over the bin quantiles (`<model>_jpd`); the
+dependence statistics are scalars of strength, not of shape, so the figure is needed beside
+them. The histogram distances of the paper (§5.7) are stored with the floor of a perfect model.
+
+**Method** (`DHGModel.dependence_table`, `fit_checks`; seed 1; about 1 min).
+- *Dependence*, for every pair of t̅ᶜ_d, A̅, T̅_d, Ωₙ: Spearman ρ, Kendall τ, the distance
+  correlation (zero only under independence, so it sees non-monotone dependence) and the MI by
+  the k-nearest-neighbour estimator of Kraskov et al. (2004), on ranks (no grid; the binned MI of
+  `joint_pdf_hmap` depends on the bins). The data's 95 % interval by half-sampling (200
+  subsamples of n/2 without replacement; the bootstrap repeats GEEs, which the nearest-neighbour
+  MI reads as close neighbours: 0.28 became 1.0). The model: 200 draws of the chain t̅ᶜ_d → A̅ →
+  T̅_d → Ωₙ from the data's t̅ᶜ_d, each of the data's size, mean and 2.5–97.5 %. Pairs not
+  modelled directly check the chain.
+- *Fit metrics*, per model, x₁ from the data so each conditional is checked alone: mean
+  log-likelihood in-sample and in 5-fold cross-validation; the probability integral transform
+  uᵢ = F(x₂ᵢ | x₁ᵢ), which is Uniform(0, 1) under a correct model (Anderson–Darling and KS tests),
+  and its Spearman ρ with x₁ (0 if the model carries the dependence on x₁); the coverage of the
+  model's 10, 50, 90 % quantiles, overall and its largest deviation over the bins; the pinball
+  loss; the energy two-sample test of (x₁, x₂) against (x₁, a draw); the histogram distances of
+  `generator_check` and their floor (50 draws).
+
+**Evidence (pooled P1, 2982 GEEs).** Dependence, data [95 %] | chain [2.5–97.5 %]:
+
+| Pair | Spearman ρ | Distance correlation | MI [nats] |
+|---|---|---|---|
+| t̅ᶜ_d, A̅ (modelled) | −0.093 [−0.130, −0.059] \| −0.083 [−0.112, −0.055] | 0.285 [0.268, 0.304] \| 0.293 [0.281, 0.305] | 0.283 [0.243, 0.323] \| 0.272 [0.233, 0.303] |
+| A̅, T̅_d (modelled) | 0.106 [0.075, 0.144] \| 0.110 [0.070, 0.144] | 0.110 [0.088, 0.139] \| 0.114 [0.085, 0.143] | 0.031 [−0.003, 0.066] \| 0.035 [0.006, 0.066] |
+| T̅_d, Ωₙ (modelled) | −0.207 [−0.242, −0.173] \| −0.186 [−0.219, −0.154] | 0.204 [0.173, 0.233] \| 0.184 [0.158, 0.213] | 0.038 [0.005, 0.074] \| 0.042 [0.016, 0.072] |
+| t̅ᶜ_d, T̅_d | 0.034 [−0.003, 0.075] \| −0.009 [−0.043, 0.026] | 0.059 [0.043, 0.081] \| 0.048 [0.035, 0.066] | 0.063 [0.027, 0.100] \| 0.024 [−0.004, 0.050] |
+| **t̅ᶜ_d, Ωₙ** | **−0.162 [−0.204, −0.121] \| 0.001 [−0.034, 0.032]** | **0.185 [0.159, 0.215] \| 0.033 [0.025, 0.047]** | **0.099 [0.063, 0.141] \| 0.020 [−0.006, 0.046]** |
+| **A̅, Ωₙ** | 0.011 [−0.026, 0.045] \| −0.021 [−0.051, 0.011] | **0.169 [0.154, 0.189] \| 0.037 [0.023, 0.055]** | **0.088 [0.048, 0.126] \| 0.018 [−0.008, 0.043]** |
+
+Fit metrics:
+
+| Model | LL in-sample / CV (s.e.) | PIT: AD p, KS p | ρ(PIT, x₁) | Coverage 10/50/90 % (s.e. 0.005–0.009) | Largest bin deviation | Energy p | Histogram D_KL / floor |
+|---|---|---|---|---|---|---|---|
+| A̅ \| t̅ᶜ_d | 0.382 / 0.376 (0.018) | 0.030, 0.041 | −0.013 | 0.098 / 0.525 / 0.889 | 0.162 | 0.55 | 0.128 / 0.124 |
+| T̅_d \| A̅ | 0.966 / 0.964 (0.010) | 0.041, 0.057 | −0.001 | 0.104 / 0.497 / 0.889 | 0.102 | 0.65 | 0.123 / 0.119 |
+| Ωₙ \| T̅_d | 0.891 / 0.887 (0.016) | 0.001, 0.0004 | −0.018 | 0.090 / 0.532 / 0.891 | 0.092 | 0.83 | 0.139 / 0.133 |
+
+**Reading.**
+- The three modelled pairs are reproduced by every statistic: the chain's values lie inside the
+  data's intervals. The models generalise: the held-out log-likelihood is within 0.006 of the
+  in-sample one.
+- **The chain misses the dependence of Ωₙ on t̅ᶜ_d and on A̅.** In the data the carrier frequency
+  falls with t̅ᶜ_d (ρ −0.162): GEEs before the dominant group have a higher carrier than those
+  after it. The phase model finds the same independently: a carrier slope Ω₋ = 1.041 before the
+  crest and Ω₊ = 0.979 after it (§5.10). The chain passes the dependence only through T̅_d, so it
+  leaves ρ at 0.001. A̅–Ωₙ is non-monotone (ρ ≈ 0, distance correlation 0.169), most likely the
+  same effect seen through A̅ | t̅ᶜ_d: the large GEEs sit near the crest. The misfit of Ωₙ | T̅_d
+  alone (PIT p 0.001, median coverage 0.532, 3.5 s.e. off) fits a missing conditioning variable.
+- The PIT tests see small departures with 2982 GEEs (p 0.03–0.04 for the other two models); the
+  coverages are within 0.035 of their targets overall. A̅ | t̅ᶜ_d deviates by up to 0.16 in one bin
+  (binomial s.d. 0.03–0.05 for a bin of about 100, among 87 bin–quantile pairs).
+- The histogram distances sit at their floor for all three models (§5.7): they cannot tell these
+  models from perfect ones. The energy test does not reject any model (p 0.55–0.83); with x₁
+  shared between the samples it has little power against a conditional misfit, so it is no
+  evidence of fidelity on its own.
+
+**Consequences.** The checks run with every `FitDHGModel` (`fchecks`). The note in §5.7 on the
+paper's metrics stands; the floor is now stored next to each value.
+
+**Open.** (1) Ωₙ conditioned on t̅ᶜ_d as well as T̅_d (or on the side of the crest), to carry the
+dependence the chain misses; check against the phase slopes Ω±. *Done in the direct variant,
+§5.12.* (2) The bin of A̅ | t̅ᶜ_d with the
+deviation of 0.16. (3) In an earlier run with another fold split, one cross-validation fold of
+A̅ | t̅ᶜ_d scored about −6 per GEE (mean −0.89 ± 1.26): an unstable refit of the two Gaussians
+(`issues.md`, `fit_gauss_fourier`); across 15 folds of three other splits the second Gaussian of κ
+was the preceding group at −0.94 in some and a broad component near the main peak in others.
+
+### 5.10 ϕₙ: von Mises about one carrier through the elevation crest, its concentration falling with the distance *(2026-12-15; author's decision; supersedes the erf of §5.9)*
+
+**Decision.** The phase of a GEE is drawn as ϕₙ | u ~ VonMises(c − 2πΩ±u, κ(|u|)), with u =
+(tᶜ − tₗ)/Tₚ the distance of its centre from the elevation crest in periods (unwrapped; tₗ the
+crest lag of §5.9), Ω₋ for u < 0 and Ω₊ for u > 0, and κ(d) = κ₀/(1 + (d/L)^p).
+Fitted by maximum likelihood (`fit_phase_model`, `func/phase_model.jl`; `DHGModel.db`,
+`phase_model`): c = 0.079 rad, Ω₋ = 1.041, Ω₊ = 0.979, κ₀ = 59.6, L = 0.291 Tₚ, p = 1.75. Every
+DHG gets its own phases; near the crest they are locked to it (κ ≈ 60, circular s.d. 0.13 rad),
+beyond about 4 periods nearly uniform.
+
+**Problem.** The erf of §5.9 is deterministic: it gives every GEE of every DHG the phase of the
+curve, at any distance from the crest. The data are locked to the crest only near it.
+
+**Evidence (pooled P1, 2982 GEEs; R the mean resultant length of the residuals about a model, 1
+when all lie on it).**
+- *Shape near the crest* (1043 GEEs within 2 periods of the response peak): −π erf(e u) R =
+  0.851; with its scale fitted, −π erf(k u), R = 0.888 at k = 2.12–2.19 (not e); a straight line
+  −2πu R = 0.897, with its slope fitted 2π · 1.006. In every case the line beats erf(e u) (R
+  0.881–0.924 against 0.815–0.875). Binned circular means do not flatten towards ±π: from
+  u = −0.375 to −0.475 the phase still rises ≈ 0.36 rad per 0.05, the line's slope (the erf
+  0.11–0.15).
+- *Coherence against the distance* (line −2πu): R = 0.983 within half a period, 0.951 at 0.5–1,
+  0.806 at 1–2, 0.471 at 2–4, 0.155 at 4–8, 0.101 beyond; 65 % of the GEEs are more than 2
+  periods from the crest.
+- *The measured Ωₙ of each GEE as its slope* does not help: −2πΩₙ wrap(u) R 0.886 against 0.896
+  (better only within half a period, 0.989 against 0.983); unwrapped −2πΩₙu falls to 0.68 at 1–2
+  periods and 0.26 at 2–4.
+- *Model comparison* (all GEEs; k parameters):
+
+  | Slopes | κ(\|u\|) | k | log-likelihood | AIC | BIC |
+  |---|---|---|---|---|---|
+  | Ω = 1 | one curve | 4 | −3813.2 | 7634.5 | 7658.5 |
+  | Ω = 1 | per side | 7 | −3780.9 | 7575.7 | 7617.7 |
+  | one Ω fitted (0.999) | per side | 8 | −3780.8 | 7577.6 | 7625.6 |
+  | **Ω₋, Ω₊** | **one curve** | **6** | **−3703.2** | **7418.4** | **7454.4** |
+  | Ω₋, Ω₊ | per side | 9 | −3693.0 | 7404.0 | 7458.0 |
+
+  Forms of κ (Ω = 1): κ₀/(1 + (d/L)^p) AIC 7634.5; stretched exponential 7664.1; exponential
+  7702.3; Gaussian 7852.0. The decay length is not constant across the cases, in Tₚ (0.57–1.09)
+  or in seconds (5.7–10.3 s, exponential form).
+- *Fit by bands* (`phase_bands`): R of the data against the model's A(κ) within 0.01 up to 1.5
+  periods; at 1.5–3 periods the data lie below the model before the crest (0.645, 0.460 against
+  0.758, 0.571) and above it after (0.814, 0.647): the coherence decays faster before the crest,
+  which a κ per side describes (AIC −14, BIC +4).
+
+**Reasoning.** ϕₙ is the phase of the carrier of a GEE at its centre, relative to a crest there
+(`fcsd_wg`: η = Σ η̂ cos(−ω(t − tᶜ) + ϕₙ)). For a train with one carrier ω and a crest at tₗ,
+ϕₙ = −ω(tᶜ − tₗ): the line, with slope ωₚ, is kinematics, and the fitted Ω ≈ 1 says the groups of a
+CWE share one carrier, in phase with the crest. What the erf drew, the author's observation of the
+phases flattening towards ±π, is the scatter growing with the distance: in the wrapped plot the
+phases cannot pass ±π, and a curve drawn through a widening cloud flattens. π in −π erf is the
+half-width of the wrap; e is not supported by the fit. The model keeps the observation as κ(|u|):
+phase locking near the focus of the event, decorrelated groups away from it. Two slopes: the
+carrier runs about 4 % above ωₚ before the crest and 2 % below after it, which is also the
+dependence of Ωₙ on t̅ᶜ_d found in §5.11; a single fitted slope gains nothing (0.999).
+
+**Consequences.** `DHGenerator` samples ϕₙ with `phase_samp` from `DHGModel.db`; its sanity check
+4 draws the model's mean. The DHGs of one case now differ in their phases, and their far groups are
+no longer locked to the crest. `phase_figures` (`t_phin_scat`, `phase_coherence`) replace the erf
+figure of `jpd_figures`. `SetsSummary.generator_check` still draws the erf (`issues.md`).
+The exploratory scripts were not kept; the model comparison can be rerun with
+`fit_phase_model(...; split_Ω, split_κ)`.
+
+**Open.** (1) A κ per side (`split_κ = true`): better by AIC, not by BIC. (2) Far after the crest
+(|u| ≥ 8, 276 GEEs) R = 0.16 at a mean residual angle −1.26 rad, against 0.05 for uniform phases:
+some coherence the model does not describe. (3) The physics of the two slopes, a carrier falling
+through the crest, and whether Ω± and κ hold per case and per FOWT. (4) The spread of the crest lag
+between events is still not sampled (§5.9). (5) Ωₙ of the GEEs is sampled from Ωₙ | T̅_d, which
+does not know the side of the crest (§5.11), so the carrier of a generated GEE and the slope of
+its phase are not tied together.
+
+### 5.9 ϕₙ = −π erf(e t̅) about the elevation crest, which leads the response peak by the most probable lag *(2026-12-15; author's decision; the erf superseded the same day by §5.10, the crest lag kept)*
 
 **Decision.** The phase model of the generator stays ϕₙ = −π erf(e t̅) (the author's model, kept
 for the wave physics it suggests), but t̅ is measured from the crest of the elevation and not from

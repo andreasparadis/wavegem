@@ -34,7 +34,8 @@ before running.
   same names they used to read from `WAVEGEM.jl` (`GlobInp0`, `GlobInp1`, `GlobPaths`,
   `tstart`, `tend`, `SeaStateInp`, `ERGEEsInp`, …). Include it after `WAVEGEM.jl`.
 - `src/DHGen_IO.jl` holds the inputs of the DHG generator (`src/DHGenerator.jl`); the model
-  it samples comes from `DHGModel.db` (`src/BatchDHGModel.jl`).
+  it samples comes from `DHGModel.db` (`src/FitDHGModel.jl`), of the variant `model_variant`
+  (`direct` or `binned`, the folder `FitDHGModel/P<fgee>/<variant>/`).
 
 Common identifiers:
 

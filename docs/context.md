@@ -32,9 +32,11 @@ reconstruction hyper-groups, ReFoGWs and ReFoGWs_P1; writes `ReEvent_<case>.db` 
 events kept if their reconstruction reaches the threshold, then GEE fences; writes
 `CleanDsets_<case>.db`) → `AggregateCleanDBs` (pools the cases, plots) → `BatchStatsERGEEs`
 (calls `StatsERGEEs.stats_dataset` per case and on the pool: marginal fits; writes
-`ERGEEsStats_<case>.db`, `ERGEEsStats.db`) → `BatchDHGModel` (calls `DHGModel.fit_models`:
-the conditional models of the GEE parameters, `func/cond_model.jl`; writes `DHGModel.db` with
-the marginals and most probable values; no sampling, which is `DHGenerator`'s) →
+`ERGEEsStats_<case>.db`, `ERGEEsStats.db`) → `FitDHGModel` (calls `DHGModel.fit_models`:
+the conditional models of the GEE parameters, `func/cond_model.jl`, in the variant `direct`
+(maximum likelihood on all GEEs, Ωₙ | (T̅_d, t̅ᶜ_d)) or `binned`, and the phase model,
+`func/phase_model.jl`; writes `FitDHGModel/P<fgee>/<variant>/DHGModel.db` with the marginals,
+most probable values and the checks of the models; no sampling, which is `DHGenerator`'s) →
 `DHGenerator` (reads `DHGModel.db`) → `PostOFastCalibration` → `PostSetsCalibration` (`SetsSummary.jl`: every set
 over the cases, the sets side by side, the reconstructions event by event, the generator check
 for the DHG sets). OW3D and OpenFAST run outside Julia before and between these. `PostOFastCalibration` and `PostOFastValidation` are batch scripts on one core,
@@ -154,8 +156,12 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   ReFoGWs/ReFoGWs_P1 OpenFAST runs, `BatchCleanDatasets` (event condition, `margin = 0`: 473 of
   950 events kept), `BatchStatsERGEEs` and `PostSetsCalibration` done on the 7 cases
   (2026-12-15), with the long-run reference GEV on all CWEs (`methodology.md` §5.3);
-  `DHGModel` refactored and run on the new data (2026-12-15: module + `BatchDHGModel`,
-  `DHGModel.db` read by `DHGenerator`; `methodology.md` §5.5–5.9, ϕₙ's erf centred on the crest lag); next: `DHGenerator` (the DHG
+  `DHGModel` refactored and run on the new data (2026-12-15: module + `FitDHGModel`,
+  `DHGModel.db` read by `DHGenerator`; `methodology.md` §5.5–5.12: the phase ϕₙ von Mises about
+  one carrier through the elevation crest, the dependence statistics and fit metrics stored,
+  and two variants, `direct` (the default: Ωₙ | (T̅_d, t̅ᶜ_d), A̅ | t̅ᶜ_d by maximum likelihood with
+  one shared second Gaussian) and `binned` (kept to revert to; `DHGen_IO.model_variant`));
+  next: `DHGenerator` (the DHG
   sets) on the new model. The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,

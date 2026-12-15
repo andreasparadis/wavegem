@@ -1069,16 +1069,17 @@ end
 #############################################################################################
 # DHGModel database (init_dhgmodel_db)
 """
-    add_cond_model(db_path, name, rec; x1, x2, n, nmin, fgee)
+    add_cond_model(db_path, name, rec; x1, x2, x3 = nothing, n, nmin, fgee)
 
 Write a conditional model under `name` into `cond_models`, `cond_coefs` and `cond_bins` of a
 `DHGModel.db`, replacing any model of that name. `rec` is its `model_record`
-(`func/cond_model.jl`): `family`, `kind`, `parametrisation`, `binning`, `range`, and the rows
-`coefs` and `bins`.
-`x1`, `x2`: the variable names; `n`: the number of GEEs; `nmin`: the bin size; `fgee`: the pass.
+(`func/cond_model.jl`): `family`, `kind`, `parametrisation`, `fit`, `binning`, `range`, and the
+rows `coefs` and `bins`.
+`x1`, `x2`: the variable names (`x3`: the second conditioning variable of a `product` model);
+`n`: the number of GEEs; `nmin`: the bin size; `fgee`: the pass.
 """
 function add_cond_model(db_path::AbstractString, name::AbstractString, rec; x1::AbstractString,
-                        x2::AbstractString, n::Integer, nmin::Integer, fgee::Integer)
+                        x2::AbstractString, x3 = nothing, n::Integer, nmin::Integer, fgee::Integer)
     db = SQLite.DB(db_path)
     try
         for tab in ("cond_coefs", "cond_bins")
@@ -1088,8 +1089,9 @@ function add_cond_model(db_path::AbstractString, name::AbstractString, rec; x1::
         close(db)
     end
     insert_rows(db_path, "cond_models",
-                ["name", "x1", "x2", "family", "kind", "parametrisation", "binning", "nmin", "lo", "hi", "n", "fgee"],
-                (name, x1, x2, rec.family, rec.kind, rec.parametrisation, rec.binning, Int(nmin),
+                ["name", "x1", "x2", "x3", "family", "kind", "parametrisation", "fit", "binning", "nmin", "lo", "hi", "n", "fgee"],
+                (name, x1, x2, isnothing(x3) ? missing : String(x3), rec.family, rec.kind, rec.parametrisation,
+                 rec.fit, rec.binning, Int(nmin),
                  rec.range[1], rec.range[2], Int(n), Int(fgee)); on_conflict = :replace)
     insert_rows(db_path, "cond_coefs", ["name", "param", "term", "k", "value"],
                 [(name, r...) for r in rec.coefs])
@@ -1121,3 +1123,45 @@ Write the most probable values (`variable => value` pairs) into `mpv` of a `DHGM
 add_mpv(db_path::AbstractString, values) =
     insert_rows(db_path, "mpv", ["variable", "value"], [(String(k), Float64(v)) for (k, v) in values];
                 on_conflict = :replace)
+
+"""
+    add_phase_model(db_path, rows)
+
+Write the phase model into `phase_model` of a `DHGModel.db`: `(param, value)` rows as
+`phase_rows` (`func/phase_model.jl`) gives them.
+"""
+add_phase_model(db_path::AbstractString, rows) =
+    insert_rows(db_path, "phase_model", ["param", "value"], [(String(r[1]), Float64(r[2])) for r in rows];
+                on_conflict = :replace)
+
+"""
+    add_phase_bands(db_path, bands)
+
+Write the phases against the phase model by bands of |u| into `phase_bands` of a `DHGModel.db`:
+named tuples `(side, lo, hi, n, R_data, angle_data, R_model)` as `phase_coherence` gives them
+(an infinite `hi` is stored as 1e300).
+"""
+add_phase_bands(db_path::AbstractString, bands) =
+    insert_rows(db_path, "phase_bands", ["side", "lo", "hi", "n", "R_data", "angle_data", "R_model"],
+                [(b.side, b.lo, isfinite(b.hi) ? b.hi : 1e300, b.n, b.R_data, b.angle_data, b.R_model) for b in bands];
+                on_conflict = :replace)
+
+"""
+    add_dependence(db_path, rows)
+
+Write dependence statistics into `dependence` of a `DHGModel.db`: rows `(x1, x2, stat, source,
+value, lo, hi, n, nrep)` as `DHGModel.dependence_table` gives them.
+"""
+add_dependence(db_path::AbstractString, rows) =
+    insert_rows(db_path, "dependence", ["x1", "x2", "stat", "source", "value", "lo", "hi", "n", "nrep"],
+                collect(rows); on_conflict = :replace)
+
+"""
+    add_fit_metrics(db_path, rows)
+
+Write metrics of the models into `fit_metrics` of a `DHGModel.db`: rows `(model, metric, value,
+se, p, n)`, `se` and `p` `missing` where they do not apply (`DHGModel.fit_checks`).
+"""
+add_fit_metrics(db_path::AbstractString, rows) =
+    insert_rows(db_path, "fit_metrics", ["model", "metric", "value", "se", "p", "n"],
+                collect(rows); on_conflict = :replace)

@@ -5,7 +5,7 @@
 # MAIN SCRIPT
 using LinearAlgebra, DelimitedFiles, Plots, LaTeXStrings
 using FFTW, DSP, SpecialFunctions
-using StatsBase, Statistics, Distributions
+using StatsBase, Statistics, Distributions, Random
 using SQLite, DataFrames, Optim
 import ColorSchemes.darkrainbow
 
@@ -13,6 +13,7 @@ include("DHGen_IO.jl")
 import .DHGen_IO
 include("DHGFunctions.jl")
 include("func/cond_model.jl")       # the conditional models: cond_samp, cond_params
+include("func/phase_model.jl")      # the phase model: phase_samp, phase_mean
 include("func/SQLiteQueries.jl")    # read_dhg_model
 
 gr()   
@@ -31,7 +32,7 @@ T₀ₛ, T₀ₚ, Fᵢʳᵉᶠ, F̅ⁱ₉₉ₜₕ, E̅₉₉ₜₕ = DHGen_IO.S
 parent, child, gchild1, db_path = DHGen_IO.Paths
 t̅ᵈᵒᵐᵣ_Fit = DHGen_IO.t̅ᵈᵒᵐᵣ_Fit
 
-# The DHG parameter model (BatchDHGModel.jl): conditional models, marginals, most probable values.
+# The DHG parameter model (FitDHGModel.jl): conditional models, marginals, most probable values.
 # Beyond the fitted range of a model its parameters are held at the edge (cond_samp, clamp).
 DHGM = read_dhg_model(DHGen_IO.model_db)
 m_At, m_TA, m_ΩT = DHGM.models["A_tcd"], DHGM.models["Td_A"], DHGM.models["Omn_Td"]
@@ -39,6 +40,8 @@ m_At, m_TA, m_ΩT = DHGM.models["A_tcd"], DHGM.models["Td_A"], DHGM.models["Omn_
 t̅ᶜᵣ_Fit = DHGM.marginals["tcd"]      # Student-t (sanity checks)
 ΔT̅ₑᵥ_mpv, N̅_mpv, t̅ᶜᵣ_mpv = DHGM.mpv["DTev"], DHGM.mpv["N"], DHGM.mpv["tcd"]
 tₗ = DHGM.mpv["tlag"] * T₀ₚ          # Lag of the elevation crest behind the response peak [s] (methodology.md §5.9)
+m_ϕ = DHGM.phase                     # Phase model ϕₙ | u (methodology.md §5.10)
+isnothing(m_ϕ) && error("$(DHGen_IO.model_db) has no phase model: rerun FitDHGModel.jl")
 println("DHG model: $(DHGen_IO.model_db)")
 
 Tᶜᵘᵗ = 1/fᶜᵘᵗ  # Cut-off frequency
@@ -118,8 +121,9 @@ while iter < Nᴰᴴᴳ
     T̅ᵣ, μₜᵣ, σₜᵣ = cond_samp(m_TA, A̅; mode = mpv, lims = (Tᶜᵘᵗ/T₀ₚ, Tₑ/2/T₀ₚ))
     T = T̅ᵣ.*T₀ₚ # Dimensionalise based on given T₀ₚ
 
-    ## 6: Conditional sampling for Ωₙ (Gamma α, θ)
-    Ωₙ, μₒₘ, σₒₘ = cond_samp(m_ΩT, T̅ᵣ; mode = mpv)
+    ## 6: Conditional sampling for Ωₙ (Gamma α, θ), given T̅ᵣ (and t̅ᶜᵣ if the model is
+    ## conditioned on it, the direct variant; other models ignore x₃)
+    Ωₙ, μₒₘ, σₒₘ = cond_samp(m_ΩT, T̅ᵣ; x₃ = t̅ᶜᵣ, mode = mpv)
     ω̃ₙ = Ωₙ*ωₚ  # Dimensionalise based on given Tₚ
 
     #############################################################################################
@@ -127,9 +131,12 @@ while iter < Nᴰᴴᴳ
     G = gauss_fun(t, A, tᶜ, T)  # Gaussian envelope
     
     # 6: Event-level parameters
-    # Sampling of ϕₙ: −π erf(e t̅) about the elevation crest, which leads the response peak (t = 0) by tₗ
-    t̅ₙ = mod.((tᶜ .- tₗ)./Tₚ .+ 1/2, 1) .- 1/2  # Map time (tᶜ - tₗ)/Tₚ to [-0.5,0.5] (≡ [-Tₚ/2, Tₚ/2] about the crest)
-    ϕₙ = -π*erf.(exp(1)*t̅ₙ)
+    # Sampling of ϕₙ (methodology.md §5.10): about the phase c − 2πΩ±u of one carrier through the
+    # elevation crest, which leads the response peak (t = 0) by tₗ, with von Mises scatter whose
+    # concentration κ(|u|) falls with the distance u = (tᶜ − tₗ)/Tₚ from the crest [periods].
+    # Until 2026-12-15: −π erf(e·wrap(u)), the same for every DHG.
+    uₙ = (tᶜ .- tₗ) ./ Tₚ
+    ϕₙ = phase_samp(m_ϕ, uₙ)
 
     # 7: Synthesis of DHG
     ## Initialise variables
@@ -240,8 +247,11 @@ while iter < Nᴰᴴᴳ
         t_samp = rand(truncated(t̅ᶜᵣ_Fit, m_At.range...), Nₛₘₚ)
         A_samp, κ_val, λ_val = cond_samp(m_At, t_samp)
         T_samp, μ_val, σ_val = cond_samp(m_TA, A_samp; lims = T̅ᵣ_win)
-        Ωₙ_samp, Π₁_val, Π₂_val = cond_samp(m_ΩT, T_samp)
+        Ωₙ_samp, Π₁_val, Π₂_val = cond_samp(m_ΩT, T_samp; x₃ = t_samp)
         line!(p, x, y, lab) = (i = sortperm(x); plot!(p, x[i], y[i], lw = 2, lab = lab))
+        # The parameters of a model conditioned on t̅ᶜ_d as well scatter about a curve of T̅_d
+        cloud!(p, x, y, lab) = uses_x3(m_ΩT) ? scatter!(p, x[1:2000], y[1:2000], ms = 1.5, msw = 0, alpha = 0.4, lab = lab) :
+                                               line!(p, x, y, lab)
 
         ## Sanity check 1: Weibull parameters of A̅ | t̅ᶜ_d
         plt_kw = plot(title="A̅ Distributions: Weibull shape parameter", xlab=L"\overline{t}_d", ylab=L"\kappa", palette=[cb[11];cb[8]], xlim=(-t̅ₑ/2,t̅ₑ/2))
@@ -283,11 +293,11 @@ while iter < Nᴰᴴᴳ
 
         ## Sanity check 3: Gamma parameters of Ωₙ | T̅_d
         plt_Π₁ = plot(title=L"\mathbf{\Omega_n}"*"Distributions: Gamma shape parameter", xlab=L"\overline{T}_d", ylab=L"\alpha", palette=[cb[11];cb[8]])
-        line!(plt_Π₁, T_samp, Π₁_val, L"\alpha (\overline{T}_d)")
+        cloud!(plt_Π₁, T_samp, Π₁_val, L"\alpha (\overline{T}_d)")
         plot!(plt_Π₁, T̅ᵣ, μₒₘ, seriestype=:scatter, lab="sampled", xlim=(Tᶜᵘᵗ/T₀ₚ, Tₑ/2/T₀ₚ))
 
         plt_Π₂ = plot(title=L"\mathbf{\Omega_n}"*"Distributions: Gamma scale parameter", xlab=L"\overline{T}_d", ylab=L"\theta", palette=[cb[11];cb[8]])
-        line!(plt_Π₂, T_samp, Π₂_val, L"\theta (\overline{T}_d)")
+        cloud!(plt_Π₂, T_samp, Π₂_val, L"\theta (\overline{T}_d)")
         plot!(plt_Π₂, T̅ᵣ, σₒₘ, seriestype=:scatter, lab="sampled", xlim=(Tᶜᵘᵗ/T₀ₚ, Tₑ/2/T₀ₚ))
 
         plt_sc_Omn = plot(plt_Π₁, plt_Π₂, layout=@layout [a;b])
@@ -298,14 +308,23 @@ while iter < Nᴰᴴᴳ
         plot!(hmap_smooth_TΩₙ, xlab = L"\overline{T}_d", ylab = L"\Omega_n", title=L"\mathrm{Theoretical}~-~P(\overline{T}_d,\Omega_n)", xlim=(Tᶜᵘᵗ/T₀ₚ,Tₑ/2/T₀ₚ), ylim=(0.6, 1.6))
         plot!(hmap_smooth_TΩₙ, T̅ᵣ, Ωₙ, seriestype=:scatter, lab="Sampled", color=:green)
         push!(AllPlots,hmap_smooth_TΩₙ);    push!(plt_img_names,"hmap_TdOmn_smooth")
+        if uses_x3(m_ΩT)   # Ωₙ | (T̅_d, t̅ᶜ_d): the joint distribution with t̅ᶜ_d as well
+            hmap_smooth_tΩₙ,_ = joint_pdf_hmap(t_samp, Ωₙ_samp, 1; lims = (m_At.range, Ωₙ_win))
+            plot!(hmap_smooth_tΩₙ, xlab = L"\overline{t}^c_d", ylab = L"\Omega_n", title=L"\mathrm{Theoretical}~-~P(\overline{t}^c_d,\Omega_n)", xlim=(-t̅ₑ,t̅ₑ), ylim=(0.6, 1.6))
+            plot!(hmap_smooth_tΩₙ, t̅ᶜᵣ, Ωₙ, seriestype=:scatter, lab="Sampled", color=:green)
+            push!(AllPlots,hmap_smooth_tΩₙ);    push!(plt_img_names,"hmap_tdOmn_smooth")
+        end
 
         ## Sanity check 4: Phase angles
         t̅ₗ = tₗ/Tₚ     # Crest lag in Tₚ
-        plt_SC_ϕₙ = plot(xlab=L"\overline{t}=\frac{t}{T_p}", ylab=L"\phi_n", palette=[cb[11];cb[8]], xlim=(-1,1))
-        plot!(plt_SC_ϕₙ, t./Tₚ, -π*erf.(exp(1)*(mod.(t./Tₚ .- t̅ₗ .+ 1/2, 1) .- 1/2)), lw=2, seriestype=:line,
-              lab=latexstring("-\\pi ~\\mathrm{erf}(e (\\overline{t}-\\overline{t}_l)),~\\overline{t}_l=", round(t̅ₗ, digits=3)))
-        plot!(plt_SC_ϕₙ, t̅ₙ .+ t̅ₗ, ϕₙ, seriestype=:scatter, lab=L"(\overline{t}^c-\overline{t}_l) ~\mathrm{mod} ~1 + \overline{t}_l")
-        push!(AllPlots,plt_SC_ϕₙ);    push!(plt_img_names,"erf_phin")
+        plt_SC_ϕₙ = plot(xlab=L"\overline{t}=\frac{t}{T_p}", ylab=L"\phi_n", palette=[cb[11];cb[8]], xlim=(-3,3), ylim=(-π,π))
+        t̅ₘ = range(-3, 3, length=3001)
+        ϕₘ = phase_mean.(Ref(m_ϕ), t̅ₘ .- t̅ₗ)
+        ϕₘ[[false; abs.(diff(ϕₘ)) .> π]] .= NaN    # break the wrapped mean line at its jumps
+        plot!(plt_SC_ϕₙ, t̅ₘ, ϕₘ, lw=2, seriestype=:line,
+              lab=latexstring("\\mathrm{model~mean}~c-2\\pi\\Omega_\\pm u,~u=\\overline{t}-\\overline{t}_l,~\\overline{t}_l=", round(t̅ₗ, digits=3)))
+        plot!(plt_SC_ϕₙ, uₙ .+ t̅ₗ, ϕₙ, seriestype=:scatter, lab="sampled")
+        push!(AllPlots,plt_SC_ϕₙ);    push!(plt_img_names,"phase_phin")
 
         ## Sanity check 5: Peak Intervals
         val_rng = range(2*Tᶜᵘᵗ/T₀ₚ,1.5,Nₛₘₚ)

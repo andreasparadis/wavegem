@@ -1,9 +1,12 @@
 # Joint PDFs and conditional-distribution models of the DHG parameter model:
 # src/func/stat_process.jl (joint_pdf_hmap, poly_interp_jpd) and src/func/cond_model.jl
-# (bin_conditional, fit_conditional, cond_params, cond_logpdf), DHGModel.crest_lag, on synthetic samples.
+# (bin_conditional, fit_conditional, cond_params, cond_logpdf; the direct fits
+# fit_conditional_gf_ml and fit_conditional_product), DHGModel.crest_lag, the phase model
+# (src/func/phase_model.jl) and the checks of DHGModel (mi_ksg, energy_test, dependence_table,
+# fit_checks), on synthetic samples.
 module TestJPD
 
-using Test, Random, Statistics, LinearAlgebra, Distributions, FFTW
+using Test, Random, Statistics, LinearAlgebra, Distributions, FFTW, SpecialFunctions
 using Plots, LaTeXStrings, StatsBase, BSplineKit, Optim, HypothesisTests, InformationMeasures
 using SQLite, DataFrames
 import ColorSchemes.darkrainbow
@@ -14,6 +17,7 @@ gr()
 const cb = darkrainbow   # read by stat_process.jl
 include(joinpath(@__DIR__, "..", "src", "func", "stat_process.jl"))
 include(joinpath(@__DIR__, "..", "src", "func", "cond_model.jl"))
+include(joinpath(@__DIR__, "..", "src", "func", "phase_model.jl"))
 include(joinpath(@__DIR__, "..", "src", "func", "SQLiteQueries.jl"))
 include(joinpath(@__DIR__, "..", "src", "DHGModel.jl"))   # module DHGModel (crest_lag)
 mode_ref(x) = (h = fit(Histogram, x, nbins = 40); m = argmax(h.weights); (h.edges[1][m] + h.edges[1][m+1]) / 2)
@@ -254,6 +258,66 @@ mode_ref(x) = (h = fit(Histogram, x, nbins = 40); m = argmax(h.weights); (h.edge
         @test_throws ArgumentError family_type("Cauchy")
     end
 
+    @testset "direct variant: Ωₙ | (T̅_d, t̅ᶜ_d) product model, A̅ | t̅ᶜ_d by maximum likelihood" begin
+        rng = MersenneTwister(31)
+        Random.seed!(31)
+        n = 4000
+        T = rand(rng, Uniform(0.1, 0.5), n)
+        t = rand(rng, Normal(0.0, 1.2), n)
+        g(x) = 1 - 0.15(x + 0.3) * exp(-((x + 0.3) / 0.8)^2)
+        h(x) = exp(0.9exp(-((x + 0.1) / 0.4)^2))
+        Ω = [rand(rng, Gamma(from_mean_shape(Gamma, ((1.2 - 0.5T[i]) * g(t[i]), (60 + 100T[i]) * h(t[i])))...)) for i in 1:n]
+        m = fit_conditional_product(T, t, Ω, Gamma; degree = (1, 1))
+        @test m isa ProductCondModel && uses_x3(m) && fit_method(m) == :direct
+        @test isapprox(m.g[1], -0.15, atol = 0.03) && isapprox(m.g[2], -0.3, atol = 0.2) && isapprox(m.g[3], 0.8, rtol = 0.25)
+        @test isapprox(m.h[1], 0.9, atol = 0.2) && isapprox(m.h[2], -0.1, atol = 0.1) && isapprox(m.h[3], 0.4, rtol = 0.3)
+        @test isapprox(m.coefs[1], [1.2, -0.5], atol = 0.02) && isapprox(m.coefs[2][1] + 0.3m.coefs[2][2], 90, rtol = 0.1)
+        @test_throws ArgumentError cond_params(m, 0.3)
+        @test collect(cond_params(m, 0.3; x₃ = 9.0)) ≈ collect(from_mean_shape(Gamma, (evalpoly(0.3, m.coefs[1]), evalpoly(0.3, m.coefs[2]))))
+        @test cond_params(m, 0.9; x₃ = 0.0) == cond_params(m, m.range[2]; x₃ = 0.0)
+        y, α, _ = cond_samp(m, [0.3, 0.3]; x₃ = [-0.1, 5.0], mode = true)
+        @test α[1] > α[2] && y[1] ≈ mode(cond_dist(m, 0.3; x₃ = -0.1))
+        @test_throws ArgumentError cond_samp(m, [0.3, 0.3]; x₃ = [0.0])
+        mb = fit_conditional(T, Ω, Gamma; degree = (1, 1), parametrisation = :mean_shape)
+        @test cond_params(mb, 0.3; x₃ = 1.0) == cond_params(mb, 0.3)              # ignored
+        @test sum(cond_logpdfs(m, T, Ω; x₃ = t)) > sum(cond_logpdfs(mb, T, Ω)) + 100
+
+        tc = rand(rng, Normal(0.0, 1.2), 2000)
+        A = [rand(rng, Weibull(3.0 + 3exp(-((x + 0.1) / 0.4)^2) + 0.7exp(-((x + 0.9) / 0.25)^2),
+                               0.5 + 0.3exp(-((x + 0.2) / 0.6)^2) - 0.1exp(-((x + 0.9) / 0.25)^2))) for x in tc]
+        m₀ = fit_conditional_gf(tc, A, Weibull; nf = 0, bump = true)
+        md = fit_conditional_gf_ml(tc, A, Weibull; nf = 0, bump = true, μ₂_window = (-1.6, -0.5), nstart = 1)
+        @test md.fit == :direct && fit_method(m₀) == :binned && md.bins.params == m₀.bins.params
+        @test all(-1.6 ≤ c.μ₂ ≤ -0.5 && c.T₂ ≥ median(diff(m₀.bins.centres)) for c in md.curves)
+        @test sum(cond_logpdfs(md, tc, A)) ≥ sum(cond_logpdfs(m₀, tc, A))
+        ms = fit_conditional_gf_ml(tc, A, Weibull; nf = 0, bump = true, μ₂_window = (-1.6, -0.5), shared_bump = true, nstart = 1)
+        @test ms.curves[1].μ₂ == ms.curves[2].μ₂ && ms.curves[1].T₂ == ms.curves[2].T₂
+        @test model_nparams(ms) == model_nparams(md) - 2 == 12
+        @test isapprox(ms.curves[1].μ₂, -0.9, atol = 0.15)
+        @test_throws ArgumentError fit_conditional_gf_ml(tc, A, Weibull; bump = (true, false), shared_bump = true)
+        Δ = LocationScale(0.29, 1.0, Weibull(1.37, 0.375))
+        w = DHGModel.spacing_window(Δ)(m₀)
+        @test w[1] ≈ m₀.curves[1].μ - 2quantile(Δ, 0.9) && w[2] ≈ m₀.curves[1].μ - quantile(Δ, 0.1)
+        mw = fit_conditional_gf_ml(tc, A, Weibull; nf = 0, bump = true, μ₂_window = DHGModel.spacing_window(Δ),
+                                   shared_bump = true, nstart = 1)
+        @test w[1] ≤ mw.curves[1].μ₂ ≤ w[2]
+
+        mktempdir() do dir
+            db = joinpath(dir, "DHGModel.db")
+            init_dhgmodel_db(db)
+            add_cond_model(db, "A_tcd", model_record(ms); x1 = "tcd", x2 = "A", n = 2000, nmin = 100, fgee = 1)
+            add_cond_model(db, "Omn_Td", model_record(m); x1 = "Td", x2 = "Om_n", x3 = "tcd", n = n, nmin = 100, fgee = 1)
+            M = read_cond_models(db)
+            r, q = M["Omn_Td"], M["A_tcd"]
+            @test r isa ProductCondModel && r.g == m.g && r.h == m.h && r.coefs == m.coefs && r.range == m.range
+            @test all(cond_params(r, x; x₃ = u) == cond_params(m, x; x₃ = u) for x in 0.0:0.1:0.6, u in -3:0.5:3)
+            @test q.fit == :direct && all(cond_params(q, x) == cond_params(ms, x) for x in -4:0.25:4)
+            C = query_table(db, "cond_models")[1]
+            @test Set(zip(C.name, coalesce.(C.x3, ""), C.fit, C.kind)) ==
+                  Set([("A_tcd", "", "direct", "curves"), ("Omn_Td", "tcd", "direct", "product")])
+        end
+    end
+
     @testset "crest lag: wrapped into one period, mode and median" begin
         rng = MersenneTwister(5)
         T₀ₚ = 26.0
@@ -267,6 +331,96 @@ mode_ref(x) = (h = fit(Histogram, x, nbins = 40); m = argmax(h.weights); (h.edge
         @test lag.median_Tp ≈ median(w ./ Tp)
         @test abs(lag.mode_Tp - mode_ref(w ./ Tp)) < 0.02
         @test -0.5 <= lag.median_Tp < 0
+    end
+
+    @testset "phase model: fit recovers the parameters, sampling, rows" begin
+        rng = MersenneTwister(21)
+        truth = PhaseModel(0.1, (1.04, 0.98), ((50.0, 0.3, 1.8), (50.0, 0.3, 1.8)), true, false, 0.0, 0)
+        u = rand(rng, Uniform(-8, 8), 6000)
+        ϕ = phase_samp(truth, u; rng)
+        @test all(-π .< ϕ .≤ π)
+        m = fit_phase_model(u, ϕ)
+        @test abs(m.c - 0.1) < 0.05 && abs(m.Ω[1] - 1.04) < 0.01 && abs(m.Ω[2] - 0.98) < 0.01
+        @test abs(m.κ[1][1] / 50 - 1) < 0.35 && abs(m.κ[1][2] / 0.3 - 1) < 0.35 && m.κ[1] == m.κ[2]
+        @test m.n == 6000 && nparams(m) == 6 && nparams(fit_phase_model(u, ϕ; split_κ = true)) == 9
+        # One slope for both sides fits worse where the truth has two
+        @test fit_phase_model(u, ϕ; split_Ω = false).loglik < m.loglik - 20
+        # Near the crest the residuals are concentrated as A(κ) says, far away close to uniform
+        bands = phase_coherence(m, u, ϕ)
+        @test sum(b.n for b in bands) == 6000
+        near = only(b for b in bands if b.side == "before" && b.lo == 0.0)
+        far = only(b for b in bands if b.side == "after" && b.lo == 6.0)
+        @test abs(near.R_data - near.R_model) < 0.02 && abs(far.R_data - far.R_model) < 0.1 && far.R_model < 0.15
+        @test phase_kappa(m, -1.0) ≈ m.κ[1][1] / (1 + (1 / m.κ[1][2])^m.κ[1][3])
+        @test phase_mean(truth, 0.25) ≈ wrap_angle(0.1 - 2π * 0.98 * 0.25)
+        @test isfinite(phase_logpdf(m, 2.0, 0.3))
+        # κ below 1e-8: uniform draws
+        flat = PhaseModel(0.0, (1.0, 1.0), ((1e-9, 1.0, 2.0), (1e-9, 1.0, 2.0)), false, false, 0.0, 0)
+        @test abs(mean(exp.(im .* phase_samp(flat, zeros(4000); rng)))) < 0.05
+        r = phase_from_rows(reverse(phase_rows(m)))
+        @test r.c == m.c && r.Ω == m.Ω && r.κ == m.κ && r.split_Ω && !r.split_κ && r.n == m.n
+        @test_throws ArgumentError phase_from_rows(phase_rows(m)[1:5])
+        @test_throws ArgumentError fit_phase_model([0.0, NaN], [0.0, 0.0])
+    end
+
+    @testset "checks: mutual information, energy test" begin
+        rng = MersenneTwister(22)
+        z = randn(rng, 3000, 2)
+        x, y = z[:, 1], 0.6 .* z[:, 1] .+ 0.8 .* z[:, 2]           # ρ = 0.6
+        @test abs(DHGModel.mi_ksg(x, y; rng) - (-0.5log(1 - 0.36))) < 0.03
+        @test DHGModel.mi_ksg(exp.(x), y .^ 3; rng) ≈ DHGModel.mi_ksg(x, y; rng) atol = 0.01   # ranks
+        @test abs(DHGModel.mi_ksg(x, z[:, 2]; rng)) < 0.02
+        @test isfinite(DHGModel.mi_ksg(round.(x, digits = 1), round.(y, digits = 1); rng))   # ties
+        X, Y = randn(rng, 300, 2), randn(rng, 300, 2)
+        e₀, p₀ = DHGModel.energy_test(X, Y; nperm = 99, rng)
+        e₁, p₁ = DHGModel.energy_test(X, Y .+ [0.5 0.0]; nperm = 99, rng)
+        @test p₀ > 0.01 && p₁ ≤ 0.02 && e₁ > e₀
+    end
+
+    @testset "checks: dependence table and fit metrics on data from known models" begin
+        rng = MersenneTwister(23)
+        Random.seed!(23)
+        n = 1500
+        tcd = rand(rng, Normal(0.0, 1.2), n)
+        # With the preceding-group bump, as in the data: without one the second Gaussian of
+        # fit_conditional_gf can fit a narrow spike between two bins (issues.md)
+        A = [rand(rng, Weibull(3.0 + 3exp(-((x + 0.1) / 0.4)^2) + 0.7exp(-((x + 0.9) / 0.25)^2),
+                               0.5 + 0.3exp(-((x + 0.2) / 0.6)^2))) for x in tcd]
+        Td = [rand(rng, InverseGaussian(0.15 + 0.15a, 2.0 + 3a)) for a in A]
+        Ω = [rand(rng, Gamma(60 + 100t, (1.2 - 0.5t) / (60 + 100t))) for t in Td]
+        gee = [A zeros(n) Td tcd ./ 0.4 tcd Ω zeros(n)]
+        models = DHGModel.fit_models(gee; nmin = 75)
+        dep = DHGModel.dependence_table(gee, models; nboot = 5, nrep = 5)
+        @test length(dep) == 6 * 4 * 2
+        @test all(r[6] ≤ r[7] for r in dep)
+        sp(s) = only(r[5] for r in dep if r[1] == "A" && r[2] == "Td" && r[3] == "spearman" && r[4] == s)
+        @test abs(sp("empirical") - sp("model")) < 0.1
+        met = DHGModel.fit_checks(gee, models; nmin = 75, nrep = 3, nperm = 19, nmax = 500)
+        val(m, k) = only(r for r in met if r[1] == m && r[2] == k)
+        for m in ("A_tcd", "Td_A", "Omn_Td")
+            @test val(m, "pit_AD")[5] > 1e-3 && abs(val(m, "pit_x1_spearman")[3]) < 0.1
+            @test abs(val(m, "coverage_q50")[3] - 0.5) < 0.05 && abs(val(m, "coverage_q90")[3] - 0.9) < 0.04
+            @test val(m, "loglik_cv")[3] < val(m, "loglik_mean")[3] + 0.1 && !ismissing(val(m, "loglik_cv")[4])
+            @test 0 < val(m, "hist_KL_floor")[3] && val(m, "energy")[6] == 500
+        end
+        @test abs(val("Omn_Td", "pit_x3_spearman")[3]) < 0.1                  # Ω does not depend on t̅ᶜ_d here
+        @test !any(r[1] == "A_tcd" && r[2] == "pit_x3_spearman" for r in met)
+        # The stored rows round trip
+        mktempdir() do dir
+            db = joinpath(dir, "DHGModel.db")
+            init_dhgmodel_db(db)
+            pm = fit_phase_model(rand(rng, Uniform(-4, 4), 500), rand(rng, Uniform(-π, π), 500))
+            add_phase_model(db, phase_rows(pm))
+            add_phase_bands(db, phase_coherence(pm, [-0.1, 0.2, 9.0], [0.0, 0.1, 0.2]))
+            add_dependence(db, dep)
+            add_fit_metrics(db, met)
+            C = read_model_checks(db)
+            @test nrow(C.dependence) == length(dep) && nrow(C.fit_metrics) == length(met)
+            @test count(ismissing, C.fit_metrics.p) == count(r -> ismissing(r[5]), met)
+            @test nrow(C.phase_bands) == 3 && maximum(C.phase_bands.hi) == 1e300
+            add_mpv(db, ["tlag" => -0.05])
+            @test read_dhg_model(db).phase.Ω == pm.Ω
+        end
     end
 end
 

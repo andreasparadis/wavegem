@@ -1129,9 +1129,10 @@ Returns a named tuple:
 - `Log_MSE_Tails`: mean squared difference of log₁₀ P and log₁₀ Q over the shared cells,
   which weights the low-probability tails.
 
-`ϵ` is not used.
+`ϵ` is not used. `verbose = false` does not print (since 2026-12-15, for the repeated draws
+of `DHGModel.fit_checks`).
 """
-function compare_jpmds(P::AbstractMatrix{<:Real}, Q::AbstractMatrix{<:Real}; ϵ=1e-12)
+function compare_jpmds(P::AbstractMatrix{<:Real}, Q::AbstractMatrix{<:Real}; ϵ=1e-12, verbose::Bool=true)
     @assert size(P) == size(Q) "Matrix dimensions must match: size(P) = $(size(P)), size(Q) = $(size(Q))"
     
     # 1. Convert to Float64 and re-normalize full matrices
@@ -1156,11 +1157,13 @@ function compare_jpmds(P::AbstractMatrix{<:Real}, Q::AbstractMatrix{<:Real}; ϵ=
     log_mse = mean((log10.(P_sub) .- log10.(Q_sub)).^2)
 
     # Print summary
-    println("Dₖₗ       = ", round(kl_div, digits=3))
-    println("NRMSE     = ", round(nrmse, digits=3))
-    println("Hellinger = ", round(hellinger, digits=3))
-    println("Log-MSE   = ", round(log_mse, digits=3))
-    println(" ")
+    if verbose
+        println("Dₖₗ       = ", round(kl_div, digits=3))
+        println("NRMSE     = ", round(nrmse, digits=3))
+        println("Hellinger = ", round(hellinger, digits=3))
+        println("Log-MSE   = ", round(log_mse, digits=3))
+        println(" ")
+    end
     
     return (
         KL_Divergence = kl_div,

@@ -1028,14 +1028,16 @@ end
 """
     init_dhgmodel_db(db_path)
 
-Create the tables of the DHG parameter model, `TotStats/<FOWT>/DHGModel/P<fgee>/DHGModel.db`,
-written by `BatchDHGModel.jl` (deleted and rewritten on every run) and read by `DHGenerator.jl`
+Create the tables of the DHG parameter model, `TotStats/<FOWT>/FitDHGModel/P<fgee>/<variant>/DHGModel.db`,
+written by `FitDHGModel.jl` (deleted and rewritten on every run) and read by `DHGenerator.jl`
 (`read_dhg_model`):
 - `cond_models`: one row per conditional model x₂ | x₁ (`name`: `A_tcd`, `Td_A`, `Omn_Td`):
-  the variables, the `family` of x₂ (bare type name), `kind` (`poly`: polynomial parameter
-  curves; `curves`: Gaussian(s) + Fourier terms), the `parametrisation` of the curves
-  (`natural`: the parameters of the family; `mean_shape`: its mean and shape, since
-  2026-12-15 for `Omn_Td`), the binning and `nmin` of its bins, the
+  the variables (`x3`: a second conditioning variable, NULL if none), the `family` of x₂
+  (bare type name), `kind` (`poly`: polynomial parameter curves; `curves`: Gaussian(s) +
+  Fourier terms; `product`: polynomials of x₁ times factors of x₃, `ProductCondModel`), the
+  `parametrisation` of the curves (`natural`: the parameters of the family; `mean_shape`: its
+  mean and shape, since 2026-12-15 for `Omn_Td`), how they were `fit` (`binned`: through the
+  bin fits; `direct`: by maximum likelihood on all GEEs), the binning and `nmin` of its bins, the
   fitted range [`lo`, `hi`] of x₁ (outer bin centres; beyond it the parameters are held), the
   number of GEEs `n` and the pass `fgee`;
 - `cond_coefs`: the coefficients of each model, `(name, param, term, k, value)` as
@@ -1044,7 +1046,20 @@ written by `BatchDHGModel.jl` (deleted and rewritten on every run) and read by `
   parameters, log-likelihood);
 - `marginals`: the marginal distributions the generator draws from, copied from
   `ERGEEsStats.db` (`tcd`: Student-t, `par1..3` = μ, σ, ν; `Dtcd`: `shift` + the distribution);
-- `mpv`: the most probable values of the joint histograms (`DTev`, `N`, `tcd`, `A`, `Td`).
+- `mpv`: the most probable values of the joint histograms (`DTev`, `N`, `tcd`, `A`, `Td`) and
+  `tlag`, the lag of the elevation crest behind the response peak (T₀ₚ units);
+- `phase_model`: the phase model ϕₙ | u (`func/phase_model.jl`, `methodology.md` §5.10) as
+  `(param, value)` rows (`phase_rows`: `c`, `Omega_before`, `Omega_after`, `kappa0_*`, `L_*`,
+  `p_*`, `split_Omega`, `split_kappa`, `loglik`, `n`);
+- `phase_bands`: the phases against the phase model by bands [`lo`, `hi`) of |u|, before and
+  after the crest (`phase_coherence`): `n`, the mean resultant length and mean angle of the
+  residuals (`R_data`, `angle_data`) and the model's mean resultant length (`R_model`);
+- `dependence`: the dependence statistics (`stat`: `spearman`, `kendall`, `dcor`, `mi` [nats])
+  of the pairs of chain variables, of the data (`source = 'empirical'`, `lo`, `hi` its 95 %
+  interval by half-sampling, `nrep` the half-samples) and of the generator's chain (`'model'`, mean and 2.5–97.5 % over `nrep`
+  draws) (`DHGModel.dependence_table`, §5.11);
+- `fit_metrics`: metrics of each model against the data (`model`: `A_tcd`, `Td_A`, `Omn_Td`,
+  `phi_u`; `metric`, `value`, `se`, `p`, `n`; `DHGModel.fit_checks`, §5.11).
 
 Since 2026-12-15 (replaces the coefficients hard-coded in `DHGen_IO.jl`). Creates the file if
 needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing tables and their rows
@@ -1059,9 +1074,11 @@ function init_dhgmodel_db(db_path::String)
         name TEXT PRIMARY KEY,
         x1 TEXT NOT NULL,
         x2 TEXT NOT NULL,
+        x3 TEXT,
         family TEXT NOT NULL,
-        kind TEXT NOT NULL CHECK (kind IN ('poly', 'curves')),
+        kind TEXT NOT NULL CHECK (kind IN ('poly', 'curves', 'product')),
         parametrisation TEXT NOT NULL CHECK (parametrisation IN ('natural', 'mean_shape')),
+        fit TEXT NOT NULL CHECK (fit IN ('binned', 'direct')),
         binning TEXT NOT NULL,
         nmin INTEGER NOT NULL,
         lo REAL NOT NULL,
@@ -1112,6 +1129,53 @@ function init_dhgmodel_db(db_path::String)
     CREATE TABLE IF NOT EXISTS mpv (
         variable TEXT PRIMARY KEY,
         value REAL NOT NULL
+    )
+    """)
+
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS phase_model (
+        param TEXT PRIMARY KEY,
+        value REAL NOT NULL
+    )
+    """)
+
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS phase_bands (
+        side TEXT NOT NULL CHECK (side IN ('before', 'after')),
+        lo REAL NOT NULL,
+        hi REAL NOT NULL,
+        n INTEGER NOT NULL,
+        R_data REAL NOT NULL,
+        angle_data REAL NOT NULL,
+        R_model REAL NOT NULL,
+        PRIMARY KEY (side, lo)
+    )
+    """)
+
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS dependence (
+        x1 TEXT NOT NULL,
+        x2 TEXT NOT NULL,
+        stat TEXT NOT NULL,
+        source TEXT NOT NULL CHECK (source IN ('empirical', 'model')),
+        value REAL NOT NULL,
+        lo REAL NOT NULL,
+        hi REAL NOT NULL,
+        n INTEGER NOT NULL,
+        nrep INTEGER NOT NULL,
+        PRIMARY KEY (x1, x2, stat, source)
+    )
+    """)
+
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS fit_metrics (
+        model TEXT NOT NULL,
+        metric TEXT NOT NULL,
+        value REAL NOT NULL,
+        se REAL,
+        p REAL,
+        n INTEGER NOT NULL,
+        PRIMARY KEY (model, metric)
     )
     """)
 

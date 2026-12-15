@@ -99,11 +99,13 @@ Paths = (parent, child, gchild1, db_path)
 
 #############################################################################################
 # DHG Stochastic Framework: the DHG parameter model
-## Input tuple 6: the model database, written by BatchDHGModel.jl (FOWT 1, 1st-pass GEEs): the
-## conditional models A̅ | t̅ᶜ_d, T̅_d | A̅, Ωₙ | T̅_d, the marginals of t̅ᶜ_d and Δt̅ᶜ_d and the most
-## probable values (read_dhg_model). Until 2026-12-15 their coefficients, fitted ranges, MPVs and
-## marginals were hard-coded here, copied by hand from the log of DHGModel.jl.
-model_db = joinpath(libpath, "SE", "TotStats", "1_OC4Semi", "DHGModel", "P1", "DHGModel.db")
+## Input tuple 6: the model database, written by FitDHGModel.jl (FOWT 1, 1st-pass GEEs): the
+## conditional models A̅ | t̅ᶜ_d, T̅_d | A̅, Ωₙ | T̅_d (or Ωₙ | (T̅_d, t̅ᶜ_d)), the marginals of t̅ᶜ_d
+## and Δt̅ᶜ_d and the most probable values (read_dhg_model). `model_variant`: the folder of the
+## variant (`direct` or `binned`, methodology.md §5.12). Until 2026-12-15 their coefficients,
+## fitted ranges, MPVs and marginals were hard-coded here, copied by hand from the log of DHGModel.jl.
+model_variant = "direct"
+model_db = joinpath(libpath, "SE", "TotStats", "1_OC4Semi", "FitDHGModel", "P1", model_variant, "DHGModel.db")
 
 ## Input tuple 7: the position of the dominant GEE, t̅ᶜ_d of the central GEE (not in the database:
 ## no stage fits it now; value of the earlier model)

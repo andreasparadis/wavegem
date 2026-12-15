@@ -27,7 +27,7 @@ As far as the code shows it; the data passed from one step to the next is in par
 The main database route is `BatchDecomposition` → OpenFAST (`ofpipe full`) →
 `BatchPostOFast` → `Events` → `BatchERGEEs` → `BatchReEvent` → OpenFAST (ReFoGWs_P1) →
 `PostOFastCalibration` (set `refogws_p1`, `fresp`) → `BatchCleanDatasets` → `AggregateCleanDBs` →
-`BatchStatsERGEEs` → `BatchDHGModel` → `DHGenerator` → `PostOFastCalibration`.
+`BatchStatsERGEEs` → `FitDHGModel` → `DHGenerator` → `PostOFastCalibration`.
 DHG post-processing then follows two chains: the **calibration chain**
 (`PostOFastCalibration` → `TotStats/<FOWT>/PostOFastCalibration/` → `PostSetsCalibration`) for FOWT 1 on the seven
 calibration cases, and the **validation chain** (`PostOFastValidation` → `TotStats/<FOWT>/PostOFastValidation/` →
@@ -64,9 +64,9 @@ calibration cases, and the **validation chain** (`PostOFastValidation` → `TotS
     `AggregateCleanDBs.jl` (`TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db`, plots).
 11. `BatchStatsERGEEs.jl` (with `StatsERGEEs.jl`): `ERGEEsStats.db` of the pool, and per case
     `ERGEEsStats_<case>.db`, whose GEV of the CWE peaks the sets are compared with.
-12. `BatchDHGModel.jl` (with `DHGModel.jl`): the DHG parameter model (conditional models of the
-    GEE parameters, marginals, most probable values) in
-    `TotStats/<FOWT>/DHGModel/P<fgee>/DHGModel.db`, with `model.txt` and figures.
+12. `FitDHGModel.jl` (with `DHGModel.jl`): the DHG parameter model (conditional models of the
+    GEE parameters, marginals, most probable values, phase model; dependence statistics and fit
+    metrics) in `TotStats/<FOWT>/FitDHGModel/P<fgee>/<variant>/DHGModel.db`, with `model.txt` and figures.
 13. `DHGenerator.jl` (with `DHGen_IO.jl`, `DHGFunctions.jl`; reads `DHGModel.db`)
     (`DHG_<n>.Elev`, `DHG_<case>.db`).
 14. OpenFAST of the DHG wave trains, outside Julia; the outputs go to
@@ -287,25 +287,35 @@ with `correct` = 0, 1, 2, …
   (`fWG`, `WG`, `fHG`), built from the ERGEEs parameters. Amplitude correction at x = 500 m.
 - **Notes:** Read the `ERGEEs/` folders written by the retired first-version `ERGEEs.jl`.
 
-### `DHGModel.jl`, `BatchDHGModel.jl`
+### `DHGModel.jl`, `FitDHGModel.jl`
 - **Purpose:** `module DHGModel`, the DHG parameter model (was a script, `HyperGroup.jl` before
-  2026-12-15, `HyperGroup_V02.jl` before that), run by `BatchDHGModel.jl`. Fits the conditional
+  2026-12-15, `HyperGroup_V02.jl` before that), run by `FitDHGModel.jl`. Fits the conditional
   models the generator samples (`fit_models`, `func/cond_model.jl`; `methodology.md` §5.5–5.6):
   A̅ | t̅ᶜ_d Weibull with κ, λ each a constant plus two Gaussians; T̅_d | A̅ InverseGaussian, cubic;
   Ωₙ | T̅_d Gamma, its mean quadratic and its shape linear (§5.8); in equal-count bins of `nmin` GEEs, the parameters held beyond the
-  fitted range. Also the most probable values (`most_probable`), the lag of the elevation crest
-  behind the response peak that centres the generator's ϕₙ = −π erf(e t̅) (`crest_lag`, §5.9), and the figures
-  (`model_figures`, `jpd_figures`). It generates no hyper-group: sampling is `DHGenerator`'s.
-- **Inputs:** `WAVEGEM.jl` (`FOWT`); in the driver `fgee`, `nmin`, `fplot`, `fjpd`;
+  fitted range. Two variants (`variant`, §5.12): `binned`, the curves through the bin fits;
+  `direct`, the curves of A̅ | t̅ᶜ_d by maximum likelihood on all GEEs (one second Gaussian for
+  κ and λ, its centre in a window, no narrower than a bin; `fit_conditional_gf_ml`) and
+  Ωₙ | (T̅_d, t̅ᶜ_d), the mean and shape of Ωₙ | T̅_d times factors of t̅ᶜ_d
+  (`ProductCondModel`, `fit_conditional_product`). Also the most probable values (`most_probable`), the lag of the elevation crest
+  behind the response peak (`crest_lag`, §5.9), the phase model ϕₙ | u ~ VonMises(c − 2πΩ±u,
+  κ(|u|)) of the distance u from the crest (`fit_phase_model`, `func/phase_model.jl`, §5.10),
+  the checks of the models against the data (`dependence_table`, `fit_checks`, §5.11) and the
+  figures (`model_figures`, `jpd_figures`, `phase_figures`). It generates no hyper-group:
+  sampling is `DHGenerator`'s.
+- **Inputs:** `WAVEGEM.jl` (`FOWT`); in the driver `fgee`, `nmin`, `variant`, `qΔ` (the
+  window of the second Gaussian of the direct A̅ | t̅ᶜ_d from the spacing Δt̅ᶜ_d), `δw` (its
+  sensitivity refits), `fplot`, `fjpd`, `fchecks`
+  (the checks, a few minutes), `nboot`, `nrep`, `seed`;
   `library/SE/TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db` and
   `TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db` (marginals of t̅ᶜ_d and Δt̅ᶜ_d); per case
   `CWEs/CWEs_<case>.db` (`params_lin` `dt_crest`), `OFastResp_<case>.db` (Tₚ) and the clean
-  database of pass `fgee` (`event_flags`), for the crest lag.
-- **Outputs:** `TotStats/<FOWT>/DHGModel/P<fgee>/DHGModel.db` (deleted and rewritten;
-  `cond_models`, `cond_coefs`, `cond_bins`, `marginals`, `mpv`; `init_dhgmodel_db`), `model.txt`
-  and GR `.svg` figures in `figures/` (`<model>_pars`, `<model>_jpd`, `<model>_bins` (the joint
-  PDF with the bin boundaries), `A_tcd_joint`, the
-  empirical joint PDFs). Until 2026-12-15 `logfile.txt`, `.pdf` + `.svg` in `DHGModel/`.
+  database of pass `fgee` (`event_flags`, the kept GEEs), for the crest lag and the phase model.
+- **Outputs:** `TotStats/<FOWT>/FitDHGModel/P<fgee>/<variant>/DHGModel.db` (deleted and rewritten;
+  `cond_models`, `cond_coefs`, `cond_bins`, `marginals`, `mpv`, `phase_model`, `phase_bands`,
+  `dependence`, `fit_metrics`; `init_dhgmodel_db`), `model.txt` and GR `.svg` figures in
+  `figures/` (`<model>_pars`, `<model>_jpd`, `<model>_bins` (the joint PDF with the bin
+  boundaries), `A_tcd_joint`, with the direct variant `Omn_Td_jpd_x3` and `Omn_Td_factors`, the empirical joint PDFs, `t_phin_scat` and `phase_coherence`). Until 2026-12-15 `logfile.txt`, `.pdf` + `.svg` in `DHGModel/`.
 
 ## Statistics
 
@@ -351,7 +361,7 @@ with `correct` = 0, 1, 2, …
   figures in `figures/` next to each database (`GEV_*`, `TDist_tcd`, `GMM_Dtcd`, `fit_<variable>`), for the pool also PGFPlotsX
   `.tex`.
 - **Notes:** Formerly `StatsERGEEs_V02.jl`; until 2026-12-15 one script of one case or of the
-  pool (`wtot`). `BatchDHGModel.jl` copies the marginals of t̅ᶜ_d and Δt̅ᶜ_d of the pool into
+  pool (`wtot`). `FitDHGModel.jl` copies the marginals of t̅ᶜ_d and Δt̅ᶜ_d of the pool into
   `DHGModel.db` (until 2026-12-15 `DHGen_IO.jl` held a hand-made transcription).
 
 ### `TemporalProcess.jl`
@@ -368,9 +378,11 @@ with `correct` = 0, 1, 2, …
   durations, carrier frequencies and phases of the elementary envelopes, synthesises focused
   wave groups and keeps a DHG only if its normalised spectral energy is ≥ E̅₉₉ₜₕ and its
   normalised maximum steepness ≤ 1.
-- **Inputs:** `DHGen_IO.jl`; `DHGModel.db` of `BatchDHGModel.jl` (`read_dhg_model`: the
+- **Inputs:** `DHGen_IO.jl`; `DHGModel.db` of `FitDHGModel.jl`, the variant `model_variant` (`read_dhg_model`: the
   conditional models, the marginals of t̅ᶜ_d and Δt̅ᶜ_d, the most probable values, the crest lag
-  tₗ: ϕₙ = −π erf(e · wrap((tᶜ − tₗ)/Tₚ)), `methodology.md` §5.9). `fsane` runs
+  tₗ, the phase model: ϕₙ sampled about c − 2πΩ±u with von Mises scatter of concentration
+  κ(|u|), u = (tᶜ − tₗ)/Tₚ, `methodology.md` §5.10; until 2026-12-15 −π erf(e·wrap(u)),
+  §5.9). `fsane` runs
   sanity checks: the generator's chain on 2¹⁶ draws against the model curves.
 - **Outputs:** With `wout`: `library/DHGs/1_OC4Semi/<case>/ExtElev/DHG_<n>.Elev` and
   `DHG_<case>.db` (`time_histories`, `gees`, `stats`); figures with `fplot`.

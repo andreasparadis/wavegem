@@ -21,7 +21,7 @@ function tcr_cond_samp(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs)
     return t̅ᶜᵣ, Δtᶜᵣ
 end
 
-# A̅ | t̅ᶜ_d, T̅_d | A̅ and Ωₙ | T̅_d are sampled with `cond_samp` of func/cond_model.jl (the
+# A̅ | t̅ᶜ_d, T̅_d | A̅ and Ωₙ | T̅_d (Ωₙ | (T̅_d, t̅ᶜ_d) in the direct variant) are sampled with `cond_samp` of func/cond_model.jl (the
 # models read from DHGModel.db); A_cond_samp, Tr_cond_samp and Omn_cond_samp, which evaluated
 # the hard-coded coefficients of DHGen_IO.jl, were removed on 2026-12-15.
 

@@ -5,7 +5,10 @@
 # evaluate a fitted model, in `DHGModel` and `DHGenerator` alike; beyond the fitted range the
 # parameters are held at their values at the nearest end by default (`methodology.md` §5.5).
 # `coef_rows`, `bin_rows` and `model_from_rows` convert a model to and from the rows of
-# `DHGModel.db` (`add_cond_model`, `read_cond_models`). No globals, files or figures. Replaces
+# `DHGModel.db` (`add_cond_model`, `read_cond_models`). The `direct` variant of the DHG model
+# (2026-12-15) fits by maximum likelihood on all samples instead of through the bin fits:
+# `fit_conditional_gf_ml` (A̅ | t̅ᶜ_d, the same curves) and `fit_conditional_product`
+# (Ωₙ | (T̅_d, t̅ᶜ_d), `ProductCondModel`). No globals, files or figures. Replaces
 # `distros_from_jpd`, `poly_interp_jpd` and `fourier_approx` of `stat_process.jl`, the Gaussian +
 # Fourier fit of `DHGModel.jl` and `A_cond_samp`, `Tr_cond_samp`, `Omn_cond_samp` of
 # `DHGFunctions.jl` (2026-12-15).
@@ -184,41 +187,58 @@ function param_curves(m::CondModel, x::Real)
     return m.parametrisation == :natural ? p : from_mean_shape(m.family, p)
 end
 
-"""
-    cond_params(m, x; outside = :clamp)
+# Whether a model is conditioned on a second variable x₃ as well ([`ProductCondModel`](@ref))
+uses_x3(::AbstractCondModel) = false
 
-The parameters (Π₁, Π₂) of the model `m` at x₁ = `x`. Beyond the fitted range the parameters
-are held at their values at the nearest end of the range (`outside = :clamp`, the default,
-`methodology.md` §5.5) or the curves are extrapolated (`:extrapolate`).
 """
-function cond_params(m::AbstractCondModel, x::Real; outside::Symbol = :clamp)
+    cond_params(m, x; x₃ = nothing, outside = :clamp)
+
+The parameters (Π₁, Π₂) of the model `m` at x₁ = `x` (and x₃ = `x₃` for a model conditioned on
+it, [`ProductCondModel`](@ref); other models ignore `x₃`). Beyond the fitted range of x₁ the
+parameters are held at their values at the nearest end of the range (`outside = :clamp`, the
+default, `methodology.md` §5.5) or the curves are extrapolated (`:extrapolate`).
+"""
+function cond_params(m::AbstractCondModel, x::Real; x₃ = nothing, outside::Symbol = :clamp)
     outside in (:extrapolate, :clamp) || throw(ArgumentError("outside must be :extrapolate or :clamp"))
-    return param_curves(m, outside == :clamp ? clamp(x, m.range...) : x)
+    y = outside == :clamp ? clamp(x, m.range...) : x
+    uses_x3(m) || return param_curves(m, y)
+    x₃ isa Real || throw(ArgumentError("the model is conditioned on x₃ as well: give x₃"))
+    return param_curves(m, y, x₃)
 end
 
 """
-    cond_dist(m, x; outside = :clamp)
+    cond_dist(m, x; x₃ = nothing, outside = :clamp)
 
-The distribution of x₂ given x₁ = `x` (see [`cond_params`](@ref)); throws if the parameters
-are invalid for the family there (e.g. a negative Weibull shape).
+The distribution of x₂ given x₁ = `x` (and x₃, see [`cond_params`](@ref)); throws if the
+parameters are invalid for the family there (e.g. a negative Weibull shape).
 """
-cond_dist(m::AbstractCondModel, x::Real; outside::Symbol = :clamp) =
-    m.family(cond_params(m, x; outside)...)
+cond_dist(m::AbstractCondModel, x::Real; x₃ = nothing, outside::Symbol = :clamp) =
+    m.family(cond_params(m, x; x₃, outside)...)
 
 """
-    cond_logpdf(m, x₁, x₂; outside = :clamp)
+    cond_logpdf(m, x₁, x₂; x₃ = nothing, outside = :clamp)
 
-The log-density of x₂ given x₁ under the model `m`; −Inf where the parameters are invalid.
+The log-density of x₂ given x₁ (and x₃) under the model `m`; −Inf where the parameters are
+invalid. [`cond_logpdfs`](@ref) for vectors.
 """
-function cond_logpdf(m::AbstractCondModel, x₁::Real, x₂::Real; outside::Symbol = :clamp)
+function cond_logpdf(m::AbstractCondModel, x₁::Real, x₂::Real; x₃ = nothing, outside::Symbol = :clamp)
     d = try
-        cond_dist(m, x₁; outside)
+        cond_dist(m, x₁; x₃, outside)
     catch e
         e isa DomainError || e isa ArgumentError || rethrow()
         return -Inf
     end
     return logpdf(d, x₂)
 end
+
+"""
+    cond_logpdfs(m, x₁, x₂; x₃ = nothing, outside = :clamp)
+
+[`cond_logpdf`](@ref) of each (x₁ᵢ, x₂ᵢ) (and x₃ᵢ, `x₃` a vector or `nothing`).
+"""
+cond_logpdfs(m::AbstractCondModel, x₁::AbstractVector, x₂::AbstractVector; x₃ = nothing,
+             outside::Symbol = :clamp) =
+    [cond_logpdf(m, x₁[i], x₂[i]; x₃ = isnothing(x₃) ? nothing : x₃[i], outside) for i in eachindex(x₁)]
 
 #############################################################################################
 # Gaussian + Fourier parameter curves (A̅ | t̅ᶜ_d)
@@ -375,14 +395,18 @@ end
     CurveCondModel
 
 A conditional model x₂ | x₁ ~ `family`(g₁(x₁), g₂(x₁)) with [`GaussFourier`](@ref) parameter
-curves, fitted over `range` (the outer bin centres), with its bin fits.
+curves, fitted over `range` (the outer bin centres), with its bin fits. `fit`: `:binned` (the
+curves fitted through the bin fits, [`fit_conditional_gf`](@ref)) or `:direct` (by maximum
+likelihood on all samples, [`fit_conditional_gf_ml`](@ref)).
 """
 struct CurveCondModel <: AbstractCondModel
     family::Type
     curves::NTuple{2, GaussFourier}
     range::Tuple{Float64, Float64}
     bins::BinnedFits
+    fit::Symbol
 end
+CurveCondModel(family, curves, range, bins) = CurveCondModel(family, curves, range, bins, :binned)
 
 param_curves(m::CurveCondModel, x::Real) = (m.curves[1](x), m.curves[2](x))
 
@@ -407,24 +431,237 @@ function fit_conditional_gf(x₁, x₂, family::Type; nf = 4, asym = false, bump
 end
 
 #############################################################################################
+# Direct maximum-likelihood fits (the `direct` variant of the DHG model, 2026-12-15): the
+# parameters of the curves maximise the log-likelihood of all samples, Σᵢ log f(x₂ᵢ | x₁ᵢ),
+# instead of being fitted by least squares through the bin fits. Only Optim's Nelder–Mead and
+# the log-densities of Distributions are needed; the bins are kept for the start, the figures
+# and the checks.
+
+# Nelder–Mead from θ₀, restarted from its minimum until it improves by less than `tol`
+function nm_min(f, θ₀::AbstractVector{<:Real}; iterations::Integer = 20000, restarts::Integer = 3,
+                tol::Real = 1e-6)
+    o = Optim.Options(iterations = iterations, g_tol = 1e-10)
+    θ, v = collect(Float64, θ₀), f(θ₀)
+    for _ in 0:restarts
+        r = Optim.optimize(f, θ, Optim.NelderMead(), o)
+        improved = v - Optim.minimum(r)
+        θ, v = Optim.minimizer(r), Optim.minimum(r)
+        improved < tol && break
+    end
+    return θ, v
+end
+
+# The families whose two parameters must both be positive (all the direct fits accept)
+const POSITIVE_FAMILIES = (Weibull, Gamma, InverseGaussian)
+
+"""
+    fit_conditional_gf_ml(x₁, x₂, family; nf = 0, asym = false, bump = true, binning = :count,
+                          nmin = 100, width = nothing, μ₂_window = nothing, T₂_min = nothing,
+                          shared_bump = false, ngrid = 200, nstart = 3)
+
+The model of [`fit_conditional_gf`](@ref) (x₂ | x₁ ~ `family`(g₁(x₁), g₂(x₁)), each gⱼ a
+[`GaussFourier`](@ref)), its curves fitted by maximum likelihood on all samples: both curves
+jointly maximise Σᵢ log f(x₂ᵢ | g₁(x₁ᵢ), g₂(x₁ᵢ)), x₁ held at the ends of the fitted range
+beyond it, as the model is evaluated. The search (Nelder–Mead on s, K, μ, log T, K₂, μ₂, T₂
+and the Fourier amplitudes; the frequencies are those of the binned fit) starts at the binned
+fit and at `nstart` positions of μ₂ spread over its window, and keeps the best. Against the
+instability of the second Gaussian (`issues.md`):
+- μ₂ of each curve is kept in `μ₂_window = (lo, hi)` (one window for both curves or a tuple;
+  default the fitted range; or a function of the binned fit that returns one, e.g. a window
+  set by the group spacing, `DHGModel.spacing_window`), so the second Gaussian cannot move to
+  another feature;
+- T₂ ≥ `T₂_min` (default: the median spacing of the bin centres), so it cannot become a spike
+  that fits a few samples;
+- both parameters must be positive at `ngrid` points over the fitted range and at the samples
+  (the likelihood is −∞ otherwise);
+- with `shared_bump = true` the second Gaussians of the two curves share μ₂ and T₂ (one
+  feature, e.g. the preceding group, changes both parameters; two parameters fewer).
+Returns a [`CurveCondModel`](@ref) with `fit = :direct` and the bins of the binned fit.
+"""
+function fit_conditional_gf_ml(x₁, x₂, family::Type; nf = 0, asym = false, bump = true,
+                               binning::Symbol = :count, nmin::Integer = 100, width = nothing,
+                               μ₂_window = nothing, T₂_min = nothing, shared_bump::Bool = false,
+                               ngrid::Integer = 200, nstart::Integer = 3)
+    family in POSITIVE_FAMILIES || throw(ArgumentError("$(nameof(family)) is not supported"))
+    m₀ = fit_conditional_gf(x₁, x₂, family; nf, asym, bump, binning, nmin, width)
+    rg = m₀.range
+    μ₂_window isa Function && (μ₂_window = μ₂_window(m₀))
+    as = asym isa Bool ? (asym, asym) : (Bool(asym[1]), Bool(asym[2]))
+    bp = bump isa Bool ? (bump, bump) : (Bool(bump[1]), Bool(bump[2]))
+    win = isnothing(μ₂_window) ? (rg, rg) :
+          μ₂_window[1] isa Real ? (Float64.(Tuple(μ₂_window)), Float64.(Tuple(μ₂_window))) :
+          (Float64.(Tuple(μ₂_window[1])), Float64.(Tuple(μ₂_window[2])))
+    all(w -> w[1] < w[2], win) || throw(ArgumentError("μ₂_window must be (lo, hi) with lo < hi"))
+    shared_bump && !all(bp) && throw(ArgumentError("shared_bump needs the second Gaussian in both curves"))
+    shared_bump && (win = (win[1], win[1]))
+    Tmin = isnothing(T₂_min) ? median(diff(m₀.bins.centres)) : Float64(T₂_min)
+    Tmin > 0 || throw(ArgumentError("T₂_min must be positive"))
+    xc = clamp.(collect(Float64, x₁), rg...)
+    y = collect(Float64, x₂)
+    grid = range(rg..., length = ngrid)
+
+    # θ of one curve: s, K, μ, log Tₗ, (log Tᵣ), (K₂, logit μ₂, log(T₂ − T₂_min)), α, β
+    logit(v, w) = (f = clamp((v - w[1]) / (w[2] - w[1]), 0.02, 0.98); log(f / (1 - f)))
+    function to_θ(g::GaussFourier, a::Bool, b::Bool, w)
+        θ = [g.s + g.c₀, g.K, g.μ, log(g.Tₗ)]
+        a && push!(θ, log(g.Tᵣ))
+        b && append!(θ, [g.K₂, logit(g.μ₂, w), log(max(g.T₂ - Tmin, 0.2Tmin))])
+        return [θ; g.a .* cos.(g.ϕ); -g.a .* sin.(g.ϕ)]
+    end
+    function from_θ(θ, g₀::GaussFourier, a::Bool, b::Bool, w)
+        Tₗ = exp(θ[4]);  i = 5
+        Tᵣ = a ? exp(θ[i]) : Tₗ;  i += a
+        K₂, μ₂, T₂ = b ? (θ[i], w[1] + (w[2] - w[1]) / (1 + exp(-θ[i+1])), Tmin + exp(θ[i+2])) : (0.0, 0.0, 1.0)
+        i += 3b
+        k = length(g₀.ω)
+        α, β = θ[i:i+k-1], θ[i+k:i+2k-1]
+        return GaussFourier(θ[3], θ[2], Tₗ, Tᵣ, μ₂, K₂, T₂, θ[1], 0.0, hypot.(α, β), copy(g₀.ω), atan.(-β, α))
+    end
+    n₁ = length(to_θ(m₀.curves[1], as[1], bp[1], win[1]))
+    # With a shared bump, μ₂ and T₂ of curve 2 (positions j₂, j₂ + 1 of its θ) are those of curve 1
+    j₁, j₂ = 6 + as[1], 6 + as[2]
+    full(θ) = shared_bump ? [θ[1:n₁+j₂-1]; θ[j₁]; θ[j₁+1]; θ[n₁+j₂:end]] : θ
+    curves(θ) = (θf = full(θ); (from_θ(θf[1:n₁], m₀.curves[1], as[1], bp[1], win[1]),
+                                from_θ(θf[n₁+1:end], m₀.curves[2], as[2], bp[2], win[2])))
+    function nll(θ)
+        g₁, g₂ = curves(θ)
+        all(t -> g₁(t) > 0 && g₂(t) > 0, grid) || return Inf
+        s = 0.0
+        @inbounds for i in eachindex(y)
+            p₁, p₂ = g₁(xc[i]), g₂(xc[i])
+            (p₁ > 0 && p₂ > 0) || return Inf
+            s -= logpdf(family(p₁, p₂; check_args = false), y[i])
+        end
+        return isfinite(s) ? s : Inf
+    end
+
+    θ₂ = to_θ(m₀.curves[2], as[2], bp[2], win[2])
+    θ₀ = [to_θ(m₀.curves[1], as[1], bp[1], win[1]); shared_bump ? θ₂[[1:j₂-1; j₂+2:end]] : θ₂]
+    starts = [θ₀]
+    if any(bp)
+        for f in (nstart == 1 ? [0.5] : range(0.1, 0.9, length = nstart))
+            θ = copy(θ₀)
+            bp[1] && (θ[j₁] = log(f / (1 - f)))
+            bp[2] && !shared_bump && (θ[n₁ + j₂] = log(f / (1 - f)))
+            push!(starts, θ)
+        end
+    end
+    best = nothing
+    for θs in starts
+        isfinite(nll(θs)) || continue
+        θ, v = nm_min(nll, θs)
+        (isnothing(best) || v < best[2]) && (best = (θ, v))
+    end
+    isnothing(best) && error("no start of fit_conditional_gf_ml has a finite likelihood")
+    return CurveCondModel(family, curves(best[1]), rg, m₀.bins, :direct)
+end
+
+"""
+    ProductCondModel
+
+A conditional model of x₂ on two variables, x₁ and x₃: x₂ | (x₁, x₃) ~ `family` with the mean
+and the shape
+    m(x₁, x₃) = P_m(x₁) · g(x₃),   g(x₃) = 1 + a (x₃ − t₀) exp(−((x₃ − t₀)/w_g)²),
+    k(x₁, x₃) = P_k(x₁) · h(x₃),   h(x₃) = exp(b exp(−((x₃ − μ_h)/w_h)²)),
+P_m and P_k polynomials of x₁ (`coefs`, ascending, `degrees`; x₁ held at the ends of `range`
+beyond it), `g = (a, t₀, w_g)` and `h = (b, μ_h, w_h)`. Both factors tend to 1 away from their
+centres, so far from them the model is the polynomial model of x₁ alone. For Ωₙ | (T̅_d, t̅ᶜ_d)
+(`methodology.md` §5.12): g, odd about t₀, shifts the mean carrier frequency up before the
+peak and down after it; h sharpens (b > 0) the distribution near the peak. `bins`: the bin fits
+of x₁ (the start of the fit, the figures and the checks).
+"""
+struct ProductCondModel <: AbstractCondModel
+    family::Type
+    degrees::NTuple{2, Int}
+    coefs::NTuple{2, Vector{Float64}}
+    g::NTuple{3, Float64}
+    h::NTuple{3, Float64}
+    range::Tuple{Float64, Float64}
+    bins::BinnedFits
+end
+uses_x3(::ProductCondModel) = true
+
+"""
+    mean_factor(m, x₃), shape_factor(m, x₃)
+
+The factors g(x₃) and h(x₃) of a [`ProductCondModel`](@ref).
+"""
+mean_factor(m::ProductCondModel, t::Real) = (z = (t - m.g[2]) / m.g[3]; 1 + m.g[1] * (t - m.g[2]) * exp(-z^2))
+shape_factor(m::ProductCondModel, t::Real) = exp(m.h[1] * exp(-((t - m.h[2]) / m.h[3])^2))
+
+param_curves(m::ProductCondModel, x::Real, t::Real) =
+    from_mean_shape(m.family, (evalpoly(x, m.coefs[1]) * mean_factor(m, t),
+                               evalpoly(x, m.coefs[2]) * shape_factor(m, t)))
+
+"""
+    fit_conditional_product(x₁, x₃, x₂, family; degree = (2, 1), binning = :count, nmin = 100,
+                            width = nothing, ngrid = 200)
+
+Fit the [`ProductCondModel`](@ref) x₂ | (x₁, x₃) by maximum likelihood on all samples: the
+polynomials start at the mean–shape fit of x₂ | x₁ through the bins ([`fit_conditional`](@ref)),
+the factors at 1 (a = ±0.1 and b = 0.5, centred on the median of x₃ with widths from its
+interquartile range: both signs of a are tried); then all parameters jointly by Nelder–Mead.
+The mean and the shape must be positive on `ngrid` points of the fitted range of x₁ and of the
+range of x₃ (and at the samples). Returns the model with the bins of the polynomial fit.
+"""
+function fit_conditional_product(x₁, x₃, x₂, family::Type; degree = (2, 1), binning::Symbol = :count,
+                                 nmin::Integer = 100, width = nothing, ngrid::Integer = 200)
+    family in POSITIVE_FAMILIES || throw(ArgumentError("$(nameof(family)) is not supported"))
+    length(x₃) == length(x₁) || throw(ArgumentError("x₁ and x₃ differ in length"))
+    base = fit_conditional(x₁, x₂, family; degree, parametrisation = :mean_shape, binning, nmin, width)
+    d₁, d₂ = base.degrees
+    rg = base.range
+    X = clamp.(collect(Float64, x₁), rg...)
+    t, y = collect(Float64, x₃), collect(Float64, x₂)
+    g₁ = range(rg..., length = ngrid)
+    g₃ = range(extrema(t)..., length = ngrid)
+    model(θ) = ProductCondModel(family, (d₁, d₂), (θ[1:d₁+1], θ[d₁+2:d₁+d₂+2]),
+                                (θ[end-5], θ[end-4], exp(θ[end-3])), (θ[end-2], θ[end-1], exp(θ[end])),
+                                rg, base.bins)
+    function nll(θ)
+        m = model(θ)
+        all(x -> evalpoly(x, m.coefs[1]) > 0 && evalpoly(x, m.coefs[2]) > 0, g₁) || return Inf
+        all(v -> mean_factor(m, v) > 0, g₃) || return Inf
+        s = 0.0
+        @inbounds for i in eachindex(y)
+            μ = evalpoly(X[i], m.coefs[1]) * mean_factor(m, t[i])
+            k = evalpoly(X[i], m.coefs[2]) * shape_factor(m, t[i])
+            (μ > 0 && k > 0) || return Inf
+            s -= logpdf(family(from_mean_shape(family, (μ, k))...; check_args = false), y[i])
+        end
+        return isfinite(s) ? s : Inf
+    end
+    tm, tw = median(t), log(iqr(t))
+    best = nothing
+    for a in (-0.1, 0.1)
+        θ₀ = [base.coefs[1]; base.coefs[2]; a; tm; tw; 0.5; tm; tw - log(2)]
+        θ, v = nm_min(nll, θ₀; iterations = 60000)
+        (isnothing(best) || v < best[2]) && (best = (θ, v))
+    end
+    return model(best[1])
+end
+
+#############################################################################################
 # Sampling, and the rows of a model for a database (`add_cond_model`, `read_cond_models` of the
 # SQLite files)
 
 """
-    cond_samp(m, x; mode = false, lims = nothing, outside = :clamp)
+    cond_samp(m, x; x₃ = nothing, mode = false, lims = nothing, outside = :clamp)
 
-One value of x₂ per value of x₁ in `x`, from the model `m`: a random draw, or with
+One value of x₂ per value of x₁ in `x` (and of x₃ in `x₃`, a vector of the same length, for a
+model conditioned on it), from the model `m`: a random draw, or with
 `mode = true` the mode of each conditional distribution (the "most probable value" curves of
 `DHGenerator`). `lims = (lo, hi)` truncates each conditional distribution to [lo, hi] (the
 same as redrawing until a value falls inside; the mode is not truncated). Returns
 `(x₂, Π₁, Π₂)`: the values and the parameters at each x.
 """
-function cond_samp(m::AbstractCondModel, x::AbstractVector{<:Real}; mode::Bool = false,
+function cond_samp(m::AbstractCondModel, x::AbstractVector{<:Real}; x₃ = nothing, mode::Bool = false,
                    lims = nothing, outside::Symbol = :clamp)
     n = length(x)
+    isnothing(x₃) || length(x₃) == n || throw(ArgumentError("x and x₃ differ in length"))
     y, Π₁, Π₂ = zeros(n), zeros(n), zeros(n)
     for i in 1:n
-        d = cond_dist(m, x[i]; outside)
+        d = cond_dist(m, x[i]; x₃ = isnothing(x₃) ? nothing : x₃[i], outside)
         Π₁[i], Π₂[i] = params(d)
         y[i] = mode ? Distributions.mode(d) : rand(isnothing(lims) ? d : truncated(d, lims...))
     end
@@ -446,8 +683,10 @@ family_type(name::AbstractString) = haskey(COND_FAMILIES, name) ? COND_FAMILIES[
 
 model_kind(::CondModel) = "poly"
 model_kind(::CurveCondModel) = "curves"
+model_kind(::ProductCondModel) = "product"
 
 const GF_SCALARS = ("mu", "K", "T_l", "T_r", "mu2", "K2", "T2", "s", "c0")
+const PRODUCT_TERMS = (("g_a", "g_t0", "g_w"), ("h_b", "h_mu", "h_w"))
 
 """
     coef_rows(m)
@@ -457,7 +696,9 @@ parameter of the family, in the order of `Distributions.params`); for a [`CondMo
 `term = "c"` and `k` the power of x (`param` 1 and 2 the mean and the shape if the model is
 fitted in `:mean_shape`); for a [`CurveCondModel`](@ref) the scalars of each
 [`GaussFourier`](@ref) curve (`mu, K, T_l, T_r, mu2, K2, T2, s, c0`, `k = 0`) and its Fourier
-terms (`a, omega, phi`, `k = 1, 2, …`).
+terms (`a, omega, phi`, `k = 1, 2, …`); for a [`ProductCondModel`](@ref) the polynomials of
+the mean (`param` 1) and the shape (`param` 2) as for a `CondModel`, and the factors, `k = 0`:
+`g_a, g_t0, g_w` (`param` 1) and `h_b, h_mu, h_w` (`param` 2).
 """
 function coef_rows(m::CondModel)
     return [(j, "c", k - 1, m.coefs[j][k]) for j in 1:2 for k in eachindex(m.coefs[j])]
@@ -474,6 +715,28 @@ function coef_rows(m::CurveCondModel)
     end
     return rows
 end
+function coef_rows(m::ProductCondModel)
+    rows = [(j, "c", k - 1, m.coefs[j][k]) for j in 1:2 for k in eachindex(m.coefs[j])]
+    for (j, f) in ((1, m.g), (2, m.h)), (t, v) in zip(PRODUCT_TERMS[j], f)
+        push!(rows, (j, t, 0, v))
+    end
+    return rows
+end
+
+"""
+    model_nparams(m)
+
+The number of free parameters of the model `m` (a Gaussian curve: s, K, μ, T or Tₗ and Tᵣ, and
+K₂, μ₂, T₂ with the second Gaussian, and per Fourier term a, ω, ϕ; a second Gaussian shared by
+both curves, the same μ₂ and T₂, counts its position and width once).
+"""
+model_nparams(m::CondModel) = sum(length, m.coefs)
+model_nparams(m::ProductCondModel) = sum(length, m.coefs) + 6
+function model_nparams(m::CurveCondModel)
+    g₁, g₂ = m.curves
+    shared = g₁.K₂ != 0 && g₂.K₂ != 0 && g₁.μ₂ == g₂.μ₂ && g₁.T₂ == g₂.T₂
+    return sum(4 + (g.Tₗ != g.Tᵣ) + 3(g.K₂ != 0) + 3length(g.a) for g in m.curves) - 2shared
+end
 
 """
     bin_rows(b)
@@ -487,26 +750,40 @@ bin_rows(b::BinnedFits) = [(i, b.centres[i], b.lo[i], b.hi[i], b.counts[i], b.pa
     model_record(m)
 
 What `add_cond_model` stores of the model `m`, as plain values: `family` (bare type name),
-`kind`, `binning`, `range`, and the rows `coefs` ([`coef_rows`](@ref)) and `bins`
-([`bin_rows`](@ref)).
+`kind`, `parametrisation`, `fit` ([`fit_method`](@ref)), `binning`, `range`, and the rows
+`coefs` ([`coef_rows`](@ref)) and `bins` ([`bin_rows`](@ref)).
 """
 model_record(m::AbstractCondModel) = (family = string(nameof(m.family)), kind = model_kind(m),
                                       parametrisation = string(parametrisation(m)),
+                                      fit = string(fit_method(m)),
                                       binning = string(m.bins.binning), range = m.range,
                                       coefs = coef_rows(m), bins = bin_rows(m.bins))
 parametrisation(m::CondModel) = m.parametrisation
 parametrisation(::CurveCondModel) = :natural
+parametrisation(::ProductCondModel) = :mean_shape
 
 """
-    model_from_rows(kind, family, binning, range, coefs, bins; parametrisation = "natural")
+    fit_method(m)
 
-Rebuild a model from its stored rows: `kind` `"poly"` or `"curves"`, `family` a type or its
-name, `binning` the binning of its bins, `range` the fitted range, `coefs` rows as
-[`coef_rows`](@ref) gives them (any order), `bins` rows as [`bin_rows`](@ref) gives them,
-`parametrisation` of a `"poly"` model (`"natural"` or `"mean_shape"`).
+How the curves of the model `m` were fitted: `:binned` (through the bin fits) or `:direct`
+(by maximum likelihood on all samples).
+"""
+fit_method(::CondModel) = :binned
+fit_method(m::CurveCondModel) = m.fit
+fit_method(::ProductCondModel) = :direct
+
+"""
+    model_from_rows(kind, family, binning, range, coefs, bins; parametrisation = "natural",
+                    fit = "binned")
+
+Rebuild a model from its stored rows: `kind` `"poly"`, `"curves"` or `"product"`, `family` a
+type or its name, `binning` the binning of its bins, `range` the fitted range (of x₁), `coefs`
+rows as [`coef_rows`](@ref) gives them (any order), `bins` rows as [`bin_rows`](@ref) gives
+them, `parametrisation` of a `"poly"` model (`"natural"` or `"mean_shape"`), `fit` of a
+`"curves"` model (`"binned"` or `"direct"`).
 """
 function model_from_rows(kind::AbstractString, family, binning, range, coefs, bins;
-                         parametrisation = "natural")
+                         parametrisation = "natural", fit = "binned")
     F = family isa Type ? family : family_type(family)
     bs = sort(collect(bins), by = r -> r[1])
     b = BinnedFits(F, Symbol(binning), [Float64(r[2]) for r in bs], [Float64(r[3]) for r in bs],
@@ -521,7 +798,11 @@ function model_from_rows(kind::AbstractString, family, binning, range, coefs, bi
     elseif kind == "curves"
         g = ntuple(j -> GaussFourier((val(j, t, 0) for t in GF_SCALARS)..., terms(j, "a"),
                                      terms(j, "omega"), terms(j, "phi")), 2)
-        return CurveCondModel(F, g, rg, b)
+        return CurveCondModel(F, g, rg, b, Symbol(fit))
+    elseif kind == "product"
+        c = (terms(1, "c"), terms(2, "c"))
+        f(j) = Tuple(val(j, t, 0) for t in PRODUCT_TERMS[j])
+        return ProductCondModel(F, (length(c[1]) - 1, length(c[2]) - 1), c, f(1), f(2), rg, b)
     end
-    throw(ArgumentError("kind must be \"poly\" or \"curves\""))
+    throw(ArgumentError("kind must be \"poly\", \"curves\" or \"product\""))
 end

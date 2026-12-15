@@ -172,6 +172,22 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   them: products of the row-normalised histograms (`conditional_matrix`), which are
   conditional on the row variable, not E_A[P(T̅_d | A̅) | t̅ᶜ_d] as the titles say; `ATt_chain`
   multiplies two joint histograms. To redo from the fitted models or drop. *(2026-12-15)*
+- **`src/func/cond_model.jl:310` — `fit_gauss_fourier` with `bump = true`** · The curve is fitted
+  at the bin centres only, and the width T₂ of the second Gaussian is not bounded below. On
+  data without a second bump the search can place a narrow Gaussian between two bin centres:
+  on a synthetic sample (`test_jpd.jl`, 1500 GEEs, bins of 75) λ of A̅ | t̅ᶜ_d fell to 0.005,
+  and in a cross-validation fold below 0 (a `DomainError` in `cond_dist`), while every bin value
+  was about 0.5. The pooled P1 data (with the preceding-group bump) fit well, but in one
+  cross-validation fold of `fit_checks` (an earlier fold split) the refit scored about −6 per
+  held-out GEE, against 0.34–0.44 in 15 other folds (`methodology.md` §5.11). A floor on T₂ of
+  about the bin spacing, or a check that the curve stays positive between the bins, would make
+  it safe for other FOWTs. *(2026-12-15; the direct variant, `fit_conditional_gf_ml`, has both
+  and a window on μ₂, `methodology.md` §5.12; the binned variant keeps the issue)*
+- **`src/SetsSummary.jl:387` — `generator_check`, figure `t_phin_dhg`** · Still draws
+  −π erf(e·t̅) against the phases of the generated DHGs; since the phase model of
+  `methodology.md` §5.10 the generator samples about c − 2πΩ±u with von Mises scatter, so the
+  curve is no longer the generator's. Draw the model's mean from `DHGModel.db` (`read_dhg_model`
+  `.phase`, `phase_mean`) instead. *(2026-12-15)*
 
 
 ## Unused arguments and values
