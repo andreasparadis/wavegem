@@ -45,8 +45,8 @@ include("func/hgresp_io.jl")
 # INPUT
 cases = WAVEGEM.cases          # all calibration cases
 # cases = ([8.0 12.0],)
-sets = ("refogws_p1",)         # any of "refogws_p1", "refogws", "dhg", "dhg_e99"
-fresp = true       # Process the OpenFAST outputs into HyperGroupsResp_<case>.db
+sets = ("refogws_p1", "refogws")         # any of "refogws_p1", "refogws", "dhg", "dhg_e99"
+fresp = false       # Process the OpenFAST outputs into HyperGroupsResp_<case>.db
 fstats = true     # Statistics of the sets (needs StatsERGEEs per case for the comparison)
 fnewwave = true    # NewWave of each case: NewWave.Elev and the response of outD_NewWave
 fgee = 1           # Pass of the long-run statistics compared with (CleanDsets, StatsERGEEs)
@@ -83,7 +83,7 @@ for (case_no, case) ∈ enumerate(cases)
         if gev_row === nothing || !isfile(clean_db)
             @warn "$(case_id): no per-case GEV of StatsERGEEs (P$(fgee)) or CleanDsets: the sets are not compared with the long runs"
         else
-            long = long_gev(gev_row, read_clean_dbs(clean_db)[4])
+            long = long_gev(gev_row, read_cwe_peaks(clean_db))   # all CWEs, as the GEV (methodology.md §5.3)
         end
     end
 

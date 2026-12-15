@@ -152,8 +152,10 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   CWEs rebuild (step G) are done (2026-12-13, MaxFair); H: `BatchERGEEs`, `BatchReEvent`, the
   ReFoGWs/ReFoGWs_P1 OpenFAST runs, `BatchCleanDatasets` (event condition, `margin = 0`: 473 of
   950 events kept), `BatchStatsERGEEs` and `PostSetsCalibration` done on the 7 cases
-  (2026-12-15); next: the margin of the event condition (`methodology.md` §5.2, §5.4), then
-  `HyperGroup`. Step R (settings frontend and stage
+  (2026-12-15); next: the reruns for the long-run reference GEV on all CWEs (code done; plan
+  step 6 of the CleanDatasets item: `BatchStatsERGEEs`, `PostOFastCalibration` `fstats`,
+  `PostSetsCalibration`), then `HyperGroup`. The margin (0) and the ERGEEs low-pass
+  stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,
   `PostOFastCalibration`/`PostOFastValidation` (`HyperGroupsResponse`) done (2026-12-14),
   `StatsERGEEs` (`BatchStatsERGEEs`) and `SetsSummary` (`PostSetsCalibration`) done (2026-12-15).

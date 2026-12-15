@@ -680,16 +680,37 @@ that of its CWE peaks?
   12 s (§3.6).
 - *Per case, against the GEV of the CWE peaks* (`StatsERGEEs`, per case): the median of the
   set's GEV lies below that of the long runs by ΔQ₂ = −12.7 to −24.8 % (ReFoGWs_P1) and −9.9 to
-  −20.7 % (ReFoGWs), least in the Tₚ = 12 s cases. Of the trains, EL₀ = 37–58 % (ReFoGWs_P1)
+  −20.7 % (ReFoGWs), least in the Tₚ = 12 s cases. *Provisional, too negative:* that GEV was
+  fitted to the kept CWEs only, whose median peak is 3.9–10.6 % above that of all CWEs (§5.3,
+  addition of 2026-12-15). To be updated after the reruns against the GEV of all CWEs. Of the trains, EL₀ = 37–58 % (ReFoGWs_P1)
   and 43–70 % (ReFoGWs) exceed the threshold of the long runs.
 
 **Possible causes, not tested.**
 1. The reconstruction starts from rest, so any surge motion built up before the band is
    missing (§3.6, §4.1: the band starts a median 0.39 T₀ˢ before the peak). Against it: the
-   shortfall does not grow with the share of the slow surge.
+   shortfall does not grow with the share of the slow surge. For it: longer bands lose less
+   (Spearman ρ of the band duration ΔTₑᵥ with F_P1/F_cwe +0.15 to +0.31 per case, +0.21
+   pooled), as expected if more of the build-up lies inside the band; a longer band also
+   holds more groups, so this is not conclusive.
 2. The reconstruction rebuilds the envelope and carrier of the band, not the exact linear
    record: the time NMSE of the elevation (`recon_stats`) is not zero, and the wave-frequency
    peak, which dominates at Tₚ = 10–12 s (§3.6), is sensitive to the shape of the largest wave.
+   Checked *(2026-12-15; 950 events, `recon_stats` of `ReEvent_<case>.db`, `cwe_pars`,
+   `params_lin`, and Hmax of the `Wave1Elev1` of each reconstruction run)*: it explains little.
+   - Spearman ρ with F_P1/F_cwe, per case (pooled): time NMSE −0.08 to −0.31 (−0.19), spectral
+     NMSE −0.02 to −0.32 (−0.16), envelope NMSEᵤ₁ₚ 0.00 to −0.23 (−0.12), Hmax of the
+     reconstruction over Hmax of the CWE +0.09 to +0.30 (+0.22). For ReFoGWs similar or weaker
+     (NMSEᵤ −0.01 pooled).
+   - The reconstructions are close: time NMSE median 0.056 (P1; 10–90th 0.032–0.108) and 0.038
+     (all GEEs; 0.022–0.074); Hmax ratio median 0.995 (P1; 0.919–1.058) and 1.008 (all GEEs;
+     0.959–1.060).
+   - Near-exact reconstructions still fall short: ReFoGWs with time NMSE ≤ 0.02 (58 events)
+     F_all/F_cwe median 0.960 (10–90th 0.795–1.081); ≤ 0.05 (674 events) 0.950; Hmax within
+     2 % of the CWE's (378 events) 0.939.
+
+   So a sharper envelope (a higher cut-off of the ERGEEs low-pass) would make the
+   reconstructions closer to the record but would not remove most of the shortfall. Script:
+   `sandbox/recon_shortfall_checks.jl` (reads `paired_recon.csv` of `PostSetsCalibration`).
 3. Selection: the CWEs are the extremes of the long runs, so their peaks include the
    favourable part of the scatter of the response to a given wave group, and a
    reconstruction of the same group regresses towards the mean. Checked *(2026-12-15)*: the
@@ -704,10 +725,16 @@ threshold of the long runs, so this shortfall decides a large part of which even
 The DHGs, built from the 1st-pass statistics, will be compared with the same long-run GEV;
 a shortfall of the same size there would partly be this effect, not the generator's.
 
-**Open.** Test cause 2: F_rec/F_cwe
-against the time NMSE of the reconstruction and against Hmax of the reconstruction over Hmax
-of the CWE. Test cause 1: a reconstruction preceded by the linear record of the 1–2 surge
-periods before the band.
+**Reading *(2026-12-15)*.** Neither reconstruction error (cause 2) nor selection (cause 3)
+accounts for most of the shortfall; each explains a part. A shortfall of about 4–6 % remains
+for events that are reconstructed almost exactly and are not among the highest CWE peaks,
+which points to what the reconstruction leaves out: the state of the FOWT when the band
+starts (cause 1). The author keeps the low-pass of ERGEEs and the margin of the event
+condition as they are (§5.2).
+
+**Open.** Test cause 1: a reconstruction preceded by the linear record of the 1–2 surge
+periods before the band, or the surge displacement and velocity of the long run at the start
+of the band against F_rec/F_cwe. The ΔQ₂, Δμ and EL₀ above, against the GEV of all CWEs.
 
 ### 5.3 The responses to input wave trains are normalised by the equivalent JONSWAP, and compared per case *(2026-12-14)*
 
@@ -743,6 +770,21 @@ long runs are made per case.
 with the NewWave normalisation and the hard-coded `case_E̅₉₉ₜₕ` of `DHGen_IO.jl` (issues.md): the
 two must be brought together before a new screened set is generated. The power-law
 coefficients of the reconstructions change; those of the DHGs only in a.
+
+**Addition *(2026-12-15; author's decision, implemented the same day)*: the long-run reference
+is the GEV of all CWE peaks of the case.** The per-case GEV that the sets are compared with must be
+fitted to all CWEs, not to the events kept by the event condition of `CleanDatasets` (§5.2).
+The target the DHGs are meant to reproduce is the tail of the extreme responses of the sea
+state (§1.6, Ḡ(x | s) from the CWE responses), whatever the reconstruction of each event
+achieves. From the first run of the event condition until the fix, the GEV was fitted to the
+kept CWEs, whose median peak is 3.9–10.6 % above that of all CWEs (LAE 0.811 against 0.763,
+LCH 1.305 against 1.180, LEH 1.276 against 1.228); the GEE statistics stay on the kept events.
+`BatchStatsERGEEs` now fits the F̅ⁱ GEV to `read_cwe_peaks` (every `Fmoor` row) and
+`PostOFastCalibration` draws its empirical curves from the same sample. Effect on the fit
+(pass 1, computed before the reruns): μ from 0.776 to 0.731 (LAE), 1.071 to 0.973 (LAF), 0.654
+to 0.623 (LCF), 0.943 to 0.889 (LCG), 1.212 to 1.129 (LCH), 0.899 to 0.871 (LEG), 1.231 to
+1.165 (LEH); the 99th percentile moves both ways (LAF 2.23 to 3.31, LEG 3.06 to 2.99), since
+the larger sample changes the fitted shape ξ.
 
 **Open.** The Tz of the NewWave (issues.md: m₂ ≈ 0.043ωₚ²m₀ gives Tz ≈ 4.8Tₚ, the spectrum 0.785Tₚ),
 which sets Nwaves and the NewWave height. The window of F_max (§5.2) and the samples skipped
@@ -803,10 +845,26 @@ fall short of the CWE by 6–8 % in the median (§5.4), an event with a CWE peak
 threshold is dropped unless its reconstruction loses nothing. The statistics of
 `StatsERGEEs` and `HyperGroup` are now on these 473 events.
 
-**Open.** Whether the margin is needed: about half the events fall out at `margin = 0`, so
-the choice of margin, or a condition on F_rec/F_cwe instead of on the threshold, changes the
-datasets substantially; to decide together with the causes of the shortfall (§5.4). Whether
-the condition should also bound F_rec from above (the ratio is stored).
+**Margin kept at 0 *(2026-12-15; author's decision)*.** A margin would only keep more data
+points for the surrogate models; it is not expected to improve, and more likely lowers, the
+efficiency of the DHGs, and without any condition the datasets are back to the old version.
+The 1st-pass ReFoGWs_P1 retention (EL₀ 37–58 % per case) is, in the author's reading, more
+uniform across the cases than the old DHG efficiencies, and if it carries over to the new DHGs the Tₚ < 12 s cases should
+gain; there is no equivalent retention of the old reconstructions to compare with, so this
+waits for the new DHGs. The low-pass of ERGEEs is kept as well: the shortfall of §5.4 does not
+follow the reconstruction error, and a rerun of all events is costly.
+
+**Open.**
+- *Resolution of the surrogate models.* The pooled 1st-pass dataset now holds 2982 of 6118
+  GEEs and 2912 of 5168 intervals (473 events). The joint PDFs of `HyperGroup` are pooled, so
+  this is workable in the body; the tails (high A̅, t̅ᶜ_d near 0), which matter most for the
+  DHGs, are the sparse part. Test once `HyperGroup` is on the new data: fit the surrogates on
+  the kept and on all events and compare them there.
+- *An alternative to dropping events* (not decided): keep all events in the statistics and
+  model the probability that an event's reconstruction exceeds the threshold given its
+  parameters, so the surrogates keep their resolution and the generator can still favour
+  configurations that exceed.
+- Whether the condition should also bound F_rec from above (the ratio is stored).
 
 ### 5.1 The DHG parameter model of `DHGenerator.jl` replaces the design-wave model of `DWGenerator.jl` *(2026-12-10; from `decisions.md`)*
 

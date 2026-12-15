@@ -84,7 +84,8 @@ end
 The fits of one clean dataset (a case, or the pool of the calibration cases), as
 `read_clean_dbs` returns it: `gee` (columns `A, T, Td, tc, tcd, Om_n, phi_n`), `cwe` (`Om,
 phi_tld, DTev, N, max_A`), `dt` (`Dtc, Dtcd`) and `Fi`, the normalised peak tension of the
-events. `dtc_floor` and `dtcd_floor` are the shortest intervals the peak detection allows, in
+events: in `BatchStatsERGEEs` of all CWEs (`read_cwe_peaks`, the long-run reference GEV), while
+the other datasets are the kept rows. `dtc_floor` and `dtcd_floor` are the shortest intervals the peak detection allows, in
 units of Tₚ and T₀ᵖ (MinPeakDist/Tₚ, MinPeakDist/T₀ᵖ; for a pool, the smallest of its cases):
 the shifts of the interval fits. `tdist_init`: initial (μ, σ, ν) of the Student-t fit of t̅ᶜ_d,
 ν ∈ [2, 100] (`nothing`: the median and std of the sample, ν = 10; until 2026-12-15 the fixed

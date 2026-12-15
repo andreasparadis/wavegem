@@ -54,6 +54,13 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Database
 
+- **`read_cwe_peaks(db_path)`: every `Fmoor` row of a clean-data database, kept or not.** The
+  long-run reference GEV of F̅ⁱ is fitted to all CWEs (`methodology.md` §5.3): `BatchStatsERGEEs`
+  passes it to `stats_dataset` as `Fi`, `PostOFastCalibration` to `long_gev`. A separate reader
+  rather than a keyword of `read_clean_dbs`, whose four outputs stay the aligned kept rows (the
+  `Fmoor` vector there is per kept event, as `HyperGroup` reads it). *(2026-12-15;
+  `SQLiteQuery.jl`)*
+
 - **`ERGEEsStats` databases: `distributions` gains `shift`, and a new `mixtures` table.**
   `shift` is what was subtracted from the sample before the fit (the variable is `shift` + the
   distribution; 0 where none), stored unrounded (`add_distributions(…; shift)`,

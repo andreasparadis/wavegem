@@ -214,8 +214,8 @@ end
 
 The GEV of the CWE peak tensions of the long runs as stored by `StatsERGEEs` (`gev_row` from
 `read_gev_distr(<ERGEEsStats_<case>.db>, "Fi_moor")`) in the form of `gev_summary`, without
-refitting; `Fi` are the normalised peaks it was fitted to (the kept CWEs of
-`CleanDsets_<case>.db`, for the empirical curves). No figures.
+refitting; `Fi` are the normalised peaks it was fitted to (all CWEs of
+`CleanDsets_<case>.db`, `read_cwe_peaks`, for the empirical curves). No figures.
 """
 function long_gev(r, Fi::AbstractVector{<:Real})
     dist = GeneralizedExtremeValue(r.mu, r.sigma, r.xi)

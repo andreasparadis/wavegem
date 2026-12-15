@@ -6,6 +6,8 @@
 # Outputs (each database deleted and rewritten; init_ergees_stats_db):
 #   <case>/d<depth>m/0/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db   (its F̅ⁱ GEV is the long-run
 #                                         reference of PostOFastCalibration.jl), figures/ if fplot_case
+# The F̅ⁱ GEV is fitted to all CWEs (read_cwe_peaks), the GEE, event and interval statistics to
+# the kept rows (read_clean_dbs); before 2026-12-15 the GEV used the kept CWEs too.
 #   TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db   (read by HyperGroup.jl), figures/ if fplot_pool
 # Figures: GR quick-looks (.svg); for the pool also PGFPlotsX .tex (ftex), not compiled.
 # Settings from WAVEGEM.jl (FOWT, CET, ERGEEs MinPeakDist) and WAVEGEM.case (paths, Tᵢ).
@@ -89,7 +91,8 @@ for fgee ∈ fgees
                 @warn "$(cs.case_id), pass $(fgee): $clean not found (run BatchCleanDatasets.jl); skipped"
                 continue
             end
-            gee, cwe, dt, Fi = read_clean_dbs(clean)
+            gee, cwe, dt, _ = read_clean_dbs(clean)
+            Fi = read_cwe_peaks(clean)    # the F̅ⁱ GEV of all CWEs, kept or not (methodology.md §5.3)
             Random.seed!(seed)
             res = StatsERGEEs.stats_dataset(gee, cwe, dt, Fi; dtc_floor = dtc_floor(clean), dtcd_floor = dtcd_floor(cs))
             out_dir = WAVEGEM.stage_dir(cs, WAVEGEM.FOWT_mdl, "StatsERGEEs"; fgee)
@@ -106,7 +109,8 @@ for fgee ∈ fgees
             @warn "Pass $(fgee): $pooled not found (run AggregateCleanDBs.jl); pool skipped"
             continue
         end
-        gee, cwe, dt, Fi = read_combined_clean_db(pooled)
+        gee, cwe, dt, _ = read_combined_clean_db(pooled)
+        Fi = read_cwe_peaks(pooled)
         Random.seed!(seed)
         res = StatsERGEEs.stats_dataset(gee, cwe, dt, Fi; dtc_floor = dtc_floor(pooled),
                                         dtcd_floor = minimum(dtcd_floor, case_sets))

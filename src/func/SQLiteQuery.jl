@@ -465,6 +465,28 @@ The same as [`read_clean_dbs`](@ref), kept for the scripts that read the pooled 
 """
 read_combined_clean_db(db_path::String) = read_clean_dbs(db_path)
 
+"""
+    read_cwe_peaks(db_path)
+
+The normalised peak tension F̅ⁱ of every CWE of a clean-data database (per case or pooled),
+kept or dropped by the conditioning (all rows of `Fmoor`), in key order. The sample of the
+long-run reference GEV: the tail of the extreme responses of the sea state, whatever the
+reconstruction of each event achieves (`methodology.md` §5.3, 2026-12-15). Throws an
+`ArgumentError` if the file does not exist.
+"""
+function read_cwe_peaks(db_path::String)
+    isfile(db_path) || throw(ArgumentError("$db_path not found"))
+    db = SQLite.DB(db_path)
+    try
+        info = DataFrame(DBInterface.execute(db, "PRAGMA table_info(Fmoor)"))
+        lead = "case_id" ∈ info.name ? "case_id, " : ""
+        df = DBInterface.execute(db, "SELECT Fi_norm FROM Fmoor ORDER BY $(lead)run_id, local_id") |> DataFrame
+        return Vector{Float64}(df.Fi_norm)
+    finally
+        close(db)
+    end
+end
+
 #############################################################################################
 # ERGEEsStats_* database
 """

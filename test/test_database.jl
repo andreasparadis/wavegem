@@ -423,6 +423,9 @@ mktempdir() do dir
         @test_throws ErrorException add_clean_rows(c, :GEE, ev, ones(3, 7), trues(3))     # no n
         @test_throws ErrorException add_clean_rows(c, :other, ev, ones(3, 7), trues(3))
         @test_throws ArgumentError read_clean_dbs(joinpath(dir, "missing.db"))
+        # The CWE peaks of the long-run reference GEV: every event, kept or not (2026-12-15)
+        @test read_cwe_peaks(c) == [0.5, 0.6, 0.7]
+        @test_throws ArgumentError read_cwe_peaks(joinpath(dir, "missing.db"))
 
         # Pooled: every row under its case; pooling again replaces (was appended until 2026-12-14)
         a = fresh(dir, init_allclean_db)
@@ -433,6 +436,7 @@ mktempdir() do dir
         all_gee, all_cwe, all_dt, all_F = read_combined_clean_db(a)
         @test all_gee == [gee; gee] && all_cwe == [cwe; cwe] && all_dt == [dt; dt] && all_F == [F; F]
         @test query(a, "SELECT DISTINCT case_id FROM GEE ORDER BY case_id").case_id == ["LCH", "LEH"]
+        @test read_cwe_peaks(a) == [0.5, 0.6, 0.7, 0.5, 0.6, 0.7]   # LCH then LEH, all rows
     end
 
     @testset "ERGEEsStats: fits and quantiles" begin
