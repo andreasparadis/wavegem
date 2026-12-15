@@ -463,13 +463,13 @@ all). Open: FOWT 2 (same d100m
       5. [x] `BatchStatsERGEEs` (per case and pool, both passes), then `PostOFastCalibration` with
          `fstats = true` for `refogws_p1` (and `refogws`); `PostSetsCalibration` on both
          *(2026-12-15)*.
-      6. [ ] Long-run reference GEV on all CWEs (`methodology.md` §5.3). Code done
+      6. [x] Long-run reference GEV on all CWEs (`methodology.md` §5.3). Code done
          *(2026-12-15)*: `read_cwe_peaks` (`SQLiteQuery.jl`, every `Fmoor` row), used by
          `BatchStatsERGEEs` for the F̅ⁱ GEV (per case and pool; the GEE statistics stay on the
          kept rows) and by `PostOFastCalibration` for `long_gev`; tests in
-         `test_database.jl` (suite 553 pass, 5 broken). To do: rerun `BatchStatsERGEEs`, `PostOFastCalibration` (`fstats = true`,
-         `refogws_p1`, `refogws`) and `PostSetsCalibration`, and update the ΔQ₂, Δμ of
-         `methodology.md` §5.4. Margin of the event condition and low-pass of ERGEEs stay as
+         `test_database.jl` (suite 553 pass, 5 broken). Rerun on 2026-12-15:
+         `BatchStatsERGEEs`, `PostOFastCalibration` (`fstats = true`, `refogws_p1`, `refogws`)
+         and `PostSetsCalibration`; the ΔQ₂, Δμ of `methodology.md` §5.4 updated. Margin of the event condition and low-pass of ERGEEs stay as
          they are (author, 2026-12-15).
       The window of F_max: the whole record (decided 2026-12-15, `methodology.md` §5.2).
     - StatsERGEEs *(2026-12-15)*: `module StatsERGEEs` (`stats_dataset`, `stats_figures`,

@@ -678,11 +678,24 @@ that of its CWE peaks?
   across Tₚ (P1 medians 0.889–0.933; the lowest, LCH, at Tₚ = 10 s), so it does not follow the
   share of the slow surge in the extreme, which falls from about 60 % at Tₚ = 8 s to 11 % at
   12 s (§3.6).
-- *Per case, against the GEV of the CWE peaks* (`StatsERGEEs`, per case): the median of the
-  set's GEV lies below that of the long runs by ΔQ₂ = −12.7 to −24.8 % (ReFoGWs_P1) and −9.9 to
-  −20.7 % (ReFoGWs), least in the Tₚ = 12 s cases. *Provisional, too negative:* that GEV was
-  fitted to the kept CWEs only, whose median peak is 3.9–10.6 % above that of all CWEs (§5.3,
-  addition of 2026-12-15). To be updated after the reruns against the GEV of all CWEs. Of the trains, EL₀ = 37–58 % (ReFoGWs_P1)
+- *Per case, against the GEV of all CWE peaks* (`StatsERGEEs`, per case; reruns of
+  2026-12-15 after the fix of §5.3):
+
+  | Case | ΔQ₂ P1 [%] | ΔQ₂ all [%] | Δμ P1 [%] | Δμ all [%] | ΔF_NW [%] |
+  |---|---|---|---|---|---|
+  | LAE | −14.3 | −7.1 | −20.4 | −13.8 | −19.6 |
+  | LAF | −9.9 | −1.3 | −14.8 | −6.3 | −14.8 |
+  | LCF | −20.0 | −15.7 | −26.3 | −22.2 | −13.0 |
+  | LCG | −16.5 | −10.6 | −21.4 | −15.7 | −18.3 |
+  | LCH | −17.3 | −12.4 | −22.1 | −17.6 | −16.0 |
+  | LEG | −8.7 | −5.8 | −14.2 | −11.0 | +17.0 |
+  | LEH | −7.1 | −4.9 | −11.7 | −9.4 | +10.7 |
+
+  The set's median lies below that of the long runs in every case, least at Tₚ = 12 s and in
+  LAF, most at Tₚ = 10 s (LCF, LCH). The 2nd pass closes 2.2–8.7 points of ΔQ₂. Against the
+  first, kept-only reference the ΔQ₂ were 4–10 points more negative (P1 −12.7 to −24.8 %,
+  all −9.9 to −20.7 %). The NewWave falls below the median of the CWE peaks by 13–20 % at
+  Tₚ = 8–10 s and lies above it at Tₚ = 12 s. Of the trains, EL₀ = 37–58 % (ReFoGWs_P1)
   and 43–70 % (ReFoGWs) exceed the threshold of the long runs.
 
 **Possible causes, not tested.**
@@ -734,7 +747,7 @@ condition as they are (§5.2).
 
 **Open.** Test cause 1: a reconstruction preceded by the linear record of the 1–2 surge
 periods before the band, or the surge displacement and velocity of the long run at the start
-of the band against F_rec/F_cwe. The ΔQ₂, Δμ and EL₀ above, against the GEV of all CWEs.
+of the band against F_rec/F_cwe.
 
 ### 5.3 The responses to input wave trains are normalised by the equivalent JONSWAP, and compared per case *(2026-12-14)*
 
