@@ -329,14 +329,15 @@ with `correct` = 0, 1, 2, …
 - **Purpose:** `CleanDatasets.jl` is `module CleanDatasets` with `clean_case`: for one case and
   pass, keeps an event if the OpenFAST run of its ReFoGWs_P1 reconstruction reaches the
   threshold of the extremes (`fcond`; with a `margin`), drops the GEEs and intervals of the
-  other events, and floors the intervals of the kept events (Δt̅ᶜ ≥ 4·Tcut/Tₚ); the GEEs of the
-  kept events are all kept (their fences moved to `StatsERGEEs` on 2026-12-16,
-  `methodology.md` §5.2). No I/O. `BatchCleanDatasets.jl`
+  other events, fences the GEEs of the kept events (1.5·IQR of T̅_d, t̅ᶜ_d and Ωₙ per case, a GEE
+  outside any of them dropped as a whole; `iqr_fences`) and floors their intervals
+  (Δt̅ᶜ ≥ 4·Tcut/Tₚ) (`methodology.md` §5.2; the GEE fences were in `StatsERGEEs` on 2026-12-16
+  only). No I/O. `BatchCleanDatasets.jl`
   runs it on each case and pass and writes the results; `AggregateCleanDBs.jl` pools the cases
   and draws the box plots per case and the scatter plots (grey: all rows, red: kept).
 - **Inputs:** `WAVEGEM.jl` (`CET`, which must be MaxFair, `Fᵢʳᵉᶠ` as `RefVar`, `cases`,
   `stats_path`) and `WAVEGEM.case`; the batch's own `cases`, `fgees`, `fcond` (default
-  `false`; pass 2 never), `margin`, `recon_set`. Reads, in `<case>/<d>/0/<FOWT>/`,
+  `false`; pass 2 never), `margin`, `iqr_k`, `recon_set`. Reads, in `<case>/<d>/0/<FOWT>/`,
   `CWEs/MaxFair/{ERGEEs, ReEvent}_<case>.db` (`read_ergees_datasets`), `OFastResp_<case>.db`
   (`resp_extremes`, `ext_resp_stats`, the reference sea state `Wave1Elev1`) and, with
   `fcond`, `HyperGroupsResponse/HyperGroupsResp_<case>.db` (`refogws_p1_nln_resp`).
@@ -359,12 +360,14 @@ with `correct` = 0, 1, 2, …
   response peak (`dominant_tcd`), within the 1.5·IQR fences once (`iqr_fences`), ~ Student-t
   (`tcd_dom`, §5.14; since 2026-12-16). Every variable but F̅ⁱ is fitted within its own 1.5·IQR
   fences (`iqr_k`), applied once to the sample of the dataset, all its fits on the same values
-  (table `fences`; §5.2, since 2026-12-16).
+  (table `fences`; §5.2, since 2026-12-16), except those fenced upstream (`prefenced`: T̅_d,
+  t̅ᶜ_d, Ωₙ, fenced per case by `CleanDatasets` since 2026-12-17; the batch stops if a clean
+  database has no `iqr_k` in its `conditioning`).
   `stats_figures` builds the quick-look figures with the active backend.
   `BatchStatsERGEEs.jl` runs it per calibration case and on the pool, for both passes.
 - **Inputs:** `WAVEGEM.jl` (`CET`, which must be MaxFair, T₀ᵖ, MinPeakDist through
   `ergees_inp`, `cases`, `stats_path`) and `WAVEGEM.case`; the batch's own `cases`, `fgees`,
-  `fcases`, `fpool`, `fplot_case`, `fplot_pool`, `ftex`, `seed`, `iqr_k`; the `CleanDsets` databases
+  `fcases`, `fpool`, `fplot_case`, `fplot_pool`, `ftex`, `seed`, `iqr_k`, `prefenced`; the `CleanDsets` databases
   (`<case>/<d>/0/<FOWT>/CleanDatasets/P<fgee>/` and `TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/`, the
   Δt̅ᶜ floor from their `conditioning`).
 - **Outputs:** `<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db` and

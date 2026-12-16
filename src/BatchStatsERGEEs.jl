@@ -9,7 +9,8 @@
 # The F̅ⁱ GEV is fitted to all CWEs (read_cwe_peaks), the GEE, event and interval statistics to
 # the kept rows (read_clean_dbs); before 2026-12-15 the GEV used the kept CWEs too. Each variable
 # but F̅ⁱ is fitted within its 1.5·IQR fences (iqr_k), applied once to the sample of the case or of
-# the pool (table fences; methodology.md §5.2); until 2026-12-16 CleanDatasets fenced the GEEs.
+# the pool (table fences; methodology.md §5.2), except T̅_d, t̅ᶜ_d, Ωₙ (prefenced), which
+# CleanDatasets fences per case (iqr_k of its conditioning table; the run stops without it).
 #   TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db   (read by FitDHGModel.jl), figures/ if fplot_pool;
 #                                         also the location of the dominant group (TDist tcd_dom)
 # Figures: GR quick-looks (.svg); for the pool also PGFPlotsX .tex (ftex), not compiled.
@@ -37,6 +38,7 @@ fplot_pool = true    # Figures of the pool (.svg)
 ftex = true          # and their PGFPlotsX .tex versions
 seed = 1             # Random seed before each dataset (k-means start of the Gaussian mixture)
 iqr_k = 1.5          # IQR factor of the fences of each variable before its fits (nothing: none)
+prefenced = ("Td", "tcd", "Om_n")   # fenced per case in CleanDatasets: not fenced again
 
 case_str = cet_info(WAVEGEM.CET).label
 case_str == "MaxFair" || error("StatsERGEEs normalises by the initial fairlead tension: set WAVEGEM.CET = 1 (MaxFair)")
@@ -46,6 +48,16 @@ T₀ₚ = WAVEGEM.FOWT[3]   # Pitch natural period [s]: Δt̅ᶜ_d = Δtᶜ/T₀
 # smallest for the pool), Δt̅ᶜ_d = MinPeakDist/T₀ₚ (the smallest over the cases for the pool)
 dtc_floor(db_path) = minimum(query_table(db_path, "conditioning"; cols = ["dt_floor"])[1].dt_floor)
 dtcd_floor(cs) = WAVEGEM.ergees_inp(cs)[3] / T₀ₚ
+
+# The GEEs of a clean database must have been fenced by CleanDatasets (iqr_k in conditioning) if
+# their fences are skipped here
+function check_prefenced(db_path)
+    isempty(prefenced) && return nothing
+    k = query_table(db_path, "conditioning"; cols = ["iqr_k"])[1].iqr_k
+    any(ismissing, k) && error("$db_path: no GEE fences in conditioning (iqr_k); rerun BatchCleanDatasets.jl ",
+                               "or set prefenced = ()")
+    return nothing
+end
 
 function write_stats(db_path, res)
     mkpath(dirname(db_path))
@@ -98,10 +110,12 @@ for fgee ∈ fgees
                 @warn "$(cs.case_id), pass $(fgee): $clean not found (run BatchCleanDatasets.jl); skipped"
                 continue
             end
+            check_prefenced(clean)
             gee, cwe, dt, _ = read_clean_dbs(clean)
             Fi = read_cwe_peaks(clean)    # the F̅ⁱ GEV of all CWEs, kept or not (methodology.md §5.3)
             Random.seed!(seed)
-            res = StatsERGEEs.stats_dataset(gee, cwe, dt, Fi; dtc_floor = dtc_floor(clean), dtcd_floor = dtcd_floor(cs), iqr_k)
+            res = StatsERGEEs.stats_dataset(gee, cwe, dt, Fi; dtc_floor = dtc_floor(clean), dtcd_floor = dtcd_floor(cs),
+                                            iqr_k, prefenced)
             out_dir = WAVEGEM.stage_dir(cs, WAVEGEM.FOWT_mdl, "StatsERGEEs"; fgee)
             db_path = joinpath(out_dir, "ERGEEsStats_$(cs.case_label).db")
             write_stats(db_path, res)
@@ -116,15 +130,16 @@ for fgee ∈ fgees
             @warn "Pass $(fgee): $pooled not found (run AggregateCleanDBs.jl); pool skipped"
             continue
         end
+        check_prefenced(pooled)
         gee, cwe, dt, _ = read_combined_clean_db(pooled)
         Fi = read_cwe_peaks(pooled)
         # The dominant GEE of each kept event: the kept GEE closest to the response peak
-        # (methodology.md §5.14)
+        # (methodology.md §5.14), among the GEEs within the fences of CleanDatasets
         G, _ = query_table(pooled, "GEE"; cols = ["case_id", "run_id", "local_id", "tcd"], cond = "kept = 1")
         tdom = StatsERGEEs.dominant_tcd(collect(zip(G.case_id, G.run_id, G.local_id)), G.tcd)
         Random.seed!(seed)
         res = StatsERGEEs.stats_dataset(gee, cwe, dt, Fi; dtc_floor = dtc_floor(pooled),
-                                        dtcd_floor = minimum(dtcd_floor, case_sets), tcd_dom = tdom, iqr_k)
+                                        dtcd_floor = minimum(dtcd_floor, case_sets), tcd_dom = tdom, iqr_k, prefenced)
         out_dir = WAVEGEM.totstats_dir(WAVEGEM.stats_path, WAVEGEM.FOWT_mdl, "StatsERGEEs"; fgee)
         write_stats(joinpath(out_dir, "ERGEEsStats.db"), res)
         fplot_pool && save_figures(out_dir, res; tex = ftex)

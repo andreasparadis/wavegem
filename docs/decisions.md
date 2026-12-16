@@ -54,7 +54,28 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Database
 
+- **`conditioning` of the `CleanDsets` databases gets `iqr_k` back; `fences` of `ERGEEsStats*.db`
+  holds NULL fences for T̅_d, t̅ᶜ_d, Ωₙ.** `CleanDatasets.clean_case` fences the GEEs of the kept
+  events again (`iqr_fences`, `iqr_k`, `gee_cols`; it returns the `fences`), and
+  `BatchCleanDatasets` stores the factor in `conditioning` (`add_conditioning`). `StatsERGEEs.
+  stats_dataset` takes `prefenced`, the variables not to fence again (`BatchStatsERGEEs`: `Td`,
+  `tcd`, `Om_n`); their `fences` rows keep `n = n_all` and NULL `k`, `x_lb`, `x_ub`, as `TDist`
+  of `tcd`. `BatchStatsERGEEs` stops if a clean database has no `iqr_k` while `prefenced` is set,
+  so the three cannot go unfenced by a stale database. — `methodology.md` §5.2, addition of
+  2026-12-17 (the author's decision: the conditional models on fenced GEEs, each variable fenced
+  once). A keyword rather than removing the three from the fences of `StatsERGEEs`, so a dataset
+  that was not fenced upstream is still fenced there. Schema snapshot regenerated; the databases
+  rewritten by the chain (`BatchCleanDatasets` to `FitDHGModel`, both variants). Checked: the
+  suite (`test_clean.jl`: the fences, a GEE dropped as a whole by one fence, fences from the kept
+  events only; `test_stats.jl`: the prefenced variables fitted on all values, the others fenced,
+  an unknown name refused; `test_database.jl`: `iqr_k` round trip); the rerun reproduces the
+  2982 GEEs and the checks of `methodology.md` §5.11–5.12. *(2026-12-17; author's decision;
+  `CleanDatasets.jl`, `BatchCleanDatasets.jl`, `StatsERGEEs.jl`, `BatchStatsERGEEs.jl`,
+  `SQLiteSchemas.jl`, `SQLitePopulate.jl`)*
+
 - **`ERGEEsStats*.db` gain `fences`; `conditioning` of the `CleanDsets` databases loses `iqr_k`.**
+  *(The GEE part superseded 2026-12-17, entry above: T̅_d, t̅ᶜ_d, Ωₙ are fenced in `CleanDatasets`
+  again and `iqr_k` is back.)*
   `fences` (`init_ergees_stats_db`): per variable, the factor `k` and the 1.5·IQR fences applied
   once to its sample before its fits, the values kept and given (`n`, `n_all`; NULL fences: none
   applied), written by `BatchStatsERGEEs` from `stats_dataset(…; iqr_k)`. Long format, one row per

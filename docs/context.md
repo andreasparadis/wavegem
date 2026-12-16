@@ -29,9 +29,10 @@ stored CWE of `CWEs_<case>.db`: Gaussian regression of the event envelope into G
 reconstruction hyper-groups, ReFoGWs and ReFoGWs_P1; writes `ReEvent_<case>.db` and the
 `.Elev` files) → OpenFAST on the ReFoGWs_P1 inputs → `PostOFastCalibration` (set
 `refogws_p1`, step `fresp`: their responses) → `BatchCleanDatasets` (calls `CleanDatasets.clean_case` per case and pass:
-events kept if their reconstruction reaches the threshold, then GEE fences; writes
-`CleanDsets_<case>.db`) → `AggregateCleanDBs` (pools the cases, plots) → `BatchStatsERGEEs`
-(calls `StatsERGEEs.stats_dataset` per case and on the pool: marginal fits; writes
+events kept if their reconstruction reaches the threshold, then the GEE fences on T̅_d, t̅ᶜ_d, Ωₙ;
+writes `CleanDsets_<case>.db`) → `AggregateCleanDBs` (pools the cases, plots) → `BatchStatsERGEEs`
+(calls `StatsERGEEs.stats_dataset` per case and on the pool: marginal fits, the other variables
+fenced one at a time; writes
 `ERGEEsStats_<case>.db`, `ERGEEsStats.db`) → `FitDHGModel` (calls `DHGModel.fit_models`:
 the conditional models of the GEE parameters, `func/cond_model.jl`, in the variant `direct`
 (maximum likelihood on all GEEs, Ωₙ | (T̅_d, t̅ᶜ_d)) or `binned`, and the phase model,
@@ -183,8 +184,10 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   per DHG and idea 7b (`methodology.md` §5.15). Done 2026-12-16: the GEE fences moved from
   `CleanDatasets` to each marginal fit of `StatsERGEEs` (table `fences`), `FitDHGModel` on all the
   GEEs of the kept events, N̅ the median of its marginal (`methodology.md` §5.2, addition; the
-  chain rerun). Open from it: Ωₙ | (T̅_d, t̅ᶜ_d) fits worse with the Ωₙ outliers in, and the new
-  ΔT̅ₑᵥ gives 15 GEEs and 512 s in LAE, LAF, LCH (the power of 2 in the count). The margin (0) and the ERGEEs low-pass
+  chain rerun). Since 2026-12-17 the fences of T̅_d, t̅ᶜ_d, Ωₙ are back in `CleanDatasets` (the
+  Ωₙ model fitted worse without them; `StatsERGEEs` does not fence the three again, `prefenced`;
+  §5.2, addition of 2026-12-17; chain rerun, 2982 GEEs). Open: the new ΔT̅ₑᵥ gives 15 GEEs and
+  512 s in LAE, LAF, LCH (the power of 2 in the count). The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,
   `PostOFastCalibration`/`PostOFastValidation` (`HyperGroupsResponse`) done (2026-12-14),

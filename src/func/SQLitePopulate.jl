@@ -737,16 +737,16 @@ end
 
 Write the settings of a conditioning run to `conditioning` of a per-case clean-data database
 (`init_clean_db`): `c`, a named tuple with `pass`, `fcond`, `recon_set`, `threshold` [kN],
-`margin`, `dt_floor` (`missing` where they do not apply; `iqr_k`, the factor of the GEE
-fences, until 2026-12-16). The date is added. Returns `nothing`.
+`margin`, `dt_floor`, `iqr_k` (the factor of the GEE fences on T̅_d, t̅ᶜ_d, Ωₙ; `missing`
+where they do not apply). The date is added. Returns `nothing`.
 """
 function add_conditioning(db_path::String, c::NamedTuple)
     db = SQLite.DB(db_path)
     try
         DBInterface.execute(db, """
-            INSERT OR REPLACE INTO conditioning (pass, fcond, recon_set, threshold, margin, dt_floor, created)
-            VALUES (?, ?, ?, ?, ?, ?, datetime('now'))""",
-            (Int64(c.pass), Int64(c.fcond), c.recon_set, c.threshold, c.margin, c.dt_floor))
+            INSERT OR REPLACE INTO conditioning (pass, fcond, recon_set, threshold, margin, dt_floor, iqr_k, created)
+            VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))""",
+            (Int64(c.pass), Int64(c.fcond), c.recon_set, c.threshold, c.margin, c.dt_floor, c.iqr_k))
     finally
         close(db)
     end

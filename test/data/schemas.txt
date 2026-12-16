@@ -564,6 +564,7 @@ CREATE TABLE conditioning (
     threshold REAL,
     margin REAL,
     dt_floor REAL,
+    iqr_k REAL,
     created TEXT,
     PRIMARY KEY (pass)
 )
@@ -633,6 +634,7 @@ CREATE TABLE conditioning (
     threshold REAL,
     margin REAL,
     dt_floor REAL,
+    iqr_k REAL,
     created TEXT,
     PRIMARY KEY (case_id, pass)
 )

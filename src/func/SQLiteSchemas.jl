@@ -694,6 +694,7 @@ function _clean_tables(db, lead::Vector{String})
         threshold REAL,
         margin REAL,
         dt_floor REAL,
+        iqr_k REAL,
         created TEXT,
         PRIMARY KEY ($(K)pass)
     )
@@ -738,8 +739,9 @@ clean dataset); the readers return the kept rows.
 - `samples`: summary statistics (mean, std, median, IQR, skewness, kurtosis) of each variable
   before conditioning;
 - `conditioning`: the settings used (pass, whether the event condition was applied, the
-  reconstruction set, threshold [kN] and margin, the interval floor, the date; the IQR factor
-  `iqr_k` of the GEE fences until 2026-12-16, when the fences moved to `StatsERGEEs`);
+  reconstruction set, threshold [kN] and margin, the interval floor, the IQR factor `iqr_k` of
+  the GEE fences on T̅_d, t̅ᶜ_d, Ωₙ, the date; `iqr_k` NULL in the databases of 2026-12-16, when
+  the GEEs were not fenced here);
 - `event_flags`: per event (`run_id, local_id`), the peak tension of the CWE and of its
   reconstruction [kN], their ratio, `kept` and the `reason`;
 - `CWE`, `Fmoor`, `recon`: per event, the event parameters, the normalised peak tension and the

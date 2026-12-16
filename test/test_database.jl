@@ -411,10 +411,11 @@ mktempdir() do dir
                           kept = [true, false, false], reason = ["above_threshold", "below_threshold", "no_response"])
         add_event_flags(c, flags)
         add_conditioning(c, (pass = 1, fcond = true, recon_set = "refogws_p1_nln_resp", threshold = 1249.1,
-                             margin = 0.0, dt_floor = 0.6))
+                             margin = 0.0, dt_floor = 0.6, iqr_k = 1.5))
         @test nrows(c, "GEE") == 4 && nrows(c, "event_flags") == 3
         @test ismissing(query(c, "SELECT F_rec FROM event_flags WHERE run_id = 2").F_rec[1])
         @test query(c, "SELECT threshold FROM conditioning").threshold == [1249.1]
+        @test query(c, "SELECT iqr_k FROM conditioning").iqr_k == [1.5]
 
         # The readers return the kept rows, in key order; GEE columns A, T, Td, tc, tcd, Om_n, phi_n
         gee, cwe, dt, F = read_clean_dbs(c)

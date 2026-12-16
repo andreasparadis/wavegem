@@ -2019,8 +2019,9 @@ follow the reconstruction error, and a rerun of all events is costly.
   configurations that exceed.
 - Whether the condition should also bound F_rec from above (the ratio is stored).
 
-**Addition *(2026-12-16; author's decision)*: the GEE fences move from `CleanDatasets` to the
-marginal fits of `StatsERGEEs`, one variable at a time.**
+**Addition *(2026-12-16; author's decision; the GEE part superseded 2026-12-17, see the next
+addition)*: the GEE fences move from `CleanDatasets` to the marginal fits of `StatsERGEEs`, one
+variable at a time.**
 
 *Decision.* `CleanDatasets` keeps the event condition and the interval floor only: every GEE and
 interval of a kept event is kept. Before its marginal fits, `StatsERGEEs.stats_dataset` cleans
@@ -2077,10 +2078,54 @@ a record of 512 s (7 GEEs and 256 s in the others, as before). The data have 7.1
 GEEs per event in these cases.
 
 *Open.* (1) Ωₙ: fit the conditional models on the GEEs within the fences of the variables each
-model uses (the stored ones), or accept the outliers. (2) The step of the power of 2 in the
-count of GEEs (§5.15). (3) The Student-t of t̅ᶜ_d after the fences. (4) A fallback added to
+model uses (the stored ones), or accept the outliers. *Resolved 2026-12-17 (next addition).* (2)
+The step of the power of 2 in the count of GEEs (§5.15). (3) The Student-t of t̅ᶜ_d after the
+fences. *Moot since 2026-12-17: t̅ᶜ_d is no longer fenced twice.* (4) A fallback added to
 `fit_conditional_gf_ml` for a cross-validation fold of `fit_checks` (`issues.md`,
 `fit_gauss_fourier`).
+
+**Addition *(2026-12-17; author's decision)*: the fences of T̅_d, t̅ᶜ_d and Ωₙ go back to
+`CleanDatasets`; `StatsERGEEs` fences only the other variables.**
+
+*Decision.* `CleanDatasets` again fences the GEEs of the kept events per case, as from 2026-12-14
+to 2026-12-16: the 1.5·IQR fences of T̅_d, t̅ᶜ_d and Ωₙ, each computed on its own, and a GEE
+outside any of them dropped as a whole (all its parameters; `iqr_k` in `conditioning`).
+`FitDHGModel` fits the conditional models and the joint histograms on these GEEs.
+`StatsERGEEs` keeps the per-variable fences of 2026-12-16 for every other variable (A̅, T̅, t̅ᶜ,
+ϕₙ, the event variables, the intervals, t̅ᶜ_d,dom) and does not fence T̅_d, t̅ᶜ_d and Ωₙ again
+(`prefenced`), so each variable is fenced once and the marginals of the three are fitted on the
+same GEEs as the conditional models. The dominant GEE of an event (§5.14) is the closest to the
+response peak among the fenced GEEs, as before 2026-12-16.
+
+*Problem.* Without the fences Ωₙ | (T̅_d, t̅ᶜ_d) no longer described the data (the addition
+above: PIT AD p < 10⁻⁴, 10 % coverage 0.069): its Gamma does not hold the 158 carriers outside
+the Ωₙ fences, and the 16 Dec rerun also widened the fitted range of T̅_d to 1.0, past its fence.
+Simply fencing in both places would fence these three variables twice. The pooled P1 marginals
+would lose 35 (T̅_d), 112 (t̅ᶜ_d) and 51 (Ωₙ) more GEEs. The fences of the per-case-fenced sample
+are tighter (t̅ᶜ_d ±4.7 against ±5.1, Ωₙ 0.799–1.329 against 0.782–1.360), and each per-case
+dataset would be the same sample fenced twice, which §5.14 found to cut into the body.
+
+*What remains of 2026-12-16.* The other variables are still fenced one at a time, so an outlier
+in A̅, T̅ or t̅ᶜ (or an interval) no longer leaves the other samples; the intervals are fenced
+(Δt̅ᶜ_d 0.287 + Weibull(1.464, 0.355), 2837 of 2912); N̅ is still the median of its Normal and
+ΔT̅ₑᵥ the fullest cell in its row (29.31), so the 15 GEEs and 512 s of LAE, LAF and LCH remain
+(open (2) above). What reverts: the GEEs of the conditional models (2982, was 3385), the
+Student-t of t̅ᶜ_d (μ −0.005, σ 1.78, ν 6.6, on the 2982 per-case-fenced GEEs), `tcd_dom`
+(μ −0.0963, σ 0.1151, ν 13.9, 423 of 471 events; was −0.0904, 0.117, 28.4, 437 of 473) and the
+other MPVs (t̅ᶜ_d −0.262, A̅ 0.880, T̅_d 0.183; used only with `mpv`).
+
+*Evidence (pooled P1, the rerun of 2026-12-17: `BatchCleanDatasets` to `FitDHGModel`, both
+variants).* 2982 of 3385 GEEs of the 473 kept events within the per-case fences (LAE 347, LAF
+547, LCF 327, LCG 518, LCH 412, LEG 444, LEH 387). Both variants reproduce the checks of §5.11 and
+§5.12 exactly; Ωₙ | (T̅_d, t̅ᶜ_d) (direct): PIT AD p 0.179 (16 Dec < 10⁻⁴), ρ(PIT, t̅ᶜ_d) −0.003,
+coverage 0.093 / 0.513 / 0.897 (0.069 at 10 % on 16 Dec), largest bin deviation 0.112 (0.160),
+held-out log-likelihood 0.981 per GEE; the chain's t̅ᶜ_d–Ωₙ dependence within the data's
+intervals (Spearman −0.150 against −0.162 [−0.204, −0.121]). The shortfalls of the chain on
+A̅–Ωₙ and T̅_d–Ωₙ are those of §5.12 (distance correlation 0.076 against 0.169; Spearman −0.154
+against −0.207), not the larger ones of 16 Dec.
+
+*Open.* The 158 Ωₙ outliers are carriers the model now never generates; whether they are
+regression artefacts or real groups (e.g. a second carrier in the band) is not checked.
 
 ### 5.1 The DHG parameter model of `DHGenerator.jl` replaces the design-wave model of `DWGenerator.jl` *(2026-12-10; from `decisions.md`)*
 

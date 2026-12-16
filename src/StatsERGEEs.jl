@@ -23,8 +23,10 @@ module StatsERGEEs
 # - the mixture itself (`mixtures`): weights, means, stds, boundary, log-likelihood, AIC, BIC.
 # Each variable is fitted within its own 1.5·IQR fences, applied once to the sample of the
 # dataset (`fences`: the fences and the values kept), every fit of a variable on the same values;
-# not F̅ⁱ, whose GEV is the long-run reference of the tail (methodology.md §5.2). Until 2026-12-16
-# only tcd_dom was fenced here, and T̅_d, t̅ᶜ_d, Ωₙ per case in CleanDatasets.jl.
+# not F̅ⁱ, whose GEV is the long-run reference of the tail (methodology.md §5.2), nor the variables
+# fenced upstream (`prefenced`: T̅_d, t̅ᶜ_d, Ωₙ, fenced per case in CleanDatasets.jl, so that they
+# are fenced once). Until 2026-12-16 only tcd_dom was fenced here; on 2026-12-16 every variable
+# but F̅ⁱ (CleanDatasets did not fence the GEEs that day).
 # Until 2026-12-15 StatsERGEEs.jl was a script of one case or of the pool (`wtot`); the two
 # branches split the mixture differently (hard assignment against the sets without the
 # ambiguous band) and shifted the intervals differently (none per case, floor(min, 3) pooled),
@@ -114,7 +116,7 @@ end
 
 """
     stats_dataset(gee, cwe, dt, Fi; dtc_floor, dtcd_floor, tdist_init = nothing,
-                  tcd_dom = nothing, iqr_k = 1.5, nbins = 2^9, digits = 3)
+                  tcd_dom = nothing, iqr_k = 1.5, prefenced = (), nbins = 2^9, digits = 3)
 
 The fits of one clean dataset (a case, or the pool of the calibration cases), as
 `read_clean_dbs` returns it: `gee` (columns `A, T, Td, tc, tcd, Om_n, phi_n`), `cwe` (`Om,
@@ -125,7 +127,9 @@ units of Tₚ and T₀ᵖ (MinPeakDist/Tₚ, MinPeakDist/T₀ᵖ; for a pool, th
 the shifts of the interval fits. Every variable but F̅ⁱ is fitted within its fences
 ([`iqr_fences`](@ref), factor `iqr_k`, applied once to the sample of the dataset; `nothing`: no
 fences), all the fits of a variable on the same values (the GEV and the Weibull of A̅, the
-mixture and the families of Δt̅ᶜ_d). `tdist_init`: initial (μ, σ, ν) of the Student-t fit of t̅ᶜ_d,
+mixture and the families of Δt̅ᶜ_d). `prefenced`: the names of the variables (of `GEE_FITS`,
+`CWE_FITS`, `Dtc`, `Dtcd`) already fenced by the caller's data (CleanDatasets: `Td`, `tcd`,
+`Om_n`), fitted on all their values, their `fences` row without fences. `tdist_init`: initial (μ, σ, ν) of the Student-t fit of t̅ᶜ_d,
 ν ∈ [2, 100] (`nothing`: the median and std of the sample, ν = 10; until 2026-12-15 the fixed
 start (0.183, 2.918, 10), from which the old Fminbox fit could stall: `student_fit`). `tcd_dom`:
 t̅ᶜ_d of the dominant GEE of each event ([`dominant_tcd`](@ref)), or `nothing`; when given (the
@@ -149,23 +153,28 @@ Returns a named tuple:
 function stats_dataset(gee::AbstractMatrix{<:Real}, cwe::AbstractMatrix{<:Real},
                        dt::AbstractMatrix{<:Real}, Fi::AbstractVector{<:Real};
                        dtc_floor::Real, dtcd_floor::Real, tdist_init = nothing,
-                       tcd_dom = nothing, iqr_k::Union{Real, Nothing} = 1.5, nbins::Int = 2^9,
-                       digits::Int = 3)
+                       tcd_dom = nothing, iqr_k::Union{Real, Nothing} = 1.5, prefenced = (),
+                       nbins::Int = 2^9, digits::Int = 3)
     size(gee, 2) == length(GEE_FITS) || error("gee has $(size(gee, 2)) columns, expected $(length(GEE_FITS))")
+    known = (first.(GEE_FITS)..., first.(CWE_FITS)..., "Dtc", "Dtcd")
+    for v ∈ prefenced
+        v ∈ known || throw(ArgumentError("prefenced: unknown variable $v"))
+    end
     size(cwe, 2) == length(CWE_FITS) || error("cwe has $(size(cwe, 2)) columns, expected $(length(CWE_FITS))")
     size(dt, 2) == 2 || error("dt has $(size(dt, 2)) columns, expected 2")
     fits = NamedTuple[]
     fit!(name, var, x, d, s, lab) = push!(fits, (name = name, variable = var, x = collect(Float64, x),
                                                  dist = d, shift = Float64(s), label = lab))
 
-    # The sample of each variable within its fences, once
+    # The sample of each variable within its fences, once (not those fenced upstream)
     fences = NamedTuple[]
     function clean(var, x)
         x = collect(Float64, x)
-        lb, ub = iqr_k === nothing ? (-Inf, Inf) : iqr_fences(x; k = iqr_k)
+        none = iqr_k === nothing || var ∈ prefenced
+        lb, ub = none ? (-Inf, Inf) : iqr_fences(x; k = iqr_k)
         xs = x[lb .<= x .<= ub]
         fin(v) = isfinite(v) ? v : missing
-        push!(fences, (variable = var, k = iqr_k === nothing ? missing : Float64(iqr_k), n = length(xs),
+        push!(fences, (variable = var, k = none ? missing : Float64(iqr_k), n = length(xs),
                        n_all = length(x), x_lb = fin(lb), x_ub = fin(ub)))
         return xs
     end

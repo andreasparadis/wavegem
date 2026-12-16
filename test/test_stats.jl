@@ -147,6 +147,20 @@ end
         @test iqr_fences([1.0, 2.0]) == (-Inf, Inf)
     end
 
+    @testset "variables fenced upstream" begin
+        # T̅_d, t̅ᶜ_d, Ωₙ fenced by CleanDatasets: fitted on all their values, the others still fenced
+        g2 = copy(gee); g2[1, 3] = 50.0
+        Random.seed!(1)
+        r = stats_dataset(g2, cwe, dt, Fi; dtc_floor = 0.7, dtcd_floor = 0.287, prefenced = ("Td", "tcd", "Om_n"))
+        F = Dict(f.variable => f for f ∈ r.fences)
+        @test all(v -> F[v].n == F[v].n_all && ismissing(F[v].k) && ismissing(F[v].x_lb), ("Td", "tcd", "Om_n"))
+        @test length(only(f for f ∈ r.fits if f.name == "fit_Td").x) == size(g2, 1)
+        @test F["A"] == res.fences[1] && F["A"].k == 1.5
+        @test ismissing(r.tdist_sample[1].x_lb) && r.tdist_sample[1].n == size(gee, 1)
+        @test_throws ArgumentError stats_dataset(gee, cwe, dt, Fi; dtc_floor = 0.7, dtcd_floor = 0.287,
+                                                 prefenced = ("Tdd",))
+    end
+
     @testset "reproducible with the seed" begin
         Random.seed!(1)
         res2 = stats_dataset(gee, cwe, dt, Fi; dtc_floor = 0.7, dtcd_floor = 0.287)
