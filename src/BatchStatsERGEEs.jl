@@ -7,7 +7,9 @@
 #   <case>/d<depth>m/0/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db   (its F̅ⁱ GEV is the long-run
 #                                         reference of PostOFastCalibration.jl), figures/ if fplot_case
 # The F̅ⁱ GEV is fitted to all CWEs (read_cwe_peaks), the GEE, event and interval statistics to
-# the kept rows (read_clean_dbs); before 2026-12-15 the GEV used the kept CWEs too.
+# the kept rows (read_clean_dbs); before 2026-12-15 the GEV used the kept CWEs too. Each variable
+# but F̅ⁱ is fitted within its 1.5·IQR fences (iqr_k), applied once to the sample of the case or of
+# the pool (table fences; methodology.md §5.2); until 2026-12-16 CleanDatasets fenced the GEEs.
 #   TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db   (read by FitDHGModel.jl), figures/ if fplot_pool;
 #                                         also the location of the dominant group (TDist tcd_dom)
 # Figures: GR quick-looks (.svg); for the pool also PGFPlotsX .tex (ftex), not compiled.
@@ -34,6 +36,7 @@ fplot_case = true   # Figures per case (.svg)
 fplot_pool = true    # Figures of the pool (.svg)
 ftex = true          # and their PGFPlotsX .tex versions
 seed = 1             # Random seed before each dataset (k-means start of the Gaussian mixture)
+iqr_k = 1.5          # IQR factor of the fences of each variable before its fits (nothing: none)
 
 case_str = cet_info(WAVEGEM.CET).label
 case_str == "MaxFair" || error("StatsERGEEs normalises by the initial fairlead tension: set WAVEGEM.CET = 1 (MaxFair)")
@@ -53,6 +56,7 @@ function write_stats(db_path, res)
     foreach(r -> add_gev_distr(db_path, r), res.gev)
     foreach(((r, s),) -> add_TDist(db_path, r; s...), zip(res.tdist, res.tdist_sample))
     foreach(r -> add_mixture(db_path, r), res.mixtures)
+    add_fences(db_path, res.fences)
     add_gev_quantiles(db_path, map(v -> Vector{Float64}(v), res.quantiles))
     return nothing
 end
@@ -76,7 +80,9 @@ end
 
 function summary(label, res, gee, dt)
     g = res.gev[1]
-    println("$(label): $(size(gee, 1)) GEEs, $(size(dt, 1)) intervals; GEV F̅ⁱ ξ = $(round(g[2], digits=3)), ",
+    println("$(label): $(size(gee, 1)) GEEs, $(size(dt, 1)) intervals; within the fences: ",
+            join(("$(f.variable) $(f.n)/$(f.n_all)" for f ∈ res.fences), ", "))
+    println("  GEV F̅ⁱ ξ = $(round(g[2], digits=3)), ",
             "99th = $(round(g[5], digits=3)); Δt̅ᶜ_d AIC: mixture $(round(res.mixtures[1].AIC, digits=1)), ",
             join(("$(v) $(round(res.distributions.stats[i, 10], digits=1))" for (i, v) ∈ enumerate(res.distributions.variable)
                   if v ∈ ("Dtcd", "Dtcd_gamma", "Dtcd_lognormal")), ", "))
@@ -95,7 +101,7 @@ for fgee ∈ fgees
             gee, cwe, dt, _ = read_clean_dbs(clean)
             Fi = read_cwe_peaks(clean)    # the F̅ⁱ GEV of all CWEs, kept or not (methodology.md §5.3)
             Random.seed!(seed)
-            res = StatsERGEEs.stats_dataset(gee, cwe, dt, Fi; dtc_floor = dtc_floor(clean), dtcd_floor = dtcd_floor(cs))
+            res = StatsERGEEs.stats_dataset(gee, cwe, dt, Fi; dtc_floor = dtc_floor(clean), dtcd_floor = dtcd_floor(cs), iqr_k)
             out_dir = WAVEGEM.stage_dir(cs, WAVEGEM.FOWT_mdl, "StatsERGEEs"; fgee)
             db_path = joinpath(out_dir, "ERGEEsStats_$(cs.case_label).db")
             write_stats(db_path, res)
@@ -118,7 +124,7 @@ for fgee ∈ fgees
         tdom = StatsERGEEs.dominant_tcd(collect(zip(G.case_id, G.run_id, G.local_id)), G.tcd)
         Random.seed!(seed)
         res = StatsERGEEs.stats_dataset(gee, cwe, dt, Fi; dtc_floor = dtc_floor(pooled),
-                                        dtcd_floor = minimum(dtcd_floor, case_sets), tcd_dom = tdom)
+                                        dtcd_floor = minimum(dtcd_floor, case_sets), tcd_dom = tdom, iqr_k)
         out_dir = WAVEGEM.totstats_dir(WAVEGEM.stats_path, WAVEGEM.FOWT_mdl, "StatsERGEEs"; fgee)
         write_stats(joinpath(out_dir, "ERGEEsStats.db"), res)
         fplot_pool && save_figures(out_dir, res; tex = ftex)

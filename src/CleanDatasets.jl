@@ -5,33 +5,23 @@ module CleanDatasets
 # the pooled plots are in AggregateCleanDBs.jl. The module reads no globals, files or
 # databases: the caller passes the datasets, the tension peaks and the settings.
 #
-# Two steps (docs/decisions.md, "CleanDatasets: conditioning per event, then per GEE"):
+# (docs/methodology.md §5.2):
 # 1. Event condition (`fcond = true`): an event is kept if the OpenFAST run of its
 #    reconstruction from the 1st-pass GEEs (ReFoGWs_P1) reaches the threshold of the
 #    extremes, F_rec ≥ (1 − margin)·threshold. Its GEEs and intervals go with it.
-# 2. On the GEEs of the kept events, the 1.5·IQR fences on T̅_d, t̅ᶜ_d and Ωₙ; on their
-#    intervals, the floor Δt̅ᶜ ≥ dt_floor (4·Tcut/Tₚ: GEEs closer than MinPeakDist cannot come
-#    from separate peaks).
-# Until 2026-12-14 the events were cleaned with the IQR fences on ΔT̅ₑᵥ and N̅ instead, and
-# the GEEs and intervals independently of the events.
+# 2. On the intervals of the kept events, the floor Δt̅ᶜ ≥ dt_floor (4·Tcut/Tₚ: GEEs closer than
+#    MinPeakDist cannot come from separate peaks).
+# The outliers of each variable are removed before its marginal fit, in StatsERGEEs.jl; the
+# conditional models of FitDHGModel.jl see every GEE of the kept events. Until 2026-12-16 the
+# GEEs of the kept events were also fenced here (1.5·IQR on T̅_d, t̅ᶜ_d, Ωₙ, per case); until
+# 2026-12-14 the events were cleaned with the IQR fences on ΔT̅ₑᵥ and N̅ instead, and the GEEs
+# and intervals independently of the events.
 
 using DataFrames
-using Statistics: mean, std, median, quantile
+using Statistics: mean, std, median
 using StatsBase: skewness, kurtosis
 
-export clean_case, iqr_fences, sample_table
-
-"""
-    iqr_fences(x; k = 1.5)
-
-Tukey's fences of `x`: `(Q1 − k·IQR, Q3 + k·IQR)`, quartiles as `Statistics.quantile` (the
-same as `remove_outliers_iqr` of stat_process.jl). `(-Inf, Inf)` for fewer than 4 values.
-"""
-function iqr_fences(x::AbstractVector{<:Real}; k::Real = 1.5)
-    length(x) < 4 && return (-Inf, Inf)
-    Q1, Q3 = quantile(x, 0.25), quantile(x, 0.75)
-    return (Q1 - k * (Q3 - Q1), Q3 + k * (Q3 - Q1))
-end
+export clean_case, sample_table
 
 """
     sample_table(X)
@@ -54,8 +44,7 @@ function sample_table(X::AbstractVecOrMat{<:Real})
 end
 
 """
-    clean_case(ds, F_cwe, F_rec; threshold, margin = 0.0, fcond = false, dt_floor, iqr_k = 1.5,
-               gee_cols = (3, 5, 6))
+    clean_case(ds, F_cwe, F_rec; threshold, margin = 0.0, fcond = false, dt_floor)
 
 Conditioning of the datasets of one case and pass.
 - `ds`: the datasets of `read_ergees_datasets` (`keys`, `GEE`, `GEE_keys`, `Dt`, `Dt_keys`);
@@ -66,19 +55,18 @@ Conditioning of the datasets of one case and pass.
   the fraction of it an event's reconstruction may fall short by;
 - `fcond`: apply the event condition (otherwise every event is kept, and `F_rec`,
   `threshold` and `margin` are not used);
-- `dt_floor`: the lowest interval Δt̅ᶜ kept; `iqr_k`: the IQR factor of the fences;
-- `gee_cols`: the columns of `ds.GEE` fenced (T̅_d, t̅ᶜ_d, Ωₙ).
+- `dt_floor`: the lowest interval Δt̅ᶜ kept.
 
-GEEs and intervals of events missing from `ds.keys` (no 1st-pass GEE) are dropped.
+The GEEs of the kept events are all kept; GEEs and intervals of events missing from `ds.keys`
+(no 1st-pass GEE) are dropped.
 
 Returns a named tuple: `flags`, a `DataFrame` with `run_id, local_id, F_cwe, F_rec, ratio
 (F_rec/F_cwe), kept, reason` per event (`reason`: `unconditioned`, `above_threshold`,
 `below_threshold` or `no_response`); `ev`, `gee`, `dt`, the `kept` vectors of the events,
-GEEs and intervals; `fences`, the fences of each column of `gee_cols`.
+GEEs and intervals.
 """
 function clean_case(ds, F_cwe::AbstractVector, F_rec::AbstractVector;
-                    threshold::Real, margin::Real = 0.0, fcond::Bool = false,
-                    dt_floor::Real, iqr_k::Real = 1.5, gee_cols = (3, 5, 6))
+                    threshold::Real, margin::Real = 0.0, fcond::Bool = false, dt_floor::Real)
     Nev = nrow(ds.keys)
     length(F_cwe) == length(F_rec) == Nev || error("F_cwe, F_rec and ds.keys differ in length")
     0 ≤ margin < 1 || throw(ArgumentError("margin = $margin: choose 0 ≤ margin < 1"))
@@ -103,19 +91,10 @@ function clean_case(ds, F_cwe::AbstractVector, F_rec::AbstractVector;
     gee = in_ev(ds.GEE_keys)
     dt = in_ev(ds.Dt_keys)
 
-    # 2. Fences on the GEEs of the kept events, floor on their intervals
-    fences = Dict{Int, Tuple{Float64, Float64}}()
-    for c ∈ gee_cols
-        lo, hi = iqr_fences(ds.GEE[gee, c]; k = iqr_k)
-        fences[c] = (lo, hi)
-    end
-    for c ∈ gee_cols
-        lo, hi = fences[c]
-        gee .&= lo .≤ ds.GEE[:, c] .≤ hi
-    end
+    # 2. Floor on the intervals
     dt .&= ds.Dt[:, 1] .≥ dt_floor
 
-    return (flags = flags, ev = ev, gee = gee, dt = dt, fences = fences)
+    return (flags = flags, ev = ev, gee = gee, dt = dt)
 end
 
 end # module

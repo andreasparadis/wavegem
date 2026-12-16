@@ -411,7 +411,7 @@ mktempdir() do dir
                           kept = [true, false, false], reason = ["above_threshold", "below_threshold", "no_response"])
         add_event_flags(c, flags)
         add_conditioning(c, (pass = 1, fcond = true, recon_set = "refogws_p1_nln_resp", threshold = 1249.1,
-                             margin = 0.0, dt_floor = 0.6, iqr_k = 1.5))
+                             margin = 0.0, dt_floor = 0.6))
         @test nrows(c, "GEE") == 4 && nrows(c, "event_flags") == 3
         @test ismissing(query(c, "SELECT F_rec FROM event_flags WHERE run_id = 2").F_rec[1])
         @test query(c, "SELECT threshold FROM conditioning").threshold == [1249.1]
@@ -463,6 +463,14 @@ mktempdir() do dir
         td, _ = query_table(p, "TDist"; cond = "variable = 'tcd_dom'")
         @test td.n[1] == 423 && td.n_all[1] == 471 && td.x_lb[1] == -0.419 && td.x_ub[1] == 0.229
         @test all(ismissing, query_table(p, "TDist"; cond = "variable = 'Om'")[1].x_lb)
+        # Fences of each variable (missing: none applied); a rerun replaces the row
+        add_fences(p, [(variable = "A", k = 1.5, n = 95, n_all = 100, x_lb = 0.1, x_ub = 1.4),
+                       (variable = "N", k = missing, n = 50, n_all = 50, x_lb = missing, x_ub = missing)])
+        add_fences(p, [(variable = "A", k = 1.5, n = 96, n_all = 100, x_lb = 0.1, x_ub = 1.5)])
+        fc = read_fences(p)
+        @test fc.variable == ["A", "N"] && fc.n == [96, 50] && fc.x_ub[1] == 1.5
+        @test ismissing(fc.k[2]) && ismissing(fc.x_lb[2])
+        @test_throws ArgumentError read_fences(joinpath(dir, "missing_stats.db"))
         add_gev_distr(p, ("Fi_norm", 0.1, 0.2, 0.3, 0.4, 0.0, 0.0, 0.0, 0.0))
         name, pars = read_GEV_distros(p)
         @test name == "Fi_norm" && pars == [0.1 0.2 0.3]

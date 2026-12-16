@@ -694,7 +694,6 @@ function _clean_tables(db, lead::Vector{String})
         threshold REAL,
         margin REAL,
         dt_floor REAL,
-        iqr_k REAL,
         created TEXT,
         PRIMARY KEY ($(K)pass)
     )
@@ -739,7 +738,8 @@ clean dataset); the readers return the kept rows.
 - `samples`: summary statistics (mean, std, median, IQR, skewness, kurtosis) of each variable
   before conditioning;
 - `conditioning`: the settings used (pass, whether the event condition was applied, the
-  reconstruction set, threshold [kN] and margin, the interval floor, the IQR factor, the date);
+  reconstruction set, threshold [kN] and margin, the interval floor, the date; the IQR factor
+  `iqr_k` of the GEE fences until 2026-12-16, when the fences moved to `StatsERGEEs`);
 - `event_flags`: per event (`run_id, local_id`), the peak tension of the CWE and of its
   reconstruction [kN], their ratio, `kept` and the `reason`;
 - `CWE`, `Fmoor`, `recon`: per event, the event parameters, the normalised peak tension and the
@@ -796,9 +796,12 @@ ERGEEsStats.db`), written by `BatchStatsERGEEs.jl` (deleted and rewritten on eve
   distribution), moments and goodness of fit (NMSE, AIC, BIC, KS);
 - `GEV_Distros`: GEV fits (ξ, σ, μ, 99th percentile) with goodness of fit;
 - `TDist`: Student-t fits (μ, σ, ν) with goodness of fit, the values fitted and given, and the
-  fences they were kept within (`tcd` of all GEEs; in the pooled database also `tcd_dom`, the
-  dominant GEE of each event, the one closest to the response peak, within 1.5·IQR; the
-  columns `n`, `n_all`, `x_lb`, `x_ub` since 2026-12-16);
+  fences they were kept within (`tcd`; in the pooled database also `tcd_dom`, the dominant GEE
+  of each event, the one closest to the response peak; the columns `n`, `n_all`, `x_lb`, `x_ub`
+  since 2026-12-16);
+- `fences`: per variable, the 1.5·IQR fences (`k` the factor) applied once to its sample before
+  all its fits, and the values kept and given (`n`, `n_all`); every fitted variable but F̅ⁱ
+  (since 2026-12-16; NULL fences: none applied);
 - `mixtures`: 2-component Gaussian mixtures (weight, mean, std of each component, the boundary
   `x_crit` between them, log-likelihood, AIC, BIC, sample size `n`);
 - `Fmoor_quants`: theoretical and empirical quantiles of the normalised mooring response.
@@ -880,6 +883,18 @@ function init_ergees_stats_db(db_path::String)
         AIC REAL,
         BIC REAL,
         n INTEGER
+    )
+    """)
+
+    # Create "fences" table
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS fences (
+        variable TEXT PRIMARY KEY,
+        k REAL,
+        n INTEGER,
+        n_all INTEGER,
+        x_lb REAL,
+        x_ub REAL
     )
     """)
 

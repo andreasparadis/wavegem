@@ -565,6 +565,22 @@ function read_GEV_distros(db_path::String)
 end
 
 """
+    read_fences(db_path)
+
+The fences of the variables of a fitted-distribution database (`fences`, `add_fences`): a
+`DataFrame` with `variable, k, n, n_all, x_lb, x_ub`, `missing` where no fence was applied.
+"""
+function read_fences(db_path::String)
+    isfile(db_path) || throw(ArgumentError("$db_path not found"))
+    db = SQLite.DB(db_path)
+    try
+        return DataFrame(DBInterface.execute(db, "SELECT variable, k, n, n_all, x_lb, x_ub FROM fences ORDER BY variable"))
+    finally
+        close(db)
+    end
+end
+
+"""
     read_TDist(db_path)
 
 Read the Student-t fits from `TDist` of an ERGEEsStats database.

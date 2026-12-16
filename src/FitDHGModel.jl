@@ -3,9 +3,10 @@
 # Inputs:
 #   TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db   (AggregateCleanDBs.jl)
 #   TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db        (BatchStatsERGEEs.jl): the marginals
-#                                         of t̅ᶜ_d (Student-t), Δt̅ᶜ_d (Weibull above its shift) and
+#                                         of t̅ᶜ_d (Student-t), Δt̅ᶜ_d (Weibull above its shift),
 #                                         the location of the dominant group (tcd_dom, Student-t;
 #                                         fitted here to the largest GEE until 2026-12-16; §5.14)
+#                                         and N̅ (Normal: its median is the MPV of N̅, §5.15)
 #   per case: CWEs/CWEs_<case>.db (params_lin dt_crest), OFastResp_<case>.db (Tₚ) and the
 #             clean database of pass fgee (event_flags kept; the kept GEEs): the crest lag
 #             tlag (§5.9) and the distance u of each GEE from the crest for the phase model (§5.10)
@@ -22,6 +23,7 @@
 # TotStats/<FOWT>/DHGModel/logfile.txt, and the coefficients were copied by hand into DHGen_IO.jl.
 using SQLite, DataFrames, Random
 using Plots
+using Statistics: median
 
 include("WAVEGEM.jl");   import .WAVEGEM          # settings
 include("DHGModel.jl");  import .DHGModel         # loaded once
@@ -65,7 +67,10 @@ direct = (μ₂_window = DHGModel.spacing_window(fΔ; q = qΔ),
           T₂_min = nothing,          # least width of the second Gaussian (nothing: the median spacing of the bin centres)
           shared_bump = true)        # one second Gaussian (μ₂, T₂) for κ and λ
 models = DHGModel.fit_models(gee; variant, nmin, direct)
-mpvs = DHGModel.most_probable(gee, cwe)
+# N̅: the median of its marginal; ΔT̅ₑᵥ: the fullest cell of P(ΔT̅ₑᵥ, N̅) in the row of N̅ (§5.15)
+dN = read_distributions(stats_db)["N"]
+N̅ = dN.shift + median(DHGModel.family_type(dN.distribution)(dN.par1, dN.par2))
+mpvs = DHGModel.most_probable(gee, cwe; N̅)
 
 # Lag of the elevation crest behind the response peak (methodology.md §5.9), from the events of
 # each case kept in pass fgee: dt_crest of params_lin (CWEs_<case>.db), Tₚ of Wave1Elev1; and

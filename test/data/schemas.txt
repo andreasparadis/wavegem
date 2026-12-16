@@ -564,7 +564,6 @@ CREATE TABLE conditioning (
     threshold REAL,
     margin REAL,
     dt_floor REAL,
-    iqr_k REAL,
     created TEXT,
     PRIMARY KEY (pass)
 )
@@ -634,7 +633,6 @@ CREATE TABLE conditioning (
     threshold REAL,
     margin REAL,
     dt_floor REAL,
-    iqr_k REAL,
     created TEXT,
     PRIMARY KEY (case_id, pass)
 )
@@ -717,6 +715,14 @@ CREATE TABLE distributions (
     BIC REAL,
     KS_stat REAL
 )
+CREATE TABLE fences (
+    variable TEXT PRIMARY KEY,
+    k REAL,
+    n INTEGER,
+    n_all INTEGER,
+    x_lb REAL,
+    x_ub REAL
+)
 CREATE TABLE mixtures (
     variable TEXT PRIMARY KEY,
     w1 REAL,
@@ -731,6 +737,7 @@ CREATE TABLE mixtures (
     BIC REAL,
     n INTEGER
 )
+missing
 missing
 missing
 missing

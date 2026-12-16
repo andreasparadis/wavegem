@@ -28,7 +28,6 @@ fgees = (1, 2)    # Passes: 1st-pass GEEs (1) and 2nd-pass GEEs (2) are conditio
 fcond = true     # Event condition on the ReFoGWs_P1 response (pass 1 only; needs the
                   # OpenFAST runs of the reconstructions in HyperGroupsResp_<case>.db)
 margin = 0.0      # Fraction of the threshold a reconstruction may fall short by
-iqr_k = 1.5       # IQR factor of the fences on T̅_d, t̅ᶜ_d, Ωₙ
 recon_set = "refogws_p1_nln_resp"   # Table of the reconstruction responses
 
 case_str = cet_info(WAVEGEM.CET).label
@@ -88,7 +87,7 @@ for case ∈ cases, fgee ∈ fgees
     _, Tₚᴿ, _ = read_sea_state(ofast_db_path, "Wave1Elev1")
     dt_floor = 4 / cs.fcut / Tₚᴿ
 
-    res = CleanDatasets.clean_case(ds, F_cwe, F_rec; threshold, margin, fcond = cond, dt_floor, iqr_k)
+    res = CleanDatasets.clean_case(ds, F_cwe, F_rec; threshold, margin, fcond = cond, dt_floor)
     F̅ₘₒₒᵣ = F_cwe ./ RefVar .- 1    # Normalised peak tension
 
     # Write: delete the previous database of the case and pass
@@ -104,7 +103,7 @@ for case ∈ cases, fgee ∈ fgees
 
     add_conditioning(db_path, (pass = fgee, fcond = cond, recon_set = cond ? recon_set : missing,
                                threshold = threshold, margin = cond ? margin : missing,
-                               dt_floor = dt_floor, iqr_k = iqr_k))
+                               dt_floor = dt_floor))
     add_event_flags(db_path, res.flags)
     add_clean_rows(db_path, :CWE, ds.keys, ds.CWE, res.ev)
     add_clean_rows(db_path, :Fmoor, ds.keys, F̅ₘₒₒᵣ, res.ev)

@@ -39,7 +39,8 @@ end
         @test all(n -> !occursin('.', n), D.distribution)
         @test size(D.stats) == (18, 12) && D.stats == round.(D.stats, digits = 3)
         @test first.(res.gev) == ["Fi_moor", "A", "maxA"] && res.tdist[1][1] == "tcd"
-        @test res.mixtures[1].variable == "Dtcd" && res.mixtures[1].n == size(dt, 1)
+        lb, ub = iqr_fences(dt[:, 2])
+        @test res.mixtures[1].variable == "Dtcd" && res.mixtures[1].n == count(lb .<= dt[:, 2] .<= ub)
         @test length(res.quantiles) == 4 && length(res.quantiles[3]) == length(Fi)
         @test length(res.fits) == 3 + 1 + 18 + 1
     end
@@ -108,12 +109,42 @@ end
         lb, ub = iqr_fences(xd)
         @test s.n_all == length(xd) && s.n == count(lb .<= xd .<= ub) && s.n ≤ length(core)
         @test s.x_lb == lb && s.x_ub == ub
-        @test ismissing(r.tdist_sample[1].x_lb) && r.tdist_sample[1].n == size(gee, 1)
+        lb₅, ub₅ = iqr_fences(gee[:, 5])
+        @test r.tdist_sample[1].x_lb == lb₅ && r.tdist_sample[1].n == count(lb₅ .<= gee[:, 5] .<= ub₅)
         t = r.tdist[2]
         @test isapprox(t[2], -0.1, atol = 0.02) && isapprox(t[3], 0.12, rtol = 0.15) && 2.0 ≤ t[4] ≤ 100.0
         @test any(f -> f.name == "TDist_tcd_dom" && length(f.x) == s.n, r.fits)
         # The rest of the fits unchanged by it
         @test r.distributions.stats == D.stats && r.tdist[1] == res.tdist[1]
+    end
+
+    @testset "fences of each variable" begin
+        # Every fitted variable but F̅ⁱ, once; all the fits of a variable on the same values
+        F = res.fences
+        @test [f.variable for f ∈ F] == ["A", "T", "Td", "tc", "tcd", "Om_n", "phi_n", "Om", "phi_tld", "DTev",
+                                         "N", "maxA", "Dtc", "Dtcd"]
+        @test all(f -> f.k == 1.5 && f.n ≤ f.n_all, F)
+        fA = F[1]
+        lb, ub = iqr_fences(gee[:, 1])
+        @test (fA.x_lb, fA.x_ub) == (lb, ub) && fA.n == count(lb .<= gee[:, 1] .<= ub) && fA.n < fA.n_all
+        @test length(only(f for f ∈ res.fits if f.name == "fit_A").x) == fA.n
+        @test length(only(f for f ∈ res.fits if f.name == "GEV_A").x) == fA.n
+        @test length(only(f for f ∈ res.fits if f.name == "GEV_Fi_moor").x) == length(Fi)
+        # phi_n is uniform on (−π, π): its fences lie outside the support, nothing removed
+        @test F[7].n == F[7].n_all
+        # A far value is removed before the fit
+        g2 = copy(gee); g2[1, 3] = 50.0
+        Random.seed!(1)
+        r2 = stats_dataset(g2, cwe, dt, Fi; dtc_floor = 0.7, dtcd_floor = 0.287)
+        f3 = r2.fences[3]
+        @test f3.x_ub < 50 && f3.n == count(f3.x_lb .<= g2[:, 3] .<= f3.x_ub) && f3.n < f3.n_all
+        @test isapprox(r2.distributions.stats[3, 1:2], D.stats[3, 1:2], rtol = 0.02)
+        # Without fences every value is fitted
+        Random.seed!(1)
+        r0 = stats_dataset(gee, cwe, dt, Fi; dtc_floor = 0.7, dtcd_floor = 0.287, iqr_k = nothing)
+        @test all(f -> f.n == f.n_all && ismissing(f.x_lb) && ismissing(f.k), r0.fences)
+        @test r0.mixtures[1].n == size(dt, 1)
+        @test iqr_fences([1.0, 2.0]) == (-Inf, Inf)
     end
 
     @testset "reproducible with the seed" begin

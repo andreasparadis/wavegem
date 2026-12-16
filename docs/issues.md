@@ -142,7 +142,12 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   Freedman–Diaconis histogram, which on 473 events and 2982 GEEs is noisy: on the 2026-12-15
   data N̅ = 4.83 (was 6.253 in `DHGen_IO.jl`), A̅ = 0.88 (0.766), T̅_d = 0.18 (0.281). N̅ and
   ΔT̅ₑᵥ set the number of GEEs of a DHG (`DHGenerator`). The mode of a fitted marginal (or of a
-  smoothed histogram) would be steadier. *(2026-12-15)*
+  smoothed histogram) would be steadier. *(2026-12-15)* The author's alternative *(2026-12-16)*:
+  drop the MPV of the joint PDF and choose N̅ and ΔT̅ₑᵥ from their marginals (the normalisations
+  are meant to make a pooled fit represent every case, and their dependence is weak). Done for
+  N̅ and ΔT̅ₑᵥ *(2026-12-16)*: N̅ the median of its Normal (6.051), ΔT̅ₑᵥ the fullest cell in the N̅
+  row (29.31; `methodology.md` §5.2, addition). ΔT̅ₑᵥ is still a single cell (its Gamma: mean
+  27.1, mode 22.3), and t̅ᶜ_d, A̅, T̅_d (used with `mpv = true`) are the fullest cells as before.
 - **`src/DHGenerator.jl:110-116` — number of GEEs of a DHG** · NoGEEs = ⌊N̅·W/T₀ₛ⌋ + 1, made
   odd, with W = max(nextpow2(ΔT̅ₑᵥ·ϵₛₛ·T₀ₛ), 128 s). N̅ (`ergees_norm`) counts GEEs per T₀ₛ over
   the event band, but is applied over W, 1.2–2× the most probable ΔTₑᵥ (63–105 s on the 7
@@ -155,6 +160,15 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   the first DHG set. *(2026-12-16)* First set (LEH, 200 DHGs, `methodology.md` §5.15): all 7
   GEEs, against 4.9 on average in the LEH kept CWEs; the extra GEEs add to the overlap of large
   groups at the crest that gives the DHGs envelope peaks and wave heights beyond the data.
+  *(2026-12-16)* A band-fill rule (count from a drawn band and the spacing) reproduces the counts
+  per case only with a band conditioned on the sea state; not adopted (`methodology.md` §5.15):
+  the count stays derived from the fixed duration. Left: the noisy mode N̅ at the step (previous
+  entry), the odd rounding (needed only for the symmetric placement) and the placement itself
+  (a left-heavy one considered, open). *(2026-12-16)* With the new MPVs (N̅ 6.051, ΔT̅ₑᵥ 29.31)
+  the duration ΔT̅ₑᵥ·ϵₛₛ·T₀ₛ exceeds 128 s in LAE, LAF and LCH (138, 154, 141 s): there W doubles
+  to 256 s, and a DHG gets 15 GEEs and a record of 512 s (the data: 7.1, 10.2, 7.6 GEEs per
+  event); the other cases keep 7 and 256 s (`methodology.md` §5.2, addition). The power of 2 of
+  W makes the count jump by a factor of 2 at 128 s.
 - **`src/func/wave_theory.jl:627` — `spectral_parameters`** · Reads the globals `ρ` (for the
   spectral power P̅) and `cb` (the plot palette) of the calling script; `HyperGroupsResponse`,
   `Events` and `DHGenerator` (its copy in `DHGFunctions.jl`) define both. Pass them in, in the
@@ -174,6 +188,12 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   about the bin spacing, or a check that the curve stays positive between the bins, would make
   it safe for other FOWTs. *(2026-12-15; the direct variant, `fit_conditional_gf_ml`, has both
   and a window on μ₂, `methodology.md` §5.12; the binned variant keeps the issue)*
+  *(2026-12-16)* The direct fit starts from the binned one, so the spike reached it too: on the
+  P1 data without the GEE fences of `CleanDatasets` (3385 GEEs), cross-validation fold 1 of
+  `fit_checks` (seed 1) got a binned λ with K₂ −0.97, T₂ 0.068 at t̅ᶜ_d 0.40, negative at one grid
+  point, so every start had an infinite likelihood and `FitDHGModel` stopped. Since then
+  `fit_conditional_gf_ml` starts again with K₂ = 0 when no start is finite (the other fits are
+  unchanged); the binned fit itself still has the issue.
 - **`src/func/SQLiteQuery.jl` — `read_tcr_dom`, `extract_preceding_intervals`** · Both take
   the dominant GEE as `n = 1` (the largest envelope peak), while the dominant is now the GEE
   closest to the response peak (`methodology.md` §5.14, `StatsERGEEs.dominant_tcd`); the two

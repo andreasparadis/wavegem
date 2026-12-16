@@ -545,6 +545,17 @@ function fit_conditional_gf_ml(x₁, x₂, family::Type; nf = 0, asym = false, b
             bp[2] && !shared_bump && (θ[n₁ + j₂] = log(f / (1 - f)))
             push!(starts, θ)
         end
+        # Fallback: the binned fit can place a narrow negative second Gaussian between two bin
+        # centres (issues.md, fit_gauss_fourier), which makes a parameter non-positive at every
+        # start; then start again with the amplitudes K₂ at 0 (the curves s + K·Gaussian)
+        if !any(θs -> isfinite(nll(θs)), starts)
+            for θs in copy(starts)
+                θ = copy(θs)
+                bp[1] && (θ[j₁ - 1] = 0.0)
+                bp[2] && (θ[n₁ + j₂ - 1] = 0.0)
+                push!(starts, θ)
+            end
+        end
     end
     best = nothing
     for θs in starts

@@ -220,23 +220,32 @@ function window_sensitivity(gee::AbstractMatrix{<:Real}, m::CurveCondModel; dire
 end
 
 """
-    most_probable(gee, cwe)
+    most_probable(gee, cwe; N̅)
 
 The most probable values of the joint histograms (Freedman–Diaconis bins, `joint_pdf_hmap`),
-at the centre of the fullest cell: ΔT̅ₑᵥ and N̅ of P(ΔT̅ₑᵥ, N̅) (event dataset `cwe`, columns
-`Om, phi_tld, DTev, N, maxA`), t̅ᶜ_d and A̅ of P(t̅ᶜ_d, A̅), T̅_d of P(t̅ᶜ_d, T̅_d). Returns
-`variable => value` pairs. (Until 2026-12-15 the lower edge of the cell.)
+at the centre of the fullest cell: t̅ᶜ_d and A̅ of P(t̅ᶜ_d, A̅), T̅_d of P(t̅ᶜ_d, T̅_d). N̅ is given,
+the median of its fitted marginal (a Normal, `StatsERGEEs`), and ΔT̅ₑᵥ is the centre of the
+fullest cell of P(ΔT̅ₑᵥ, N̅) in the row of N̅ (event dataset `cwe`, columns `Om, phi_tld, DTev, N,
+maxA`; methodology.md §5.15). Returns `variable => value` pairs. (Until 2026-12-16 N̅ and ΔT̅ₑᵥ
+were the fullest cell of P(ΔT̅ₑᵥ, N̅), N̅ 4.83 against a mean of 6.07; until 2026-12-15 the lower
+edge of the cell.)
 """
-function most_probable(gee::AbstractMatrix{<:Real}, cwe::AbstractMatrix{<:Real})
+function most_probable(gee::AbstractMatrix{<:Real}, cwe::AbstractMatrix{<:Real}; N̅::Real)
     function mpv(x₁, x₂)
         _, P, e₁, e₂, _ = joint_pdf_hmap(collect(Float64, x₁), collect(Float64, x₂), 1)
         i = argmax(P)            # P is (x₂ cells × x₁ cells)
         return (e₁[i[2]] + e₁[i[2]+1]) / 2, (e₂[i[1]] + e₂[i[1]+1]) / 2
     end
-    DTev, N = mpv(cwe[:, 3], cwe[:, 4])
+    # ΔT̅ₑᵥ: the fullest cell in the row of P(ΔT̅ₑᵥ, N̅) that holds N̅
+    _, P, e₁, e₂, _ = joint_pdf_hmap(collect(Float64, cwe[:, 3]), collect(Float64, cwe[:, 4]), 1)
+    e₂[1] ≤ N̅ ≤ e₂[end] || error("N̅ = $N̅ outside the range of the data ($(e₂[1]), $(e₂[end]))")
+    i = clamp(searchsortedlast(e₂, N̅), 1, length(e₂) - 1)
+    sum(P[i, :]) > 0 || error("no event in the N̅ cell ($(e₂[i]), $(e₂[i+1])")
+    j = argmax(P[i, :])
+    DTev = (e₁[j] + e₁[j+1]) / 2
     tcd, A = mpv(gee[:, 5], gee[:, 1])
     _, Td = mpv(gee[:, 5], gee[:, 3])
-    return ["DTev" => DTev, "N" => N, "tcd" => tcd, "A" => A, "Td" => Td]
+    return ["DTev" => DTev, "N" => Float64(N̅), "tcd" => tcd, "A" => A, "Td" => Td]
 end
 
 # Mode of a Gaussian kernel density estimate (Silverman's bandwidth) on a grid of 2001 points

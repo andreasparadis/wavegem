@@ -333,6 +333,20 @@ mode_ref(x) = (h = fit(Histogram, x, nbins = 40); m = argmax(h.weights); (h.edge
         @test -0.5 <= lag.median_Tp < 0
     end
 
+    @testset "most probable values: N̅ given, ΔT̅ₑᵥ in its row" begin
+        # Two groups of events: at N̅ ≈ 4 ΔT̅ₑᵥ ≈ 10, at N̅ ≈ 7 ΔT̅ₑᵥ ≈ 30; N̅ given in the second
+        rng = MersenneTwister(9)
+        N = vcat(4 .+ 0.3 .* randn(rng, 600), 7 .+ 0.3 .* randn(rng, 300))
+        DT = vcat(10 .+ randn(rng, 600), 30 .+ randn(rng, 300))
+        cwe = hcat(ones(900), ones(900), DT, N, ones(900))
+        gee = hcat(rand(rng, 500), ones(500), rand(rng, 500), ones(500), randn(rng, 500), ones(500), ones(500))
+        mp = Dict(DHGModel.most_probable(gee, cwe; N̅ = 7.0))
+        @test mp["N"] == 7.0 && abs(mp["DTev"] - 30) < 2
+        @test abs(Dict(DHGModel.most_probable(gee, cwe; N̅ = 4.0))["DTev"] - 10) < 2
+        @test_throws ErrorException DHGModel.most_probable(gee, cwe; N̅ = 20.0)
+        @test Set(first.(DHGModel.most_probable(gee, cwe; N̅ = 4.0))) == Set(["DTev", "N", "tcd", "A", "Td"])
+    end
+
     @testset "location of the dominant group: marginal round trip" begin
         # Fitted in StatsERGEEs (tcd_dom, test_stats.jl) since 2026-12-16; FitDHGModel copies it
         rng = MersenneTwister(8)

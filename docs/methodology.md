@@ -824,6 +824,37 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
   the energy in time matters once the energy is known: a partial correlation (GF given E̅ or Hmax)
   would test it. GF is not stored for the DHGs and the reconstructions (`HyperGroupsResp`); it
   belongs in the table of idea 8.
+- *The number of GEEs per DHG (2026-12-16; kept GEEs of the kept events, pooled P1, 471 events;
+  a scratch script, not kept).* The generator gives every DHG of every case 7 GEEs, 3 + 1 + 3 about
+  the central one (`issues.md`). Kept GEEs per event in the data: mean 6.33, median 6, 90 % 11,
+  range 1–38, most often 4–5; per case LAE 6.20, LAF 9.27, LCF 5.27, LCG 6.56, LCH 6.65, LEG 6.00,
+  LEH 4.90. Before / after the central GEE (the one closest to the response peak, §5.14): pooled
+  2.63 / 2.70; more before at LAE (2.89 / 2.30) and LCG (3.04 / 2.52), about even at LAF (4.24 /
+  4.03), more after at LEG (2.20 / 2.80) and LEH (1.61 / 2.29). No GEE before the central one in 12
+  % of the events (LEG 23 %, LEH 28 %), none after in 15 %.
+
+  A band-fill rule was tested: draw the band (lead before and lag after t = 0) and place GEEs from
+  the central one outward with draws of Δt̅ᶜ_d while their centres stay inside it, so that the count
+  follows from the band and the spacing. All kept GEE centres lie inside their band, and the
+  model's Δt̅ᶜ_d matches the data (median 0.574 against 0.576 T₀ₚ). Filled up to the edges, the
+  rule overcounts by 1.2 GEEs (mean 7.5): the outer GEEs of the data lie a median 0.39 T₀ₚ (10–90 %
+  0.17–1.0) inside the edges. With that margin on each side and each event's own band, the means
+  per case are reproduced (6.30, 9.68, 4.67, 6.50, 6.82, 5.71, 5.05; all 6.31), Spearman 0.84
+  event by event; a fixed margin leaves a side empty too often (none before 20 % against 12 %).
+  Lead and lag are independent (ρ 0.05), each best fitted by a LogNormal (KS D 0.047, 0.038). From
+  the pooled fits the rule gives mean 5.8, median 5, the same for every case: the case differences
+  come from the band length (mean lead + lag 4.61, 6.77, 3.58, 4.75, 4.97, 4.16, 3.85 T₀ₚ, same
+  order of cases), which would need a model of the band conditioned on the sea state.
+
+  *Not adopted (the author, 2026-12-16):* unnecessarily convoluted. The duration of a DHG stays
+  fixed per case, rounded to the next power of 2, a standardisation for the OpenFAST runs and the
+  analysis (ofpipe reads the duration from the input elevation), and the count follows from it by
+  inverting the normalisation N̅ = N/(ΔTₑᵥ/T₀ˢ), so that the FWGs fit within that duration: simple,
+  if not elegant. On the placement (the author): what comes after the dominant GEE matters less, so
+  an asymmetric, left-heavy placement can be considered, which would also give the FOWT an initial
+  velocity more consistently before the dominant FWG arrives; a GEE after it cannot be ruled out as
+  the one that drives the extreme, it is only less likely. The pooled data are not left-heavy
+  (above), so such a placement would be a design choice rather than a fit; open.
 
 **Ideas, to discuss (not decided).**
 1. *Wave statistics of the sets as targets* (author). Fit distributions to the wave parameters of
@@ -1987,6 +2018,69 @@ follow the reconstruction error, and a rerun of all events is costly.
   parameters, so the surrogates keep their resolution and the generator can still favour
   configurations that exceed.
 - Whether the condition should also bound F_rec from above (the ratio is stored).
+
+**Addition *(2026-12-16; author's decision)*: the GEE fences move from `CleanDatasets` to the
+marginal fits of `StatsERGEEs`, one variable at a time.**
+
+*Decision.* `CleanDatasets` keeps the event condition and the interval floor only: every GEE and
+interval of a kept event is kept. Before its marginal fits, `StatsERGEEs.stats_dataset` cleans
+each variable of its own outliers, the 1.5·IQR fences applied once to the sample of the dataset
+(a case, or the pool, fenced on its own values), and fits every family of the variable on the same
+values (the GEV and the Weibull of A̅; the mixture, the Weibull, Gamma and LogNormal of Δt̅ᶜ_d).
+All variables are fenced, the event variables (Ω, ϕ̃, ΔT̅ₑᵥ, N̅, max A̅) and A̅, T̅, t̅ᶜ, the intervals
+included, which were fitted unfenced before; not F̅ⁱ, whose GEV is the long-run reference of the
+tail (§5.3). The fences and the counts are stored (`fences` of `ERGEEsStats*.db`, `decisions.md`).
+`FitDHGModel` fits the conditional models and the joint histograms on all the GEEs of the kept
+events.
+
+*Why (the author).* The marginals are fitted on clean individual samples and so are more
+accurate, while the empirical joint PDFs that `FitDHGModel` sees keep more points: a GEE that is
+an outlier in one variable no longer leaves the samples of the others. Before, the per-case
+fences on T̅_d, t̅ᶜ_d and Ωₙ removed a GEE from every dataset, and the other variables went
+unfenced.
+
+*Evidence (pooled P1, 473 kept events, 2026-12-16).* The kept events are unchanged; the GEEs of
+the conditional models rise from 2982 to 3385 (all those of the kept events), the intervals stay
+2912 (the floor removes none). Within the fences of the pool, kept of given:
+
+| A̅ | T̅ | T̅_d | t̅ᶜ | t̅ᶜ_d | Ωₙ | ϕₙ | Ω | ϕ̃ | ΔT̅ₑᵥ | N̅ | max A̅ | Δt̅ᶜ | Δt̅ᶜ_d | t̅ᶜ_d,dom |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 3384 | 3265 | 3253 | 3164 | 3203 | 3227 | 3385 | 456 | 446 | 452 | 467 | 470 | 2820 | 2837 | 437 |
+
+(of 3385 GEEs, 473 events, 2912 intervals). The fitted marginals the generator uses: Δt̅ᶜ_d
+0.287 + Weibull(1.464, 0.355) (was (1.374, 0.375)); `tcd_dom` Student-t μ −0.0904, σ 0.117,
+ν 28.4, 437 of 473 events (was −0.0963, 0.115, 13.9, 423 of 471: the dominant is now taken from
+all the GEEs of an event); N̅ Normal(6.051, 1.307) (6.069, 1.374); ΔT̅ₑᵥ Gamma(5.72, 4.74) (4.31,
+6.81). The Student-t of t̅ᶜ_d becomes nearly Normal (σ 1.94, ν 74.7, was 1.78, 6.6): the fences
+(±5.1) cut the heavy tails the Student-t was chosen for; the generator uses it only in its sanity
+checks, and A̅ | t̅ᶜ_d sees every GEE. The F̅ⁱ GEV is unchanged. The Δt̅ᶜ_d mixture: n 2837, w₁
+0.608, means 0.483, 0.806 (was 2912, 0.683, 0.515, 0.878).
+
+*The conditional models on all the GEEs (direct variant, the checks of §5.11).* A̅ | t̅ᶜ_d and
+T̅_d | A̅ fit as before (PIT AD p 0.056 and 0.041, against 0.048 and 0.041; coverages within
+0.02). **Ωₙ | (T̅_d, t̅ᶜ_d) fits worse**: PIT AD p < 10⁻⁴ (was 0.18), 10 % coverage 0.069 (0.093),
+the largest bin deviation 0.160 (0.112), ρ(PIT, T̅_d) −0.050 (p 0.004): the 158 GEEs outside the Ωₙ
+fences (0.782–1.360), formerly removed, are carriers the Gamma does not hold. The chain also
+falls short on A̅–Ωₙ (distance correlation 0.107 against 0.223 in the data) and T̅_d–Ωₙ (Spearman
+−0.14 against −0.24). The fitted range of T̅_d | A̅ and Ωₙ | T̅_d reaches T̅_d 0.65–1.0, beyond its
+fence (0.56). (The log-likelihood per GEE falls, 0.98 to 0.78 for Ωₙ, 0.97 to 0.83 for T̅_d, but
+on a different sample, so it does not compare.)
+
+*Most probable values (§5.15, the author's choice).* N̅ = 6.051, the median of its Normal (was
+the fullest cell of P(ΔT̅ₑᵥ, N̅), 4.83); ΔT̅ₑᵥ = 29.31, the fullest cell in the N̅ row (was 19.94; the
+mean of its Gamma is 27.1, its mode 22.3). The other MPVs (used with `mpv = true` only): t̅ᶜ_d
+−0.063 (−0.262), A̅ 0.753 (0.880), T̅_d 0.280 (0.183), the fullest cells, still noisy (`issues.md`).
+In `DHGenerator` (the record W = max(nextpow2(ΔT̅ₑᵥ·ϵₛₛ·T₀ₛ), 128 s) sets the count) the duration
+ΔT̅ₑᵥ·ϵₛₛ·T₀ₛ becomes 138, 154, 109, 125, 141, 92, 104 s (LAE, LAF, LCF, LCG, LCH, LEG, LEH; was
+63–105 s): above 128 s in LAE, LAF and LCH, where W doubles to 256 s, the DHG has **15 GEEs** and
+a record of 512 s (7 GEEs and 256 s in the others, as before). The data have 7.1, 10.2 and 7.6
+GEEs per event in these cases.
+
+*Open.* (1) Ωₙ: fit the conditional models on the GEEs within the fences of the variables each
+model uses (the stored ones), or accept the outliers. (2) The step of the power of 2 in the
+count of GEEs (§5.15). (3) The Student-t of t̅ᶜ_d after the fences. (4) A fallback added to
+`fit_conditional_gf_ml` for a cross-validation fold of `fit_checks` (`issues.md`,
+`fit_gauss_fourier`).
 
 ### 5.1 The DHG parameter model of `DHGenerator.jl` replaces the design-wave model of `DWGenerator.jl` *(2026-12-10; from `decisions.md`)*
 

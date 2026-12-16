@@ -737,16 +737,16 @@ end
 
 Write the settings of a conditioning run to `conditioning` of a per-case clean-data database
 (`init_clean_db`): `c`, a named tuple with `pass`, `fcond`, `recon_set`, `threshold` [kN],
-`margin`, `dt_floor`, `iqr_k` (`missing` where they do not apply). The date is added. Returns
-`nothing`.
+`margin`, `dt_floor` (`missing` where they do not apply; `iqr_k`, the factor of the GEE
+fences, until 2026-12-16). The date is added. Returns `nothing`.
 """
 function add_conditioning(db_path::String, c::NamedTuple)
     db = SQLite.DB(db_path)
     try
         DBInterface.execute(db, """
-            INSERT OR REPLACE INTO conditioning (pass, fcond, recon_set, threshold, margin, dt_floor, iqr_k, created)
-            VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))""",
-            (Int64(c.pass), Int64(c.fcond), c.recon_set, c.threshold, c.margin, c.dt_floor, c.iqr_k))
+            INSERT OR REPLACE INTO conditioning (pass, fcond, recon_set, threshold, margin, dt_floor, created)
+            VALUES (?, ?, ?, ?, ?, ?, datetime('now'))""",
+            (Int64(c.pass), Int64(c.fcond), c.recon_set, c.threshold, c.margin, c.dt_floor))
     finally
         close(db)
     end
@@ -896,6 +896,30 @@ function add_mixture(db_path::String, row)
             INSERT OR REPLACE INTO mixtures ($(join(cols, ", ")))
             VALUES ($(join(fill("?", length(cols)), ", ")))
         """, [row[c] for c in cols])
+    finally
+        close(db)
+    end
+    return nothing
+end
+
+"""
+    add_fences(db_path, rows)
+
+Write the fences of the variables of a fitted-distribution database to `fences`: `rows`, named
+tuples (or `DataFrame` rows) with `variable, k, n, n_all, x_lb, x_ub` (`missing` where none), as
+`StatsERGEEs.stats_dataset` returns them. Opens and closes the connection; rows with the same
+`variable` are replaced (`INSERT OR REPLACE`). Returns `nothing`.
+"""
+function add_fences(db_path::String, rows)
+    cols = (:variable, :k, :n, :n_all, :x_lb, :x_ub)
+    db = SQLite.DB(db_path)
+    try
+        st = SQLite.Stmt(db, """
+            INSERT OR REPLACE INTO fences ($(join(cols, ", ")))
+            VALUES ($(join(fill("?", length(cols)), ", ")))""")
+        for r in rows
+            SQLite.DBInterface.execute(st, [r[c] for c in cols])
+        end
     finally
         close(db)
     end

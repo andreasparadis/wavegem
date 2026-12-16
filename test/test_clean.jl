@@ -1,5 +1,4 @@
-# Conditioning of the datasets of one case: src/CleanDatasets.jl (clean_case, iqr_fences,
-# sample_table).
+# Conditioning of the datasets of one case: src/CleanDatasets.jl (clean_case, sample_table).
 module TestClean
 
 using Test, DataFrames, Statistics
@@ -20,10 +19,7 @@ function datasets()
 end
 
 @testset "CleanDatasets" begin
-    @testset "iqr_fences and sample_table" begin
-        x = collect(1.0:9.0)
-        @test iqr_fences(x) == (3.0 - 6.0, 7.0 + 6.0)
-        @test iqr_fences([1.0, 2.0]) == (-Inf, Inf)
+    @testset "sample_table" begin
         S = sample_table([1.0 10; 2 20; 3 30; 4 40])
         @test size(S) == (2, 6) && S[:, 1] == [2.5, 25.0] && S[:, 3] == [2.5, 25.0] && S[:, 4] == [2.0, 20.0]
         @test all(isnan, sample_table([1.0]))
@@ -34,10 +30,12 @@ end
         F_cwe = [1300.0, 1300.0, 1400.0]
         F_rec = [1260.0, 1200.0, missing]
 
-        # Without the event condition every event is kept; GEEs of (1,3) are dropped
+        # Without the event condition every event is kept with all its GEEs, the far-out one
+        # included (no fences since 2026-12-16: StatsERGEEs fences each variable); the GEE of (1,3)
+        # is dropped
         r = clean_case(ds, F_cwe, F_rec; threshold = 1250.0, dt_floor = 0.5)
         @test r.ev == [true, true, true] && all(r.flags.reason .== "unconditioned")
-        @test r.gee == [true, true, true, true, true, false, false]
+        @test r.gee == [true, true, true, true, true, true, false] && !haskey(r, :fences)
         @test r.dt == [true, false, true]
         @test r.flags.ratio[1] ≈ 1260 / 1300 && ismissing(r.flags.ratio[3])
 
@@ -46,13 +44,11 @@ end
         @test r.ev == [true, false, false]
         @test r.flags.reason == ["above_threshold", "below_threshold", "no_response"]
         @test r.gee == [true, true, false, false, false, false, false] && r.dt == [true, false, false]
-        @test r.fences[3] == (-Inf, Inf)    # fewer than 4 GEEs kept: no fences
 
         # A margin lets (1,2) in: 1200 ≥ 0.95·1250
         r = clean_case(ds, F_cwe, F_rec; threshold = 1250.0, margin = 0.05, fcond = true, dt_floor = 0.5)
         @test r.ev == [true, true, false]
-        # The fences come from the GEEs of the kept events only (not the far-out GEE of (2,1))
-        @test r.fences[3][2] < 0.3 && r.gee == [true, true, true, true, false, false, false]
+        @test r.gee == [true, true, true, true, false, false, false]
         @test_throws ArgumentError clean_case(ds, F_cwe, F_rec; threshold = 1.0, margin = 1.0, dt_floor = 0.5)
         @test_throws ErrorException clean_case(ds, F_cwe[1:2], F_rec; threshold = 1.0, dt_floor = 0.5)
     end

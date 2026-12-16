@@ -54,6 +54,24 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Database
 
+- **`ERGEEsStats*.db` gain `fences`; `conditioning` of the `CleanDsets` databases loses `iqr_k`.**
+  `fences` (`init_ergees_stats_db`): per variable, the factor `k` and the 1.5·IQR fences applied
+  once to its sample before its fits, the values kept and given (`n`, `n_all`; NULL fences: none
+  applied), written by `BatchStatsERGEEs` from `stats_dataset(…; iqr_k)`. Long format, one row per
+  variable, so the `distributions`, `GEV_Distros` and `mixtures` rows need no new columns; `TDist`
+  keeps its `n, n_all, x_lb, x_ub` (now filled for `tcd` too). Writer `add_fences`, reader
+  `read_fences`. `CleanDatasets.clean_case` no longer fences GEEs (`iqr_k`, `gee_cols`, `fences`
+  and its `iqr_fences` removed), hence no `iqr_k` in `conditioning`. — The author's decision to
+  clean each variable before its marginal fit and to give `FitDHGModel` all the GEEs of the kept
+  events (`methodology.md` §5.2, addition); the fences are stored so the samples of the fits can
+  be rebuilt. `FitDHGModel` takes N̅ as the median of its marginal (`most_probable(…; N̅)`). Schema
+  snapshot regenerated; the databases rewritten by the chain (`BatchCleanDatasets` to
+  `FitDHGModel`, 2026-12-16). Checked: the suite (`test_clean.jl`, `test_stats.jl`: the fences of
+  each variable, a far value dropped, no fences with `iqr_k = nothing`; `test_database.jl`: round
+  trip; `test_jpd.jl`: the MPVs of N̅ and ΔT̅ₑᵥ on two groups of events). *(2026-12-16; author's
+  decision; `CleanDatasets.jl`, `BatchCleanDatasets.jl`, `StatsERGEEs.jl`, `BatchStatsERGEEs.jl`,
+  `DHGModel.jl`, `FitDHGModel.jl`, `SQLiteSchemas.jl`, `SQLitePopulate.jl`, `SQLiteQuery.jl`)*
+
 - **`cases` of `CalibrationData.db` gains `Nw` and `Hrem`: the zero down-crossing waves of the
   linear elevation of the long runs and their Rayleigh most probable maximum, Hrem = Hs·√(ln Nw/2)
   [m]**, the bound of the wave height of a DHG (`methodology.md` §5.13, addition of 2026-12-16).
@@ -394,6 +412,14 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   commit `d947eb1`. *(2026-12-10)*
 
 ## Numerics
+
+- **`fit_conditional_gf_ml` restarts with the amplitudes K₂ of the second Gaussians at 0 when no
+  start has a finite likelihood.** — It starts from the binned fit, which can place a narrow
+  negative second Gaussian between two bin centres (`issues.md`, `fit_gauss_fourier`); on the
+  unfenced P1 GEEs this happened in cross-validation fold 1 of `fit_checks` (λ with K₂ −0.97, T₂
+  0.068, negative at one grid point), every start inherited it and `FitDHGModel` stopped. The
+  fallback acts only then, so fits that ran before are unchanged. Checked: the five folds on the
+  data fit; `test_jpd.jl`. *(2026-12-16; `cond_model.jl`)*
 
 - **Conditional models take a second conditioning variable as the keyword `x₃`.**
   `cond_params`, `cond_dist`, `cond_logpdf`, `cond_samp` (and the new vector `cond_logpdfs`) of
