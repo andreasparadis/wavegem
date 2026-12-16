@@ -55,6 +55,7 @@ if fscreen
 else
     E̅₉₉ₜₕ = 0.0
 end
+println("Energy condition (default): E̅ > 1, the spectral energy of the equivalent JONSWAP of the case")
 parent, child, gchild1, db_path = DHGen_IO.case_paths(case_label)
 ofp_dir = DHGen_IO.ofpipe_dir(case_code, d)   # where ofpipe reads the DHG_<n>.Elev files (fofpipe)
 
@@ -134,8 +135,10 @@ t̅ᵈᵒᵐᵣ_Fit = truncated(DHGM.marginals["tcd_dom"], -t̅ₑ/2, t̅ₑ/2)
 
 #############################################################################################
 iter = 0
+# Candidates drawn, and those failing each condition (a candidate may fail more than one)
+ncand, nrej_EJ, nrej_E99, nrej_S = 0, 0, 0, 0
 while iter < Nᴰᴴᴳ
-    global iter
+    global iter, ncand, nrej_EJ, nrej_E99, nrej_S
     # Initialise variables
     plt_img_names = Array{String}(undef,0)
     AllPlots = Array{Any}(undef,0)
@@ -221,8 +224,17 @@ while iter < Nᴰᴴᴳ
     H₁₃, _, ϵ¹³ₛₛ, _, Sₘₐₓ, _, _, _ = abs_quants
 
     # 9: DHG pass or reject conditions
-    E̅_cond = E̅ ≥ E̅₉₉ₜₕ        # Normalised energy condition (E/Eᴶ ≥ E̅₉₉ₜₕ; 0 without screening)
+    ## Energy (methodology.md §5.13): always above the spectral energy of the equivalent JONSWAP,
+    ## E̅ = E/Eᴶ > 1 (Eᴶ = Hₛ²/16, E_JS of CalibrationData.db), the unscreened set; with fscreen also
+    ## E̅ ≥ E̅₉₉ₜₕ, the threshold of a power law or of the custom case (the stricter one decides)
+    E̅ᴶ_cond = E̅ > 1
+    E̅₉₉_cond = E̅ ≥ E̅₉₉ₜₕ      # E̅₉₉ₜₕ = 0 without screening
+    E̅_cond = E̅ᴶ_cond && E̅₉₉_cond
     S̅_cond = Sₘₐₓ ≤ Sₘₐₓˡⁱᵐ   # Maximum local envelope steepness condition (absolute)
+    ncand += 1
+    nrej_EJ += !E̅ᴶ_cond
+    nrej_E99 += !E̅₉₉_cond
+    nrej_S += !S̅_cond
 
     if E̅_cond && S̅_cond
         iter += 1
@@ -404,5 +416,10 @@ while iter < Nᴰᴴᴳ
     end
     println(" ")
 end
+
+# Acceptance of the screening (a candidate may fail more than one condition)
+println("Candidates drawn: $ncand, kept: $iter ($(round(100*iter/ncand, digits = 1)) %)")
+println("  failing E̅ > 1 (JONSWAP): $nrej_EJ", fscreen ? ", E̅ ≥ E̅₉₉ₜₕ = $E̅₉₉ₜₕ: $nrej_E99" : "",
+        ", Sₘₐₓ ≤ $Sₘₐₓˡⁱᵐ: $nrej_S")
 
 close(db)

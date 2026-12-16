@@ -842,7 +842,8 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
    JONSWAP of the case. Not circular, and independent of the power laws, whose values and trends
    vary across cases and FOWTs in ways that cannot be modelled. On LEH it removes 40 DHGs, 34 of
    them among the 52 below Fi = 0.86, and 3 % of the CWEs' energies. It does not touch the upper
-   tail.
+   tail. *Decided 2026-12-16:* E̅ > 1 in every DHG, the set still called unscreened;
+   `fscreen` adds the stricter thresholds (§5.13, addition).
 4. *The steepness limit* (author): it acts as the only upper bound of the DHGs and should be
    revised (the checks above: it binds on none of them). *Decided 2026-12-16:* back to 0.5, a
    rule of thumb against breaking, not a bound of the tail; data ranges of a case are guides,
@@ -1023,7 +1024,7 @@ t = 0 towards a neighbour (intervals ≥ 0.287). To count on the next DHG set. W
 location should depend on the case (Tₚ). The comparison of the definitions and families was
 made with throw-away scripts, not kept; `stats_dataset` reproduces the adopted fit.
 
-### 5.13 The generator screens a DHG on the JONSWAP scale: Sₘₐₓ ≤ 0.5 absolute, and optionally E̅ ≥ E̅₉₉ₜₕ of the reconstructions *(2026-12-15; author's decision; the limit 0.4 of 2026-12-16 raised back to 0.5 the same day, see the addition below)*
+### 5.13 The generator screens a DHG on the JONSWAP scale: E̅ > 1, Sₘₐₓ ≤ 0.5 absolute, and optionally E̅ ≥ E̅₉₉ₜₕ *(2026-12-15; author's decision; the limit 0.4 of 2026-12-16 raised back to 0.5 the same day, and E̅ > 1 added 2026-12-16, see the additions below)*
 
 **Decision.** `DHGenerator` normalises each generated DHG by the equivalent JONSWAP of the case
 (`spectral_parameters`, as `PostOFastCalibration` and `Events` do, §5.3): E̅ = H₁/₃²/Hₛ², Hₛ the
@@ -1090,6 +1091,31 @@ calibration cases; §5.15):
 set (`dhg`, once run through OpenFAST and `PostOFastCalibration`) in place of that of the
 reconstructions, whose power law differs (b 0.25–0.86 for ReFoGWs_P1, against ≈ 0.9 for the old
 DHGs). The robust breaking guard above.
+
+**Addition *(2026-12-16; author's decision, idea 3 of §5.15)*: every DHG must exceed the
+energy of the equivalent JONSWAP, E̅ > 1.** `DHGenerator` keeps a DHG only if E̅ = E/Eᴶ > 1, with
+Eᴶ = Hₛ²/16 the spectral energy (m₀) of the equivalent JONSWAP of the case (`spectrum` is
+normalised to it), whatever `fscreen`. The condition is fixed in the generator and reads nothing:
+E̅ is already normalised by Eᴶ. `CalibrationData.db` stores Eᴶ per case (`E_JS` of `cases`) as
+the reference. A set generated with only this condition is still called unscreened (`DHGs`);
+`fscreen` adds E̅ ≥ E̅₉₉ₜₕ, a power-law or user-defined threshold (`CustomCase.E̅₉₉ₜₕ`), so the
+stricter of the two decides and a threshold ≤ 1 adds nothing. The generator counts the
+candidates and those failing each condition and prints the acceptance at the end of a run.
+- *Why.* Not circular (no response involved) and the same for every case, FOWT and sea state,
+  unlike the power laws, whose coefficients and trends vary across cases and FOWTs in ways
+  that cannot be modelled. A critical wave train is expected to carry at least the energy of
+  the sea state it comes from.
+- *Evidence (§5.15, LEH).* 40 of the 200 unscreened DHGs had E̅ < 1, 34 of them among the 52
+  below Fi = 0.86 (the smallest CWE peak is 1.05); 4 of 136 CWEs and 10 of 136 ReFoGWs_P1 have
+  E̅ < 1. It acts on the lower tail of the response only; the upper tail comes from the
+  unresolvable pairs of GEEs (§5.15, idea 7). Dry run (LEH, the direct model, 2026-12-16): 114
+  candidates for 100 DHGs, 14 failing E̅ > 1, none failing Sₘₐₓ ≤ 0.5.
+- *Caveat (accepted by the author).* E̅ of a CWE is computed over its event band, that of a DHG
+  over the fixed record (256 s), so the two are not on exactly the same window; with
+  E = H₁/₃²/16 from the highest third of the zero-crossing waves the window matters much less
+  than with an m₀ of the record.
+- *Open.* The share removed changes once the number of GEEs per DHG is sampled (`issues.md`):
+  fewer GEEs give less energy.
 
 ### 5.12 Two variants of the DHG model: `binned` and `direct`, the direct one with Ωₙ conditioned on t̅ᶜ_d as well *(2026-12-15; author's decision; `direct` the default, `binned` kept to revert to)*
 

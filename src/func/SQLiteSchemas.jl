@@ -1232,7 +1232,9 @@ alone (it was hard-coded in `DHGen_IO.jl` until 2026-12-15).
 - `cases`: per calibration case (`case_id`, the code of `js_case`, e.g. `LEG`; `case_label`,
   e.g. `Hs7_Tp12`, the label of the generator's folders): the nominal `Hs_nom`, `Tp_nom`, the
   reference sea state of the long runs (`Hs` = Hm0, `Tp`, `gamma` of the JONSWAP fitted to
-  `Wave1Elev1`, `read_long_ref`; `methodology.md` §2.3, §5.3), the cut-off `fcut` [Hz] and
+  `Wave1Elev1`, `read_long_ref`; `methodology.md` §2.3, §5.3), the spectral energy of that
+  JONSWAP `E_JS` = m₀ = Hs²/16 [m²] (`spectrum` is normalised to it; the reference of the
+  normalised energy E̅ of the generated DHGs, which must exceed it, `methodology.md` §5.13), the cut-off `fcut` [Hz] and
   return period `Te` [s] of the case, the 99th-percentile threshold of the response `Fthr`
   [kN] and normalised, `Fi_norm_99th` = Fthr/Fi_ref − 1, and the long runs (`Nr` of `Lr` s);
 - `energy_thresholds`: the power law F̅ᵢ = aE̅₁ᵇ of a set of input wave trains (`source`, e.g.
@@ -1268,6 +1270,7 @@ function init_calibdata_db(db_path::String)
         Hs REAL NOT NULL,
         Tp REAL NOT NULL,
         gamma REAL NOT NULL,
+        E_JS REAL NOT NULL,
         fcut REAL NOT NULL,
         Te REAL NOT NULL,
         Fthr REAL NOT NULL,

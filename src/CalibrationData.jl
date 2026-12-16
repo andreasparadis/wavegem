@@ -7,7 +7,8 @@
 #
 # Reads, per calibration case of WAVEGEM.cases:
 #   <case>/d<depth>m/0/<FOWT>/OFastResp_<case>.db   the reference sea state (Hm0, Tp, γ of the
-#                                                   JONSWAP fitted to Wave1Elev1), the threshold
+#                                                   JONSWAP fitted to Wave1Elev1; its spectral
+#                                                   energy E_JS = Hm0²/16), the threshold
 #                                                   of the CET and the long runs (read_long_ref)
 #   TotStats/<FOWT>/PostOFastCalibration/P<fgee>/<Set>_post.db
 #                                                   E1_power_law of each set of `sets` that exists
@@ -52,6 +53,7 @@ for (case_no, case) ∈ enumerate(cases)
     ref = read_long_ref(joinpath(cs.summ_dir, fowt, "OFastResp_$(cs.case_label).db"); CET = cet)
     add_calib_case(db_path, (case_id = cs.case_id, case_no = case_no, case_label = cs.case_label,
                              Hs_nom = cs.Hₛ, Tp_nom = cs.Tₚ, Hs = ref.Hs, Tp = ref.Tp, gamma = ref.gamma,
+                             E_JS = ref.Hs^2/16,      # m₀ of the JONSWAP (spectrum is normalised to it)
                              fcut = cs.fcut, Te = WAVEGEM.Tₑ, Fthr = ref.threshold,
                              Fi_norm_99th = round(ref.threshold/Fref - 1, digits = 3),
                              Nr = ref.Nr, Lr = ref.Lr))

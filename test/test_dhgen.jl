@@ -114,12 +114,12 @@ end
         W.add_calib_fowt(p, (fowt = "1_OC4Semi", depth = 100.0, T0s = 102.388, T0h = 17.354, T0p = 26.253,
                              Fi_ref = 611.389, CET = "MaxFair"))
         W.add_calib_case(p, (case_id = "LEG", case_no = 6, case_label = "Hs7_Tp12", Hs_nom = 7.0, Tp_nom = 12.0,
-                             Hs = 6.788, Tp = 11.907, gamma = 3.2, fcut = 17/32, Te = 32.0, Fthr = 1107.0,
+                             Hs = 6.788, Tp = 11.907, gamma = 3.2, E_JS = 6.788^2/16, fcut = 17/32, Te = 32.0, Fthr = 1107.0,
                              Fi_norm_99th = 0.811, Nr = 20, Lr = 7851.625))
         W.add_energy_thresholds(p, "refogws_p1",
                                 [(case_id = "LEG", a = 0.66, b = 0.46, E1_norm_99th = 1.567, Fi_norm_99th = 0.811)])
         c = Gen.read_calibration_data(p, "LEG")
-        @test (c.Hs, c.Tp, c.gamma, c.fcut, c.case_label) == (6.788, 11.907, 3.2, 17/32, "Hs7_Tp12")
+        @test (c.Hs, c.Tp, c.gamma, c.E_JS, c.fcut, c.case_label) == (6.788, 11.907, 3.2, 6.788^2/16, 17/32, "Hs7_Tp12")
         @test (c.depth, c.T0p, c.Fi_ref, c.Nr) == (100.0, 26.253, 611.389, 20)
         @test (c.E1_norm_99th, c.a, c.b) == (1.567, 0.66, 0.46)
         @test isnothing(Gen.read_calibration_data(p, "LEG"; source = "dhg").E1_norm_99th)

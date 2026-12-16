@@ -173,7 +173,9 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   stays a script (no stage function, author's decision 2026-12-16); the first unscreened set
   (`DHGs`, LEH) is analysed (`methodology.md` §5.15); now the coding fixes and changes of its
   ideas, the new DHG sets after them (author, 2026-12-16): done, idea 8 (`resp_correlations`
-  of `<Set>_post.db`, `GF_siweh` in the response tables, whose rerun waits for the author). The margin (0) and the ERGEEs low-pass
+  of `<Set>_post.db`, `GF_siweh` in the response tables, whose rerun waits for the author) and
+  idea 3 (E̅ > 1 in every DHG, `methodology.md` §5.13; `E_JS` in `CalibrationData.db`; the old
+  LEH `DHGs` set to be isolated by the author before the next one). The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,
   `PostOFastCalibration`/`PostOFastValidation` (`HyperGroupsResponse`) done (2026-12-14),

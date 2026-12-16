@@ -21,7 +21,8 @@ wout = true     # Write output (database + .Elev)?
 fplot = false   # Display & Save plots (.png & .svg)?
 fsane = false   # Perform sanity checks?
 mpv = false     # Use most probable value curves? (default: false -> random sampling)
-fscreen = false # A-priori energy screening (the DHGs_E99 set): keep a DHG only if E̅ ≥ E̅₉₉ₜₕ?
+fscreen = false # A-priori energy screening (the DHGs_E99 set): keep a DHG only if also E̅ ≥ E̅₉₉ₜₕ?
+                # (E̅ > 1, the JONSWAP energy, applies always)
 fofpipe = true  # With wout, also write the .Elev files where ofpipe reads them (ofpipe_dir)?
 
 # Input tuple 2: Flags
@@ -30,7 +31,9 @@ Flags = (fcase, wout, fplot, fsane, mpv, fscreen, fofpipe)
 #############################################################################################
 # Screening of a generated DHG. Its parameters are normalised by the equivalent JONSWAP of the
 # case (spectral_parameters, as PostOFastCalibration does; until 2026-12-15 by a NewWave):
-# E̅ = H₁/₃²/Hₛ², Hₛ the reference Hm0.
+# E̅ = H₁/₃²/Hₛ², Hₛ the reference Hm0. A DHG is kept only if E̅ > 1, above the spectral energy
+# of the equivalent JONSWAP (fixed in DHGenerator, methodology.md §5.13: the unscreened set), and
+# if Sₘₐₓ ≤ Sₘₐₓˡⁱᵐ:
 Sₘₐₓˡⁱᵐ = 0.5       # Largest maximum local envelope steepness Sₘₐₓ = κu [-] (absolute); a rule
                     # of thumb against breaking, not a guarantee (methodology.md §5.13, §5.15)
 ## The energy threshold E̅₉₉ₜₕ (fscreen) of a calibration case is that of the power law
@@ -55,7 +58,7 @@ CustomCase = (
     fᶜᵘᵗ = 5/Tₚⱼ,                            # [Hz] Cut-off frequency
     d = 100.0,                               # water depth [m]
     T₀ₛ = 102.388, T₀ₚ = 26.253,             # FOWT eigenperiods (surge, pitch) [s]
-    E̅₉₉ₜₕ = 0.0,                             # Energy threshold (fscreen; 0: none)
+    E̅₉₉ₜₕ = 0.0,                             # Energy threshold (fscreen; ≤ 1: none beyond E̅ > 1)
     code = "LIL")                            # Case code of ofpipe's ExtElev/ (fofpipe)
 
 ## Other parameters

@@ -841,6 +841,7 @@ CREATE TABLE cases (
     Hs REAL NOT NULL,
     Tp REAL NOT NULL,
     gamma REAL NOT NULL,
+    E_JS REAL NOT NULL,
     fcut REAL NOT NULL,
     Te REAL NOT NULL,
     Fthr REAL NOT NULL,

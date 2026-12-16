@@ -54,6 +54,18 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Database
 
+- **`cases` of `CalibrationData.db` gains `E_JS`, the spectral energy of the equivalent JONSWAP
+  of the case, m₀ = Hs²/16 [m²]** (Hs the reference Hm0; `spectrum` is normalised to it, the
+  `Eᴶ` of `spectral_parameters` and the `E_JS` of the response tables). Written by
+  `CalibrationData.jl` (unrounded), returned by `read_calibration_data` (and its copy in
+  `DHGFunctions.jl`). `DHGenerator` does not read it: its condition E̅ > 1 (`methodology.md`
+  §5.13, addition of 2026-12-16) is on E̅, already normalised by Eᴶ; the column documents the
+  reference with the calibration data. Schema snapshot regenerated; `CalibrationData.db`
+  rewritten (E_JS = Hm0²/16 for the 7 cases). Checked: the suite (`test_dhgen.jl` round trip);
+  a dry run of the generator (LEH, 100 DHGs, nothing written). *(2026-12-16; author's request;
+  `SQLiteSchemas.jl`, `SQLitePopulate.jl`, `SQLiteQuery.jl`, `DHGFunctions.jl`,
+  `CalibrationData.jl`, `DHGenerator.jl`, `DHGen_IO.jl`)*
+
 - **`<Set>_post.db` gains `resp_correlations`; the response tables of `HyperGroupsResp_<case>.db`
   gain `GF_siweh`.** `resp_correlations` (`init_dhgs_post_db`): per case, `source` (`set`: the
   trains of the set; `cwe`: all CWEs of the case, the reference) and `metric`, the number `n` of
