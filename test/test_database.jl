@@ -137,7 +137,7 @@ mktempdir() do dir
         add_hgresp(p, "dhg_nln_resp", rows)
         r = read_hgresp(p, "dhg_nln_resp")
         @test r.dhg_id == [1, 2, 3] && r.t_Fmax == [1.0, 2.0, 3.0] && r.Fi_nrm == [3.0, 6.0, 9.0]
-        @test r.Cs_JS == 20 .* [1.0, 2.0, 3.0]
+        @test r.Cs_JS == 21 .* [1.0, 2.0, 3.0] && r.GF_siweh == 12 .* [1.0, 2.0, 3.0]
         add_hgresp(p, "dhg_nln_resp", rows[1:2, :]; clear = true)    # a rerun with fewer trains
         @test nrows(p, "dhg_nln_resp") == 2
         add_hgresp(p, "dhg_e99_lin_resp", rows)
@@ -493,6 +493,17 @@ mktempdir() do dir
         @test nrows(p, "GEV_DHGs_F99_Fi_norm") == 1
         tables = query(p, "SELECT name FROM sqlite_master WHERE type = 'table'").name
         @test "NewWave" ∉ tables      # moved to newwave of HyperGroupsResp (2026-12-14)
+
+        # Correlations of the wave metrics with the response: long format, per case and source
+        rows = DataFrame(metric = ["E_nrm", "Gmax"], n = [200, 198], pearson = [0.83, 0.87], spearman = [0.8, NaN])
+        add_resp_correlations(p, (1, "LAE"), "set", rows)
+        add_resp_correlations(p, (1, "LAE"), "cwe", rows[1:1, :])
+        add_resp_correlations(p, (2, "LAF"), "set", rows)
+        add_resp_correlations(p, (1, "LAE"), "set", rows[2:2, :])       # a rerun replaces the case's rows
+        r = read_resp_correlations(p; case_id = "LAE")
+        @test (r.source, r.metric) == (["cwe", "set"], ["E_nrm", "Gmax"])
+        @test r.n == [200, 198] && r.pearson == [0.83, 0.87] && ismissing(r.spearman[2])   # NaN stored as NULL
+        @test nrow(read_resp_correlations(p)) == 4
     end
 
     @testset "CET registry (labels of the CET columns)" begin

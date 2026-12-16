@@ -1,6 +1,7 @@
 # Post-processing of the OpenFAST responses to input wave trains: src/HyperGroupsResponse.jl
-# (set_files, set_keys, train_response, set_stats, newwave, long_gev) and case_set_responses of
-# src/func/hgresp_io.jl, on synthetic OpenFAST outputs.
+# (set_files, set_keys, train_response, set_stats, newwave, long_gev, gee_metrics, wave_metrics,
+# metric_correlations) and case_set_responses, set_gees, cwe_metrics, write_correlations of
+# src/func/hgresp_io.jl, on synthetic OpenFAST outputs and databases.
 module TestHGResp
 
 using Test, DataFrames, Statistics, Distributions, DelimitedFiles
@@ -77,6 +78,98 @@ const Fref = 611.389
         @test nln.wdot > 0 && lin.Smax ≈ lin.Smax_nrm * lin.Smax_JS
         _, lin7 = train_response(hcat(M[:, 1:6], M[:, 7] .+ 100, M[:, 8]), JP; Fref, resp_col = 7)
         @test lin7.F_max ≈ 1400.0                                               # FAIRTEN1 for FOWT 4
+        @test lin.GF_siweh ≈ HGR.siweh_groupiness(η¹, t, JP[2])[1] && nln.GF_siweh ≈ HGR.siweh_groupiness(η, t, JP[2])[1]
+        @test lin.GF_siweh > 0.5                                                # one focused group: strongly grouped
+    end
+
+    @testset "gee_metrics" begin
+        g = gee_metrics([0.8], [0.3], [0.1])
+        @test g.Gmax ≈ 0.8 && isnan(g.s_min)                                   # one GEE
+        g = gee_metrics([1.0, 0.5], [0.2, 0.2], [0.0, 5.0])
+        @test g.Gmax ≈ 1.0 && g.s_min ≈ 12.5                                   # far apart
+        @test gee_metrics([1.0, 0.5], [0.2, 0.2], [0.0, 0.0]).Gmax ≈ 1.5        # on top of each other
+        g = gee_metrics([0.7, 0.7], [0.25, 0.25], [0.2, -0.1])                  # equal pair at s = 0.6 < 1/√2:
+        @test g.Gmax ≈ 2 * 0.7 * exp(-0.6^2)                                    # one maximum, midway
+        @test g.s_min ≈ 0.6
+        @test gee_metrics([0.7, 0.7], [0.25, 0.25], [0.3, -0.1]).Gmax > 2 * 0.7 * exp(-0.8^2)   # s = 0.8: two maxima
+        g = gee_metrics([0.5, 1.0, 0.6], [0.2, 0.3, 0.25], [1.0, 0.0, -0.6])   # order of the centres
+        @test g.s_min ≈ min(0.6/0.55, 1.0/0.5)
+        @test all(isnan, gee_metrics(Float64[], Float64[], Float64[]))
+        @test_throws ArgumentError gee_metrics([1.0], [0.2, 0.3], [0.0])
+    end
+
+    @testset "wave_metrics and metric_correlations" begin
+        lin = DataFrame(Fi_nrm = [1.0, 2.0, 3.0, 4.0], E_nrm = [1.0, 1.5, 2.5, 3.0], Smax_nrm = [1.0, 2.0, 1.0, 2.0],
+                        Smax_JS = fill(0.2, 4), Hmax_nrm = [1.5, 1.6, 1.7, missing], H13_nrm = [1.0, 1.1, 1.2, 1.3])
+        gees = [([1.0], [0.3], [0.0]), ([1.0, 1.0], [0.3, 0.3], [0.0, 0.3]), nothing, ([1.0, 1.0], [0.3, 0.3], [0.0, 0.6])]
+        M = wave_metrics(lin; gees)
+        @test names(M) == ["E_nrm", "Smax", "Hmax_nrm", "H13_nrm", "Gmax", "s_min"]   # no GF_siweh column in lin
+        @test M.Smax ≈ [0.2, 0.4, 0.2, 0.4] && isnan(M.Hmax_nrm[4]) && isnan(M.Gmax[3]) && isnan(M.s_min[1])
+        @test M.s_min[[2, 4]] ≈ [0.5, 1.0]
+        @test names(wave_metrics(lin)) == ["E_nrm", "Smax", "Hmax_nrm", "H13_nrm"]
+        @test_throws ArgumentError wave_metrics(lin; gees = gees[1:3])
+        C = metric_correlations(lin.Fi_nrm, M)
+        @test C.metric == ["E_nrm", "Smax", "Hmax_nrm", "H13_nrm", "Gmax"]   # s_min has 2 values only
+        @test C.n == [4, 4, 3, 4, 3]
+        @test C.spearman[1] ≈ 1 && C.pearson[1] ≈ cor(lin.E_nrm, lin.Fi_nrm) && C.pearson[4] ≈ 1
+        @test C.pearson[3] ≈ 1                                                   # over the rows with a value
+    end
+
+    @testset "set_gees and cwe_metrics" begin
+        d = mktempdir()
+        # ERGEEs: two events, pass 1 and 2
+        init(f, p) = (r = f(p); r isa SQLite.DB && close(r); p)
+        edb = init(init_ergees_db, joinpath(d, "ERGEEs_test.db"))
+        db = SQLite.DB(edb)
+        for (r, l, p, n, A, Td, tcd) ∈ ((1, 2, 1, 1, 0.9, 0.3, -0.1), (1, 2, 1, 2, 0.5, 0.2, 0.5), (1, 2, 2, 1, 0.3, 0.2, -1.0),
+                                        (4, 1, 1, 1, 0.8, 0.25, 0.0))
+            DBInterface.execute(db, "INSERT INTO gee_pars VALUES (?, ?, ?, ?, ?, 1.0, ?, 1.0, ?, 1.0, 0.0)", (r, l, p, n, A, Td, tcd))
+        end
+        close(db)
+        G = ergees_gees(edb)
+        @test G[(1, 2)] == ([0.9, 0.5], [0.3, 0.2], [-0.1, 0.5]) && length(G) == 2
+        @test ergees_gees(edb; passes = (1, 2))[(1, 2)][1] == [0.9, 0.5, 0.3]
+        lin = DataFrame(run_id = [4, 1, 9], local_id = [1, 2, 9])
+        @test set_gees("refogws_p1", lin; ergees_db = edb) == [G[(4, 1)], G[(1, 2)], nothing]
+        @test length(set_gees("refogws", lin; ergees_db = edb)[2][1]) == 3
+        @test (@test_logs (:warn,) set_gees("refogws", lin)) === nothing
+
+        # DHG database: table gees of DHGenerator, keyed by run_id = dhg_id
+        ddb = joinpath(d, "DHG_test.db")
+        db = SQLite.DB(ddb)
+        DBInterface.execute(db, "CREATE TABLE gees (run_id INTEGER, n INTEGER, tcr REAL, Tr REAL, A REAL, Omn REAL, phin REAL)")
+        for (r, n, tcr, A) ∈ ((1, 1, 0.0, 1.0), (1, 2, 0.5, 0.6), (2, 1, -0.2, 0.8))
+            DBInterface.execute(db, "INSERT INTO gees VALUES (?, ?, ?, 0.3, ?, 1.0, 0.0)", (r, n, tcr, A))
+        end
+        close(db)
+        L = DataFrame(case_id = ["LXX", "LXX"], dhg_id = [2, 1])
+        g = set_gees("dhg", L; dhg_db = ddb)
+        @test g[1] == ([0.8], [0.3], [-0.2]) && g[2] == ([1.0, 0.6], [0.3, 0.3], [0.0, 0.5])
+        @test (@test_logs (:warn,) set_gees("dhg_e99", L[1:1, :]; dhg_db = ddb)) === nothing   # not the same set
+
+        # CWE reference: params_lin joined to resp_extremes
+        cdb = init(init_cwes_db, joinpath(d, "CWEs_test.db"))
+        odb = init(init_ofastresp_db, joinpath(d, "OFastResp_test.db"))
+        db, db2 = SQLite.DB(cdb), SQLite.DB(odb)
+        for (r, l, Hmax, E, F) ∈ ((1, 2, 14.0, 1.8, 1300.0), (4, 1, 12.0, 1.2, 1100.0), (5, 5, 10.0, 1.0, 1000.0))
+            (r, l) == (5, 5) || DBInterface.execute(db, """INSERT INTO params_lin VALUES ('MaxFair', ?, ?, ?, 7.0, 0.4, 1.0, 80.0, -1.5,
+                                                    ?, 1.5, 7.0, 12.0, 3.0625, 0.3, 4, 2, 2)""", (r, l, Hmax, E))
+            DBInterface.execute(db2, "INSERT INTO resp_extremes VALUES ('MaxFair', ?, ?, 100.0, ?)", (r, l, F))
+        end
+        DBInterface.execute(db2, "INSERT INTO resp_extremes VALUES ('MaxPitch', 1, 2, 100.0, 5.0)")
+        close(db); close(db2)
+        k, Fi, M = cwe_metrics(cdb, edb, odb; CET = "MaxFair", Fref = 500.0)
+        @test k == [(1, 2), (4, 1)] && Fi ≈ [1.6, 1.2]                          # skipped event (5, 5) left out
+        @test M.Hmax_nrm ≈ [2.0, 12/7] && M.H13_nrm ≈ [1.0, 1.0] && M.E_nrm ≈ [1.8, 1.2] && M.Smax ≈ [0.45, 0.45]
+        @test M.Gmax[2] ≈ 0.8 && M.GF_siweh == [0.4, 0.4]
+
+        # Written to resp_correlations
+        post = joinpath(d, "DHGs_post.db")
+        rows = write_correlations(post, (1, "LXX"), "cwe", Fi, M)
+        @test nrow(rows) == 0                                                    # fewer than 3 CWEs: none
+        k3 = [Fi; 2.0]; M3 = vcat(M, M[1:1, :]); M3.E_nrm[3] = 2.5
+        rows = write_correlations(post, (1, "LXX"), "cwe", k3, M3)
+        @test "E_nrm" ∈ rows.metric && read_resp_correlations(post).n[1] == 3
     end
 
     @testset "set_responses" begin

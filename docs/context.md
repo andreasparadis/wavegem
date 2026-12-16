@@ -170,8 +170,10 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   one shared second Gaussian) and `binned` (kept to revert to; `DHGen_IO.model_variant`));
   `DHGenerator` refactor started (2026-12-15): self-contained with checked copies,
   `CalibrationData.db`, screening on the JONSWAP scale (`methodology.md` §5.13, Sₘₐₓ ≤ 0.5); it
-  stays a script (no stage function, author's decision 2026-12-16); next: the DHG sets on the
-  new model, starting with a first unscreened set (`DHGs`) of one calibration case. The margin (0) and the ERGEEs low-pass
+  stays a script (no stage function, author's decision 2026-12-16); the first unscreened set
+  (`DHGs`, LEH) is analysed (`methodology.md` §5.15); now the coding fixes and changes of its
+  ideas, the new DHG sets after them (author, 2026-12-16): done, idea 8 (`resp_correlations`
+  of `<Set>_post.db`, `GF_siweh` in the response tables, whose rerun waits for the author). The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,
   `PostOFastCalibration`/`PostOFastValidation` (`HyperGroupsResponse`) done (2026-12-14),

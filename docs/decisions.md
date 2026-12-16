@@ -54,6 +54,34 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Database
 
+- **`<Set>_post.db` gains `resp_correlations`; the response tables of `HyperGroupsResp_<case>.db`
+  gain `GF_siweh`.** `resp_correlations` (`init_dhgs_post_db`): per case, `source` (`set`: the
+  trains of the set; `cwe`: all CWEs of the case, the reference) and `metric`, the number `n` of
+  rows with both values and the Pearson and Spearman correlation of the metric with F̅ᵢ, rounded
+  to 3 decimals. Long format, like `fit_metrics`, so a metric is added without a schema change.
+  The metrics (`HyperGroupsResponse.WAVE_METRICS`), all of the 1st-order elevation: `E_nrm`,
+  `Smax` (absolute), `Hmax_nrm`, `H13_nrm`, `GF_siweh`, and from the GEEs of each train `Gmax`
+  and `s_min` (`gee_metrics`, `methodology.md` §5.15). The GEEs come from `gees` of
+  `DHG_<case>.db` for the DHG sets (`dhg_dir` of `PostOFastCalibration`; not used if the
+  database holds other DHGs than the set: `issues.md`, output folders), from `gee_pars` of
+  `ERGEEs_<case>.db` for the reconstructions (pass 1 for `refogws_p1`, both for `refogws`) and the
+  CWEs (pass 1); the CWEs' other metrics from `params_lin` of `CWEs_<case>.db`, joined to their
+  peaks in `resp_extremes` (all CWEs, as the long-run GEV, `methodology.md` §5.3). `GF_siweh`
+  (`elev_params`, Bartlett window of length Tₚᴿ over the whole record, as `Events.jl`) is a new
+  value column, so the response tables must be regenerated: delete `HyperGroupsResp_<case>.db`
+  and rerun `PostOFastCalibration` with `fresp` (and `fnewwave`) on every set; until then the
+  metric is left out of the set rows. `PostOFastCalibration` writes the table with `fcorr`
+  (with `fstats`); the validation chain does not (no CWEs). Writer `add_resp_correlations`
+  (deletes the rows of the case and source first), reader `read_resp_correlations`; I/O in
+  `func/hgresp_io.jl` (`ergees_gees`, `dhg_gees`, `set_gees`, `cwe_metrics`,
+  `write_correlations`). — Idea 8 of `methodology.md` §5.15 (the author's choice of the next
+  item; GF_siweh in it and the reference from all CWEs, the author's answers). Checked: the
+  suite (`test_hgresp.jl`: `gee_metrics` on known pairs, the metrics, the readers of the GEEs and
+  the CWE join on synthetic databases; `test_database.jl`: round trip; schema snapshot
+  regenerated); a read-only run on LEH reproduces the Gₘₐₓ quantiles of the DHGs and the
+  CWE correlations of §5.15. *(2026-12-16; `SQLiteSchemas.jl`, `SQLitePopulate.jl`,
+  `SQLiteQuery.jl`, `HyperGroupsResponse.jl`, `func/hgresp_io.jl`, `PostOFastCalibration.jl`)*
+
 - **The location of the dominant group is fitted by `StatsERGEEs` and stored in `TDist` of the
   pooled `ERGEEsStats.db` (`tcd_dom`); `TDist` gains `n`, `n_all`, `x_lb`, `x_ub`.**
   `BatchStatsERGEEs` reads the kept GEEs of the pooled `CleanDsets.db`, takes the one of each

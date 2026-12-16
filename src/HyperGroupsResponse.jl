@@ -13,7 +13,9 @@ module HyperGroupsResponse
 # 2. `set_stats`: power law of the response on the 1st-order energy, false positives and
 #    negatives at the threshold of the long runs, breaking counts, GEV fits of the set (all
 #    trains, and post-hoc screened at the threshold).
-# 3. `set_figures`, `train_figure`: quick-look figures (GR, built only when asked for).
+# 3. `wave_metrics`, `metric_correlations`: the correlations of the wave metrics (with those of
+#    the GEEs of each train, `gee_metrics`) with the response.
+# 4. `set_figures`, `train_figure`: quick-look figures (GR, built only when asked for).
 # `newwave` builds the NewWave of the case once (its response is a reference, not a set).
 
 using Plots, StatsPlots, LaTeXStrings, DataFrames
@@ -35,7 +37,7 @@ default(size = (630, 540), titlefontsize = 11, guidefontsize = 11, tickfontsize 
         legendfontsize = 9, fontfamily = "Computer Modern")
 
 export SET_INFO, set_files, set_keys, train_response, set_responses, newwave, set_stats, long_gev,
-       set_figures, train_figure
+       set_figures, train_figure, WAVE_METRICS, gee_metrics, wave_metrics, metric_correlations
 
 #############################################################################################
 # Sets of input wave trains
@@ -97,16 +99,19 @@ end
 Wave parameters of one elevation record `η` (time `t`), normalised by the equivalent JONSWAP
 `JP = (Hₛᴿ, Tₚᴿ, γ, Tᶜᵘᵗ, Tₑ, d, g)` (`spectral_parameters`; `η¹` is the 1st-order part, whose
 instantaneous frequency sets the wavenumber of the steepness). Returns a named tuple with
-`Hmax_nrm`, `H13_nrm`, `Tp_nrm`, `ess_nrm`, `E_nrm`, `Smax_nrm`, `Cs_nrm`, `P_nrm`, `wdot` (maximum
-vertical acceleration [m/s²]), `Smax` (absolute) and the references `E_JS`, `Smax_JS`, `Cs_JS`.
+`Hmax_nrm`, `H13_nrm`, `Tp_nrm`, `ess_nrm`, `E_nrm`, `Smax_nrm`, `Cs_nrm`, `P_nrm`, `GF_siweh`
+(SIWEH groupiness factor of `η` over the whole record, Bartlett window of length Tₚᴿ, as
+`Events.jl` for the CWEs), `wdot` (maximum vertical acceleration [m/s²]), `Smax` (absolute)
+and the references `E_JS`, `Smax_JS`, `Cs_JS`.
 """
 function elev_params(η::Vector{Float64}, t::Vector{Float64}, JP::Tuple; η¹::Vector{Float64} = η)
     Hmax = max_wave_height(η, t)[3]
     _, acc = derivatives(η, t)
     nrm, ab, js, _ = spectral_parameters(η, t, JP; η¹ = η¹)
     H̅₁₃, T̅ₚ, ϵ̅ₛₛ, E̅, S̅, C̅ₛ, P̅ = nrm
+    GF = siweh_groupiness(η, t, JP[2])[1]
     return (Hmax_nrm = Hmax/JP[1], H13_nrm = H̅₁₃, Tp_nrm = T̅ₚ, ess_nrm = ϵ̅ₛₛ, E_nrm = E̅,
-            Smax_nrm = S̅, Cs_nrm = C̅ₛ, P_nrm = P̅, wdot = maximum(acc), Smax = ab[5],
+            Smax_nrm = S̅, Cs_nrm = C̅ₛ, P_nrm = P̅, GF_siweh = GF, wdot = maximum(acc), Smax = ab[5],
             E_JS = js[4], Smax_JS = js[5], Cs_JS = js[6])
 end
 
@@ -262,6 +267,98 @@ function set_stats(lin::AbstractDataFrame; Fthr::Real, nmin::Int = 10)
     gev_f99 = count(aboveF) ≥ nmin ? gev_summary(remove_outliers_iqr(Fi[aboveF])[1]) : nothing
     return (a = a, b = b, σ_log = σ_log, Ethr = Ethr, Fthr = Float64(Fthr), counts = counts,
             breaking = breaking, gev = gev, gev_f99 = gev_f99, N = length(Fi))
+end
+
+#############################################################################################
+# Wave metrics against the response
+"""
+    WAVE_METRICS
+
+The wave metrics correlated with the response (`wave_metrics`, `metric_correlations`; table
+`resp_correlations` of `<Set>_post.db`), all of the 1st-order elevation: `E_nrm`, `Smax`
+(absolute), `Hmax_nrm`, `H13_nrm`, `GF_siweh`, and from the GEEs of the train `Gmax`, `s_min`
+(`gee_metrics`).
+"""
+const WAVE_METRICS = ("E_nrm", "Smax", "Hmax_nrm", "H13_nrm", "GF_siweh", "Gmax", "s_min")
+
+"""
+    gee_metrics(A, T, tᶜ; nt = 4000)
+
+Two measures of the overlap of the GEEs of one train, in the normalised units of the GEE
+parameters (A̅ = A/Hₛ, T̅_d, t̅ᶜ_d; `methodology.md` §5.15):
+- `Gmax`: the peak of their summed envelope, maxₜ Σₙ A̅ₙ exp(−((t − t̅ᶜₙ)/T̅ₙ)²), on a grid of
+  `nt` points over the GEEs ± 3 widths, refined by a parabola through the grid maximum and its
+  neighbours;
+- `s_min`: the smallest s = Δt̅ᶜ/(T̅_a + T̅_b) of the GEEs consecutive in time (`NaN` with one
+  GEE). ERGEEs cannot resolve pairs much below s ≈ 0.8.
+Returns `(Gmax, s_min)`; `(NaN, NaN)` without GEEs.
+"""
+function gee_metrics(A::AbstractVector{<:Real}, T::AbstractVector{<:Real}, tᶜ::AbstractVector{<:Real}; nt::Int = 4000)
+    N = length(A)
+    N == length(T) == length(tᶜ) || throw(ArgumentError("A, T, tᶜ differ in length"))
+    N == 0 && return (Gmax = NaN, s_min = NaN)
+    G(t) = sum(A[n] * exp(-((t - tᶜ[n])/T[n])^2) for n ∈ 1:N)
+    tg = range(minimum(tᶜ) - 3maximum(T), maximum(tᶜ) + 3maximum(T); length = nt)
+    Gg = G.(tg)
+    Gmax, k = findmax(Gg)
+    if 1 < k < nt   # parabola through the maximum and its neighbours
+        y₋, y₊ = Gg[k-1], Gg[k+1]
+        den = y₋ - 2Gmax + y₊
+        den < 0 && (Gmax = max(Gmax, G(tg[k] + step(tg) * (y₋ - y₊)/(2den))))
+    end
+    p = sortperm(tᶜ)
+    s = [(tᶜ[p[j+1]] - tᶜ[p[j]]) / (T[p[j]] + T[p[j+1]]) for j ∈ 1:N-1]
+    return (Gmax = Gmax, s_min = isempty(s) ? NaN : minimum(s))
+end
+
+"""
+    wave_metrics(lin; gees = nothing)
+
+The wave metrics (`WAVE_METRICS`) of the trains of a set, one row per row of the 1st-order
+response table `lin` (`read_hgresp`, `set_responses`, or `params_lin` of the CWEs brought to its
+columns): `E_nrm`, `Smax` = `Smax_nrm`·`Smax_JS`, `Hmax_nrm`, `H13_nrm`, `GF_siweh` where `lin`
+has them (a column it lacks is left out: `GF_siweh` in tables written before 2026-12-16), and
+`Gmax`, `s_min` from `gees`, a vector of `(A, T, tᶜ)` per row (`gee_metrics`; `nothing` for a
+row without GEEs, or for no `gees` at all). Returns a `DataFrame` of `Float64` (`NaN` where a
+value is missing).
+"""
+function wave_metrics(lin::AbstractDataFrame; gees = nothing)
+    f(x) = ismissing(x) ? NaN : Float64(x)
+    cols = names(lin)
+    M = DataFrame()
+    "E_nrm" ∈ cols && (M.E_nrm = f.(lin.E_nrm))
+    "Smax_nrm" ∈ cols && "Smax_JS" ∈ cols && (M.Smax = f.(lin.Smax_nrm) .* f.(lin.Smax_JS))
+    for c ∈ ("Hmax_nrm", "H13_nrm", "GF_siweh")
+        c ∈ cols && (M[!, c] = f.(lin[!, c]))
+    end
+    if gees !== nothing
+        length(gees) == nrow(lin) || throw(ArgumentError("gees has $(length(gees)) entries for $(nrow(lin)) trains"))
+        gm = [g === nothing ? (Gmax = NaN, s_min = NaN) : gee_metrics(g...) for g ∈ gees]
+        M.Gmax, M.s_min = getfield.(gm, :Gmax), getfield.(gm, :s_min)
+    end
+    return M
+end
+
+"""
+    metric_correlations(Fi, M)
+
+Pearson and Spearman correlation of each column of `M` (`wave_metrics`) with the response `Fi`,
+over the rows where both are finite. Returns a `DataFrame` with `metric`, `n`, `pearson`,
+`spearman`, one row per column of `M` with at least 3 such rows, in the order of
+`WAVE_METRICS` (other columns after them).
+"""
+function metric_correlations(Fi::AbstractVector, M::AbstractDataFrame)
+    nrow(M) == length(Fi) || throw(ArgumentError("Fi has $(length(Fi)) values for $(nrow(M)) rows"))
+    F = [ismissing(x) ? NaN : Float64(x) for x ∈ Fi]
+    order = vcat([c for c ∈ WAVE_METRICS if c ∈ names(M)], [c for c ∈ names(M) if c ∉ WAVE_METRICS])
+    out = DataFrame(metric = String[], n = Int[], pearson = Float64[], spearman = Float64[])
+    for c ∈ order
+        x = Float64.(M[!, c])
+        ok = isfinite.(x) .& isfinite.(F)
+        count(ok) ≥ 3 || continue
+        push!(out, (c, count(ok), cor(x[ok], F[ok]), corspearman(x[ok], F[ok])))
+    end
+    return out
 end
 
 #############################################################################################

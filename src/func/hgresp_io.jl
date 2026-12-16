@@ -91,6 +91,98 @@ function write_set_stats(post_db, case_info, st, ref; Fref, long = nothing, g = 
     return nothing
 end
 
+#############################################################################################
+# Wave metrics against the response (resp_correlations of <Set>_post.db)
+"""
+    ergees_gees(db_path; passes = (1,))
+
+The GEEs of every event in `gee_pars` of an `ERGEEs_<case>.db`, of the regression `passes`:
+a `Dict` from `(run_id, local_id)` to `(A, T, tᶜ)` = (A̅, T̅_d, t̅ᶜ_d), the units of `gee_metrics`.
+"""
+function ergees_gees(db_path::AbstractString; passes = (1,))
+    isfile(db_path) || throw(ArgumentError("$db_path not found"))
+    df, _ = query_table(db_path, "gee_pars"; cols = ["run_id", "local_id", "pass", "A", "T_d", "t_c_d"],
+                        order = "run_id, local_id, pass, n")
+    df = df[in.(df.pass, Ref(passes)), :]
+    return Dict((k.run_id, k.local_id) => (Float64.(g.A), Float64.(g.T_d), Float64.(g.t_c_d))
+                for (k, g) ∈ pairs(groupby(df, [:run_id, :local_id])))
+end
+
+"""
+    dhg_gees(db_path)
+
+The GEEs of every DHG in table `gees` of a `DHG_<case>.db` (`DHGenerator`): a `Dict` from the
+DHG number (`run_id`, the n of `DHG_<n>.Elev` and of `dhg_id`) to `(A, T, tᶜ)` = (A̅, T̅_d, t̅ᶜ_d).
+"""
+function dhg_gees(db_path::AbstractString)
+    isfile(db_path) || throw(ArgumentError("$db_path not found"))
+    df, _ = query_table(db_path, "gees"; cols = ["run_id", "A", "Tr", "tcr"], order = "run_id, n")
+    return Dict(k.run_id => (Float64.(g.A), Float64.(g.Tr), Float64.(g.tcr))
+                for (k, g) ∈ pairs(groupby(df, :run_id)))
+end
+
+"""
+    set_gees(set, lin; ergees_db = nothing, dhg_db = nothing)
+
+The GEEs of each train of `set`, in the order of the rows of `lin` (`wave_metrics(lin; gees)`):
+for the DHG sets from `dhg_db` (`dhg_gees`, by `dhg_id`), for `refogws_p1` the 1st-pass GEEs and
+for `refogws` those of both passes of the event in `ergees_db` (`ergees_gees`). Returns `nothing`
+with a warning if the database is not given or missing, or if a DHG database does not hold
+exactly the DHGs of the set (`DHG_<case>.db` takes every DHG generated for the case, of either
+set: `issues.md`, output folders); a train without GEEs gets `nothing`.
+"""
+function set_gees(set::AbstractString, lin::AbstractDataFrame; ergees_db = nothing, dhg_db = nothing)
+    if SET_INFO[set].keyed === :generated
+        (dhg_db === nothing || !isfile(dhg_db)) && (@warn "$(set): no DHG database $(something(dhg_db, "")): no Gmax, s_min"; return nothing)
+        G = dhg_gees(dhg_db)
+        if sort(collect(keys(G))) != sort(Int.(lin.dhg_id))
+            @warn "$(set): $(basename(dhg_db)) holds $(length(G)) DHGs for $(nrow(lin)) trains (not the same set): no Gmax, s_min"
+            return nothing
+        end
+        return [G[Int(i)] for i ∈ lin.dhg_id]
+    end
+    (ergees_db === nothing || !isfile(ergees_db)) && (@warn "$(set): no ERGEEs database $(something(ergees_db, "")): no Gmax, s_min"; return nothing)
+    G = ergees_gees(ergees_db; passes = set == "refogws_p1" ? (1,) : (1, 2))
+    return [get(G, (Int(r), Int(l)), nothing) for (r, l) ∈ zip(lin.run_id, lin.local_id)]
+end
+
+"""
+    cwe_metrics(cwes_db, ergees_db, ofastresp_db; CET, Fref)
+
+The reference of the correlations: all CWEs of the case with their peak response. The wave
+parameters of the 1st-order elevation from `params_lin` of `CWEs_<case>.db`, the peaks from
+`resp_extremes` of `OFastResp_<case>.db` (joined by `run_id` and `local_id` = `cwe_id`; skipped
+events have no `params_lin` row), the GEEs of pass 1 from `ERGEEs_<case>.db`. Returns
+`(keys, Fi, M)`: the `(run_id, local_id)` of each CWE, F̅ᵢ = peak/`Fref` − 1 and its
+`wave_metrics`.
+"""
+function cwe_metrics(cwes_db, ergees_db, ofastresp_db; CET::AbstractString, Fref::Real)
+    p, _ = query_table(cwes_db, "params_lin"; cols = ["run_id", "local_id", "Hmax", "H13", "GF_siweh",
+                       "E_nrm", "Smax_nrm", "Smax_JS", "Hs_ref"], cond = "CET = ?", params = (CET,))
+    r, _ = query_table(ofastresp_db, "resp_extremes"; cols = ["run_id", "cwe_id", "value"],
+                       cond = "CET = ?", params = (CET,))
+    df = sort(innerjoin(p, rename(r, :cwe_id => :local_id); on = [:run_id, :local_id]), [:run_id, :local_id])
+    df.Hmax_nrm = df.Hmax ./ df.Hs_ref
+    df.H13_nrm = df.H13 ./ df.Hs_ref
+    G = ergees_gees(ergees_db; passes = (1,))
+    M = wave_metrics(df; gees = [get(G, (k.run_id, k.local_id), nothing) for k ∈ eachrow(df)])
+    return collect(zip(df.run_id, df.local_id)), df.value ./ Fref .- 1, M
+end
+
+"""
+    write_correlations(post_db, case_info, source, Fi, M)
+
+`metric_correlations(Fi, M)` rounded to 3 decimals, written to `resp_correlations` of `post_db`
+under `source` (`"set"` or `"cwe"`; `add_resp_correlations`). Returns the rows.
+"""
+function write_correlations(post_db, case_info, source, Fi, M)
+    rows = metric_correlations(Fi, M)
+    rows.pearson, rows.spearman = round.(rows.pearson, digits = 3), round.(rows.spearman, digits = 3)
+    init_dhgs_post_db(post_db)
+    add_resp_correlations(post_db, case_info, source, rows)
+    return rows
+end
+
 """
     save_figures(figs, dir)
 

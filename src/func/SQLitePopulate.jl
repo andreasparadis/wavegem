@@ -1069,6 +1069,37 @@ function add_long_stats(
     end
 end
 
+"""
+    add_resp_correlations(db_path, case_info, source, rows)
+
+Write the correlations of the wave metrics with the response of one case and `source` (`"set"`
+or `"cwe"`) to `resp_correlations` of a `<Set>_post.db` (`init_dhgs_post_db`). `rows` has the
+columns `metric`, `n`, `pearson`, `spearman` (`HyperGroupsResponse.metric_correlations`);
+`case_info = (case_no, case_id)`. The earlier rows of the case and source are deleted first, so a
+metric dropped from `rows` does not stay. One transaction; returns `nothing`.
+"""
+function add_resp_correlations(db_path::String, case_info::Tuple{<:Integer, String},
+                               source::AbstractString, rows::DataFrame)
+    case_no, case_id = case_info
+    db = SQLite.DB(db_path)
+    try
+        SQLite.transaction(db) do
+            DBInterface.execute(db, "DELETE FROM resp_correlations WHERE case_id = ? AND source = ?",
+                                (case_id, String(source)))
+            stmt = SQLite.Stmt(db, """
+                INSERT INTO resp_correlations (case_no, case_id, source, metric, n, pearson, spearman)
+                VALUES (?, ?, ?, ?, ?, ?, ?)""")
+            for r ∈ eachrow(rows)
+                DBInterface.execute(stmt, (Int(case_no), case_id, String(source), String(r.metric),
+                                           Int(r.n), Float64(r.pearson), Float64(r.spearman)))
+            end
+        end
+    finally
+        DBInterface.close!(db)
+    end
+    return nothing
+end
+
 #############################################################################################
 # DHGModel database (init_dhgmodel_db)
 """

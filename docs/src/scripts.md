@@ -460,14 +460,19 @@ with `correct` = 0, 1, 2, …
   `dhg` (unscreened) and `dhg_e99` (a-priori energy screening); the post-hoc screening at
   F̅ⁱ₉₉ₜₕ is a second GEV fit of every set. Two steps: `fresp` (OpenFAST outputs → responses
   database; for `refogws_p1` before `BatchCleanDatasets`) and `fstats` (statistics from the
-  stored responses, compared with the per-case GEV of the CWE peaks of `StatsERGEEs`).
+  stored responses, compared with the per-case GEV of the CWE peaks of `StatsERGEEs`). With
+  `fcorr` (and `fstats`), the correlations of the wave metrics of each train (E̅, Sₘₐₓ,
+  Hmax/Hₛ, H₁/₃, GF_siweh, and Gₘₐₓ, s_min from its GEEs) with F̅ᵢ, and of all CWEs of the case
+  as the reference (`resp_correlations`, since 2026-12-16).
 - **Inputs:** `WAVEGEM.jl` (FOWT, Fᵢʳᵉᶠ, fₛ, Tₑ, CET, `stats_path`), `WAVEGEM.case` (fcut,
   paths); per case `OFastResp_<case>.db` (Hm0, Tp, γ of `Wave1Elev1`; threshold, `Nr`, `Lr` of
   `ext_resp_stats`), `<FOWT>/HyperGroupsResponse/MaxFair/` (`outD_NewWave`; `DHGs/`,
   `DHGs_E99/`: `outD_DHG<n>`; `ReFoGWs/`, `ReFoGWs_P1/`: `outD_EV<run_id>_<local_id>_<suffix>`;
   all written there by ofpipe),
   `StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db` and `CleanDatasets/P<fgee>/CleanDsets_<case>.db`
-  (`fstats`). Its own `cases`, `sets`, `fresp`, `fstats`, `fnewwave`, `fgee`, `fsave`.
+  (`fstats`); `CWEs/CWEs_<case>.db` (`params_lin`), `CWEs/<CET>/ERGEEs_<case>.db` (`gee_pars`)
+  and `library/DHGs/<FOWT>/DHG_<case>.db` (`gees`; `dhg_dir`) (`fcorr`). Its own `cases`,
+  `sets`, `fresp`, `fstats`, `fnewwave`, `fgee`, `fcorr`, `fsave`, `dhg_dir`.
 - **Outputs:** `<FOWT>/HyperGroupsResponse/HyperGroupsResp_<case>.db` (table pair per set,
   `newwave`), `MaxFair/NewWave.Elev`, `MaxFair/<set folder>/figures/` (`.svg`);
   `TotStats/<FOWT>/PostOFastCalibration/P<fgee>/<Set>_post.db` (`DHGs`, `DHGs_E99`, `ReFoGWs`,

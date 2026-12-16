@@ -108,6 +108,7 @@ CREATE TABLE dhg_e99_lin_resp (
     Smax_nrm REAL,
     Cs_nrm REAL,
     P_nrm REAL,
+    GF_siweh REAL,
     wdot REAL,
     E2m REAL,
     E2p REAL,
@@ -133,6 +134,7 @@ CREATE TABLE dhg_e99_nln_resp (
     Smax_nrm REAL,
     Cs_nrm REAL,
     P_nrm REAL,
+    GF_siweh REAL,
     wdot REAL,
     E2m REAL,
     E2p REAL,
@@ -158,6 +160,7 @@ CREATE TABLE dhg_lin_resp (
     Smax_nrm REAL,
     Cs_nrm REAL,
     P_nrm REAL,
+    GF_siweh REAL,
     wdot REAL,
     E2m REAL,
     E2p REAL,
@@ -183,6 +186,7 @@ CREATE TABLE dhg_nln_resp (
     Smax_nrm REAL,
     Cs_nrm REAL,
     P_nrm REAL,
+    GF_siweh REAL,
     wdot REAL,
     E2m REAL,
     E2p REAL,
@@ -230,6 +234,7 @@ CREATE TABLE refogws_lin_resp (
     Smax_nrm REAL,
     Cs_nrm REAL,
     P_nrm REAL,
+    GF_siweh REAL,
     wdot REAL,
     E2m REAL,
     E2p REAL,
@@ -255,6 +260,7 @@ CREATE TABLE refogws_nln_resp (
     Smax_nrm REAL,
     Cs_nrm REAL,
     P_nrm REAL,
+    GF_siweh REAL,
     wdot REAL,
     E2m REAL,
     E2p REAL,
@@ -280,6 +286,7 @@ CREATE TABLE refogws_p1_lin_resp (
     Smax_nrm REAL,
     Cs_nrm REAL,
     P_nrm REAL,
+    GF_siweh REAL,
     wdot REAL,
     E2m REAL,
     E2p REAL,
@@ -305,6 +312,7 @@ CREATE TABLE refogws_p1_nln_resp (
     Smax_nrm REAL,
     Cs_nrm REAL,
     P_nrm REAL,
+    GF_siweh REAL,
     wdot REAL,
     E2m REAL,
     E2p REAL,
@@ -806,6 +814,17 @@ CREATE TABLE long_stats (
     Fi_ref REAL,
     PRIMARY KEY (case_no, case_id)
 )
+CREATE TABLE resp_correlations (
+    case_no INTEGER,
+    case_id TEXT NOT NULL,
+    source TEXT NOT NULL,
+    metric TEXT NOT NULL,
+    n INTEGER,
+    pearson REAL,
+    spearman REAL,
+    PRIMARY KEY (case_id, source, metric)
+)
+missing
 missing
 missing
 missing

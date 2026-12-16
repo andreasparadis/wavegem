@@ -892,7 +892,26 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
    long format like `fit_metrics`, so a metric is added without a schema change; the CWEs as the
    reference row, from `params_lin` against their peaks, with Gₘₐₓ from `ERGEEs_<case>.db`. On
    LEH: r(Fi, E̅) 0.83, r(Fi, Gₘₐₓ) 0.87, r(Fi, Hmax) 0.90 for the DHGs; r(Fi, E̅) 0.51–0.54 for
-   the reconstructions.
+   the reconstructions. *Implemented 2026-12-16* (`resp_correlations`, `decisions.md`; the
+   author chose all CWEs as the reference, and GF_siweh, which needs the responses rerun). A
+   read-only run on LEH with the stored responses (no GF_siweh yet for the trains); Pearson /
+   Spearman:
+
+   | Metric | DHGs (200) | ReFoGWs_P1 (136) | ReFoGWs (136) | CWEs (136) |
+   |---|---|---|---|---|
+   | E̅ | 0.83 / 0.83 | 0.49 / 0.48 | 0.52 / 0.51 | 0.39 / 0.27 |
+   | Sₘₐₓ | 0.60 / 0.58 | 0.38 / 0.39 | 0.41 / 0.41 | 0.13 / 0.15 |
+   | Hmax/Hₛ | 0.89 / 0.89 | 0.58 / 0.58 | 0.60 / 0.60 | 0.41 / 0.35 |
+   | H₁/₃/Hₛ | 0.83 / 0.83 | 0.50 / 0.48 | 0.53 / 0.51 | 0.37 / 0.27 |
+   | GF_siweh | | | | 0.19 / 0.14 |
+   | Gₘₐₓ | 0.87 / 0.85 | 0.67 / 0.69 | 0.71 / 0.70 | 0.39 / 0.37 |
+   | s_min | −0.41 / −0.38 | −0.05 / −0.08 | −0.03 / −0.03 | 0.05 / 0.11 |
+
+   The DHG Gₘₐₓ quantiles are those above (0.948, 1.384, 1.577, 1.703) and the CWE Spearman values
+   those of the descriptor table. The earlier figures, from throw-away scripts, differ slightly:
+   Hmax 0.89 against 0.90, and E̅ of ReFoGWs_P1 0.49 against the 0.51–0.54 quoted for both
+   reconstructions. Gₘₐₓ is the best single predictor in every set of trains, not for the CWEs,
+   where Hmax/Hₛ leads; s_min is tied to the response only in the DHGs (the unresolvable pairs).
 
 **Open.** All of the above, and a case at Tₚ = 8 s (LAE or LAF), where the slow surge carries
 most of the extreme (§3.6), before the model is changed. Figures and tables:

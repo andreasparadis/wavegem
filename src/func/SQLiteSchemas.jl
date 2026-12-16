@@ -183,7 +183,7 @@ end
 # input wave train (spectral_parameters: by the equivalent JONSWAP of the case) and the
 # reference values. The comments of init_hypergroupsresp_db give the definitions.
 const HGRESP_VALUE_COLS = ("t_Fmax", "F_max", "Fi_nrm", "Hmax_nrm", "H13_nrm", "Tp_nrm", "ess_nrm",
-                           "E_nrm", "Smax_nrm", "Cs_nrm", "P_nrm", "wdot", "E2m", "E2p",
+                           "E_nrm", "Smax_nrm", "Cs_nrm", "P_nrm", "GF_siweh", "wdot", "E2m", "E2p",
                            "Fi_ref", "Hs_ref", "Tp_ref", "E_JS", "Smax_JS", "Cs_JS")
 # Input sets: table prefix => keyed by the generated train (dhg_id) or by the event it
 # reconstructs (run_id, local_id, as in CWEs_<case>.db)
@@ -218,6 +218,9 @@ Value columns (the response columns are the same in both tables of a pair):
   Tₚ/Tₚᴿ, `ess_nrm` (steepness H₁/₃·2π/(gTₚ²) over Hₛᴿ·2π/(gTₚᴿ²)), `E_nrm` = (H₁/₃²/16)/E_JS,
   `Smax_nrm` = Sₘₐₓ/Smax_JS (maximum local envelope steepness κₘₐₓ·uₘₐₓ), `Cs_nrm` (spectral
   centroid over that of the JONSWAP), `P_nrm` (spectral wave power over that of the JONSWAP);
+- `GF_siweh`: SIWEH groupiness factor σ(E)/Ē of the elevation over the whole record (Bartlett
+  window of length Tₚᴿ, `siweh_groupiness`, as `params_nln`/`params_lin` of the CWEs; since
+  2026-12-16);
 - `wdot` [m/s²]: maximum vertical acceleration of the elevation (breaking indicator);
 - `E2m`, `E2p`: energy of the 2nd-order difference- and sum-frequency parts of the train
   (`Wave1Elev − Wave1Elev1`, split at the 1st-order peak frequency), over the 1st-order energy;
@@ -914,7 +917,17 @@ per case (`case_no`, its index in the script's case list, and `case_id`):
   counts above it, false positives and negatives;
 - `breaking`: counts of trains below spilling (0.3) and plunging (0.5) breaking, by the
   steepness Sₘₐₓ and by the vertical acceleration ẇ/g of the 1st-order elevation;
-- `long_stats`: reference sea state (Hm0, Tp of `Wave1Elev1`), its steepness, F̅ⁱ₉₉ₜₕ and Fᵢʳᵉᶠ.
+- `long_stats`: reference sea state (Hm0, Tp of `Wave1Elev1`), its steepness, F̅ⁱ₉₉ₜₕ and Fᵢʳᵉᶠ;
+- `resp_correlations` (since 2026-12-16; calibration only): the Pearson and Spearman
+  correlation, and the number `n` of trains with both values, of each wave metric of the
+  1st-order elevation with F̅ᵢ. Long format, keyed by `(case_id, source, metric)`, so a metric
+  is added without a schema change. `source`: `set` (the trains of the set) or `cwe` (all CWEs
+  of the case, the reference: `params_lin` of `CWEs_<case>.db` against their peaks in
+  `resp_extremes`, the GEEs of pass 1 of `ERGEEs_<case>.db`). `metric` (`wave_metrics` of
+  `HyperGroupsResponse`): `E_nrm`, `Smax` (absolute), `Hmax_nrm`, `H13_nrm`, `GF_siweh`, and
+  from the GEEs of each train `Gmax` (peak of their summed envelope, Σ A̅ exp(−((t̅ − t̅ᶜ_d)/T̅_d)²))
+  and `s_min` (smallest Δt̅ᶜ_d/(T̅_d,a + T̅_d,b) of consecutive GEEs); a metric without values is
+  not written.
 
 The NewWave moved to the `newwave` table of `HyperGroupsResp_<case>.db` on 2026-12-14; the
 `Q99th` of `GEV_DHGs_Fi_norm` held the 1st percentile until then. Creates the file if needed.
@@ -1023,6 +1036,20 @@ function init_dhgs_post_db(db_path::String)
         Fi_norm_99th REAL,
         Fi_ref REAL,
         PRIMARY KEY (case_no, case_id)
+    )
+    """)
+
+    # Create "resp_correlations" table (long format: one row per case, source and metric)
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS resp_correlations (
+        case_no INTEGER,
+        case_id TEXT NOT NULL,
+        source TEXT NOT NULL,
+        metric TEXT NOT NULL,
+        n INTEGER,
+        pearson REAL,
+        spearman REAL,
+        PRIMARY KEY (case_id, source, metric)
     )
     """)
 

@@ -718,6 +718,20 @@ function read_gev_distr(db_path::AbstractString, variable::AbstractString)
 end
 
 """
+    read_resp_correlations(db_path; case_id = nothing)
+
+The rows of `resp_correlations` of a `<Set>_post.db` (all cases, or one `case_id`), ordered by
+case, source and metric: a `DataFrame` with `case_no, case_id, source, metric, n, pearson,
+spearman`.
+"""
+function read_resp_correlations(db_path::AbstractString; case_id = nothing)
+    isfile(db_path) || throw(ArgumentError("$db_path not found"))
+    kw = case_id === nothing ? () : (cond = "case_id = ?", params = (String(case_id),))
+    df, _ = query_table(db_path, "resp_correlations"; order = "case_no, case_id, source, metric", kw...)
+    return df
+end
+
+"""
     read_long_ref(db_path; CET = "MaxFair")
 
 The reference of a case's long runs from its `OFastResp_<case>.db` (`BatchPostOFast.jl`):

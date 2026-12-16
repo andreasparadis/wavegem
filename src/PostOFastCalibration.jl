@@ -27,6 +27,9 @@
 #                                 ReFoGWs_P1/: outD_EV<run_id>_<local_id>_<suffix>)
 #   StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db, CleanDatasets/P<fgee>/CleanDsets_<case>.db
 #                                 the long-run GEV and the CWE peaks it was fitted to (fstats)
+#   CWEs/CWEs_<case>.db, CWEs/<CET>/ERGEEs_<case>.db, library/DHGs/<FOWT>/DHG_<case>.db
+#                                 wave metrics and GEEs of the CWEs, reconstructions and DHGs
+#                                 (fcorr: the table resp_correlations)
 # Outputs:
 #   HyperGroupsResponse/HyperGroupsResp_<case>.db  table pair per set, newwave
 #   HyperGroupsResponse/MaxFair/NewWave.Elev       input of the NewWave run
@@ -50,7 +53,9 @@ fresp = true       # Process the OpenFAST outputs into HyperGroupsResp_<case>.db
 fstats = true     # Statistics of the sets (needs StatsERGEEs per case for the comparison)
 fnewwave = false    # NewWave of each case: NewWave.Elev and the response of outD_NewWave
 fgee = 1           # Pass of the long-run statistics compared with (CleanDsets, StatsERGEEs)
+fcorr = true       # With fstats: correlations of the wave metrics with the response (resp_correlations)
 fsave = true       # Save the quick-look figures
+dhg_dir = joinpath(pwd(), "library", "DHGs", WAVEGEM.FOWT_mdl)   # DHG_<case>.db of DHGenerator (GEEs of the DHGs, fcorr)
 
 case_str = cet_info(WAVEGEM.CET).label
 case_str == "MaxFair" || error("The responses are normalised by the initial fairlead tension: set WAVEGEM.CET = 1 (MaxFair)")
@@ -87,6 +92,21 @@ for (case_no, case) ∈ enumerate(cases)
         end
     end
 
+    # Wave metrics of all CWEs of the case against their peaks: the reference of the correlations
+    ergees_db = joinpath(fowt_dir, "CWEs", case_str, "ERGEEs_$(cs.case_label).db")
+    dhg_db = joinpath(dhg_dir, "DHG_$(cs.case_label).db")
+    cwe = nothing
+    if fstats && fcorr
+        cwes_db = joinpath(fowt_dir, "CWEs", "CWEs_$(cs.case_label).db")
+        if isfile(cwes_db) && isfile(ergees_db)
+            _, Fi_cwe, M_cwe = cwe_metrics(cwes_db, ergees_db, joinpath(fowt_dir, "OFastResp_$(cs.case_label).db");
+                                           CET = case_str, Fref)
+            cwe = (Fi = Fi_cwe, M = M_cwe)
+        else
+            @warn "$(case_id): no CWEs or ERGEEs database: no CWE reference of the correlations"
+        end
+    end
+
     for set ∈ sets
         info = SET_INFO[set]
         dir = joinpath(resp_dir, info.folder)
@@ -114,7 +134,14 @@ for (case_no, case) ∈ enumerate(cases)
             st = set_stats(lin; Fthr)
             print_set_summary(case_id, set, st)
             mkpath(post_dir)
-            write_set_stats(joinpath(post_dir, "$(info.post)_post.db"), (case_no, case_id), st, ref; Fref, long)
+            post_db = joinpath(post_dir, "$(info.post)_post.db")
+            write_set_stats(post_db, (case_no, case_id), st, ref; Fref, long)
+            if fcorr
+                M = wave_metrics(lin; gees = set_gees(set, lin; ergees_db, dhg_db))
+                rows = write_correlations(post_db, (case_no, case_id), "set", lin.Fi_nrm, M)
+                cwe === nothing || write_correlations(post_db, (case_no, case_id), "cwe", cwe.Fi, cwe.M)
+                println("$(case_id) $(set): r(F̅ᵢ, ·) ", join(("$(r.metric) $(r.pearson)" for r ∈ eachrow(rows)), ", "))
+            end
             fsave && save_figures(set_figures(nln, lin, st; case_id, nw, long), fig_dir)
         end
     end
