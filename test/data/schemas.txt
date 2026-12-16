@@ -686,7 +686,11 @@ CREATE TABLE TDist (
     NMSE REAL,
     AIC REAL,
     BIC REAL,
-    KS_stat REAL
+    KS_stat REAL,
+    n INTEGER,
+    n_all INTEGER,
+    x_lb REAL,
+    x_ub REAL
 )
 CREATE TABLE distributions (
     variable TEXT PRIMARY KEY,

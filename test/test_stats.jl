@@ -90,6 +90,32 @@ end
         @test isapprox(θ[1], 0.2, atol = 0.08) && isapprox(θ[2], 1.5, rtol = 0.08) && isapprox(θ[3], 4.0, rtol = 0.3)
     end
 
+    @testset "location of the dominant group (tcd_dom)" begin
+        # The GEE closest to the response peak, on either side, one per event in key order
+        keys = [("A", 1, 1), ("A", 1, 1), ("A", 1, 1), ("B", 2, 1), ("B", 2, 1), ("A", 1, 2)]
+        tcd = [-0.8, -0.12, 0.3, 0.05, -0.2, -2.0]
+        @test dominant_tcd(keys, tcd) == [-0.12, -2.0, 0.05]
+        @test_throws ErrorException dominant_tcd(keys, tcd[1:5])
+        @test iqr_fences([1.0, 2.0, 3.0, 4.0, 5.0]) == (-1.0, 7.0)
+        # A Student-t core with far values on one side: the fences drop them, the core is recovered
+        rng = MersenneTwister(11)
+        core = -0.1 .+ 0.12 .* rand(rng, TDist(12), 1500)
+        xd = vcat(core, -1.5 .- rand(rng, 60))
+        Random.seed!(1)
+        r = stats_dataset(gee, cwe, dt, Fi; dtc_floor = 0.7, dtcd_floor = 0.287, tcd_dom = xd)
+        @test first.(r.tdist) == ["tcd", "tcd_dom"] && length(r.tdist_sample) == 2
+        s = r.tdist_sample[2]
+        lb, ub = iqr_fences(xd)
+        @test s.n_all == length(xd) && s.n == count(lb .<= xd .<= ub) && s.n ≤ length(core)
+        @test s.x_lb == lb && s.x_ub == ub
+        @test ismissing(r.tdist_sample[1].x_lb) && r.tdist_sample[1].n == size(gee, 1)
+        t = r.tdist[2]
+        @test isapprox(t[2], -0.1, atol = 0.02) && isapprox(t[3], 0.12, rtol = 0.15) && 2.0 ≤ t[4] ≤ 100.0
+        @test any(f -> f.name == "TDist_tcd_dom" && length(f.x) == s.n, r.fits)
+        # The rest of the fits unchanged by it
+        @test r.distributions.stats == D.stats && r.tdist[1] == res.tdist[1]
+    end
+
     @testset "reproducible with the seed" begin
         Random.seed!(1)
         res2 = stats_dataset(gee, cwe, dt, Fi; dtc_floor = 0.7, dtcd_floor = 0.287)

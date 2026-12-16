@@ -8,7 +8,9 @@ module StatsERGEEs
 # Fits of one dataset (rows of ERGEEsStats_<case>.db / ERGEEsStats.db):
 # - GEV (`GEV_Distros`): the normalised peak tension F̅ⁱ (`Fi_moor`), A̅ and max A̅ of the events;
 #   the quantiles of the F̅ⁱ fit (`Fmoor_quants`);
-# - Student-t (`TDist`): t̅ᶜ_d;
+# - Student-t (`TDist`): t̅ᶜ_d; for the pool also t̅ᶜ_d of the dominant GEE of each event, the one
+#   closest to the response peak, within the 1.5·IQR fences (`tcd_dom`, methodology.md §5.14;
+#   fitted in FitDHGModel.jl to the largest GEE, n = 1, until 2026-12-16);
 # - one family per variable (`distributions`), by maximum likelihood: the GEE variables
 #   (A̅ Weibull, T̅ and T̅_d InverseGaussian, t̅ᶜ and t̅ᶜ_d Normal, Ωₙ Gamma, ϕₙ Uniform), the
 #   event variables (Ω LogNormal, ϕ̃ Beta on (ϕ̃ + π)/2π, ΔT̅ₑᵥ Gamma, N̅ and max A̅ Normal), and
@@ -38,7 +40,7 @@ gr()
 default(size = (630, 540), titlefontsize = 11, guidefontsize = 11, tickfontsize = 10,
         legendfontsize = 9, fontfamily = "Computer Modern")
 
-export stats_dataset, stats_figures, fit_figure, GEE_FITS, CWE_FITS, LABELS
+export stats_dataset, stats_figures, fit_figure, dominant_tcd, iqr_fences, GEE_FITS, CWE_FITS, LABELS
 
 #############################################################################################
 # Variables and families
@@ -65,7 +67,7 @@ const LABELS = Dict(
     "N" => raw"\overline{N}", "maxA" => raw"\overline{A}_{max}", "Dtc" => raw"\overline{\Delta t}^c",
     "Dtcd" => raw"\overline{\Delta t}^c_d", "Dtcd_1" => raw"\overline{\Delta t}^c_{d,1}",
     "Dtcd_2" => raw"\overline{\Delta t}^c_{d,2}", "Dtcd_gamma" => raw"\overline{\Delta t}^c_d",
-    "Dtcd_lognormal" => raw"\overline{\Delta t}^c_d")
+    "Dtcd_lognormal" => raw"\overline{\Delta t}^c_d", "tcd_dom" => raw"\overline{t}^c_{d,dom}")
 
 #############################################################################################
 # Fits
@@ -78,8 +80,35 @@ function above(x::AbstractVector{<:Real}, s::Real, name)
 end
 
 """
+    dominant_tcd(keys, tcd)
+
+t̅ᶜ_d of the dominant GEE of each event: the GEE whose centre is closest to the response peak
+(t = 0), on either side (methodology.md §5.14). `keys` identify the event of each GEE (any
+values that compare equal within an event, e.g. `(case_id, run_id, local_id)`), `tcd` their
+centres. One value per event, in the order of the sorted keys.
+"""
+function dominant_tcd(keys::AbstractVector, tcd::AbstractVector{<:Real})
+    length(keys) == length(tcd) || error("$(length(keys)) keys, $(length(tcd)) centres")
+    best = Dict{eltype(keys), Float64}()
+    for (k, t) ∈ zip(keys, tcd)
+        (!haskey(best, k) || abs(t) < abs(best[k])) && (best[k] = Float64(t))
+    end
+    return [best[k] for k ∈ sort!(collect(Base.keys(best)))]
+end
+
+"""
+    iqr_fences(x; k = 1.5)
+
+The fences `(q₁ − k·IQR, q₃ + k·IQR)` of the sample `x` (applied once).
+"""
+function iqr_fences(x::AbstractVector{<:Real}; k::Real = 1.5)
+    q₁, q₃ = quantile(x, [0.25, 0.75])
+    return (q₁ - k * (q₃ - q₁), q₃ + k * (q₃ - q₁))
+end
+
+"""
     stats_dataset(gee, cwe, dt, Fi; dtc_floor, dtcd_floor, tdist_init = nothing,
-                  nbins = 2^9, digits = 3)
+                  tcd_dom = nothing, nbins = 2^9, digits = 3)
 
 The fits of one clean dataset (a case, or the pool of the calibration cases), as
 `read_clean_dbs` returns it: `gee` (columns `A, T, Td, tc, tcd, Om_n, phi_n`), `cwe` (`Om,
@@ -89,13 +118,19 @@ the other datasets are the kept rows. `dtc_floor` and `dtcd_floor` are the short
 units of Tₚ and T₀ᵖ (MinPeakDist/Tₚ, MinPeakDist/T₀ᵖ; for a pool, the smallest of its cases):
 the shifts of the interval fits. `tdist_init`: initial (μ, σ, ν) of the Student-t fit of t̅ᶜ_d,
 ν ∈ [2, 100] (`nothing`: the median and std of the sample, ν = 10; until 2026-12-15 the fixed
-start (0.183, 2.918, 10), from which the old Fminbox fit could stall: `student_fit`). `digits`:
-rounding of the `distributions` rows (as before 2026-12-15; the shifts are not rounded).
+start (0.183, 2.918, 10), from which the old Fminbox fit could stall: `student_fit`). `tcd_dom`:
+t̅ᶜ_d of the dominant GEE of each event ([`dominant_tcd`](@ref)), or `nothing`; when given (the
+pool), the values within the 1.5·IQR fences ([`iqr_fences`](@ref), once) are fitted with a
+Student-t, ν ∈ [2, 100], the location of the dominant group the generator draws
+(methodology.md §5.14). `digits`: rounding of the `distributions` rows (as before 2026-12-15;
+the shifts are not rounded).
 
 Returns a named tuple:
 - `distributions`: `(variable, distribution, stats, shift)` for `add_distributions`, `stats`
   the rows of `extract_fit_summary`;
-- `gev`, `tdist`: the rows for `add_gev_distr` and `add_TDist`;
+- `gev`, `tdist`: the rows for `add_gev_distr` and `add_TDist` (`tcd`, and `tcd_dom` when
+  given); `tdist_sample`: per `tdist` row, `(n, n_all, x_lb, x_ub)`, the values fitted, the
+  values given and the fences (`missing` where none), the keywords of `add_TDist`;
 - `mixtures`: the rows for `add_mixture` (one, `Dtcd`);
 - `quantiles`: `(Fi_norm_th, Qth, Fi_norm_emp, Qemp)` of the F̅ⁱ GEV, for `add_gev_quantiles`;
 - `fits`: per fit, `(name, variable, x, dist, shift, label)`: the sample, the fitted
@@ -104,7 +139,7 @@ Returns a named tuple:
 function stats_dataset(gee::AbstractMatrix{<:Real}, cwe::AbstractMatrix{<:Real},
                        dt::AbstractMatrix{<:Real}, Fi::AbstractVector{<:Real};
                        dtc_floor::Real, dtcd_floor::Real, tdist_init = nothing,
-                       nbins::Int = 2^9, digits::Int = 3)
+                       tcd_dom = nothing, nbins::Int = 2^9, digits::Int = 3)
     size(gee, 2) == length(GEE_FITS) || error("gee has $(size(gee, 2)) columns, expected $(length(GEE_FITS))")
     size(cwe, 2) == length(CWE_FITS) || error("cwe has $(size(cwe, 2)) columns, expected $(length(CWE_FITS))")
     size(dt, 2) == 2 || error("dt has $(size(dt, 2)) columns, expected 2")
@@ -127,7 +162,20 @@ function stats_dataset(gee::AbstractMatrix{<:Real}, cwe::AbstractMatrix{<:Real},
     θ₀ = tdist_init === nothing ? [median(x), std(x), 10.0] : Float64.(tdist_init)
     θ, d, _, _, _, m = student_fit(x, θ₀, [-Inf, 0.0, 2.0], [Inf, Inf, 100.0]; fplot = false)
     tdist = [("tcd", θ[1], θ[2], θ[3], m["NMSE"], m["AIC"], m["BIC"], m["KS_Stat"])]
+    tdist_sample = NamedTuple[(n = length(x), n_all = length(x), x_lb = missing, x_ub = missing)]
     fit!("TDist_tcd", "tcd", x, d, 0.0, "Student-t")
+
+    # Student-t: the location of the dominant group, within the 1.5·IQR fences, ν ∈ [2, 100]
+    if tcd_dom !== nothing
+        xa = collect(Float64, tcd_dom)
+        lb, ub = iqr_fences(xa)
+        xd = xa[lb .<= xa .<= ub]
+        θ, d, _, _, _, m = student_fit(xd, [median(xd), std(xd), 10.0], [-Inf, 0.0, 2.0], [Inf, Inf, 100.0];
+                                       fplot = false)
+        push!(tdist, ("tcd_dom", θ[1], θ[2], θ[3], m["NMSE"], m["AIC"], m["BIC"], m["KS_Stat"]))
+        push!(tdist_sample, (n = length(xd), n_all = length(xa), x_lb = lb, x_ub = ub))
+        fit!("TDist_tcd_dom", "tcd_dom", xd, d, 0.0, "Student-t")
+    end
 
     # One family per variable
     vars, dnames, shifts = String[], String[], Float64[]
@@ -168,7 +216,8 @@ function stats_dataset(gee::AbstractMatrix{<:Real}, cwe::AbstractMatrix{<:Real},
 
     stats = round.(reduce(vcat, permutedims.(rows)); digits)
     return (distributions = (variable = vars, distribution = dnames, stats = stats, shift = shifts),
-            gev = gev, tdist = tdist, mixtures = mixtures, quantiles = quantiles, fits = fits)
+            gev = gev, tdist = tdist, tdist_sample = tdist_sample, mixtures = mixtures,
+            quantiles = quantiles, fits = fits)
 end
 
 #############################################################################################

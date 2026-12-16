@@ -169,8 +169,9 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   and two variants, `direct` (the default: Ωₙ | (T̅_d, t̅ᶜ_d), A̅ | t̅ᶜ_d by maximum likelihood with
   one shared second Gaussian) and `binned` (kept to revert to; `DHGen_IO.model_variant`));
   `DHGenerator` refactor started (2026-12-15): self-contained with checked copies,
-  `CalibrationData.db`, screening on the JONSWAP scale (`methodology.md` §5.13); next: the
-  rest of the refactor, then the DHG sets on the new model. The margin (0) and the ERGEEs low-pass
+  `CalibrationData.db`, screening on the JONSWAP scale (`methodology.md` §5.13, Sₘₐₓ ≤ 0.5); it
+  stays a script (no stage function, author's decision 2026-12-16); next: the DHG sets on the
+  new model, starting with a first unscreened set (`DHGs`) of one calibration case. The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,
   `PostOFastCalibration`/`PostOFastValidation` (`HyperGroupsResponse`) done (2026-12-14),

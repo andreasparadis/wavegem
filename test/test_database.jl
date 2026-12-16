@@ -457,6 +457,12 @@ mktempdir() do dir
         @test nrow(mx) == 1 && mx.w2[1] == 0.4 && mx.n[1] == 100 && mx.x_crit[1] == 0.63
         add_TDist(p, ("Om", 1.0, 0.5, 3.0, 0.0, 0.0, 0.0, 0.0))
         @test read_TDist(p) == Dict("Om" => (1.0, 0.5, 3.0))
+        # With the sample and its fences (tcd_dom)
+        add_TDist(p, ("tcd_dom", -0.1, 0.12, 14.0, 0.0, 0.0, 0.0, 0.0); n = 423, n_all = 471, x_lb = -0.419, x_ub = 0.229)
+        @test read_TDist(p)["tcd_dom"] == (-0.1, 0.12, 14.0)
+        td, _ = query_table(p, "TDist"; cond = "variable = 'tcd_dom'")
+        @test td.n[1] == 423 && td.n_all[1] == 471 && td.x_lb[1] == -0.419 && td.x_ub[1] == 0.229
+        @test all(ismissing, query_table(p, "TDist"; cond = "variable = 'Om'")[1].x_lb)
         add_gev_distr(p, ("Fi_norm", 0.1, 0.2, 0.3, 0.4, 0.0, 0.0, 0.0, 0.0))
         name, pars = read_GEV_distros(p)
         @test name == "Fi_norm" && pars == [0.1 0.2 0.3]

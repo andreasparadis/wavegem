@@ -8,7 +8,8 @@
 #                                         reference of PostOFastCalibration.jl), figures/ if fplot_case
 # The F̅ⁱ GEV is fitted to all CWEs (read_cwe_peaks), the GEE, event and interval statistics to
 # the kept rows (read_clean_dbs); before 2026-12-15 the GEV used the kept CWEs too.
-#   TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db   (read by DHGModel.jl), figures/ if fplot_pool
+#   TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db   (read by FitDHGModel.jl), figures/ if fplot_pool;
+#                                         also the location of the dominant group (TDist tcd_dom)
 # Figures: GR quick-looks (.svg); for the pool also PGFPlotsX .tex (ftex), not compiled.
 # Settings from WAVEGEM.jl (FOWT, CET, ERGEEs MinPeakDist) and WAVEGEM.case (paths, Tᵢ).
 using SQLite, DataFrames, Random
@@ -50,7 +51,7 @@ function write_stats(db_path, res)
     D = res.distributions
     add_distributions(db_path, (D.variable, D.distribution, D.stats); shift = D.shift)
     foreach(r -> add_gev_distr(db_path, r), res.gev)
-    foreach(r -> add_TDist(db_path, r), res.tdist)
+    foreach(((r, s),) -> add_TDist(db_path, r; s...), zip(res.tdist, res.tdist_sample))
     foreach(r -> add_mixture(db_path, r), res.mixtures)
     add_gev_quantiles(db_path, map(v -> Vector{Float64}(v), res.quantiles))
     return nothing
@@ -111,12 +112,19 @@ for fgee ∈ fgees
         end
         gee, cwe, dt, _ = read_combined_clean_db(pooled)
         Fi = read_cwe_peaks(pooled)
+        # The dominant GEE of each kept event: the kept GEE closest to the response peak
+        # (methodology.md §5.14)
+        G, _ = query_table(pooled, "GEE"; cols = ["case_id", "run_id", "local_id", "tcd"], cond = "kept = 1")
+        tdom = StatsERGEEs.dominant_tcd(collect(zip(G.case_id, G.run_id, G.local_id)), G.tcd)
         Random.seed!(seed)
         res = StatsERGEEs.stats_dataset(gee, cwe, dt, Fi; dtc_floor = dtc_floor(pooled),
-                                        dtcd_floor = minimum(dtcd_floor, case_sets))
+                                        dtcd_floor = minimum(dtcd_floor, case_sets), tcd_dom = tdom)
         out_dir = WAVEGEM.totstats_dir(WAVEGEM.stats_path, WAVEGEM.FOWT_mdl, "StatsERGEEs"; fgee)
         write_stats(joinpath(out_dir, "ERGEEsStats.db"), res)
         fplot_pool && save_figures(out_dir, res; tex = ftex)
         summary("Pool, pass $(fgee)", res, gee, dt)
+        r, s = res.tdist[end], res.tdist_sample[end]
+        println("  dominant t̅ᶜ_d: $(s.n) of $(s.n_all) events within ($(round(s.x_lb, digits=3)), $(round(s.x_ub, digits=3))); ",
+                "Student-t μ $(round(r[2], digits=4)), σ $(round(r[3], digits=4)), ν $(round(r[4], digits=2))")
     end
 end

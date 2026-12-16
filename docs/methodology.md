@@ -665,9 +665,246 @@ pooling unlikely. If it holds, a shifted Gamma is a simpler interval model for t
 
 ## 5. DHG model
 
-### 5.14 The location of the dominant group: Student-t of the dominant GEEs, fitted with the model and truncated to the realisation *(2026-12-15; replacement asked by the author; the family and the truncation as implemented, open to review)*
+### 5.15 The first DHG set (LEH): the median reaches the CWEs, the upper tail comes from overlapping groups *(2026-12-16; analysis, open; observations and ideas by the author, checks by Claude)*
 
-**Decision.** `FitDHGModel` fits t̅ᶜ_d of the dominant GEE of each event (`n = 1`, the largest
+**What was run.** `DHGenerator` on the direct model (§5.12), LEH, 200 DHGs of 256 s, no energy
+screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order waves; `PostOFastCalibration`
+(set `dhg`). Peak fairlead tension as Fi = (F − F_ref)/F_ref, F_ref = 611 kN:
+
+| Set | n | min | 5 % | 25 % | median | 75 % | 95 % | 99 % | max |
+|---|---|---|---|---|---|---|---|---|---|
+| CWEs (long runs) | 136 | 1.05 | 1.07 | 1.12 | 1.23 | 1.38 | 1.68 | 1.90 | 2.25 |
+| ReFoGWs_P1 | 136 | | | | 1.12 | | | | 1.98 |
+| ReFoGWs | 136 | | | | 1.13 | | | | 2.12 |
+| DHGs | 200 | 0.34 | 0.56 | 0.86 | 1.29 | 1.90 | 3.22 | 4.38 | 5.41 |
+
+**What works.**
+- The median reaches the CWE level (1.29 against 1.23), which the reconstructions do not
+  (1.12–1.13, §5.4).
+- The response peak comes where it is placed: median time 127.75 s, the centre of the realisation.
+- The steepness limit holds: linear Sₘₐₓ at most 0.37; with OpenFAST's 2nd-order waves at most
+  0.43, 4 of 200 above 0.4, none above 0.5 (§5.13).
+- The energy predicts the response much better than for the reconstructions: F̅ᵢ = 0.89·E̅^0.945,
+  r(Fi, E̅) = 0.83 (reconstructions b 0.41–0.44, r 0.51–0.54). The set's own E̅₉₉ₜₕ is 1.183
+  (the screening used 1.315 of ReFoGWs_P1). 131 of 200 DHGs exceed the 99th percentile of the
+  long runs (ReFoGWs 86/136, ReFoGWs_P1 79/136).
+
+**Observations (author).**
+1. *Unrealistic wave heights.* #142 (Fi 5.41), #198, #96 have Hmax above 20 m. Three such trains
+   in 200 is far more than the sea state produces.
+2. *The phase model in the generator.* Its dry-run figure looked wrong, while the phases stored in
+   `DHG_<case>.db` look normal.
+3. *Energy and steepness against the reconstructions.* The energy of the DHGs is shifted to lower
+   values, and the steepness limit is still high.
+
+**Checks (2026-12-16).**
+- *The wave heights against the sea.* The linear elevation of the 20 LEH runs holds 15,275 waves
+  (`comp_pars` of `Decomp_<case>.db`, T_z ≈ 10.3 s). The Rayleigh most probable maximum,
+  √(ln N/2) = 2.19 Hₛ (16.9 m, Hₛ = Hm0 = 7.69 m), is above what the runs reach: the largest wave
+  is 14.89 m = 1.94 Hₛ, the run maxima about 14 m (per run the Rayleigh value is 1.82 Hₛ). The
+  largest CWE has Hmax 1.94 Hₛ, the reconstructions at most 1.95 Hₛ. In the DHGs 11 have
+  Hmax > 2.35 Hₛ, up to 2.93 Hₛ. A wave of 2.6 Hₛ (20 m) has a Rayleigh exceedance probability
+  of about 1.4·10⁻⁶ per wave, about 0.02 expected in all 20 runs; 2.93 Hₛ about 3.5·10⁻⁸. (A
+  value of 2.33 Hₛ given in the session before was wrong. The NewWave of `HyperGroupsResponse`
+  takes T_z ≈ 4.8 Tₚ, `issues.md`, so about 2,700 waves instead of 15,000.) These DHGs drive the
+  GEV of the set to ξ = 0.22, σ = 0.53 and a 99th percentile of 5.25 (long runs σ = 0.11, 2.65).
+  The response follows Hmax closely (r 0.90).
+- *The amplitudes are not the cause; their overlap is.* The GEE amplitudes of the DHGs are those
+  of the data: largest A̅ per event mean 0.849, max 1.175 (LEH kept CWEs 0.862, 1.109); events with
+  two or more GEEs above A̅ = 0.75, 27 % (32 %). The peak of their summed envelope
+  Gₘₐₓ = maxₜ Σ A̅ₙ exp(−((t − t̅ᶜₙ)/T̅ₙ)²) (normalised units, as `gauss_fun`) is not:
+
+  | Set | median | 95 % | 99 % | max |
+  |---|---|---|---|---|
+  | CWEs, all kept (P1, 471) | 0.892 | 1.088 | 1.179 | 1.212 |
+  | CWEs, LEH kept (79) | 0.914 | 1.117 | 1.186 | 1.212 |
+  | DHGs, LEH (200) | 0.948 | 1.384 | 1.577 | 1.703 |
+
+  Gₘₐₓ predicts the Hmax of a DHG (r 0.91) and its response (r 0.87). 28 DHGs have Gₘₐₓ above the
+  largest of the data (1.212): all 11 with Hmax > 2.35 Hₛ are among them, median Fi 2.90; the
+  other 172 reach at most 2.09 Hₛ, median Fi 1.17. In #142, #198, #96 (Gₘₐₓ 1.49–1.59, at
+  t̅ ≈ −0.36 to 0.12) two to four GEEs of A̅ ≈ 0.65–1.0 lie within about one T₀ₚ of the crest,
+  and the phase model locks all of them to it (§5.10). Why they overlap more than in the data is
+  the next check: not their amplitudes, but their spacing against their widths. The fixed count
+  of 7 GEEs per DHG (LEH kept CWEs 4.9 on average; `issues.md`) adds to the overlap. The
+  dominant group of the three lies near the crest (t̅ᶜ_d −1.0 to +0.27), so the heavy tails of
+  `tcd_dom` (§5.14) are not their cause.
+- *Neighbouring GEEs: the amplitudes are not tied, the spacing and the widths are* (the author
+  asked whether A̅ | t̅ᶜ_d misses the interplay of the dominant GEE and its neighbours, e.g. "if
+  A̅₁ > x then A̅₂ < y"; kept GEEs of the kept CWEs, P1, against the LEH DHGs, whose amplitudes are
+  independent given t̅ᶜ_d and so give the model's baseline). j = 1 the dominant GEE (largest A̅),
+  j = 2 its nearest neighbour in t̅ᶜ_d:
+
+  | | CWEs pooled (434) | CWEs LEH (67) | DHGs LEH (200) |
+  |---|---|---|---|
+  | Median A̅₁ / A̅₂ | 0.863 / 0.579 | 0.866 / 0.619 | 0.863 / 0.553 |
+  | Spearman ρ(A̅₁, A̅₂) | +0.10 | +0.06 | +0.31 |
+  | Median A̅₂, lower → upper tercile of A̅₁ | 0.569 → 0.584 | 0.573 → 0.578 | 0.476 → 0.593 |
+  | Spacing d₁₂, median (10–90 %) | 0.52 (0.34–0.84) | 0.46 (0.34–0.73) | 0.47 (0.33–0.73) |
+  | Neighbour's envelope at the dominant centre / A̅₁, 90 % / 99 % | 0.05 / 0.12 | 0.06 / 0.08 | 0.25 / 0.45 |
+
+  In the data A̅₂ does not depend on A̅₁ (A̅₂/A̅₁ falls only because A̅₁ grows), and consecutive GEEs
+  are weakly positively correlated (ρ +0.20 pooled, +0.32 LEH; DHGs +0.14): there is no "large
+  then small" to model. The amplitudes and the spacing match; the neighbour's contribution at the
+  dominant centre is five times larger in the DHGs, which with the same amplitudes and spacing
+  comes from the widths. Over all consecutive pairs, s = Δt̅ᶜ/(T̅_a + T̅_b):
+
+  | | ρ(Δt̅ᶜ, T̅_a + T̅_b) | s at 1 / 5 / 50 % | pairs with s < 0.75 |
+  |---|---|---|---|
+  | CWEs pooled (2511 pairs) | +0.79 | 0.80 / 0.87 / 1.09 | 0.4 % |
+  | CWEs LEH (308) | +0.81 | 0.83 / 0.86 / 1.04 | 0 % |
+  | DHGs LEH (1200) | −0.02 | 0.43 / 0.55 / 1.13 | 18 % |
+
+  In the data the spacing grows with the widths and s has a floor near 0.8, most likely a
+  property of the regression: two Gaussians closer than that cannot be told apart, and ERGEEs fits
+  them as one wider, larger GEE. The generator draws the centres first (t̅ᶜ_d, Δt̅ᶜ_d), then
+  A̅ | t̅ᶜ_d and T̅_d | A̅, so nothing ties the widths to the spacing: 153 of 200 DHGs have a pair
+  with s < 0.8. All 28 DHGs with Gₘₐₓ above the data's maximum have such a pair; of the 47 DHGs
+  without one, none exceeds it. Most such pairs are harmless; they give the extreme envelope
+  peaks when both GEEs are large and near the crest. The missing dependence is therefore between
+  the placement and the widths, not between the amplitudes.
+- *The resolution floor of ERGEEs.* The 1st-pass GEEs start from the local maxima of the
+  envelope above `MinPeakVal` and at least `MinPeakDist` = 4Tᵢ (0.287 T₀ₚ) apart, with no
+  prominence condition (`peaks_max_ext`). Two GEEs are therefore told apart if their summed
+  envelope has two maxima at least `MinPeakDist` apart: a deterministic test of
+  (A̅₁, T̅₁, A̅₂, T̅₂, Δt̅ᶜ). In terms of s it depends on the amplitude and width ratios; the smallest
+  s with two maxima (two Gaussians A exp(−((t − t̅ᶜ)/T̅)²)):
+
+  | A̅₂/A̅₁ \ T̅₂/T̅₁ | 0.5 | 0.75 | 1.0 | 1.5 | 2.0 |
+  |---|---|---|---|---|---|
+  | 1.0 | 0.70 | 0.76 | 0.71 | 0.75 | 0.70 |
+  | 0.8 | 0.67 | 0.71 | 0.81 | 0.79 | 0.72 |
+  | 0.6 | 0.63 | 0.87 | 0.89 | 0.83 | 0.75 |
+  | 0.4 | 0.92 | 0.99 | 0.97 | 0.88 | 0.79 |
+  | 0.2 | 1.17 | 1.15 | 1.09 | 0.96 | 0.85 |
+
+  Equal amplitudes and widths give 1/√2; a small neighbour on the flank of a large group needs up
+  to about 1.2. The floor near 0.8 of the data is the mix of these. Pairs that pass the test:
+  CWEs pooled 94 % (events with every pair passing 73 %), CWEs LEH 94 % (77 %), DHGs LEH 76 %
+  (20 %); the smallest s of a failing pair is 0.66 in the data (most above 0.75) and 0.34 in the
+  DHGs. The test is not exact on the data, since ERGEEs detects the peaks on the measured envelope
+  (other groups included) and the joint fit then moves and widens the GEEs; the data's failures
+  are marginal, the DHGs' far off. The 39 LEH DHGs whose pairs all pass respond like the CWEs
+  above the median: Fi 5/25/50/75/95 % and max 0.49, 0.67, 1.20, 1.46, 1.74, 2.16, Hmax at most
+  1.90 Hₛ (CWEs 1.07, 1.12, 1.23, 1.38, 1.68, 2.25, 1.94 Hₛ; the other 161 DHGs 0.56, 0.87, 1.32,
+  2.06, 3.35, 5.41, 2.93 Hₛ). The lower tail stays wide (idea 3). An indication only: n = 39, and
+  keeping whole DHGs is not the same as redrawing a GEE.
+- *The phases.* The stored phases follow the model (#96: n = 4 model mean 2.01 rad, stored 2.04;
+  n = 5, 1.99 against 1.71, within the spread at |u| ≈ 0.7). Sanity check 4 plots the 7 phases
+  of the last DHG only, over |t̅| ≤ 3 Tₚ, against the model's mean, so it shows few points, some of
+  them far from the crest where the phases are nearly uniform (`issues.md`).
+- *Energy and steepness.* E̅ < 1: 40 of 200 DHGs, 10/136 ReFoGWs_P1, 4/136 CWEs (CWE min 0.79,
+  mean 1.74). The largest linear Sₘₐₓ: DHGs 0.37, ReFoGWs_P1 about 0.52, CWEs about 0.54. The DHGs
+  are not steeper than the data at the top; the limit of 0.4 does not bind on them, and it would
+  reject trains as steep as real CWEs. About a quarter of the DHGs (52) have Fi < 0.86, below the
+  smallest CWE peak (1.05); 34 of them have E̅ < 1.
+- *Wave descriptors of the CWEs against their peak tension* (the author asked about the SIWEH
+  groupiness; `params_lin` joined to `resp_extremes`, linear elevation, Spearman ρ within each
+  case):
+
+  | Case | GF_siweh | E_siweh | Hmax/Hₛ | E̅ | Sₘₐₓ | ΔTₑᵥ | N_runs | j_max |
+  |---|---|---|---|---|---|---|---|---|
+  | LAE | +0.27 | +0.24 | +0.30 | +0.33 | +0.05 | +0.07 | +0.10 | +0.35 |
+  | LAF | +0.26 | +0.16 | +0.43 | +0.22 | +0.02 | +0.21 | +0.10 | +0.24 |
+  | LCF | +0.22 | +0.32 | +0.43 | +0.31 | +0.21 | +0.13 | +0.05 | +0.23 |
+  | LCG | +0.21 | +0.17 | +0.31 | +0.13 | +0.03 | +0.14 | +0.16 | +0.25 |
+  | LCH | +0.21 | +0.25 | +0.41 | +0.26 | +0.05 | +0.11 | +0.01 | +0.25 |
+  | LEG | +0.19 | +0.34 | +0.48 | +0.32 | +0.16 | +0.03 | −0.00 | +0.18 |
+  | LEH | +0.14 | +0.35 | +0.35 | +0.27 | +0.15 | −0.00 | +0.01 | +0.23 |
+  | Median | +0.21 | +0.25 | +0.41 | +0.27 | +0.05 | +0.11 | +0.05 | +0.24 |
+
+  The groupiness factor GF = σ(E)/Ē is positive in every case but weak (median 0.21), a little
+  stronger at Tₚ = 8 s (0.26–0.27) than at 12 s (0.14–0.19), in the direction of the share of the
+  slow surge (§3.6), but by little. Hmax/Hₛ is the strongest descriptor (0.41); Sₘₐₓ is nearly
+  unrelated to the peak tension (0.05), as expected if it follows the local frequency (§5.13,
+  addition). All are weak partly by construction: the CWEs are selected as extremes, so the range
+  of the response is restricted; over the wider range of the DHGs the correlations are much
+  higher (Hmax 0.90). GF does not depend on the energy level, so it can say whether the shape of
+  the energy in time matters once the energy is known: a partial correlation (GF given E̅ or Hmax)
+  would test it. GF is not stored for the DHGs and the reconstructions (`HyperGroupsResp`); it
+  belongs in the table of idea 8.
+
+**Ideas, to discuss (not decided).**
+1. *Wave statistics of the sets as targets* (author). Fit distributions to the wave parameters of
+   the ReFoGWs_P1 (E̅, Sₘₐₓ, Hmax/Hₛ), to know what to expect of the DHGs; not as thresholds.
+   Proposed with it: the CWEs' own (`params_lin`) as the main target, ReFoGWs_P1 as what the 1st
+   pass can represent, and Gₘₐₓ from the GEEs; `SetsSummary` already reads the set tables.
+2. *How to judge the DHG GEV* (author's question: should its tail reproduce the long-run tail, or
+   is that tail uncertain because of the moderate number of CWEs, an argument for the
+   DHGs?). Proposed: first the inputs, whose check involves no response and is not circular: the
+   wave statistics of the DHGs within those of the CWEs (Hmax/Hₛ, Gₘₐₓ, E̅). A heavier response
+   tail built on waves outside that range is an artefact, not efficiency. Then the response:
+   within the range the CWEs constrain (up to about their largest, the 1/136 level) the DHG tail
+   should follow the long-run GEV; beyond it, compare with the confidence interval of the
+   long-run GEV rather than its point estimate, and with the hold-out validation of §1.6. With
+   200 DHGs against 136 CWEs the sample-size argument does not hold yet.
+3. *A lower threshold from the JONSWAP energy* (author): E̅ ≥ 1, the energy of the equivalent
+   JONSWAP of the case. Not circular, and independent of the power laws, whose values and trends
+   vary across cases and FOWTs in ways that cannot be modelled. On LEH it removes 40 DHGs, 34 of
+   them among the 52 below Fi = 0.86, and 3 % of the CWEs' energies. It does not touch the upper
+   tail.
+4. *The steepness limit* (author): it acts as the only upper bound of the DHGs and should be
+   revised (the checks above: it binds on none of them). *Decided 2026-12-16:* back to 0.5, a
+   rule of thumb against breaking, not a bound of the tail; data ranges of a case are guides,
+   not enforced thresholds, since another FOWT or sea state has none; a robust breaking guard is
+   a future item (§5.13, addition).
+5. *The location of the dominant group* (author): the old Normal was fitted to a heavily
+   conditioned set of the dominant t̅ᶜ_d (outliers removed in two stages, so the tail was not
+   heavy); the Student-t of §5.14 has ν ≈ 1. Not expected to change the results much, since the
+   other GEEs are placed relative to it, but to compare on the set. *Decided 2026-12-16
+   (§5.14, addition):* the dominant is the GEE closest to the response peak (ERGEEs defines
+   none; n = 1 is only the largest), its t̅ᶜ_d within the 1.5·IQR fences once ~ Student-t
+   (μ −0.096, σ 0.115, ν 13.9), fitted in `StatsERGEEs`. On LEH the location did matter: the
+   DHG response follows the group at the drawn location, and the DHGs whose central group lies
+   more than 0.3 T₀ₚ from t = 0 respond less (median Fi 1.12 and 0.99 against 1.38), their
+   response peak a median 11.5 and 35 s from the centre. (The "dominant" in the checks above is
+   the largest GEE, the definition of 2026-12-15.)
+6. *A bound on the overlap* (proposed first): Gₘₐₓ has a distribution known from the data,
+   without any response. In order of change: reject DHGs with Gₘₐₓ beyond the range of the data;
+   rescale the amplitudes so that Gₘₐₓ follows a distribution fitted to the CWEs; draw each A̅
+   conditional on the envelope already built. The count of GEEs per DHG first (`issues.md`).
+   Gₘₐₓ is a local quantity, the peak of the envelope energy, while E̅ goes with ∫G² dt over the
+   record (r with E̅ 0.84 and 0.92 on LEH): a bound on Gₘₐₓ bounds the peak height rather than
+   the energy, and is to be kept apart from an energy threshold. Since the checks above trace the
+   excess Gₘₐₓ to unresolvable pairs, the options of 7 act on the cause; Gₘₐₓ stays as a check.
+7. *Tie the placement to the widths* (the author's options; the widths cannot be drawn first,
+   since T̅_d | A̅ and A̅ | t̅ᶜ_d, and T̅_d | t̅ᶜ_d was tried by the author and the dependence is weak,
+   Spearman ρ 0.034 in §5.11):
+   - (a) Keep the chain and enforce a threshold on s when placing each GEE next to one already
+     placed (the dominant first). Simple, but the floor runs from 0.63 to 1.17 with the ratios,
+     so a fixed value rejects pairs that ERGEEs resolves and accepts small neighbours it merges.
+   - (b) The same place in the chain, with the resolution test itself: after A̅ and T̅_d of the
+     new GEE are drawn, test it against the placed neighbour and redraw if it fails. No fitted
+     parameters, cheap, and it carries over to other FOWTs and seas through `MinPeakDist`. The
+     data hold only resolvable pairs, so the generator then draws from its chain conditioned on
+     what ERGEEs can see. To decide: redraw the whole GEE (Δt̅ᶜ_d, A̅ | t̅ᶜ_d, T̅_d | A̅; keeps the
+     chain) rather than move the interval outward (distorts Δt̅ᶜ_d); the marginals were fitted on
+     resolvable data, so conditioning again may lengthen the spacing (check the generated Δt̅ᶜ_d
+     and s against the data); with redraws the outer GEEs move further out, so the fixed count of
+     7 (`issues.md`) matters more.
+   - (c) A Markov chain of the GEEs (A̅ⱼ, T̅ⱼ, Δt̅ᶜⱼ given the GEE before): a future item. (b) is
+     its simplest form, the dependence on the previous GEE through a constraint only; a full
+     transition model on about 2,500 pairs is thin, and is worth it only if (b) leaves a
+     dependence the checks still see.
+8. *Store the correlations of the wave metrics with the response.* Per set and case, the
+   Pearson and Spearman coefficients and n of each wave metric (E̅, Sₘₐₓ, Hmax/Hₛ, H₁/₃, Gₘₐₓ, the
+   smallest s, GF_siweh, …) with Fi, in a table of each `<Set>_post.db` (`PostOFastCalibration`),
+   long format like `fit_metrics`, so a metric is added without a schema change; the CWEs as the
+   reference row, from `params_lin` against their peaks, with Gₘₐₓ from `ERGEEs_<case>.db`. On
+   LEH: r(Fi, E̅) 0.83, r(Fi, Gₘₐₓ) 0.87, r(Fi, Hmax) 0.90 for the DHGs; r(Fi, E̅) 0.51–0.54 for
+   the reconstructions.
+
+**Open.** All of the above, and a case at Tₚ = 8 s (LAE or LAF), where the slow surge carries
+most of the extreme (§3.6), before the model is changed. Figures and tables:
+`TotStats/1_OC4Semi/PostOFastCalibration/P1/` (`DHGs_post.db`); the generated set
+`library/DHGs/1_OC4Semi/DHG_Hs8_Tp12.db`.
+
+### 5.14 The location of the dominant group: Student-t of the GEE closest to the response peak, within the IQR fences, fitted in `StatsERGEEs` *(2026-12-15; the definition, the cleaning and the fit replaced 2026-12-16, author's decision: see the addition at the end)*
+
+*The decision of 2026-12-15 below (the largest GEE, all events, ν ≈ 1, fitted in `FitDHGModel`)
+is superseded.*
+
+**Decision (2026-12-15, superseded).** `FitDHGModel` fits t̅ᶜ_d of the dominant GEE of each event (`n = 1`, the largest
 A̅; the kept rows of the pooled `CleanDsets.db`) with a location-scale Student-t by maximum
 likelihood (`DHGModel.dominant_location`, ν in [0.5, 100]) and stores it in `DHGModel.db` as the
 marginal `tcd_dom`. `DHGenerator` draws the centre of the dominant GEE of each DHG from it,
@@ -695,11 +932,79 @@ case the mean runs from −0.63 (LAE) to −0.01 (LEG); the fit pools the cases,
 marginals do. 22 kept events have no kept `n = 1` GEE and do not enter. Figure `tcd_dom` of
 `FitDHGModel`.
 
-**Open.** The asymmetry about the mode (heavier before the peak) that a symmetric Student-t
+**Open (2026-12-15).** The asymmetry about the mode (heavier before the peak) that a symmetric Student-t
 does not follow; whether the location should depend on the case (Tₚ) or be conditioned on the
 event like the other GEE parameters.
 
-### 5.13 The generator screens a DHG on the JONSWAP scale: Sₘₐₓ ≤ 0.5 absolute, and optionally E̅ ≥ E̅₉₉ₜₕ of the reconstructions *(2026-12-15; author's decision)*
+**Addition *(2026-12-16; author's decision)*: the dominant GEE is the one closest to the
+response peak; its t̅ᶜ_d within the 1.5·IQR fences (once) ~ Student-t, fitted in `StatsERGEEs`.**
+
+*Decision.* The dominant GEE of an event is the kept GEE whose centre is closest to the response
+peak (t = 0), on either side (`StatsERGEEs.dominant_tcd`). Its t̅ᶜ_d over the kept events of the
+pool, within the 1.5·IQR fences applied once (`iqr_fences`), is fitted with a location-scale
+Student-t, ν ∈ [2, 100] (`student_fit`), by `StatsERGEEs.stats_dataset` for the pool only
+(`BatchStatsERGEEs`; `TDist` row `tcd_dom` of `ERGEEsStats.db`, with the values fitted and
+given and the fences, `decisions.md`). `FitDHGModel` copies it into `DHGModel.db` as the
+marginal `tcd_dom`; `DHGenerator` is unchanged: it draws the centre of the central GEE from it,
+truncated to the realisation, |t̅| ≤ t̅ₑ/2 (a guard against a group outside the signal, not a
+truncation of the model; with these tails it practically never acts). No further truncation
+to the core.
+
+*Why the definition.* ERGEEs numbers the GEEs of a pass by the height of their envelope peak
+(`peaks_max_ext(…, sort = true)`): n = 1 is the largest; it defines no dominant group. Taking
+n = 1 as the dominant (above, and `read_tcr_dom`, `extract_preceding_intervals`) was a choice of
+the later stages. The author's reading: t = 0 is the response peak (§3.3), so the dominant group
+is the one at the peak, which need not be the largest. This is also how the generator uses it: it
+places the central GEE at the drawn location and draws its amplitude from A̅ | t̅ᶜ_d like the
+others, so the central GEE is the largest in only about half of the DHGs (51 % on LEH, §5.15).
+Three definitions were compared (pooled P1 kept events):
+
+| Dominant | Events | Same GEE as n = 1 | Shape | IQR once: removed, kept range [T₀ₚ] | Best family after the fences |
+|---|---|---|---|---|---|
+| Largest A̅ (n = 1) | 451 | – | heavy tails both sides (ν ≈ 1), skew −0.49 | 17 %, (−0.77, 0.38) | skew-t (α −1.0, ν 2.7); Student-t, Normal rejected by KS |
+| Last GEE before the peak | 464 (7 with none) | 63 % | one-sided, the lag ≥ 0 | 10 %, lag ≤ 0.54 | Weibull on the lag (k 1.51, λ 0.192; KS p 0.84) |
+| **Closest to the peak** | **471** | **60 %** (77 % the last before) | compact, nearly symmetric (skew +0.27 after the fences) | **10 %, (−0.419, 0.229)** | **Normal / Student-t (ν 14); skew-t adds little** |
+
+The closest GEE lies after the peak in 22 % of the events (18 % after the fences). The upper
+fence, 0.23 T₀ₚ (6 s), is shorter than a typical GEE width (median T̅ ≈ 0.25 T₀ₚ), so a group
+centred just after the peak still overlaps it. Its location varies least between the cases
+(median −0.08 to −0.16 T₀ₚ, against −0.11 to −0.25 for the last before the peak).
+
+*Evidence (closest to the peak, pooled P1, 471 events; 423 within the fences).* Quantiles 1, 5,
+25, 50, 75, 95, 99 % of the fenced sample: −0.381, −0.281, −0.167, −0.100, −0.029, 0.148, 0.209.
+
+| Fit | Raw: LL / AIC / BIC / KS p | Within the fences: LL / AIC / BIC / KS p |
+|---|---|---|
+| Normal | −74.7 / 153.5 / 161.8 / 0.000 | 282.6 / −561.3 / −553.2 / 0.022 |
+| Student-t | 110.9 / −215.9 / −203.4 / 0.37 (ν 1.62) | 283.3 / −560.5 / −548.4 / 0.11 (μ −0.096, σ 0.115, ν 13.9) |
+| skew-t | 112.3 / −216.6 / −200.0 / 0.86 | 285.9 / −563.9 / −547.7 / 0.24 |
+
+Within the fences the three give the same quantiles within about 0.02; the skew-t wins on AIC by
+3 and loses on BIC by 5–6, the Normal is just rejected by KS. The Student-t is the family
+`StatsERGEEs` already fits and stores, and `DHGModel.db` already carries, so no new type. The
+fit of `BatchStatsERGEEs` (2026-12-16) reproduces the exploratory one: μ −0.0963, σ 0.1151,
+ν 13.9, 423 of 471 events. (Pass 2 is fitted too, μ −0.027, σ 0.433, ν 71.5, 775 of 811; the
+generator uses pass 1.)
+
+*Why the fences once.* The author's choice, as in the old Normal of `DHGen_IO.jl`, which was
+fitted after removing outliers twice. Twice on the n = 1 sample removed 27 % of the events (the
+second pass cuts into the body of a Cauchy-like sample), so the fences are applied once. The
+events left out are those whose closest GEE lies more than 0.42 T₀ₚ before or 0.23 T₀ₚ after the
+peak; on LEH the DHGs whose central group lies more than 0.3 T₀ₚ from t = 0 respond less (median
+Fi 1.12 and 0.99 against 1.38), and their response peak moves with the group (§5.15).
+
+*Not adopted.* A skew-t (on the n = 1 sample: needed for the skew there; on this sample it adds
+little, and it would need its own type in `DHGFunctions.jl`); a Weibull on the lag of the last
+GEE before the peak (fits well, but one-sided, and the generator places neighbours on both
+sides); a further truncation to the core (the fences already set it).
+
+*Open.* The generator does not enforce the definition: the neighbours of the central GEE should
+lie farther from t = 0 than it, which can fail when the drawn location is beyond about 0.14 from
+t = 0 towards a neighbour (intervals ≥ 0.287). To count on the next DHG set. Whether the
+location should depend on the case (Tₚ). The comparison of the definitions and families was
+made with throw-away scripts, not kept; `stats_dataset` reproduces the adopted fit.
+
+### 5.13 The generator screens a DHG on the JONSWAP scale: Sₘₐₓ ≤ 0.5 absolute, and optionally E̅ ≥ E̅₉₉ₜₕ of the reconstructions *(2026-12-15; author's decision; the limit 0.4 of 2026-12-16 raised back to 0.5 the same day, see the addition below)*
 
 **Decision.** `DHGenerator` normalises each generated DHG by the equivalent JONSWAP of the case
 (`spectral_parameters`, as `PostOFastCalibration` and `Events` do, §5.3): E̅ = H₁/₃²/Hₛ², Hₛ the
@@ -707,7 +1012,7 @@ reference Hm0 of the long runs (now read from `CalibrationData.db`, with Tp and 
 20-run medians and γ = 3.3). A DHG is kept if
 - its maximum local envelope steepness, absolute, is Sₘₐₓ ≤ `Sₘₐₓˡⁱᵐ` = 0.5 (the limit of the
   `qualified` and `PB_Smax` counts of `HyperGroupsResponse.set_stats`), in place of S̅ ≤ 1, the
-  steepness of the NewWave of the expected maximum height;
+  steepness of the NewWave of the expected maximum height (0.4 for part of 2026-12-16, below);
 - with `fscreen` (the `DHGs_E99` set), E̅ ≥ E̅₉₉ₜₕ, the threshold of the power law F̅ᵢ = aE̅₁ᵇ of
   the set `e99_source` (`refogws_p1`, the 1st-pass reconstructions, until the unscreened DHG
   set has its own). Without `fscreen` there is no energy condition (the `DHGs` set).
@@ -719,18 +1024,53 @@ JONSWAP scale S̅ = Sₘₐₓ/(κₚHₛ/2) of a DHG is 2–3.5, so S̅ ≤ 1 w
 S̅ would also depend on the case through κₚHₛ.
 
 **Reasoning (author).** A steepness limit is a breaking limit and should not depend on the sea
-state: the absolute Sₘₐₓ. The energy threshold of the reconstructions is a starting point only;
-the author may drop the energy screening altogether.
+state: the absolute Sₘₐₓ. *Superseded the same day (addition below):* the limit was set to 0.4,
+more conservative than the breaking limit of 0.5, because a DHG is a linear elevation and
+OpenFAST adds the 2nd-order waves to it: the margin was there so that the wave OpenFAST applies
+does not exceed 0.5. The energy threshold of the reconstructions is a starting point only; the
+author may drop the energy screening altogether.
 
 **Evidence (LEG, the direct model, 71 candidates, 2026-12-15).** E̅ 0.63–5.27 (median 1.63);
-with E̅₉₉ₜₕ = 1.567 (`refogws_p1`) 40 of 71 kept. Sₘₐₓ 0.14–0.34 (median 0.21): the limit of 0.5
-never binds. Thresholds of `refogws_p1` per case 1.23–1.75, of `refogws` 1.05–1.59
+with E̅₉₉ₜₕ = 1.567 (`refogws_p1`) 40 of 71 kept. Sₘₐₓ 0.14–0.34 (median 0.21): neither 0.5 nor
+0.4 binds. Thresholds of `refogws_p1` per case 1.23–1.75, of `refogws` 1.05–1.59
 (`CalibrationData.db`).
+
+**Evidence (LEH, the unscreened set `DHGs`, 200 DHGs through OpenFAST, 2026-12-16; §5.15).**
+Linear Sₘₐₓ at most 0.37: the limit binds on no DHG. With OpenFAST's 2nd-order waves at most
+0.43: 4 of 200 above 0.4, none above 0.5, so the margin of 0.4 against 0.5 held on this case.
+The CWEs (linear) reach Sₘₐₓ ≈ 0.54 and ReFoGWs_P1 ≈ 0.52, so 0.4 lies below the steepest real
+events. The set's own power law F̅ᵢ = 0.89·E̅^0.945 (r 0.83) gives E̅₉₉ₜₕ = 1.183, against 1.315 of
+`refogws_p1` used so far.
+
+**Addition *(2026-12-16; author's decision)*: the limit goes back to 0.5, a rule of thumb.**
+`Sₘₐₓˡⁱᵐ` = 0.5 (`DHGen_IO.jl`). To be stated in the paper as a rule of thumb guarding against
+breaking, not a guarantee. It is not an upper bound of the response tail: the tail comes from
+unresolvable pairs of GEEs (§5.15), and the limit acts on it only through the correlation of
+Sₘₐₓ with Hmax (ρ 0.64 in the LEH DHGs). Data ranges of a case (the CWEs, the reconstructions)
+are guides, not enforced thresholds: for another FOWT or sea state they do not exist, so the
+limit must stand on its definition and a breaking argument alone. Evidence (linear Sₘₐₓ, the 7
+calibration cases; §5.15):
+- The 0.4 limit would reject trains as steep as many of the reference events: CWEs above 0.4,
+  LAE 44/113, LAF 65/105, LCF 20/166, LCG 42/149, LCH 66/146, LEG 3/135, LEH 13/136; above 0.5,
+  17, 17, 3, 11, 22, 1, 2; maxima 0.55–0.77. The CWEs are the same kind of input (linear, with
+  OpenFAST's 2nd-order waves added), so the margin of 0.4 was already exceeded by the long runs
+  the DHGs are compared with.
+- The 99th percentile of ReFoGWs_P1 does not support 0.5 by itself: 0.42, 0.46, 0.33, 0.36,
+  0.41, 0.36, 0.36 (same order of cases); their maxima 0.49, 0.56, 0.35, 0.37, 0.41, 0.56, 0.53
+  reach about 0.5 in 4 of 7 cases. The CWEs above 0.5 in every case, and the Stokes limit
+  (H/λ ≈ 0.142, ka ≈ 0.44 with a = H/2; to be checked against the literature before citing),
+  are the better grounds for a rule of thumb at 0.5.
+- Sₘₐₓ is k·u at the envelope maximum with k from the local 1st-order frequency there, so it
+  mixes the height of the group and the local frequency. In the CWEs it follows the local period
+  (ρ −0.84; LEH, local period at the peak 7.5–10.6 s against Tₚ 11.9 s) more than the height (ρ
+  0.52); in the DHGs the height (0.64) more than the local period (−0.35), since their carriers
+  are narrow. A robust breaking guard (steepness of the individual zero-crossing waves against a
+  breaking criterion, also on the CWEs) is a future item.
 
 **Open.** Whether the energy screening stays; if it does, the threshold of the unscreened DHG
 set (`dhg`, once run through OpenFAST and `PostOFastCalibration`) in place of that of the
 reconstructions, whose power law differs (b 0.25–0.86 for ReFoGWs_P1, against ≈ 0.9 for the old
-DHGs). Whether a breaking limit of 0.5 is the right one for the linear input of OpenFAST.
+DHGs). The robust breaking guard above.
 
 ### 5.12 Two variants of the DHG model: `binned` and `direct`, the direct one with Ωₙ conditioned on t̅ᶜ_d as well *(2026-12-15; author's decision; `direct` the default, `binned` kept to revert to)*
 

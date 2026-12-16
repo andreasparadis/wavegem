@@ -333,21 +333,16 @@ mode_ref(x) = (h = fit(Histogram, x, nbins = 40); m = argmax(h.weights); (h.edge
         @test -0.5 <= lag.median_Tp < 0
     end
 
-    @testset "location of the dominant group: Student-t recovered, marginal round trip" begin
+    @testset "location of the dominant group: marginal round trip" begin
+        # Fitted in StatsERGEEs (tcd_dom, test_stats.jl) since 2026-12-16; FitDHGModel copies it
         rng = MersenneTwister(8)
-        d₀ = LocationScale(-0.15, 0.14, TDist(1.0))
-        x = rand(rng, d₀, 2000)
-        f = DHGModel.dominant_location(x)
-        @test f.n == 2000
-        @test abs(f.μ + 0.15) < 0.02 && abs(f.σ / 0.14 - 1) < 0.1 && abs(f.ν - 1) < 0.15
-        @test f.loglik ≈ loglikelihood(f.dist, x)
-        @test f.loglik > loglikelihood(fit_mle(Normal, x), x)
+        μ, σ, ν = -0.096, 0.115, 13.9
         mktempdir() do dir
             db = joinpath(dir, "DHGModel.db")
             init_dhgmodel_db(db)
-            add_dhgmodel_marginal(db, "tcd_dom", "TDist", (f.μ, f.σ, f.ν))
+            add_dhgmodel_marginal(db, "tcd_dom", "TDist", (μ, σ, ν))
             m = read_dhg_model(db).marginals["tcd_dom"]
-            @test m isa LocationScale && m.μ ≈ f.μ && m.σ ≈ f.σ && m.ρ.ν ≈ f.ν
+            @test m isa LocationScale && m.μ ≈ μ && m.σ ≈ σ && m.ρ.ν ≈ ν
             t = truncated(m, -4.9, 4.9)          # as DHGenerator.jl draws it
             @test all(abs.(rand(rng, t, 1000)) .<= 4.9)
         end

@@ -144,6 +144,18 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   data N̅ = 4.83 (was 6.253 in `DHGen_IO.jl`), A̅ = 0.88 (0.766), T̅_d = 0.18 (0.281). N̅ and
   ΔT̅ₑᵥ set the number of GEEs of a DHG (`DHGenerator`). The mode of a fitted marginal (or of a
   smoothed histogram) would be steadier. *(2026-12-15)*
+- **`src/DHGenerator.jl:110-116` — number of GEEs of a DHG** · NoGEEs = ⌊N̅·W/T₀ₛ⌋ + 1, made
+  odd, with W = max(nextpow2(ΔT̅ₑᵥ·ϵₛₛ·T₀ₛ), 128 s). N̅ (`ergees_norm`) counts GEEs per T₀ₛ over
+  the event band, but is applied over W, 1.2–2× the most probable ΔTₑᵥ (63–105 s on the 7
+  calibration cases; over ΔTₑᵥ N̅ gives 3.0–4.9 GEEs). The 128 s floor binds in every
+  calibration case, so every DHG of every case has 7 GEEs: the count is fixed by the floor and
+  the odd rounding, not by the case or the model, and is not sampled. N̅·W/T₀ₛ = 6.04 sits at a
+  step: N̅ < 4.80 (within the noise of the mode, previous entry) gives 5. Data (pooled P1, kept
+  events): mean 5.7 (LCF) to 10.2 (LAF) GEEs per event, most often 4–5, range 1–38. Options:
+  sample (ΔT̅ₑᵥ, N̅) per DHG, or draw the count from the observed GEEs per event; decide after
+  the first DHG set. *(2026-12-16)* First set (LEH, 200 DHGs, `methodology.md` §5.15): all 7
+  GEEs, against 4.9 on average in the LEH kept CWEs; the extra GEEs add to the overlap of large
+  groups at the crest that gives the DHGs envelope peaks and wave heights beyond the data.
 - **`src/func/wave_theory.jl:627` — `spectral_parameters`** · Reads the globals `ρ` (for the
   spectral power P̅) and `cb` (the plot palette) of the calling script; `HyperGroupsResponse`,
   `Events` and `DHGenerator` (its copy in `DHGFunctions.jl`) define both. Pass them in, in the
@@ -175,6 +187,18 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   `methodology.md` §5.10 the generator samples about c − 2πΩ±u with von Mises scatter, so the
   curve is no longer the generator's. Draw the model's mean from `DHGModel.db` (`read_dhg_model`
   `.phase`, `phase_mean`) instead. *(2026-12-15)*
+- **`src/func/SQLiteQuery.jl` — `read_tcr_dom`, `extract_preceding_intervals`** · Both take
+  the dominant GEE as `n = 1` (the largest envelope peak), while the dominant is now the GEE
+  closest to the response peak (`methodology.md` §5.14, `StatsERGEEs.dominant_tcd`); the two
+  definitions agree in 60 % of the events. Neither is called anywhere; update them to the new
+  definition or remove them. *(2026-12-16)*
+- **`src/DHGenerator.jl:358-367` — sanity check 4, figure `phase_phin`** · Plots `uₙ`, `ϕₙ`
+  after the generation loop, i.e. the 7 phases of the last DHG only, over |t̅| ≤ 3 Tₚ, against the
+  model's mean. GEEs beyond 3 Tₚ are cut off, and those beyond about 1 Tₚ scatter widely about
+  the mean (the von Mises concentration falls with the distance, `methodology.md` §5.10), so the
+  figure looks as if the model were not followed. The stored phases of the LEH set do follow it
+  (§5.15). Gather the (u, ϕₙ) of all DHGs and widen the range (or draw the model's 10–90 % band),
+  as `phase_coherence` of `DHGModel` does for the data. *(2026-12-16)*
 
 
 ## Unused arguments and values

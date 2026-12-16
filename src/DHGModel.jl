@@ -20,8 +20,8 @@ module DHGModel
 # The phase (func/phase_model.jl, §5.10): ϕₙ | u ~ VonMises(c − 2πΩ±u, κ(|u|)), u = (tᶜ − tₗ)/Tₚ
 # the distance from the elevation crest, tₗ the most probable lag of the crest behind the
 # response peak (`crest_lag`, §5.9); the driver computes u from the events of each case.
-# The location of the dominant group (`dominant_location`, §5.14): t̅ᶜ_d of the dominant GEE
-# (n = 1) of each event ~ Student-t.
+# The location of the dominant group (§5.14) is fitted in StatsERGEEs.jl (`tcd_dom`) since
+# 2026-12-16; here until then (`dominant_location`, the largest GEE, n = 1).
 # `dependence_table` and `fit_checks` compare the models with the data (§5.11): the dependence
 # statistics of the data and of the generator's chain, and per model the held-out
 # log-likelihood, the PIT, quantile coverage, an energy test and the histogram distances of
@@ -53,8 +53,7 @@ export MODELS, LABELS, fit_models, most_probable, model_figures, jpd_figures, mo
        model_record, cond_dist, cond_params, cond_samp, cond_logpdfs, uses_x3, fit_method, x3_data,
        ProductCondModel, mean_factor, shape_factor,
        PhaseModel, fit_phase_model, phase_samp, phase_coherence, phase_rows, phase_figures, phase_summary,
-       mi_ksg, dependence_table, fit_checks, spacing_window, window_sensitivity,
-       dominant_location, dominant_figure
+       mi_ksg, dependence_table, fit_checks, spacing_window, window_sensitivity
 
 #############################################################################################
 # Models and labels
@@ -263,21 +262,6 @@ function crest_lag(dt::AbstractVector{<:Real}, Tp::AbstractVector{<:Real}, T₀�
     w = mod.(dt .+ Tp ./ 2, Tp) .- Tp ./ 2
     return (mode = kde_mode(w) / T₀ₚ, median = median(w) / T₀ₚ,
             mode_Tp = kde_mode(w ./ Tp), median_Tp = median(w ./ Tp), n = length(w))
-end
-
-"""
-    dominant_location(tcd; ν = (0.5, 100.0))
-
-The location of the dominant wave group (methodology.md §5.14): a location-scale Student-t
-fitted by maximum likelihood (`student_fit`, ν within the bounds `ν`) to `tcd`, the t̅ᶜ_d of
-the dominant GEE (`n = 1`, the largest A̅) of each event. The tails are heavy (ν near 1), so
-the generator draws from it truncated to the realisation. Returns the distribution `dist`,
-its parameters `μ`, `σ`, `ν`, the log-likelihood `loglik` and the number of events `n`.
-"""
-function dominant_location(tcd::AbstractVector{<:Real}; ν = (0.5, 100.0))
-    x = collect(Float64, tcd)
-    θ, d, _ = student_fit(x, [median(x), iqr(x) / 2, 3.0], [-Inf, 0.0, ν[1]], [Inf, Inf, ν[2]]; fplot = false)
-    return (dist = d, μ = θ[1], σ = θ[2], ν = θ[3], loglik = loglikelihood(d, x), n = length(x))
 end
 
 #############################################################################################
@@ -524,29 +508,6 @@ end
 
 #############################################################################################
 # Phase model: figures and summary
-"""
-    dominant_figure(fit, tcd)
-
-`tcd_dom`: the histogram of the t̅ᶜ_d of the dominant GEEs with the fitted Student-t
-([`dominant_location`](@ref)) on a linear and a logarithmic scale of density. Returns a
-`name => figure` pair.
-"""
-function dominant_figure(fit, tcd::AbstractVector{<:Real})
-    x = collect(Float64, tcd)
-    xx = range(extrema(x)..., length = 1001)
-    lab = "Student-t: μ $(round(fit.μ, digits = 3)), σ $(round(fit.σ, digits = 3)), ν $(round(fit.ν, digits = 2))"
-    ps = map((:identity, :log10)) do sc
-        p = histogram(x, normalize = :pdf, bins = range(extrema(x)..., length = 61), lab = "data ($(fit.n))",
-                      fc = :lightgray, lc = :gray, xlab = lab_tcd_dom, ylab = "PDF", yscale = sc,
-                      legend = :topleft)
-        plot!(p, xx, pdf.(fit.dist, xx), lw = 2, lc = :red, lab = sc == :identity ? lab : false)
-        p
-    end
-    return "tcd_dom" => plot(ps..., layout = (1, 2), size = (1000, 420), bottom_margin = 6Plots.mm,
-                             left_margin = 6Plots.mm)
-end
-const lab_tcd_dom = L"\overline{t}^c_{d}\ \mathrm{of\ the\ dominant\ GEE}"
-
 """
     phase_figures(m, u, ϕ; lag = 0)
 

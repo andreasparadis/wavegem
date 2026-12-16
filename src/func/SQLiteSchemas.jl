@@ -792,7 +792,10 @@ ERGEEsStats.db`), written by `BatchStatsERGEEs.jl` (deleted and rewritten on eve
   subtracted from the sample before the fit (0 if none: the variable is `shift` + the
   distribution), moments and goodness of fit (NMSE, AIC, BIC, KS);
 - `GEV_Distros`: GEV fits (ξ, σ, μ, 99th percentile) with goodness of fit;
-- `TDist`: Student-t fits (μ, σ, ν) with goodness of fit;
+- `TDist`: Student-t fits (μ, σ, ν) with goodness of fit, the values fitted and given, and the
+  fences they were kept within (`tcd` of all GEEs; in the pooled database also `tcd_dom`, the
+  dominant GEE of each event, the one closest to the response peak, within 1.5·IQR; the
+  columns `n`, `n_all`, `x_lb`, `x_ub` since 2026-12-16);
 - `mixtures`: 2-component Gaussian mixtures (weight, mean, std of each component, the boundary
   `x_crit` between them, log-likelihood, AIC, BIC, sample size `n`);
 - `Fmoor_quants`: theoretical and empirical quantiles of the normalised mooring response.
@@ -851,7 +854,11 @@ function init_ergees_stats_db(db_path::String)
         NMSE REAL,
         AIC REAL,
         BIC REAL,
-        KS_stat REAL
+        KS_stat REAL,
+        n INTEGER,
+        n_all INTEGER,
+        x_lb REAL,
+        x_ub REAL
     )
     """)
 
@@ -1046,7 +1053,8 @@ written by `FitDHGModel.jl` (deleted and rewritten on every run) and read by `DH
   parameters, log-likelihood);
 - `marginals`: the marginal distributions the generator draws from, copied from
   `ERGEEsStats.db` (`tcd`: Student-t, `par1..3` = μ, σ, ν; `Dtcd`: `shift` + the distribution),
-  and `tcd_dom`, the location of the dominant GEE (Student-t, fitted by `FitDHGModel`);
+  and `tcd_dom`, the location of the dominant GEE (Student-t, copied from `ERGEEsStats.db`
+  since 2026-12-16; fitted by `FitDHGModel` to the largest GEE before);
 - `mpv`: the most probable values of the joint histograms (`DTev`, `N`, `tcd`, `A`, `Td`) and
   `tlag`, the lag of the elevation crest behind the response peak (T₀ₚ units);
 - `phase_model`: the phase model ϕₙ | u (`func/phase_model.jl`, `methodology.md` §5.10) as

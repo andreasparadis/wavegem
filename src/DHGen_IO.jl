@@ -31,7 +31,8 @@ Flags = (fcase, wout, fplot, fsane, mpv, fscreen, fofpipe)
 # Screening of a generated DHG. Its parameters are normalised by the equivalent JONSWAP of the
 # case (spectral_parameters, as PostOFastCalibration does; until 2026-12-15 by a NewWave):
 # E̅ = H₁/₃²/Hₛ², Hₛ the reference Hm0.
-Sₘₐₓˡⁱᵐ = 0.4       # Largest maximum local envelope steepness Sₘₐₓ = κu [-] (absolute)
+Sₘₐₓˡⁱᵐ = 0.5       # Largest maximum local envelope steepness Sₘₐₓ = κu [-] (absolute); a rule
+                    # of thumb against breaking, not a guarantee (methodology.md §5.13, §5.15)
 ## The energy threshold E̅₉₉ₜₕ (fscreen) of a calibration case is that of the power law
 ## F̅ᵢ = aE̅₁ᵇ of this set of input wave trains in CalibrationData.db ("refogws_p1", "refogws",
 ## "dhg"; the 1st-pass reconstructions until the DHG set exists)
@@ -42,7 +43,7 @@ e99_source = "refogws_p1"
 # LEH). Its reference sea state (Hm0, Tp, γ of the JONSWAP fitted to the linear elevation of the
 # long runs), cut-off, energy threshold and the FOWT are read from CalibrationData.db
 # (CalibrationData.jl); until 2026-12-15 they were hard-coded here (20-run medians, γ = 3.3).
-calib_case = "LAE"
+calib_case = "LEH"
 
 #############################################################################################
 # Custom case (fcase = false): a sea state or FOWT outside the calibration data

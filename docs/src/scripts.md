@@ -303,18 +303,18 @@ with `correct` = 0, 1, 2, …
   (`ProductCondModel`, `fit_conditional_product`). Also the most probable values (`most_probable`), the lag of the elevation crest
   behind the response peak (`crest_lag`, §5.9), the phase model ϕₙ | u ~ VonMises(c − 2πΩ±u,
   κ(|u|)) of the distance u from the crest (`fit_phase_model`, `func/phase_model.jl`, §5.10),
-  the location of the dominant group, t̅ᶜ_d of the `n = 1` GEEs ~ Student-t
-  (`dominant_location`, the marginal `tcd_dom`, §5.14),
   the checks of the models against the data (`dependence_table`, `fit_checks`, §5.11) and the
-  figures (`model_figures`, `jpd_figures`, `phase_figures`, `dominant_figure`). It generates no hyper-group:
+  figures (`model_figures`, `jpd_figures`, `phase_figures`). The location of the dominant group
+  (§5.14) was fitted here (`dominant_location`, the `n = 1` GEEs) until 2026-12-16; it is now
+  fitted by `StatsERGEEs` and copied by the driver. It generates no hyper-group:
   sampling is `DHGenerator`'s.
 - **Inputs:** `WAVEGEM.jl` (`FOWT`); in the driver `fgee`, `nmin`, `variant`, `qΔ` (the
   window of the second Gaussian of the direct A̅ | t̅ᶜ_d from the spacing Δt̅ᶜ_d), `δw` (its
   sensitivity refits), `fplot`, `fjpd`, `fchecks`
   (the checks, a few minutes), `nboot`, `nrep`, `seed`;
-  `library/SE/TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db` (also its kept `n = 1`
-  GEEs, for `tcd_dom`) and
-  `TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db` (marginals of t̅ᶜ_d and Δt̅ᶜ_d); per case
+  `library/SE/TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db` and
+  `TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db` (marginals of t̅ᶜ_d, Δt̅ᶜ_d and the
+  location of the dominant group, `tcd_dom`); per case
   `CWEs/CWEs_<case>.db` (`params_lin` `dt_crest`), `OFastResp_<case>.db` (Tₚ) and the clean
   database of pass `fgee` (`event_flags`, the kept GEEs), for the crest lag and the phase model.
 - **Outputs:** `TotStats/<FOWT>/FitDHGModel/P<fgee>/<variant>/DHGModel.db` (deleted and rewritten;
@@ -353,7 +353,10 @@ with `correct` = 0, 1, 2, …
   tension (its quantiles too), A̅ and max A̅; Student-t of t̅ᶜ_d; one family per GEE and event
   variable; the intervals Δt̅ᶜ, Δt̅ᶜ_d Weibull above their floors (MinPeakDist/Tₚ, /T₀ᵖ), the
   2-component Gaussian mixture of Δt̅ᶜ_d with its two regimes (Uniform, shifted Weibull), and
-  Gamma and LogNormal of Δt̅ᶜ_d above its floor for comparison (`methodology.md` §4.2).
+  Gamma and LogNormal of Δt̅ᶜ_d above its floor for comparison (`methodology.md` §4.2); for the
+  pool, the location of the dominant group: t̅ᶜ_d of the GEE of each event closest to the
+  response peak (`dominant_tcd`), within the 1.5·IQR fences once (`iqr_fences`), ~ Student-t
+  (`tcd_dom`, §5.14; since 2026-12-16).
   `stats_figures` builds the quick-look figures with the active backend.
   `BatchStatsERGEEs.jl` runs it per calibration case and on the pool, for both passes.
 - **Inputs:** `WAVEGEM.jl` (`CET`, which must be MaxFair, T₀ᵖ, MinPeakDist through
@@ -363,11 +366,12 @@ with `correct` = 0, 1, 2, …
   Δt̅ᶜ floor from their `conditioning`).
 - **Outputs:** `<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db` and
   `TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db` (deleted and rewritten; `distributions` with
-  the `shift` of each fit, `GEV_Distros`, `TDist`, `mixtures`, `Fmoor_quants`); GR `.svg`
-  figures in `figures/` next to each database (`GEV_*`, `TDist_tcd`, `GMM_Dtcd`, `fit_<variable>`), for the pool also PGFPlotsX
+  the `shift` of each fit, `GEV_Distros`, `TDist` (with `tcd_dom` in the pooled database),
+  `mixtures`, `Fmoor_quants`); GR `.svg` figures in `figures/` next to each database (`GEV_*`,
+  `TDist_tcd`, `TDist_tcd_dom` for the pool, `GMM_Dtcd`, `fit_<variable>`), for the pool also PGFPlotsX
   `.tex`.
 - **Notes:** Formerly `StatsERGEEs_V02.jl`; until 2026-12-15 one script of one case or of the
-  pool (`wtot`). `FitDHGModel.jl` copies the marginals of t̅ᶜ_d and Δt̅ᶜ_d of the pool into
+  pool (`wtot`). `FitDHGModel.jl` copies the marginals of t̅ᶜ_d, Δt̅ᶜ_d and `tcd_dom` of the pool into
   `DHGModel.db` (until 2026-12-15 `DHGen_IO.jl` held a hand-made transcription).
 
 ### `TemporalProcess.jl`
@@ -383,7 +387,8 @@ with `correct` = 0, 1, 2, …
 - **Purpose:** Generates `Nᴰᴴᴳ` Design Hyper-Groups. Samples the centre times, amplitudes,
   durations, carrier frequencies and phases of the elementary envelopes, synthesises focused
   wave groups and keeps a DHG only if its maximum local envelope steepness Sₘₐₓ is ≤ `Sₘₐₓˡⁱᵐ`
-  (0.5) and, with `fscreen`, its energy E̅ = H₁/₃²/Hₛ² ≥ E̅₉₉ₜₕ, both normalised by the equivalent
+  (0.4: the linear DHG kept below the breaking limit of 0.5 once OpenFAST adds the 2nd-order
+  waves) and, with `fscreen`, its energy E̅ = H₁/₃²/Hₛ² ≥ E̅₉₉ₜₕ, both normalised by the equivalent
   JONSWAP of the case (`spectral_parameters`, as `PostOFastCalibration`; until 2026-12-15 by a
   NewWave, with S̅ ≤ 1).
 - **Inputs:** `DHGen_IO.jl`; for a calibration case (`fcase`, `calib_case`) `CalibrationData.db`

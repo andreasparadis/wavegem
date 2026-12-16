@@ -803,17 +803,20 @@ function add_gev_distr(db_path::String, data::Tuple{String, Float64, Float64, Fl
 end
 
 """
-    add_TDist(db_path, data)
+    add_TDist(db_path, data; n = missing, n_all = missing, x_lb = missing, x_ub = missing)
 
-Write a Student-t fit to `TDist`: `data = (variable, mu, sigma, v, NMSE, AIC, BIC, KS_stat)`.
-Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+Write a Student-t fit to `TDist`: `data = (variable, mu, sigma, v, NMSE, AIC, BIC, KS_stat)`;
+`n` the values fitted, `n_all` the values given and `x_lb`, `x_ub` the fences they were kept
+within (`tcd_dom`, 1.5·IQR; NULL where none). Opens and closes the connection; rows with the
+same primary key are replaced (`INSERT OR REPLACE`).
 """
-function add_TDist(db_path::String, data::Tuple{String, Float64, Float64, Float64, Float64, Float64, Float64, Float64})
+function add_TDist(db_path::String, data::Tuple{String, Float64, Float64, Float64, Float64, Float64, Float64, Float64};
+                   n = missing, n_all = missing, x_lb = missing, x_ub = missing)
     db = SQLite.DB(db_path)
     SQLite.DBInterface.execute(db, """
-        INSERT OR REPLACE INTO TDist (variable, mu, sigma, v, NMSE, AIC, BIC, KS_stat)
-        VALUES ( ?, ?, ?, ?, ?, ?, ?, ?)
-    """, [data...])
+        INSERT OR REPLACE INTO TDist (variable, mu, sigma, v, NMSE, AIC, BIC, KS_stat, n, n_all, x_lb, x_ub)
+        VALUES ( ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, [data..., n, n_all, x_lb, x_ub])
     close(db)
 end
 

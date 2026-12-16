@@ -54,6 +54,25 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Database
 
+- **The location of the dominant group is fitted by `StatsERGEEs` and stored in `TDist` of the
+  pooled `ERGEEsStats.db` (`tcd_dom`); `TDist` gains `n`, `n_all`, `x_lb`, `x_ub`.**
+  `BatchStatsERGEEs` reads the kept GEEs of the pooled `CleanDsets.db`, takes the one of each
+  event closest to the response peak (`StatsERGEEs.dominant_tcd`) and passes them to
+  `stats_dataset(…; tcd_dom)`, which applies the 1.5·IQR fences once (`iqr_fences`) and fits the
+  Student-t (`methodology.md` §5.14); the pool only, since the generator reads the pool and a fit
+  per case would rest on 55–79 events. The new columns hold the values fitted and given and the
+  fences (NULL for `tcd`); `add_TDist` takes them as keywords, `read_TDist` is unchanged.
+  `FitDHGModel` copies the row into `DHGModel.db` as the marginal `tcd_dom`, as it does `tcd` and
+  `Dtcd`, and stops if it is missing; `DHGModel.dominant_location` and `dominant_figure` are
+  removed (figure `TDist_tcd_dom` of `StatsERGEEs` instead). — The author's rule that the
+  marginal fits are made only in `StatsERGEEs` (`methodology.md` §5.2); this was the one fitted
+  elsewhere. `DHGenerator` is unchanged. Schema snapshot regenerated; no migration (the databases
+  are rewritten on every run). Checked: `test_stats.jl` (definition, fences, recovery of a
+  Student-t core with far values), `test_database.jl` (round trip), `test_jpd.jl` (marginal
+  round trip); the batch on the 7 cases reproduces the exploratory fit (μ −0.0963, σ 0.1151,
+  ν 13.9, 423 of 471 events). *(2026-12-16; author's decision; `StatsERGEEs.jl`,
+  `BatchStatsERGEEs.jl`, `FitDHGModel.jl`, `DHGModel.jl`, `SQLiteSchemas.jl`, `SQLitePopulate.jl`)*
+
 - **`CalibrationData.db`: what the generator needs of the calibration cases, in one database
   written by `CalibrationData.jl`** (`TotStats/<FOWT>/CalibrationData/P<fgee>/`,
   `init_calibdata_db`, deleted and rewritten on every run): `fowt` (depth, natural periods,
