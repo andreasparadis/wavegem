@@ -115,17 +115,44 @@ end
                              Fi_ref = 611.389, CET = "MaxFair"))
         W.add_calib_case(p, (case_id = "LEG", case_no = 6, case_label = "Hs7_Tp12", Hs_nom = 7.0, Tp_nom = 12.0,
                              Hs = 6.788, Tp = 11.907, gamma = 3.2, E_JS = 6.788^2/16, fcut = 17/32, Te = 32.0, Fthr = 1107.0,
-                             Fi_norm_99th = 0.811, Nr = 20, Lr = 7851.625))
+                             Fi_norm_99th = 0.811, Nr = 20, Lr = 7851.625, Nw = 15505, Hrem = 14.906))
         W.add_energy_thresholds(p, "refogws_p1",
                                 [(case_id = "LEG", a = 0.66, b = 0.46, E1_norm_99th = 1.567, Fi_norm_99th = 0.811)])
         c = Gen.read_calibration_data(p, "LEG")
         @test (c.Hs, c.Tp, c.gamma, c.E_JS, c.fcut, c.case_label) == (6.788, 11.907, 3.2, 6.788^2/16, 17/32, "Hs7_Tp12")
         @test (c.depth, c.T0p, c.Fi_ref, c.Nr) == (100.0, 26.253, 611.389, 20)
+        @test (c.Nw, c.Hrem) == (15505, 14.906)
         @test (c.E1_norm_99th, c.a, c.b) == (1.567, 0.66, 0.46)
         @test isnothing(Gen.read_calibration_data(p, "LEG"; source = "dhg").E1_norm_99th)
         @test_throws ErrorException Gen.read_calibration_data(p, "LAE")
         @test_throws ErrorException Gen.read_calibration_data(joinpath(dir, "none.db"), "LEG")
     end
+end
+
+@testset "Wave count of Decomp_<case>.db (read_wave_count)" begin
+    mktempdir() do dir
+        p = joinpath(dir, "Decomp_Hs7_Tp12.db")
+        W.init_decomp_db(p)
+        db = W.SQLite.DB(p)
+        ins = "INSERT INTO comp_pars (run_id, component, Hs, Tp, Hmax, Nw, E, mean, std, rms, skew, kurt) VALUES (?, ?, 7.0, 12.0, ?, ?, 3.0, 0.0, 1.7, 1.7, 0.0, 0.0)"
+        for (r, Nw, H) in ((1, 760, 13.1), (2, 781, 14.6), (3, 774, 12.9))
+            W.DBInterface.execute(db, ins, (r, "lin", H, Nw))
+            W.DBInterface.execute(db, ins, (r, "nln", H + 1, Nw - 1))
+            W.DBInterface.execute(db, ins, (r, "third", missing, missing))
+        end
+        close(db)
+        wc = W.read_wave_count(p)
+        @test (wc.Nw, wc.Hmax, wc.nruns) == (760 + 781 + 774, 14.6, 3)
+        @test W.read_wave_count(p; component = "nln").Nw == 760 + 781 + 774 - 3
+        @test_throws ErrorException W.read_wave_count(p; component = "third")   # no waves
+        @test_throws ArgumentError W.read_wave_count(joinpath(dir, "none.db"))
+    end
+end
+
+@testset "Wave height of a DHG (max_wave_height)" begin
+    t = collect(0.0:0.125:64.0)
+    η = 2.0 .* sin.(2π .* t ./ 8) .* (1 .+ (t .> 32))     # waves of 4 m, then of 8 m
+    @test Gen.max_wave_height(η, t)[3] ≈ 8.0 atol = 0.05
 end
 
 @testset "JONSWAP normalisation of a DHG" begin

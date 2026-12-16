@@ -54,6 +54,23 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Database
 
+- **`cases` of `CalibrationData.db` gains `Nw` and `Hrem`: the zero down-crossing waves of the
+  linear elevation of the long runs and their Rayleigh most probable maximum, Hrem = Hs·√(ln Nw/2)
+  [m]**, the bound of the wave height of a DHG (`methodology.md` §5.13, addition of 2026-12-16).
+  `CalibrationData.jl` reads `Nw` from `comp_pars` of each `Decomp_<case>.db` with the new reader
+  `read_wave_count` (`SQLiteQuery.jl`: the sum of `Nw` of a component over the runs, the largest
+  `Hmax`, the number of runs; it stops if the runs differ from `Nr`), and stores Hrem rounded to
+  3 decimals; `read_calibration_data` (and its copy in `DHGFunctions.jl`) returns both.
+  `DHGenerator` reads Hrem (a custom case computes it from `CustomCase.Nw`) and tests the largest
+  wave with `max_wave_height`, copied back into `DHGFunctions.jl` (removed as unused on
+  2026-12-15). Hrem is stored rather than computed by the generator so the bound travels with the
+  calibration data. Schema snapshot regenerated; `CalibrationData.db` rewritten (the author's copy
+  of the earlier one is in `bench/`). Checked: the suite (`test_dhgen.jl`: round trip,
+  `read_wave_count` on a synthetic `Decomp` database, `max_wave_height` of the copy); a dry run of
+  the generator (LEH, 100 DHGs, nothing written). *(2026-12-16; author's decision;
+  `SQLiteSchemas.jl`, `SQLitePopulate.jl`, `SQLiteQuery.jl`, `DHGFunctions.jl`,
+  `CalibrationData.jl`, `DHGenerator.jl`, `DHGen_IO.jl`)*
+
 - **`cases` of `CalibrationData.db` gains `E_JS`, the spectral energy of the equivalent JONSWAP
   of the case, m₀ = Hs²/16 [m²]** (Hs the reference Hm0; `spectrum` is normalised to it, the
   `Eᴶ` of `spectral_parameters` and the `E_JS` of the response tables). Written by
@@ -488,6 +505,36 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   *(2026-12-10; `ERGEEs.jl`)*
 
 ## Repository and workflow
+
+- **Each DHG set has its own folders: `library/DHGs/<FOWT>/<set>/` (`DHG_<case>.db`,
+  `<case>/ExtElev/`, figures) and ofpipe's `<ofpipe_root>/<case code>/d<depth>m/<ofpipe_wt>/<set>/`,
+  with `<set>` = `DHGs` or `DHGs_E99` (`DHGen_IO.set_folder`, from `fscreen`).** The ofpipe
+  sub-folder is the one its `--dhg-type` already reads (`ofpipe dhg <case> --wt 1 --dhg-type DHGs
+  --set DHGs`), so ofpipe is unchanged. `PostOFastCalibration` reads the GEEs of a DHG set from
+  `<set>/DHG_<case>.db`; `PostSetsCalibration` (`fgen`) runs `generator_check` per DHG set, into
+  `figures/generator/<Set>/`. A run still adds to the DHGs of its set (the numbering continues).
+  Without `wout` the generator creates no folder or database (a dry run used to leave an empty
+  `DHG_<case>.db` and `ExtElev/`). — Both sets shared one database and `ExtElev/`, so a screened
+  and an unscreened run of a case mixed (`issues.md`, entry removed); the set's name is the folder
+  name of the OpenFAST outputs and the `<Set>_post.db`, so one name runs through the chain. The
+  sets generated before stay where they are (`DHG_Hs8_Tp12_bench.db`, `Hs8_Tp12_bench/`, the
+  author's isolation of the first LEH set). `PostDHGsValidation` still reads the old folder
+  (`issues.md`). *(2026-12-16; author's request; `DHGen_IO.jl`, `DHGenerator.jl`,
+  `PostOFastCalibration.jl`, `PostSetsCalibration.jl`, `func/hgresp_io.jl`)*
+
+- **The phase checks draw the phases of all DHGs against the phase model's mean and 10–90 %
+  band.** Sanity check 4 of `DHGenerator` moves after the generation loop: the (u, ϕₙ) of every
+  DHG kept (was: the last DHG only, over |t̅| ≤ 3, against the mean), in two panels, the phases
+  over |t̅| ≤ 3 with the mean and band, and over the whole realisation the residual about the mean
+  against the band, with the share inside printed (80 % expected). `SetsSummary.generator_check`
+  takes u = (t̅ᶜ_d − tₗ)·T₀ₚ/Tₚ from the caller and the `PhaseModel` (`phase`), and draws the same,
+  replacing −π erf(e·t̅) against t̅ᶜ_d·T₀ₚ/Tₚ; it returns the share as `phase_band`. New
+  `phase_halfwidth` in `func/phase_model.jl` (bisection on the von Mises cdf, since
+  `Distributions` has no von Mises quantile; copied into `DHGFunctions.jl`); `SetsSummary` includes
+  `func/phase_model.jl`. Checked: `test_sets_summary.jl` (phases drawn from a model: share 0.8 ±
+  0.03; the half-width near and far from the crest); a dry run of 20 LEH DHGs with `fsane`: 80.0 %
+  of 140 phases in the band. *(2026-12-16; `DHGenerator.jl`, `SetsSummary.jl`,
+  `PostSetsCalibration.jl`, `func/phase_model.jl`, `DHGFunctions.jl`)*
 
 - **`DHGenerator` can also write the `.Elev` files where ofpipe reads them (`fofpipe`, on by
   default)**: `<ofpipe_root>/<case code>/d<depth>m/<ofpipe_wt>/DHG_<n>.Elev`

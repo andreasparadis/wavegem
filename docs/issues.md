@@ -14,20 +14,19 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   normalises the CWE and GEE parameters is Hm0 (`read_sea_state`); it is also rounded to 5
   digits. `ERGEEs.ergees_norm` computes ϵₛₛ from Hm0 itself, so the stored column is not
   the ϵₛₛ of ΔT̅ₑᵥ. Decide which Hₛ the column should use. *(2026-12-12)*
-- **`src/HyperGroupsResponse.jl:168` — `newwave`** · The zero up-crossing period of the
-  equivalent JONSWAP is taken from m₂ ≈ 0.043ωₚ²m₀, which gives Tz = Tₚ/√0.043 ≈ 4.82Tₚ. Tz is the
-  mean zero up-crossing period, √(m₀/m₂) with the moments in Hz: for LEH (Hm0 7.691 m, Tp
-  11.907 s, γ 3.193, f ≤ 17/32 Hz) the spectrum gives Tz = 9.35 s = 0.785Tₚ, i.e.
-  m₂ = 1.62ωₚ²m₀. So Nwaves = Nr·Lr/Tz is ≈ 6× too small (2690 against 16530 on LEH) and the
-  expected maximum height Hrem = Hₛ√(ln(Nwaves)/2) is low (1.99Hₛ against 2.20Hₛ, −10 %); the
-  NewWave and its response are scaled with it. Kept as in the earlier scripts
-  (`PostOFastCalibration`, `PostOFastValidation`, `spec_pars_NW_norm` of `wave_theory.jl`) until
-  decided; `test_hgresp.jl` checks the current formula. *(2026-12-14)*
+- **`src/func/wave_theory.jl:768` — `spec_pars_NW_norm`; `src/func/jonswap.jl:56` — `spectrum`
+  (and its copy in `DHGFunctions.jl`)** · Still take m₂ ≈ 0.043ωₚ²m₀, which gives Tz ≈ 4.8Tₚ
+  instead of ≈ 0.785Tₚ (fixed in `HyperGroupsResponse.newwave` on 2026-12-16, `methodology.md`
+  §5.13); the other moments of `spectrum` (m₋₁, m₁, m₃) come from the same table and are
+  unchecked. No effect now: `spec_pars_NW_norm` has no caller, and `spectrum` computes the
+  moments and T₁, Tz without using them. Remove them or compute the moments from the spectrum.
+  *(2026-12-14; narrowed 2026-12-16)*
 - **`src/PostDHGsValidation.jl:54-71`** · Hard-coded case data: the 20-run median Hₛ, Tₚ
   (`actual`), the old thresholds `F₉₉ₜₕ` and the peak and CWE counts (`Nₚʳᵐˢ`, `Nₚ⁹⁹ᵗʰ`, `Nᶜʷᵉ`)
   of the old runs. `long_stats` of the `<Set>_post.db` and `ext_resp_stats` of `OFastResp` hold
   the current values. Fixed in the calibration chain by `PostSetsCalibration.jl` (2026-12-15).
-  *(2026-12-14)*
+  It also reads `DHG_<case>.db` from `library/DHGs/<FOWT>/`, while `DHGenerator` writes each set
+  to its own folder `library/DHGs/<FOWT>/<set>/` since 2026-12-16. *(2026-12-14)*
 - **`src/func/signal_processing.jl:649` — `time_integration`** · Simpson's rule never sets
   `x[2]` or `x[end]` (they stay 0), so every even-index value is offset by the missing
   `x[2]`. Not called in `src/`; `trapez_integral` is correct. *(2026-12-10)*
@@ -160,13 +159,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   spectral power P̅) and `cb` (the plot palette) of the calling script; `HyperGroupsResponse`,
   `Events` and `DHGenerator` (its copy in `DHGFunctions.jl`) define both. Pass them in, in the
   source and the copy together. *(2026-12-15)*
-- **`src/DHGenerator.jl` — output folders** · The generator appends to an existing
-  `DHG_<case>.db` (`run_id` and the `stats` rows continue) and numbers the new `DHG_<n>.Elev`
-  after those already in `ExtElev/`. `library/DHGs/1_OC4Semi/` holds the DHGs of the old model
-  for every case, with `stats` normalised by a NewWave: move or archive them before generating
-  the sets of the new model, or the two sets mix. The unscreened and screened sets
-  (`fscreen`) of a case also share these folders, and the ofpipe folder (`fofpipe`); ofpipe's
-  `--dhg-type` sub-folder could keep them apart. *(2026-12-15)*
 - **`src/DHGModel.jl` — `jpd_figures`, the `*_chain` figures** · Kept as the script computed
   them: products of the row-normalised histograms (`conditional_matrix`), which are
   conditional on the row variable, not E_A[P(T̅_d | A̅) | t̅ᶜ_d] as the titles say; `ATt_chain`
@@ -182,23 +174,11 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   about the bin spacing, or a check that the curve stays positive between the bins, would make
   it safe for other FOWTs. *(2026-12-15; the direct variant, `fit_conditional_gf_ml`, has both
   and a window on μ₂, `methodology.md` §5.12; the binned variant keeps the issue)*
-- **`src/SetsSummary.jl:387` — `generator_check`, figure `t_phin_dhg`** · Still draws
-  −π erf(e·t̅) against the phases of the generated DHGs; since the phase model of
-  `methodology.md` §5.10 the generator samples about c − 2πΩ±u with von Mises scatter, so the
-  curve is no longer the generator's. Draw the model's mean from `DHGModel.db` (`read_dhg_model`
-  `.phase`, `phase_mean`) instead. *(2026-12-15)*
 - **`src/func/SQLiteQuery.jl` — `read_tcr_dom`, `extract_preceding_intervals`** · Both take
   the dominant GEE as `n = 1` (the largest envelope peak), while the dominant is now the GEE
   closest to the response peak (`methodology.md` §5.14, `StatsERGEEs.dominant_tcd`); the two
   definitions agree in 60 % of the events. Neither is called anywhere; update them to the new
   definition or remove them. *(2026-12-16)*
-- **`src/DHGenerator.jl:358-367` — sanity check 4, figure `phase_phin`** · Plots `uₙ`, `ϕₙ`
-  after the generation loop, i.e. the 7 phases of the last DHG only, over |t̅| ≤ 3 Tₚ, against the
-  model's mean. GEEs beyond 3 Tₚ are cut off, and those beyond about 1 Tₚ scatter widely about
-  the mean (the von Mises concentration falls with the distance, `methodology.md` §5.10), so the
-  figure looks as if the model were not followed. The stored phases of the LEH set do follow it
-  (§5.15). Gather the (u, ϕₙ) of all DHGs and widen the range (or draw the model's 10–90 % band),
-  as `phase_coherence` of `DHGModel` does for the data. *(2026-12-16)*
 
 
 ## Unused arguments and values

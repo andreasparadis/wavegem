@@ -386,32 +386,41 @@ with `correct` = 0, 1, 2, …
 ### `DHGenerator.jl`
 - **Purpose:** Generates `Nᴰᴴᴳ` Design Hyper-Groups. Samples the centre times, amplitudes,
   durations, carrier frequencies and phases of the elementary envelopes, synthesises focused
-  wave groups and keeps a DHG only if its maximum local envelope steepness Sₘₐₓ is ≤ `Sₘₐₓˡⁱᵐ`
-  (0.4: the linear DHG kept below the breaking limit of 0.5 once OpenFAST adds the 2nd-order
-  waves) and, with `fscreen`, its energy E̅ = H₁/₃²/Hₛ² ≥ E̅₉₉ₜₕ, both normalised by the equivalent
-  JONSWAP of the case (`spectral_parameters`, as `PostOFastCalibration`; until 2026-12-15 by a
-  NewWave, with S̅ ≤ 1).
+  wave groups and keeps a DHG only if its energy E̅ = H₁/₃²/Hₛ² > 1, its maximum local envelope
+  steepness Sₘₐₓ ≤ `Sₘₐₓˡⁱᵐ` (0.5, a rule of thumb against breaking), its largest zero
+  down-crossing wave Hmax ≤ Hrem = Hₛ√(ln N_w/2), the Rayleigh most probable maximum of the N_w
+  waves of the long runs (since 2026-12-16), and, with `fscreen`, E̅ ≥ E̅₉₉ₜₕ; E̅ is normalised by
+  the equivalent JONSWAP of the case (`spectral_parameters`, as `PostOFastCalibration`; until
+  2026-12-15 by a NewWave, with S̅ ≤ 1). `methodology.md` §5.13. It prints the candidates and
+  those failing each condition.
 - **Inputs:** `DHGen_IO.jl`; for a calibration case (`fcase`, `calib_case`) `CalibrationData.db`
-  (reference sea state, cut-off, FOWT, the E̅₉₉ₜₕ of the set `e99_source`); `DHGModel.db` of `FitDHGModel.jl`, the variant `model_variant` (`read_dhg_model`: the
+  (reference sea state, cut-off, FOWT, Hrem, the E̅₉₉ₜₕ of the set `e99_source`); `DHGModel.db` of `FitDHGModel.jl`, the variant `model_variant` (`read_dhg_model`: the
   conditional models, the marginals of t̅ᶜ_d and Δt̅ᶜ_d, the location of the dominant GEE
   `tcd_dom`, drawn truncated to the realisation (`methodology.md` §5.14), the most probable values, the crest lag
   tₗ, the phase model: ϕₙ sampled about c − 2πΩ±u with von Mises scatter of concentration
   κ(|u|), u = (tᶜ − tₗ)/Tₚ, `methodology.md` §5.10; until 2026-12-15 −π erf(e·wrap(u)),
   §5.9). `fsane` runs
-  sanity checks: the generator's chain on 2¹⁶ draws against the model curves.
-- **Outputs:** With `wout`: `library/DHGs/1_OC4Semi/<case>/ExtElev/DHG_<n>.Elev` and
-  `DHG_<case>.db` (`time_histories`, `gees`, `stats`); with `fofpipe` also a copy of each
-  `.Elev` file where ofpipe reads it, `<ofpipe_root>/<case code>/d<depth>m/<ofpipe_wt>/`
-  (`~/OpenFAST_Simulations/ExtElev/LEG/d100m/OC4Semi/`; the run stops if that folder and the local
-  `ExtElev/` hold different numbers of DHGs); figures with `fplot`.
+  sanity checks: the generator's chain on 2¹⁶ draws against the model curves, and at the end of
+  the run the phases of all the DHGs kept against the phase model's mean and 10–90 % band (with
+  the share inside it, 80 % expected; figure `phase_phin`).
+- **Outputs:** One folder per set (`DHGen_IO.set_folder`: `DHGs`, or `DHGs_E99` with `fscreen`;
+  since 2026-12-16, before both in one). With `wout`:
+  `library/DHGs/1_OC4Semi/<set>/<case>/ExtElev/DHG_<n>.Elev` and `<set>/DHG_<case>.db`
+  (`time_histories`, `gees`, `stats`), added to the DHGs already there; with `fofpipe` also a copy
+  of each `.Elev` file where ofpipe reads it, `<ofpipe_root>/<case code>/d<depth>m/<ofpipe_wt>/<set>/`
+  (`~/OpenFAST_Simulations/ExtElev/LEG/d100m/OC4Semi/DHGs/`, `ofpipe dhg LEG --wt 1 --dhg-type DHGs
+  --set DHGs`; the run stops if that folder and the local `ExtElev/` hold different numbers of
+  DHGs); figures with `fplot` in `<set>/<case>/`. Without `wout` nothing is written (no folder or
+  database is created).
 - **Notes:** The current generator. `mpv` uses most probable values instead of random sampling.
   With `DHGen_IO.jl` and `DHGFunctions.jl` a self-contained group: it includes nothing from
   `src/func` or `WAVEGEM.jl`, and runs with `DHGModel.db` and `CalibrationData.db` alone.
 
 ### `DHGen_IO.jl`
 - **Purpose:** Inputs of `DHGenerator.jl`: number of DHGs, flags, the calibration case
-  (`calib_case`) or the custom case (`CustomCase`), the screening (`Sₘₐₓˡⁱᵐ`, `e99_source`),
-  paths (`case_paths`), the paths of the calibration and model databases (`calib_db`,
+  (`calib_case`) or the custom case (`CustomCase`, with `Nw`, the waves its bound Hrem refers
+  to), the screening (`Sₘₐₓˡⁱᵐ`, `e99_source`), the set and paths (`set_folder`, `case_paths`,
+  `ofpipe_dir`), the paths of the calibration and model databases (`calib_db`,
   `model_db`).
 - **Notes:** Until 2026-12-15 it also held the model coefficients, fitted ranges, MPVs and
   marginals, copied by hand from the log of `DHGModel.jl` (now in `DHGModel.db`), and the
@@ -423,9 +432,10 @@ with `correct` = 0, 1, 2, …
 - **Purpose:** Gathers what `DHGenerator.jl` needs of the calibration cases into
   `TotStats/<FOWT>/CalibrationData/P<fgee>/CalibrationData.db` (`init_calibdata_db`): the FOWT,
   per case the reference sea state of the long runs (Hm0, Tp, γ of `Wave1Elev1`), cut-off,
-  threshold and long runs, and the power laws and E̅₉₉ₜₕ of the sets in `sets` that have a
+  threshold and long runs, the waves of their linear elevation and Hrem (`read_wave_count`), and
+  the power laws and E̅₉₉ₜₕ of the sets in `sets` that have a
   `<Set>_post.db`.
-- **Inputs:** `WAVEGEM.jl`; `OFastResp_<case>.db` of each calibration case;
+- **Inputs:** `WAVEGEM.jl`; `OFastResp_<case>.db` and `Decomp_<case>.db` of each calibration case;
   `TotStats/<FOWT>/PostOFastCalibration/P<fgee>/<Set>_post.db` (`E1_power_law`).
 - **Outputs:** `CalibrationData.db`, deleted and rewritten on every run.
 
@@ -471,7 +481,7 @@ with `correct` = 0, 1, 2, …
   all written there by ofpipe),
   `StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db` and `CleanDatasets/P<fgee>/CleanDsets_<case>.db`
   (`fstats`); `CWEs/CWEs_<case>.db` (`params_lin`), `CWEs/<CET>/ERGEEs_<case>.db` (`gee_pars`)
-  and `library/DHGs/<FOWT>/DHG_<case>.db` (`gees`; `dhg_dir`) (`fcorr`). Its own `cases`,
+  and `library/DHGs/<FOWT>/<set>/DHG_<case>.db` (`gees`; `dhg_dir`) (`fcorr`). Its own `cases`,
   `sets`, `fresp`, `fstats`, `fnewwave`, `fgee`, `fcorr`, `fsave`, `dhg_dir`.
 - **Outputs:** `<FOWT>/HyperGroupsResponse/HyperGroupsResp_<case>.db` (table pair per set,
   `newwave`), `MaxFair/NewWave.Elev`, `MaxFair/<set folder>/figures/` (`.svg`);
@@ -502,19 +512,20 @@ with `correct` = 0, 1, 2, …
   - for the reconstructions: `paired_recon`, `paired_summary` and `paired_figures` (F_P1
     against F_all and F_cwe, event by event, with the time of each peak);
   - for the DHGs: `generator_check` (joint PDFs of the generated GEE parameters against the
-    clean GEEs, ϕₙ(t̅), Δt̅ᶜ_d; the old method, until the DHGs are regenerated).
+    clean GEEs, Δt̅ᶜ_d; ϕₙ against the distance from the crest u with the phase model's mean and
+    10–90 % band, and the share inside it; until 2026-12-16 −π erf(e·t̅)).
 
   `PostSetsCalibration.jl` loops over `sets` and skips a set without its `<Set>_post.db`.
 - **Inputs:** `WAVEGEM.jl` (FOWT, T₀ᵖ, CET, `cases`, `stats_path`) and `WAVEGEM.case`; its own
-  `sets`, `fgee`, `fpaired`, `fgen`, `fsave`, `fdisp`, `watch` (events to print in the paired
+  `sets`, `fgee`, `fpaired`, `fgen`, `model_variant`, `fsave`, `fdisp`, `watch` (events to print in the paired
   comparison). It reads `TotStats/<FOWT>/PostOFastCalibration/P<fgee>/<Set>_post.db`, per case
   `ext_resp_stats` of `OFastResp_<case>.db`, `<set>_lin_resp` and `newwave` of
   `HyperGroupsResp_<case>.db`, `event_flags` of `CleanDatasets/P1/CleanDsets_<case>.db`
-  (`fpaired`), and for `fgen` `DHG_<case>.db` (`library/DHGs/<FOWT>/`) and the pooled
-  `CleanDsets.db`.
+  (`fpaired`), and for `fgen` `DHG_<case>.db` of each DHG set (`library/DHGs/<FOWT>/<Set>/`),
+  the pooled `CleanDsets.db` and the phase model and crest lag of `DHGModel.db`.
 - **Outputs:** `TotStats/<FOWT>/PostSetsCalibration/P<fgee>/`: `figures/<Set>/` (`box_set1`,
   `box_set2`, `Dmed_ess`, `efficiency`, `pl_coeffs`, `power_law`), `figures/` (`CWE_stats`,
-  `compare_sets`, `paired_F`, `paired_ratios`, `paired_dt`), `figures/generator/`; the
+  `compare_sets`, `paired_F`, `paired_ratios`, `paired_dt`), `figures/generator/<Set>/`; the
   tables `<Set>_summary.csv`, `paired_recon.csv`, `paired_summary.csv`. GR `.svg`.
 
 ### `PostDHGsValidation.jl`

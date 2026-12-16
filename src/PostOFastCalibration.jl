@@ -27,7 +27,7 @@
 #                                 ReFoGWs_P1/: outD_EV<run_id>_<local_id>_<suffix>)
 #   StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db, CleanDatasets/P<fgee>/CleanDsets_<case>.db
 #                                 the long-run GEV and the CWE peaks it was fitted to (fstats)
-#   CWEs/CWEs_<case>.db, CWEs/<CET>/ERGEEs_<case>.db, library/DHGs/<FOWT>/DHG_<case>.db
+#   CWEs/CWEs_<case>.db, CWEs/<CET>/ERGEEs_<case>.db, library/DHGs/<FOWT>/<set>/DHG_<case>.db
 #                                 wave metrics and GEEs of the CWEs, reconstructions and DHGs
 #                                 (fcorr: the table resp_correlations)
 # Outputs:
@@ -55,7 +55,7 @@ fnewwave = false    # NewWave of each case: NewWave.Elev and the response of out
 fgee = 1           # Pass of the long-run statistics compared with (CleanDsets, StatsERGEEs)
 fcorr = true       # With fstats: correlations of the wave metrics with the response (resp_correlations)
 fsave = true       # Save the quick-look figures
-dhg_dir = joinpath(pwd(), "library", "DHGs", WAVEGEM.FOWT_mdl)   # DHG_<case>.db of DHGenerator (GEEs of the DHGs, fcorr)
+dhg_dir = joinpath(pwd(), "library", "DHGs", WAVEGEM.FOWT_mdl)   # <set>/DHG_<case>.db of DHGenerator (GEEs of the DHGs, fcorr)
 
 case_str = cet_info(WAVEGEM.CET).label
 case_str == "MaxFair" || error("The responses are normalised by the initial fairlead tension: set WAVEGEM.CET = 1 (MaxFair)")
@@ -94,7 +94,6 @@ for (case_no, case) ∈ enumerate(cases)
 
     # Wave metrics of all CWEs of the case against their peaks: the reference of the correlations
     ergees_db = joinpath(fowt_dir, "CWEs", case_str, "ERGEEs_$(cs.case_label).db")
-    dhg_db = joinpath(dhg_dir, "DHG_$(cs.case_label).db")
     cwe = nothing
     if fstats && fcorr
         cwes_db = joinpath(fowt_dir, "CWEs", "CWEs_$(cs.case_label).db")
@@ -109,6 +108,7 @@ for (case_no, case) ∈ enumerate(cases)
 
     for set ∈ sets
         info = SET_INFO[set]
+        dhg_db = joinpath(dhg_dir, info.folder, "DHG_$(cs.case_label).db")   # a DHG set: its own folder
         dir = joinpath(resp_dir, info.folder)
         fig_dir = joinpath(dir, "figures")
         nln = lin = nothing

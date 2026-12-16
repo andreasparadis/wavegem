@@ -38,6 +38,7 @@ if fcase
     E̅₉₉ₜₕ = C.E1_norm_99th          # nothing if the database has no power law of e99_source
     case_label = C.case_label
     case_code = C.case_id
+    Hrem, Nw = C.Hrem, C.Nw
     C.Te == Tₑ || @warn "Tₑ = $Tₑ s, while the case was simulated with Tₑ = $(C.Te) s"
     println("Calibration case $(C.case_id) ($case_label): Hₛ = $Hₛ m, Tₚ = $Tₚ s, γ = $γ, fᶜᵘᵗ = $fᶜᵘᵗ Hz")
 else
@@ -47,6 +48,8 @@ else
     E̅₉₉ₜₕ = CC.E̅₉₉ₜₕ
     case_label = CC.label
     case_code = CC.code
+    Nw = CC.Nw
+    Hrem = Hₛ * sqrt(log(Nw)/2)
     println("Custom case: Hₛ = $Hₛ m, Tₚ = $Tₚ s, γ = $γ, fᶜᵘᵗ = $fᶜᵘᵗ Hz")
 end
 if fscreen
@@ -56,6 +59,8 @@ else
     E̅₉₉ₜₕ = 0.0
 end
 println("Energy condition (default): E̅ > 1, the spectral energy of the equivalent JONSWAP of the case")
+println("Wave height condition: Hmax ≤ Hrem = $(round(Hrem, digits = 3)) m = $(round(Hrem/Hₛ, digits = 3)) Hₛ, ",
+        "the Rayleigh most probable maximum of $Nw waves")
 parent, child, gchild1, db_path = DHGen_IO.case_paths(case_label)
 ofp_dir = DHGen_IO.ofpipe_dir(case_code, d)   # where ofpipe reads the DHG_<n>.Elev files (fofpipe)
 
@@ -78,22 +83,14 @@ fₚ = 1/Tₚ       # Peak wave frequency [Hz]
 JP = (Hₛ, Tₚ, γ, Tᶜᵘᵗ, Tₑ, d, g) # JONSWAP parameters
 
 #############################################################################################
-### Make directories if they don't exist
-if !isdir(parent)
-    mkdir(parent)
-    mkdir(child)
-    mkdir(gchild1)
-elseif !isdir(child)
-    mkdir(child)
-    mkdir(gchild1)
-elseif !isdir(gchild1)
-    mkdir(gchild1)
-end
-
-# Open the connection and initialise the database
-db = SQLite.DB(db_path)
-# Initialize the database and table (only needed once per case)
-initialize_database(db)
+### The folders of the set (DHGen_IO.set_folder), and the database, only if something is written
+### (a dry run leaves library/DHGs untouched)
+println("Set: $(DHGen_IO.set_folder()) ($parent)")
+wout && mkpath(gchild1)
+fplot && mkpath(child)
+# Open the connection and initialise the database (the tables are created once per case)
+db = wout ? SQLite.DB(db_path) : nothing
+wout && initialize_database(db)
 
 # ofpipe's folder must hold the same DHGs as gchild1, since both are numbered from the count in gchild1
 ndhg(dir) = isdir(dir) ? count(f -> occursin(r"^DHG_\d+\.Elev$", f), readdir(dir)) : 0
@@ -136,9 +133,10 @@ t̅ᵈᵒᵐᵣ_Fit = truncated(DHGM.marginals["tcd_dom"], -t̅ₑ/2, t̅ₑ/2)
 #############################################################################################
 iter = 0
 # Candidates drawn, and those failing each condition (a candidate may fail more than one)
-ncand, nrej_EJ, nrej_E99, nrej_S = 0, 0, 0, 0
+ncand, nrej_EJ, nrej_E99, nrej_S, nrej_H = 0, 0, 0, 0, 0
+u_all, ϕ_all = Float64[], Float64[]   # (u, ϕₙ) of the GEEs of every DHG kept (sanity check 4)
 while iter < Nᴰᴴᴳ
-    global iter, ncand, nrej_EJ, nrej_E99, nrej_S
+    global iter, ncand, nrej_EJ, nrej_E99, nrej_S, nrej_H
     # Initialise variables
     plt_img_names = Array{String}(undef,0)
     AllPlots = Array{Any}(undef,0)
@@ -231,13 +229,20 @@ while iter < Nᴰᴴᴳ
     E̅₉₉_cond = E̅ ≥ E̅₉₉ₜₕ      # E̅₉₉ₜₕ = 0 without screening
     E̅_cond = E̅ᴶ_cond && E̅₉₉_cond
     S̅_cond = Sₘₐₓ ≤ Sₘₐₓˡⁱᵐ   # Maximum local envelope steepness condition (absolute)
+    ## Wave height (methodology.md §5.13): the largest zero down-crossing wave at most the Rayleigh
+    ## most probable maximum of the waves of the long runs of the case
+    Hₘₐₓ = max_wave_height(ηᴳ, t)[3]
+    H_cond = Hₘₐₓ ≤ Hrem
     ncand += 1
     nrej_EJ += !E̅ᴶ_cond
     nrej_E99 += !E̅₉₉_cond
     nrej_S += !S̅_cond
+    nrej_H += !H_cond
+    keep = E̅_cond && S̅_cond && H_cond
 
-    if E̅_cond && S̅_cond
+    if keep
         iter += 1
+        append!(u_all, uₙ);  append!(ϕ_all, ϕₙ)
     
         uᴳ, u̇ᴳ = derivatives(ηᴳ,t)
         wₘₐₓ = maximum(u̇ᴳ)./g
@@ -259,7 +264,7 @@ while iter < Nᴰᴴᴳ
 
     #############################################################################################
     # WRITE OUTPUT
-    if wout && E̅_cond && S̅_cond
+    if wout && keep
         # List all files in the directory
         files_ExtElev = readdir(gchild1)
         # Count the DHG files written so far (DHG_<n>.Elev; not DHG_mean.Elev)
@@ -288,7 +293,7 @@ while iter < Nᴰᴴᴳ
     end
 
     #############################################################################################
-    if fsane && E̅_cond && S̅_cond
+    if fsane && keep
         # SANITY CHECKS (not necessary for the implementation)
         # The chain of the generator on Nₛₘₚ draws: t̅ᶜ_d from its marginal within the fitted range
         # of A̅ | t̅ᶜ_d, then A̅, T̅_d and Ωₙ from the models. The histograms span the fitted range of
@@ -367,16 +372,7 @@ while iter < Nᴰᴴᴳ
             push!(AllPlots,hmap_smooth_tΩₙ);    push!(plt_img_names,"hmap_tdOmn_smooth")
         end
 
-        ## Sanity check 4: Phase angles
-        t̅ₗ = tₗ/Tₚ     # Crest lag in Tₚ
-        plt_SC_ϕₙ = plot(xlab=L"\overline{t}=\frac{t}{T_p}", ylab=L"\phi_n", palette=[cb[11];cb[8]], xlim=(-3,3), ylim=(-π,π))
-        t̅ₘ = range(-3, 3, length=3001)
-        ϕₘ = phase_mean.(Ref(m_ϕ), t̅ₘ .- t̅ₗ)
-        ϕₘ[[false; abs.(diff(ϕₘ)) .> π]] .= NaN    # break the wrapped mean line at its jumps
-        plot!(plt_SC_ϕₙ, t̅ₘ, ϕₘ, lw=2, seriestype=:line,
-              lab=latexstring("\\mathrm{model~mean}~c-2\\pi\\Omega_\\pm u,~u=\\overline{t}-\\overline{t}_l,~\\overline{t}_l=", round(t̅ₗ, digits=3)))
-        plot!(plt_SC_ϕₙ, uₙ .+ t̅ₗ, ϕₙ, seriestype=:scatter, lab="sampled")
-        push!(AllPlots,plt_SC_ϕₙ);    push!(plt_img_names,"phase_phin")
+        ## Sanity check 4 (the phases): after the loop, over all the DHGs kept
 
         ## Sanity check 5: Peak Intervals
         val_rng = range(2*Tᶜᵘᵗ/T₀ₚ,1.5,Nₛₘₚ)
@@ -391,7 +387,7 @@ while iter < Nᴰᴴᴳ
 
     #############################################################################################
     # PLOTS
-    if fplot && E̅_cond && S̅_cond
+    if fplot && keep
         for i ∈ eachindex(AllPlots)  
             display(AllPlots[i])
             savefig(AllPlots[i],joinpath(child,"$(plt_img_names[i]).png"))
@@ -417,9 +413,49 @@ while iter < Nᴰᴴᴳ
     println(" ")
 end
 
+#############################################################################################
+# Sanity check 4: the phases of the GEEs of all the DHGs kept against the phase model
+# (methodology.md §5.10), its mean c − 2πΩ±u and its 10–90 % band: the phases near the crest, and
+# over the whole realisation their residual about the mean against the band.
+# Until 2026-12-16 the phases of the last DHG only, over |t̅| ≤ 3, against the mean alone: far from
+# the crest the phases scatter widely about the mean, so a few points looked off the model.
+if fsane && !isempty(u_all)
+    t̅ₗ = tₗ/Tₚ     # Crest lag in Tₚ
+    t̅ₘ = range(t[1]/Tₚ, t[end]/Tₚ, length = 4001)   # t/Tₚ from the response peak
+    uₘ = t̅ₘ .- t̅ₗ                                    # from the crest
+    ϕₘ = phase_mean.(Ref(m_ϕ), uₘ)
+    wₘ = phase_halfwidth.(Ref(m_ϕ), uₘ; p = 0.8)
+    # (a) The phases near the crest, |t̅| ≤ 3, with the model's mean and band, wrapped into
+    # (−π, π] and broken at the jumps
+    brk(y) = (y = wrap_angle.(y); y[[false; abs.(diff(y)) .> π]] .= NaN; y)
+    near = abs.(t̅ₘ) .≤ 3
+    plt_a = plot(xlab=L"\overline{t}=t/T_p", ylab=L"\phi_n", xlim=(-3,3), ylim=(-π,π), legend=:outertop, legendcolumns=3)
+    scatter!(plt_a, u_all .+ t̅ₗ, ϕ_all, ms=2, msw=0, alpha=0.6, mc=:black, lab="sampled ($iter DHGs)")
+    plot!(plt_a, t̅ₘ[near], brk(ϕₘ[near]), lw=2, lc=cb[11],
+          lab=latexstring("\\mathrm{model~mean}~c-2\\pi\\Omega_\\pm u,~u=\\overline{t}-\\overline{t}_l,~\\overline{t}_l=", round(t̅ₗ, digits=3)))
+    plot!(plt_a, t̅ₘ[near], brk((ϕₘ .- wₘ)[near]), lw=1, ls=:dash, lc=cb[8], lab="10–90 %")
+    plot!(plt_a, t̅ₘ[near], brk((ϕₘ .+ wₘ)[near]), lw=1, ls=:dash, lc=cb[8], lab=false)
+    # (b) Over the whole realisation, the residual about the mean against the band: narrow near
+    # the crest, widening towards ±0.8π where the phases are nearly uniform
+    rᵩ = wrap_angle.(ϕ_all .- phase_mean.(Ref(m_ϕ), u_all))
+    plt_b = plot(xlab=L"\overline{t}=t/T_p", ylab=L"\phi_n-\mathrm{mean}", xlim=extrema(t̅ₘ), ylim=(-π,π), legend=false)
+    scatter!(plt_b, u_all .+ t̅ₗ, rᵩ, ms=2, msw=0, alpha=0.6, mc=:black)
+    plot!(plt_b, t̅ₘ, wₘ, lw=1.5, ls=:dash, lc=cb[8]);  plot!(plt_b, t̅ₘ, -wₘ, lw=1.5, ls=:dash, lc=cb[8])
+    hline!(plt_b, [0.0], lc=cb[11], lw=1.5)
+    plt_SC_ϕₙ = plot(plt_a, plt_b, layout=@layout([a; b]), size=(900,700))
+    inside = mean(abs.(rᵩ) .≤ phase_halfwidth.(Ref(m_ϕ), u_all; p = 0.8))
+    println("Sanity check 4: $(round(100*inside, digits = 1)) % of the $(length(ϕ_all)) phases within the ",
+            "10–90 % band of the phase model (80 % expected)")
+    if fplot
+        display(plt_SC_ϕₙ)
+        savefig(plt_SC_ϕₙ, joinpath(child, "phase_phin.png"))
+        savefig(plt_SC_ϕₙ, joinpath(child, "phase_phin.svg"))
+    end
+end
+
 # Acceptance of the screening (a candidate may fail more than one condition)
 println("Candidates drawn: $ncand, kept: $iter ($(round(100*iter/ncand, digits = 1)) %)")
 println("  failing E̅ > 1 (JONSWAP): $nrej_EJ", fscreen ? ", E̅ ≥ E̅₉₉ₜₕ = $E̅₉₉ₜₕ: $nrej_E99" : "",
-        ", Sₘₐₓ ≤ $Sₘₐₓˡⁱᵐ: $nrej_S")
+        ", Sₘₐₓ ≤ $Sₘₐₓˡⁱᵐ: $nrej_S, Hmax ≤ Hrem = $(round(Hrem, digits = 2)) m: $nrej_H")
 
-close(db)
+wout && close(db)

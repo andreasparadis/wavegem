@@ -127,8 +127,18 @@ end
             generator_check(dhg, emp, dhg.tcr .* 2)
         end
         @test first.(figs) == ["hmap_tdA_dhg", "hmap_ATd_dhg", "hmap_TdOmn_dhg", "comp_plt", "t_phin_dhg", "dist_Dtcr_dhg"]
-        @test keys(M) == (:tdA, :ATd, :TdOmn)
+        @test keys(M) == (:tdA, :ATd, :TdOmn, :phase_band) && ismissing(M.phase_band)
         @test 0 ≤ M.tdA.Hellinger ≤ 1
+        # Phases drawn from a phase model lie within its 10–90 % band in about 80 % of the GEEs
+        m = SetsSummary.PhaseModel(0.08, (1.04, 0.98), ((60.0, 0.3, 1.75), (60.0, 0.3, 1.75)), true, false, 0.0, 0)
+        u = 6 .* (2 .* rand(4000) .- 1)
+        dhgϕ = merge(gen(4000), (phin = SetsSummary.phase_samp(m, u),))
+        figs, Mϕ = redirect_stdout(devnull) do
+            generator_check(dhgϕ, emp, u; phase = m)
+        end
+        @test abs(Mϕ.phase_band - 0.8) < 0.03
+        @test SetsSummary.phase_halfwidth(m, 0.0) < 0.3                      # locked near the crest
+        @test isapprox(SetsSummary.phase_halfwidth(m, 1e4), 0.8π; rtol = 1e-3)   # uniform far from it
         # The same sample against itself: no distance
         _, M0 = redirect_stdout(devnull) do
             generator_check(dhg, [dhg.A zeros(n) dhg.Tr zeros(n) dhg.tcr dhg.Omn dhg.phin], dhg.tcr)

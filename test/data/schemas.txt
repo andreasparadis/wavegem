@@ -847,7 +847,9 @@ CREATE TABLE cases (
     Fthr REAL NOT NULL,
     Fi_norm_99th REAL NOT NULL,
     Nr INTEGER NOT NULL,
-    Lr REAL NOT NULL
+    Lr REAL NOT NULL,
+    Nw INTEGER NOT NULL,
+    Hrem REAL NOT NULL
 )
 CREATE TABLE energy_thresholds (
     source TEXT NOT NULL,

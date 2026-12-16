@@ -73,6 +73,6 @@ unless they start with `library/`.
 | `ERGEEsStats_*.db` | `StatsERGEEs/P1`, `P2` (was `V02/P1`, `P2`) | Fitted distributions |
 | `HG_Resp*.db` | `library/SE/<case>/d100m/<run>/0/postOFAST/<FOWT>/MaxFair/` | Hyper-group responses per run |
 | `CleanDsets.db`, `ERGEEsStats.db`, `DHGModel.db`, `<Set>_post.db` | `library/SE/TotStats/<FOWT>/<script>/P<fgee>/` (`AggregateCleanDBs`, `StatsERGEEs`, `FitDHGModel`, `PostOFastCalibration`; figures in `figures/`); validation chain `TotStats/<FOWT>/PostOFastValidation/` | Combined over all cases (was `TotStatsV02/P<fgee>/`). `DHGModel.db` (`FitDHGModel.jl`, since 2026-12-15; in `FitDHGModel/P<fgee>/<variant>/`, `binned` or `direct`): the conditional models of the GEE parameters (`cond_models`, `cond_coefs`, `cond_bins`), the marginals of t̅ᶜ_d and Δt̅ᶜ_d, the most probable values and the crest lag `tlag` of the phase model the generator reads. `<Set>_post.db` (`DHGs`, `DHGs_E99`, `ReFoGWs`, `ReFoGWs_P1`): one row per case of the set's GEV fits (all trains, post-hoc screened), the long-run GEV, power law, breaking counts; `NCDHGs_post.db` until 2026-12-14 |
-| `DHG_Hs<H>_Tp<T>.db` | `library/DHGs/<FOWT>/` | Generated Design Hyper-Groups |
+| `DHG_Hs<H>_Tp<T>.db` | `library/DHGs/<FOWT>/<set>/` (`DHGs`, `DHGs_E99`; in `library/DHGs/<FOWT>/` until 2026-12-16) | Generated Design Hyper-Groups |
 
 The columns of every table are on the [Database tables](database.md) page.

@@ -10,6 +10,11 @@
 #                                                   JONSWAP fitted to Wave1Elev1; its spectral
 #                                                   energy E_JS = Hm0²/16), the threshold
 #                                                   of the CET and the long runs (read_long_ref)
+#   <case>/d<depth>m/0/Decomp_<case>.db             the zero down-crossing waves of the linear
+#                                                   elevation of the runs (read_wave_count), and
+#                                                   with Hm0 their Rayleigh most probable maximum
+#                                                   Hrem = Hm0·√(ln Nw/2), the bound of the wave
+#                                                   height of a DHG
 #   TotStats/<FOWT>/PostOFastCalibration/P<fgee>/<Set>_post.db
 #                                                   E1_power_law of each set of `sets` that exists
 # and the FOWT of WAVEGEM.jl (depth, natural periods, Fᵢʳᵉᶠ).
@@ -51,14 +56,21 @@ add_calib_fowt(db_path, (fowt = fowt, depth = WAVEGEM.d, T0s = T₀ₛ, T0h = T�
 for (case_no, case) ∈ enumerate(cases)
     cs = WAVEGEM.case(case[1], case[2])
     ref = read_long_ref(joinpath(cs.summ_dir, fowt, "OFastResp_$(cs.case_label).db"); CET = cet)
+    # The waves of the linear elevation of the long runs (the input of OpenFAST), counted by
+    # BatchDecomposition, and their Rayleigh most probable maximum height: the upper bound of the
+    # wave height of a DHG (methodology.md §5.13)
+    wc = read_wave_count(joinpath(cs.summ_dir, "Decomp_$(cs.case_label).db"); component = "lin")
+    wc.nruns == ref.Nr || error("$(cs.case_id): $(wc.nruns) decomposed runs against $(ref.Nr) long runs")
+    Hrem = round(ref.Hs * sqrt(log(wc.Nw)/2), digits = 3)
     add_calib_case(db_path, (case_id = cs.case_id, case_no = case_no, case_label = cs.case_label,
                              Hs_nom = cs.Hₛ, Tp_nom = cs.Tₚ, Hs = ref.Hs, Tp = ref.Tp, gamma = ref.gamma,
                              E_JS = ref.Hs^2/16,      # m₀ of the JONSWAP (spectrum is normalised to it)
                              fcut = cs.fcut, Te = WAVEGEM.Tₑ, Fthr = ref.threshold,
                              Fi_norm_99th = round(ref.threshold/Fref - 1, digits = 3),
-                             Nr = ref.Nr, Lr = ref.Lr))
+                             Nr = ref.Nr, Lr = ref.Lr, Nw = wc.Nw, Hrem = Hrem))
     println("$(cs.case_id) ($(cs.case_label)): Hm0 = $(ref.Hs) m, Tp = $(ref.Tp) s, γ = $(ref.gamma), ",
-            "threshold = $(ref.threshold) kN")
+            "threshold = $(ref.threshold) kN, Nw = $(wc.Nw), Hrem = $Hrem m ($(round(Hrem/ref.Hs, digits = 3)) Hm0; ",
+            "largest wave $(wc.Hmax) m)")
 end
 
 post_dir = WAVEGEM.totstats_dir(WAVEGEM.stats_path, fowt, "PostOFastCalibration"; fgee)

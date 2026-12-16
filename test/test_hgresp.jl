@@ -218,7 +218,9 @@ const Fref = 611.389
 
     @testset "newwave and long_gev" begin
         nw = newwave(JP; Nr = 20, Lr = 7851.625, fₛ = 8)
-        @test nw.Tz ≈ JP[2]/sqrt(0.043)                       # m₂ ≈ 0.043ωₚ²m₀ (docs/issues.md)
+        f, S = HGR.spectrum(JP[1], JP[2], JP[3], JP[4], JP[5], Int(floor(2^8 * (1/JP[4] - 1/JP[5])) + 1))
+        @test nw.Tz ≈ sqrt(sum(S)/sum(f.^2 .* S))              # √(m₀/m₂) of the spectrum
+        @test 0.7 < nw.Tz/JP[2] < 0.9                         # ≈ 0.785Tₚ, not 4.8Tₚ (m₂ ≈ 0.043ωₚ²m₀)
         @test nw.Nwaves ≈ 20 * 7851.625 / nw.Tz && nw.Hrem ≈ JP[1] * sqrt(log(nw.Nwaves)/2)
         @test isapprox(maximum(nw.η), nw.Hrem/2; rtol = 1e-2) && nw.Hmax < nw.Hrem && nw.Hmax_nrm ≈ nw.Hmax/JP[1]   # crest = Hrem/2
         @test length(nw.η) == length(nw.t) && nw.Nr == 20

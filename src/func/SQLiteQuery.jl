@@ -833,7 +833,7 @@ end
 What `DHGenerator.jl` needs of the calibration case `case_id` (the code of `js_case`, e.g.
 `"LEG"`) from a `CalibrationData.db` (`CalibrationData.jl`): a named tuple with the columns of
 `cases` (`case_id`, `case_label`, `Hs_nom`, `Tp_nom`, `Hs`, `Tp`, `gamma`, `E_JS`, `fcut`, `Te`, `Fthr`,
-`Fi_norm_99th`, `Nr`, `Lr`), of `fowt` (`fowt`, `depth`, `T0s`, `T0h`, `T0p`, `Fi_ref`, `CET`),
+`Fi_norm_99th`, `Nr`, `Lr`, `Nw`, `Hrem`), of `fowt` (`fowt`, `depth`, `T0s`, `T0h`, `T0p`, `Fi_ref`, `CET`),
 and `E1_norm_99th`, `a`, `b` of the power law of the set `source` (`nothing` if the database
 has none for the case).
 """
@@ -853,8 +853,26 @@ function read_calibration_data(db_path::AbstractString, case_id::AbstractString;
             Hs = Float64(c.Hs), Tp = Float64(c.Tp), gamma = Float64(c.gamma), E_JS = Float64(c.E_JS),
             fcut = Float64(c.fcut), Te = Float64(c.Te), Fthr = Float64(c.Fthr),
             Fi_norm_99th = Float64(c.Fi_norm_99th), Nr = Int(c.Nr), Lr = Float64(c.Lr),
+            Nw = Int(c.Nw), Hrem = Float64(c.Hrem),
             fowt = String(f.fowt), depth = Float64(f.depth), T0s = Float64(f.T0s), T0h = Float64(f.T0h),
             T0p = Float64(f.T0p), Fi_ref = Float64(f.Fi_ref), CET = String(f.CET),
             E1_norm_99th = nrow(E) == 1 ? Float64(E.E1_norm_99th[1]) : nothing,
             a = nrow(E) == 1 ? Float64(E.a[1]) : nothing, b = nrow(E) == 1 ? Float64(E.b[1]) : nothing)
+end
+
+"""
+    read_wave_count(db_path; component = "lin")
+
+The waves of the decomposed runs of a `Decomp_<case>.db` (`BatchDecomposition.jl`), from the
+`component` rows of `comp_pars`: a named tuple with `Nw`, the number of zero down-crossing waves
+summed over the runs, `Hmax` [m], the largest of them, and `nruns`. Only `nln` and `lin` carry
+waves (NULL for the bound components): an error otherwise, or if the database is missing.
+"""
+function read_wave_count(db_path::AbstractString; component::AbstractString = "lin")
+    isfile(db_path) || throw(ArgumentError("$db_path not found (run BatchDecomposition.jl)"))
+    C, _ = query_table(db_path, "comp_pars"; cols = ["run_id", "Nw", "Hmax"], cond = "component = ?",
+                       params = (component,), order = "run_id")
+    nrow(C) > 0 || error("$db_path: no '$component' rows in comp_pars")
+    any(ismissing, C.Nw) && error("$db_path: component '$component' has no wave count")
+    return (Nw = Int(sum(C.Nw)), Hmax = Float64(maximum(C.Hmax)), nruns = nrow(C))
 end

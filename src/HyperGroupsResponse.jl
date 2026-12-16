@@ -171,9 +171,10 @@ end
 
 The NewWave of the case: the most probable profile (NewWave, Tromans et al.) of the expected
 Rayleigh maximum wave height in `Nr` runs of `Lr` seconds of the equivalent JONSWAP `JP`.
-Nwaves = Nr·Lr/Tz, Hrem = Hₛᴿ·√(ln(Nwaves)/2); Tz from m₂ ≈ 0.043ωₚ²m₀ as in the earlier
-scripts (see docs/issues.md: this gives Tz ≈ 4.8Tₚ). Before 2026-12-14 Nwaves assumed 20 runs of
-8192 s for every case. `fₛ` is the sampling frequency of the profile [Hz].
+Nwaves = Nr·Lr/Tz, Hrem = Hₛᴿ·√(ln(Nwaves)/2), with Tz = √(m₀/m₂) the mean zero up-crossing
+period of the spectrum (moments in Hz, f ≤ fcut; ≈ 0.785Tₚ on LEH). Until 2026-12-16 m₂ ≈
+0.043ωₚ²m₀ of the earlier scripts, which gave Tz ≈ 4.8Tₚ, Nwaves ≈ 6× too few and Hrem ≈ 10 % low;
+before 2026-12-14 Nwaves assumed 20 runs of 8192 s for every case. `fₛ` is the sampling frequency of the profile [Hz].
 
 Returns a named tuple: the profile `η`, `t` (centred on the crest), and the fields of the
 `newwave` table (`NEWWAVE_COLS`) except the response (`t_Fmax`, `F_max`, `Fi_nrm`, `Fi_ref`).
@@ -184,8 +185,8 @@ function newwave(JP::Tuple; Nr::Integer, Lr::Real, fₛ::Real)
     Nₛⱼ = Int(floor(1/Δf * (1/Tᶜᵘᵗ - 1/Tₑ)) + 1)
     fⱼ, Sⱼ = spectrum(Hₛᴿ, Tₚᴿ, γ, Tᶜᵘᵗ, Tₑ, Nₛⱼ)
     m₀ = sum(Sⱼ * Δf)
-    m₂ = 0.043 * (2π/Tₚᴿ)^2 * m₀
-    Tz = 2π * sqrt(m₀/m₂)
+    m₂ = sum(fⱼ.^2 .* Sⱼ * Δf)
+    Tz = sqrt(m₀/m₂)
     Nwaves = Nr * Lr / Tz
     Hrem = Hₛᴿ * sqrt(log(Nwaves)/2)
     η, t, _, _ = NewWave(Hrem, collect(fⱼ), Sⱼ, fₛ, d)

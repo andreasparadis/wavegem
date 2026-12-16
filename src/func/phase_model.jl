@@ -6,7 +6,7 @@
 # (the same κ on both sides, or one per side). Close to the crest the groups are locked to the
 # phase of the crest; far from it their phases are close to uniform. Replaces −π erf(e·wrap(u))
 # of §5.9 (2026-12-15). `fit_phase_model` fits it by maximum likelihood; `phase_mean`,
-# `phase_kappa`, `phase_logpdf`, `phase_samp` evaluate it, in DHGModel and DHGenerator alike;
+# `phase_kappa`, `phase_halfwidth` (its 10–90 % band), `phase_logpdf`, `phase_samp` evaluate it, in DHGModel and DHGenerator alike;
 # `phase_rows` and `phase_from_rows` convert it to and from the rows of `DHGModel.db`
 # (`add_phase_model`, `read_dhg_model`); `phase_coherence` compares it with data by bands of |u|.
 # No globals, files or figures.
@@ -57,6 +57,25 @@ at the distance `u` from the crest [periods].
 """
 phase_mean(m::PhaseModel, u::Real) = wrap_angle(m.c - 2π * m.Ω[side(u)] * u)
 phase_kappa(m::PhaseModel, u::Real) = κ_curve(abs(u), m.κ[side(u)])
+
+"""
+    phase_halfwidth(m, u; p = 0.8)
+
+The half-width w [rad] of the central interval of probability `p` of ϕₙ about the mean phase of
+the model `m` at the distance `u` from the crest [periods]: P(|ϕₙ − phase_mean(m, u)| ≤ w) = p
+under the von Mises of concentration κ(|u|), by bisection on its cdf (`Distributions` has no
+quantile of the von Mises). w tends to pπ as κ → 0. For the band of the model in figures.
+"""
+function phase_halfwidth(m::PhaseModel, u::Real; p::Real = 0.8)
+    0 < p < 1 || throw(ArgumentError("p = $p must lie in (0, 1)"))
+    d = VonMises(0.0, phase_kappa(m, u))
+    lo, hi = 0.0, Float64(π)
+    for _ in 1:60
+        w = (lo + hi)/2
+        2cdf(d, w) - 1 < p ? (lo = w) : (hi = w)
+    end
+    return (lo + hi)/2
+end
 
 """
     phase_logpdf(m, u, ϕ)

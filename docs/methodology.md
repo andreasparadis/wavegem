@@ -792,7 +792,8 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
 - *The phases.* The stored phases follow the model (#96: n = 4 model mean 2.01 rad, stored 2.04;
   n = 5, 1.99 against 1.71, within the spread at |u| ≈ 0.7). Sanity check 4 plots the 7 phases
   of the last DHG only, over |t̅| ≤ 3 Tₚ, against the model's mean, so it shows few points, some of
-  them far from the crest where the phases are nearly uniform (`issues.md`).
+  them far from the crest where the phases are nearly uniform (fixed 2026-12-16: all the DHGs kept,
+  with the model's 10–90 % band; in a dry run of 20 LEH DHGs 80.0 % of the 140 phases lie inside it).
 - *Energy and steepness.* E̅ < 1: 40 of 200 DHGs, 10/136 ReFoGWs_P1, 4/136 CWEs (CWE min 0.79,
   mean 1.74). The largest linear Sₘₐₓ: DHGs 0.37, ReFoGWs_P1 about 0.52, CWEs about 0.54. The DHGs
   are not steeper than the data at the top; the limit of 0.4 does not bind on them, and it would
@@ -1024,7 +1025,7 @@ t = 0 towards a neighbour (intervals ≥ 0.287). To count on the next DHG set. W
 location should depend on the case (Tₚ). The comparison of the definitions and families was
 made with throw-away scripts, not kept; `stats_dataset` reproduces the adopted fit.
 
-### 5.13 The generator screens a DHG on the JONSWAP scale: E̅ > 1, Sₘₐₓ ≤ 0.5 absolute, and optionally E̅ ≥ E̅₉₉ₜₕ *(2026-12-15; author's decision; the limit 0.4 of 2026-12-16 raised back to 0.5 the same day, and E̅ > 1 added 2026-12-16, see the additions below)*
+### 5.13 The generator screens a DHG on the JONSWAP scale: E̅ > 1, Sₘₐₓ ≤ 0.5 absolute, Hmax ≤ Hrem, and optionally E̅ ≥ E̅₉₉ₜₕ *(2026-12-15; author's decision; the limit 0.4 of 2026-12-16 raised back to 0.5 the same day, and E̅ > 1 and Hmax ≤ Hrem added 2026-12-16, see the additions below)*
 
 **Decision.** `DHGenerator` normalises each generated DHG by the equivalent JONSWAP of the case
 (`spectral_parameters`, as `PostOFastCalibration` and `Events` do, §5.3): E̅ = H₁/₃²/Hₛ², Hₛ the
@@ -1116,6 +1117,59 @@ candidates and those failing each condition and prints the acceptance at the end
   than with an m₀ of the record.
 - *Open.* The share removed changes once the number of GEEs per DHG is sampled (`issues.md`):
   fewer GEEs give less energy.
+
+**Addition *(2026-12-16; author's decision)*: the largest wave of a DHG is bounded by the Rayleigh
+most probable maximum of the waves of the long runs, Hmax ≤ Hrem = Hₛ·√(ln N_w/2).**
+`DHGenerator` keeps a DHG only if its largest zero down-crossing wave (`max_wave_height`, the
+definition of `Decomp_<case>.db` and `HyperGroupsResponse`) does not exceed Hrem, with Hₛ the
+reference Hm0 and N_w the number of zero down-crossing waves of the linear elevation of the long
+runs of the case, counted by `BatchDecomposition` (the sum of `Nw` of the `lin` rows of
+`comp_pars` over the 20 runs; `Nw` and `Hrem` of `cases` in `CalibrationData.db`). For a custom
+case N_w is given (`CustomCase.Nw`). No further margin.
+- *Why.* §5.15: 11 of the 200 LEH DHGs had Hmax > 2.35 Hₛ, up to 2.93 Hₛ, waves the sea state
+  produces with a probability of order 10⁻² to 10⁻⁶ in all 20 runs; they drove the heavy upper
+  tail of the set's GEV. The cause is the overlap of unresolvable GEE pairs (§5.15, idea 7), which
+  is left for later; the bound acts on the waves it produces, without any response, and applies to
+  any FOWT and sea state (it needs only Hₛ and N_w).
+- *Why Rayleigh, without a margin (the author).* The Rayleigh distribution of the wave heights
+  holds for a narrow-band sea; in a sea of finite bandwidth it overestimates the heights, so its
+  most probable maximum lies above the largest wave of the runs and carries a margin of its own.
+  Evidence (the 7 calibration cases, linear elevation, 20 runs each):
+
+  | Case | N_w | Hrem / Hm0 | Largest wave / Hm0 | P(Rayleigh max > largest) | P_Forristall(max > Hrem) |
+  |---|---|---|---|---|---|
+  | LAE | 21,730 | 2.234 | 2.062 | 0.99 | 0.077 |
+  | LAF | 21,119 | 2.231 | 1.951 | 1.00 | 0.078 |
+  | LCF | 18,059 | 2.214 | 2.143 | 0.84 | 0.082 |
+  | LCG | 17,849 | 2.212 | 2.045 | 0.98 | 0.082 |
+  | LCH | 17,565 | 2.211 | 2.026 | 0.99 | 0.083 |
+  | LEG | 15,505 | 2.197 | 2.145 | 0.79 | 0.086 |
+  | LEH | 15,275 | 2.195 | 1.936 | 1.00 | 0.087 |
+
+  The distribution of Forristall (1978) for finite-bandwidth seas,
+  P(H > h) = exp(−(h/√m₀)^2.126/8.42), describes the largest waves of the runs (P(max > largest)
+  0.15–0.83 across the cases, as a correct model gives); under it Hrem is the height the largest
+  of the N_w waves exceeds with probability 0.077–0.087, nearly the same in every case. A margin
+  ΔH set by an exceedance probability p (h_p − Hrem) was considered: on LEH Forristall gives
+  2.18, 2.24, 2.38 Hₛ for p = 0.10, 0.05, 0.01. The Rayleigh Hrem is simpler and its implied p is
+  about constant, so it was preferred (to check against the literature before citing: Forristall
+  1978, Longuet-Higgins 1980).
+- *Counted waves rather than a spectral Tz.* N_w counts the waves the FOWT saw (the linear
+  elevation, the OpenFAST input). The count spans the decomposed record (7851.75 s per run),
+  slightly longer than the `Lr` = 7723.75 s of the responses (the OpenFAST transient clipped): 1.6
+  % more waves, 0.001 Hₛ in Hrem.
+- *Dry run (LEH, the direct model, 100 DHGs, 2026-12-16).* Hrem = 16.88 m = 2.195 Hₛ; 118
+  candidates, 10 failing E̅ > 1, 8 failing Hmax ≤ Hrem, none Sₘₐₓ ≤ 0.5.
+- *The NewWave.* `HyperGroupsResponse.newwave` scales the NewWave of each case to its own
+  Rayleigh maximum, Hₛ√(ln(Nr·Lr/Tz)/2), with Tz now √(m₀/m₂) of the equivalent JONSWAP (moments
+  in Hz, f ≤ fcut). It took m₂ ≈ 0.043ωₚ²m₀ until 2026-12-16, which gave Tz ≈ 4.8Tₚ instead of
+  ≈ 0.785Tₚ (9.35 s on LEH), N ≈ 6× too few and Hrem ≈ 10 % low (1.99 against 2.20 Hₛ on LEH).
+  The spectral Tz is kept there, not the count (the author), since the validation cases have no
+  decomposition; on LEH it gives 2.200 Hₛ against 2.195 from the count. The `newwave` rows and
+  the NewWave OpenFAST runs predate the fix: rerun `PostOFastCalibration` with `fnewwave` after
+  `ofpipe other --like dhg --name NewWave` on the new profile.
+- *Open.* The share of DHGs removed changes with the number of GEEs per DHG and the resolution
+  test (§5.15, ideas 6–7), which should remove most of the cause.
 
 ### 5.12 Two variants of the DHG model: `binned` and `direct`, the direct one with Ωₙ conditioned on t̅ᶜ_d as well *(2026-12-15; author's decision; `direct` the default, `binned` kept to revert to)*
 
@@ -1384,7 +1438,9 @@ dependence of Ωₙ on t̅ᶜ_d found in §5.11; a single fitted slope gains not
 **Consequences.** `DHGenerator` samples ϕₙ with `phase_samp` from `DHGModel.db`; its sanity check
 4 draws the model's mean. The DHGs of one case now differ in their phases, and their far groups are
 no longer locked to the crest. `phase_figures` (`t_phin_scat`, `phase_coherence`) replace the erf
-figure of `jpd_figures`. `SetsSummary.generator_check` still draws the erf (`issues.md`).
+figure of `jpd_figures`. `SetsSummary.generator_check` drew the erf until 2026-12-16; it now draws
+the model's mean and 10–90 % band against the distance from the crest, as sanity check 4 of
+`DHGenerator` does.
 The exploratory scripts were not kept; the model comparison can be rerun with
 `fit_phase_model(...; split_Ω, split_κ)`.
 

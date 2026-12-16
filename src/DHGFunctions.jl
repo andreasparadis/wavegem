@@ -324,6 +324,48 @@ function dispersion(T, d)
     return λ[end], λ, ϵ, i
 end
 
+function max_wave_height(η, t)
+    # Max wave height from a surface-elevation time history.
+    # A wave is the segment between two consecutive zero down-crossings.
+    # With fewer than two down-crossings there is no complete wave: the whole record
+    # is treated as one wave and the flag `fallback` is returned as true.
+    if isempty(η)
+        throw(ArgumentError("η is empty"))
+    end
+
+    # Down-crossings: η goes from > 0 to ≤ 0 (also catches samples exactly at zero)
+    iᵈ = findall((η[1:end-1] .> 0) .& (η[2:end] .<= 0))
+
+    # Start (a) and end (b) index of each wave window
+    if length(iᵈ) ≥ 2
+        fallback = false
+        a = iᵈ[1:end-1]
+        b = iᵈ[2:end]
+    else
+        fallback = true
+        a = [firstindex(η)]
+        b = [lastindex(η)]
+    end
+
+    nw = length(a)
+    H  = zeros(Float64, nw)
+    tᴴ = zeros(Float64, nw)
+    i⁻ = zeros(Int, nw)
+    i⁺ = zeros(Int, nw)
+
+    for m in 1:nw
+        ηmin, jmin = findmin(η[a[m]:b[m]])
+        ηmax, jmax = findmax(η[a[m]:b[m]])
+        H[m]  = ηmax - ηmin
+        i⁻[m] = a[m] + jmin - 1     # global index of trough
+        i⁺[m] = a[m] + jmax - 1     # global index of crest
+        tᴴ[m] = t[i⁺[m]]
+    end
+
+    Hₘₐₓ, k = findmax(H)
+    return H, tᴴ, Hₘₐₓ, t[i⁻[k]], t[i⁺[k]], η[i⁻[k]], η[i⁺[k]], i⁻[k], i⁺[k], iᵈ, fallback
+end
+
 function Hs13(η; threshold_factor=0.05)
     # Calculates the significant wave height of a sea-state based 
     # on the average of the top 1/3 of wave heights, filtered for ripples.
@@ -1135,6 +1177,25 @@ phase_mean(m::PhaseModel, u::Real) = wrap_angle(m.c - 2π * m.Ω[side(u)] * u)
 phase_kappa(m::PhaseModel, u::Real) = κ_curve(abs(u), m.κ[side(u)])
 
 """
+    phase_halfwidth(m, u; p = 0.8)
+
+The half-width w [rad] of the central interval of probability `p` of ϕₙ about the mean phase of
+the model `m` at the distance `u` from the crest [periods]: P(|ϕₙ − phase_mean(m, u)| ≤ w) = p
+under the von Mises of concentration κ(|u|), by bisection on its cdf (`Distributions` has no
+quantile of the von Mises). w tends to pπ as κ → 0. For the band of the model in figures.
+"""
+function phase_halfwidth(m::PhaseModel, u::Real; p::Real = 0.8)
+    0 < p < 1 || throw(ArgumentError("p = $p must lie in (0, 1)"))
+    d = VonMises(0.0, phase_kappa(m, u))
+    lo, hi = 0.0, Float64(π)
+    for _ in 1:60
+        w = (lo + hi)/2
+        2cdf(d, w) - 1 < p ? (lo = w) : (hi = w)
+    end
+    return (lo + hi)/2
+end
+
+"""
     phase_samp(m, u; rng = Random.default_rng())
 
 One phase per distance in `u` from the model `m`, in (−π, π]: the mean phase plus a von Mises
@@ -1306,7 +1367,7 @@ end
 What `DHGenerator.jl` needs of the calibration case `case_id` (the code of `js_case`, e.g.
 `"LEG"`) from a `CalibrationData.db` (`CalibrationData.jl`): a named tuple with the columns of
 `cases` (`case_id`, `case_label`, `Hs_nom`, `Tp_nom`, `Hs`, `Tp`, `gamma`, `E_JS`, `fcut`, `Te`, `Fthr`,
-`Fi_norm_99th`, `Nr`, `Lr`), of `fowt` (`fowt`, `depth`, `T0s`, `T0h`, `T0p`, `Fi_ref`, `CET`),
+`Fi_norm_99th`, `Nr`, `Lr`, `Nw`, `Hrem`), of `fowt` (`fowt`, `depth`, `T0s`, `T0h`, `T0p`, `Fi_ref`, `CET`),
 and `E1_norm_99th`, `a`, `b` of the power law of the set `source` (`nothing` if the database
 has none for the case).
 """
@@ -1326,6 +1387,7 @@ function read_calibration_data(db_path::AbstractString, case_id::AbstractString;
             Hs = Float64(c.Hs), Tp = Float64(c.Tp), gamma = Float64(c.gamma), E_JS = Float64(c.E_JS),
             fcut = Float64(c.fcut), Te = Float64(c.Te), Fthr = Float64(c.Fthr),
             Fi_norm_99th = Float64(c.Fi_norm_99th), Nr = Int(c.Nr), Lr = Float64(c.Lr),
+            Nw = Int(c.Nw), Hrem = Float64(c.Hrem),
             fowt = String(f.fowt), depth = Float64(f.depth), T0s = Float64(f.T0s), T0h = Float64(f.T0h),
             T0p = Float64(f.T0p), Fi_ref = Float64(f.Fi_ref), CET = String(f.CET),
             E1_norm_99th = nrow(E) == 1 ? Float64(E.E1_norm_99th[1]) : nothing,

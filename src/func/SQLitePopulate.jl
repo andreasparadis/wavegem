@@ -1213,7 +1213,7 @@ add_calib_fowt(db_path::AbstractString, r) =
                 (r.fowt, r.depth, r.T0s, r.T0h, r.T0p, r.Fi_ref, r.CET); on_conflict = :replace)
 
 const CALIB_CASE_COLS = ["case_id", "case_no", "case_label", "Hs_nom", "Tp_nom", "Hs", "Tp", "gamma",
-                         "E_JS", "fcut", "Te", "Fthr", "Fi_norm_99th", "Nr", "Lr"]
+                         "E_JS", "fcut", "Te", "Fthr", "Fi_norm_99th", "Nr", "Lr", "Nw", "Hrem"]
 
 """
     add_calib_case(db_path, row)

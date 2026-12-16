@@ -12,18 +12,19 @@
 #   once                the critical-event rates of the long runs (λ₀, C_cwe, P₉₉, λ_cwe)
 #   all sets            side by side
 #   fpaired             both reconstructions: F_P1 against F_all and F_cwe, event by event
-#   fgen                a DHG set: the generated GEE parameters against the clean GEEs (the method
-#                       of PostDHGsCalibration.jl, until the DHGs are regenerated)
+#   fgen                each DHG set: the generated GEE parameters against the clean GEEs (the method
+#                       of PostDHGsCalibration.jl), their phases against the phase model
 #
 # Inputs, per case, under library/SE/<case>/d100m/0/<FOWT>/:
 #   OFastResp_<case>.db                         ext_resp_stats (CET row)
 #   HyperGroupsResponse/HyperGroupsResp_<case>.db   <set>_lin_resp, newwave
 #   CleanDatasets/P1/CleanDsets_<case>.db       event_flags (F_cwe, kept; fpaired)
 # and library/SE/TotStats/<FOWT>/PostOFastCalibration/P<fgee>/<Set>_post.db,
-# TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db and library/DHGs/<FOWT>/DHG_<case>.db (fgen).
+# TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db, library/DHGs/<FOWT>/<Set>/DHG_<case>.db
+# and TotStats/<FOWT>/FitDHGModel/P<fgee>/<model_variant>/DHGModel.db (phase model, crest lag) (fgen).
 # Outputs: library/SE/TotStats/<FOWT>/PostSetsCalibration/P<fgee>/
 #   figures/<Set>/           per set (box_set1, box_set2, Dmed_ess, efficiency, pl_coeffs, power_law)
-#   figures/                 CWE_stats, compare_sets, paired_*; figures/generator/ (fgen)
+#   figures/                 CWE_stats, compare_sets, paired_*; figures/generator/<Set>/ (fgen)
 #   <Set>_summary.csv        the per-case table of each set (SetsSummary.set_table; comma-separated)
 #   paired_recon.csv, paired_summary.csv   (fpaired)
 # Figures: GR .svg. Settings from WAVEGEM.jl (FOWT, T₀ₚ, CET, cases) and WAVEGEM.case (paths).
@@ -41,6 +42,7 @@ sets = ("refogws_p1", "refogws", "dhg", "dhg_e99")  # any of "refogws_p1", "refo
 fgee = 1           # Pass of the long-run statistics the sets were compared with (PostOFastCalibration)
 fpaired = true     # Both reconstructions, event by event
 fgen = false        # Generator check (a DHG set and the DHG databases needed)
+model_variant = "direct"   # The DHG model the DHGs were generated with (DHGen_IO.model_variant; fgen)
 fsave = true       # Save the figures and tables
 fdisp = false      # Display the figures
 # Events to show in the paired comparison (case_id => (run_id, local_id)): those whose
@@ -144,20 +146,29 @@ elseif fpaired
 end
 
 # Generator check: the DHG parameters against the clean GEEs of the long runs
+# (each DHG set from its own folder, library/DHGs/<FOWT>/<Set>/, since 2026-12-16)
 dhg_sets = [s for s ∈ sets if SETS[s].kind === :dhg && haskey(lins, s)]
 if fgen && !isempty(dhg_sets)
-    files = [(c, joinpath(pwd(), "library", "DHGs", fowt, "DHG_$(css[c].case_label).db")) for c ∈ ids]
-    files = filter(f -> isfile(f[2]), files)
-    if isempty(files)
-        @warn "fgen: no DHG_<case>.db in library/DHGs/$(fowt)/; skipped"
-    else
+    # The phase model and the crest lag tₗ (in T₀ₚ) the DHGs were sampled with (methodology.md §5.9–5.10)
+    model_db = joinpath(WAVEGEM.totstats_dir(WAVEGEM.stats_path, fowt, "FitDHGModel"; fgee), model_variant, "DHGModel.db")
+    Φ, _ = query_table(model_db, "phase_model")
+    m_ϕ = SetsSummary.phase_from_rows([(String(r.param), Float64(r.value)) for r ∈ eachrow(Φ)])
+    tlag = only(query_table(model_db, "mpv"; cond = "variable = ?", params = ("tlag",))[1].value)
+    emp, _ = read_combined_clean_db(joinpath(WAVEGEM.totstats_dir(WAVEGEM.stats_path, fowt, "AggregateCleanDBs"; fgee), "CleanDsets.db"))
+    Tp = Dict(c => S.Tp[i] for (_, S) ∈ tabs for (i, c) ∈ enumerate(S.case_id))   # reference Tₚ of the long runs
+    for set ∈ dhg_sets
+        files = [(c, joinpath(pwd(), "library", "DHGs", fowt, SETS[set].post, "DHG_$(css[c].case_label).db")) for c ∈ ids]
+        files = filter(f -> isfile(f[2]), files)
+        if isempty(files)
+            @warn "fgen: no DHG_<case>.db in library/DHGs/$(fowt)/$(SETS[set].post)/; $set skipped"
+            continue
+        end
         pars = [(c, read_dhg_pars(f)) for (c, f) ∈ files]
         catp(f) = reduce(vcat, [getfield(p, f) for (_, p) ∈ pars])
         dhg = (tcr = catp(:tcr), A = catp(:A), Tr = catp(:Tr), Omn = catp(:Omn), phin = catp(:phin), Dtcr = catp(:Dtcr))
-        Tp = Dict(c => S.Tp[i] for (_, S) ∈ tabs for (i, c) ∈ enumerate(S.case_id))   # reference Tₚ of the long runs
-        t̅ᶜ = reduce(vcat, [p.tcr .* T₀ₚ ./ Tp[c] for (c, p) ∈ pars])
-        emp, _ = read_combined_clean_db(joinpath(WAVEGEM.totstats_dir(WAVEGEM.stats_path, fowt, "AggregateCleanDBs"; fgee), "CleanDsets.db"))
-        figs, M = generator_check(dhg, emp, t̅ᶜ)
-        output(figs, joinpath(fig_dir, "generator"))
+        u = reduce(vcat, [(p.tcr .- tlag) .* T₀ₚ ./ Tp[c] for (c, p) ∈ pars])   # from the crest [Tₚ]
+        println("\nGenerator check, $(SETS[set].label) ($(join(first.(files), ", "))):")
+        figs, M = generator_check(dhg, emp, u; phase = m_ϕ)
+        output(figs, joinpath(fig_dir, "generator", SETS[set].label))
     end
 end

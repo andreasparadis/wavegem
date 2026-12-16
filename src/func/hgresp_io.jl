@@ -128,8 +128,9 @@ The GEEs of each train of `set`, in the order of the rows of `lin` (`wave_metric
 for the DHG sets from `dhg_db` (`dhg_gees`, by `dhg_id`), for `refogws_p1` the 1st-pass GEEs and
 for `refogws` those of both passes of the event in `ergees_db` (`ergees_gees`). Returns `nothing`
 with a warning if the database is not given or missing, or if a DHG database does not hold
-exactly the DHGs of the set (`DHG_<case>.db` takes every DHG generated for the case, of either
-set: `issues.md`, output folders); a train without GEEs gets `nothing`.
+exactly the DHGs of the set (each set has its own `library/DHGs/<FOWT>/<set>/DHG_<case>.db`
+since 2026-12-16; before, one database took the DHGs of both sets); a train without GEEs gets
+`nothing`.
 """
 function set_gees(set::AbstractString, lin::AbstractDataFrame; ergees_db = nothing, dhg_db = nothing)
     if SET_INFO[set].keyed === :generated

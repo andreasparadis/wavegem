@@ -36,6 +36,10 @@ Flags = (fcase, wout, fplot, fsane, mpv, fscreen, fofpipe)
 # if Sₘₐₓ ≤ Sₘₐₓˡⁱᵐ:
 Sₘₐₓˡⁱᵐ = 0.5       # Largest maximum local envelope steepness Sₘₐₓ = κu [-] (absolute); a rule
                     # of thumb against breaking, not a guarantee (methodology.md §5.13, §5.15)
+## and if its largest zero down-crossing wave Hmax ≤ Hrem = Hₛ·√(ln Nw/2), the Rayleigh most
+## probable maximum of the Nw waves of the long runs of the case (Hrem of CalibrationData.db; for
+## the custom case from its Nw). In finite-bandwidth seas the Rayleigh overestimates the largest
+## wave, so Hrem bounds the DHGs with a margin (methodology.md §5.13).
 ## The energy threshold E̅₉₉ₜₕ (fscreen) of a calibration case is that of the power law
 ## F̅ᵢ = aE̅₁ᵇ of this set of input wave trains in CalibrationData.db ("refogws_p1", "refogws",
 ## "dhg"; the 1st-pass reconstructions until the DHG set exists)
@@ -59,6 +63,9 @@ CustomCase = (
     d = 100.0,                               # water depth [m]
     T₀ₛ = 102.388, T₀ₚ = 26.253,             # FOWT eigenperiods (surge, pitch) [s]
     E̅₉₉ₜₕ = 0.0,                             # Energy threshold (fscreen; ≤ 1: none beyond E̅ > 1)
+    Nw = 12_000,                             # Waves the bound Hrem = Hₛ√(ln Nw/2) refers to, e.g. the
+                                             # duration of interest over the mean zero-crossing period
+                                             # (20 × 7724 s / Tz, Tz ≈ 0.785Tₚ: ≈ 12,300 waves)
     code = "LIL")                            # Case code of ofpipe's ExtElev/ (fofpipe)
 
 ## Other parameters
@@ -67,32 +74,45 @@ const ρ, g::Float64 = 1025.0, 9.81  # Sea water density [kg/m³], Accel. of gra
 #############################################################################################
 ## Paths (Change accordingly if needed)
 libpath = joinpath(pwd(),"library") # pwd() gives the location of the script
-parent = joinpath(libpath,"DHGs","1_OC4Semi")    # Parent directory
+fowt_dir = joinpath(libpath,"DHGs","1_OC4Semi")    # The DHGs of the FOWT, one folder per set
+
+"""
+    set_folder()
+
+The set of DHGs a run generates, which names its folders: `DHGs_E99` with the energy screening
+(`fscreen`), `DHGs` without (the folder names of `PostOFastCalibration`, `HyperGroupsResponse.SET_INFO`).
+"""
+set_folder() = fscreen ? "DHGs_E99" : "DHGs"
 
 """
     case_paths(label)
 
-The folders of the DHGs of the case `label` (e.g. `Hs5_Tp8`): `(parent, child, gchild1,
-db_path)`, the parent, the case folder (`<label>[_MPV]`, figures), its `ExtElev/` (the `.Elev`
-files for OpenFAST) and the database `DHG_<label>[_MPV].db`.
+The folders of the DHGs of the case `label` (e.g. `Hs5_Tp8`) in the set of the run
+(`set_folder`): `(parent, child, gchild1, db_path)`, the set folder
+`library/DHGs/<FOWT>/<set>/`, the case folder (`<label>[_MPV]`, figures), its `ExtElev/` (the
+`.Elev` files for OpenFAST) and the database `DHG_<label>[_MPV].db`. A run adds to the DHGs
+already there (the numbering continues). Until 2026-12-16 both sets shared `library/DHGs/<FOWT>/`.
 """
 function case_paths(label::AbstractString)
     sfx = mpv ? "_MPV" : ""
+    parent = joinpath(fowt_dir, set_folder())
     child = joinpath(parent, label*sfx)
     return parent, child, joinpath(child,"ExtElev"), joinpath(parent,"DHG_"*label*sfx*".db")
 end
 
-## ofpipe (fofpipe): it reads the DHGs from <ofpipe_root>/<case code>/d<depth>m/<ofpipe_wt>/DHG_<n>.Elev
-## (`ofpipe dhg <case code> --wt N --set DHGs|DHGs_E99`). Outside the repository: set for the machine.
+## ofpipe (fofpipe): it reads the DHGs from <ofpipe_root>/<case code>/d<depth>m/<ofpipe_wt>/<set>/DHG_<n>.Elev
+## (`ofpipe dhg <case code> --wt N --dhg-type <set> --set <set>`, <set> = DHGs or DHGs_E99, set_folder).
+## Outside the repository: set for the machine.
 ofpipe_root = joinpath(homedir(), "OpenFAST_Simulations", "ExtElev")
 ofpipe_wt = "OC4Semi"     # ofpipe's name of the FOWT in ExtElev/ (Turbine.ext_name of ofpipe/config.py)
 
 """
     ofpipe_dir(code, d)
 
-The folder ofpipe reads the DHGs of the case `code` (e.g. `LEG`) in depth `d` [m] from.
+The folder ofpipe reads the DHGs of the case `code` (e.g. `LEG`) in depth `d` [m] from, in the
+set of the run (`set_folder`; ofpipe's `--dhg-type`).
 """
-ofpipe_dir(code::AbstractString, d::Real) = joinpath(ofpipe_root, code, "d$(Int(d))m", ofpipe_wt)
+ofpipe_dir(code::AbstractString, d::Real) = joinpath(ofpipe_root, code, "d$(Int(d))m", ofpipe_wt, set_folder())
 
 ## The calibration data (CalibrationData.jl; FOWT 1, pass 1)
 calib_db = joinpath(libpath, "SE", "TotStats", "1_OC4Semi", "CalibrationData", "P1", "CalibrationData.db")

@@ -15,18 +15,20 @@ module SetsSummary
 # 4. `paired_recon`, `paired_summary`, `paired_figures`: the reconstructions only, the response
 #    to ReFoGWs_P1 against that to ReFoGWs and to the CWE, event by event.
 # 5. `generator_check`: the DHGs only, the parameters of the generated GEEs against the clean
-#    GEEs of the long runs (the method of PostDHGsCalibration.jl, kept until the DHGs are
-#    regenerated).
+#    GEEs of the long runs (the method of PostDHGsCalibration.jl), and their phases against the
+#    phase model of the generator (func/phase_model.jl).
 
 using Plots, StatsPlots, LaTeXStrings, DataFrames
 using Plots.PlotMeasures
 using LinearAlgebra, Statistics, StatsBase, Distributions, Optim, HypothesisTests, InformationMeasures
-import SpecialFunctions: erf
+import SpecialFunctions: besselix   # read by phase_model.jl
+import Random                       # read by phase_model.jl
 import Polynomials: fit as pfit
 import ColorSchemes.darkrainbow
 
 const cb = darkrainbow   # read by stat_process.jl
 include("func/stat_process.jl")
+include("func/phase_model.jl")   # the phase model of the generator (generator_check)
 
 gr()
 default(titlefontsize = 11, guidefontsize = 11, tickfontsize = 10, legendfontsize = 9,
@@ -336,18 +338,22 @@ end
 #############################################################################################
 # 5. The DHG generator against the clean GEEs of the long runs
 """
-    generator_check(dhg, emp, t̅ᶜ)
+    generator_check(dhg, emp, u; phase = nothing)
 
 The parameters of the generated GEEs (`dhg`: a named tuple with the vectors `tcr`, `A`, `Tr`,
 `Omn`, `phin`, `Dtcr` of all DHGs of all cases, `read_dhg_pars` concatenated) against the clean
 GEEs of the long runs (`emp`: the GEE matrix of the pooled `CleanDsets.db`, columns `[A, T, Td,
 tc, tcd, Om_n, phi_n]`): the joint PDFs P(t̅ᶜ_d, A̅), P(A̅, T̅_d), P(T̅_d, Ωₙ) of both on the same
-bins and their distances (`compare_jpmds`), ϕₙ against t̅ᶜ = t̅ᶜ_d·T₀ₚ/Tₚ (`t̅ᶜ`, computed by the
-caller per case) with −π·erf(e·t̅), and the Weibull of Δt̅ᶜ_d above floor(min, 3). The method of
-PostDHGsCalibration.jl, unchanged. Returns `(figs, metrics)`: `name => figure` pairs and a named
-tuple of the three `compare_jpmds` results.
+bins and their distances (`compare_jpmds`); ϕₙ against u = (tᶜ − tₗ)/Tₚ, the distance of each
+centre from the elevation crest in periods (`u`, computed by the caller per case from t̅ᶜ_d and
+the crest lag), with the mean and the 10–90 % band of the phase model `phase` (a `PhaseModel`,
+`methodology.md` §5.10; none drawn if `nothing`); and the Weibull of Δt̅ᶜ_d above floor(min, 3).
+Until 2026-12-16 the phases were drawn against t̅ᶜ_d·T₀ₚ/Tₚ with −π·erf(e·t̅), the model before
+§5.10. Returns `(figs, metrics)`: `name => figure` pairs and a named tuple of the three
+`compare_jpmds` results and `phase_band`, the share of the phases within the band of the model
+(0.8 if the generator follows it; `missing` without a model).
 """
-function generator_check(dhg::NamedTuple, emp::AbstractMatrix, t̅ᶜ::AbstractVector)
+function generator_check(dhg::NamedTuple, emp::AbstractMatrix, u::AbstractVector; phase = nothing)
     figs = Pair{String,Any}[]
     eA, eTd, etcd, eΩ = emp[:, 1], emp[:, 3], emp[:, 5], emp[:, 6]
     function jpmd(x₁, x₂, e₁, e₂)
@@ -381,11 +387,31 @@ function generator_check(dhg::NamedTuple, emp::AbstractMatrix, t̅ᶜ::AbstractV
     push!(figs, "hmap_tdA_dhg" => h12, "hmap_ATd_dhg" => h23, "hmap_TdOmn_dhg" => h34,
                 "comp_plt" => plot(h12, h23, h34, m12, m23, m34, layout = (2, 3), size = (1500, 900)))
 
-    p = plot(xlab = L"\overline{t}=t/T_p", ylab = L"\phi_n", xlim = (-4, 4), size = (630, 270))
-    scatter!(p, t̅ᶜ, dhg.phin, ms = 2, mc = :black, lab = false)
-    tt = sort(t̅ᶜ)
-    plot!(p, tt, -π .* erf.(exp(1) .* tt), lw = 2, lab = L"-\pi ~\mathrm{erf}(e \overline{t})")
-    vline!(p, [-0.5, 0.5], ls = :dot, lw = 1, lc = :red, lab = false)
+    # The phases near the crest (|u| ≤ 3) with the model's mean and band; over all u, their residual
+    # about the mean against the band
+    p = plot(xlab = L"u=(t^c-t_l)/T_p", ylab = L"\phi_n", xlim = (-3, 3), ylim = (-π, π), legend = :outertop, legendcolumns = 3)
+    scatter!(p, u, dhg.phin, ms = 1.5, msw = 0, alpha = 0.5, mc = :black, lab = "DHGs")
+    phase_band = missing
+    if phase !== nothing
+        uu = range(-3, 3, length = 3001)
+        ϕm = phase_mean.(Ref(phase), uu)
+        w = phase_halfwidth.(Ref(phase), uu; p = 0.8)
+        brk(y) = (y = wrap_angle.(y); y[[false; abs.(diff(y)) .> π]] .= NaN; y)   # broken at the wraps
+        plot!(p, uu, brk(ϕm), lw = 2, lc = cb[11], lab = L"\mathrm{model~mean}~c-2\pi\Omega_\pm u")
+        plot!(p, uu, brk(ϕm .- w), lw = 1, ls = :dash, lc = cb[8], lab = "10–90 %")
+        plot!(p, uu, brk(ϕm .+ w), lw = 1, ls = :dash, lc = cb[8], lab = false)
+        r = wrap_angle.(dhg.phin .- phase_mean.(Ref(phase), u))
+        wu = phase_halfwidth.(Ref(phase), u; p = 0.8)
+        phase_band = mean(abs.(r) .≤ wu)
+        println("Phases within the 10–90 % band of the model: $(round(100*phase_band, digits = 1)) % (80 % expected)")
+        ua = range(extrema(u)..., length = 4001)
+        wa = phase_halfwidth.(Ref(phase), ua; p = 0.8)
+        pr = plot(xlab = L"u=(t^c-t_l)/T_p", ylab = L"\phi_n-\mathrm{mean}", xlim = extrema(u), ylim = (-π, π), legend = false)
+        scatter!(pr, u, r, ms = 1.5, msw = 0, alpha = 0.5, mc = :black)
+        plot!(pr, ua, wa, lw = 1.5, ls = :dash, lc = cb[8]);  plot!(pr, ua, -wa, lw = 1.5, ls = :dash, lc = cb[8])
+        hline!(pr, [0.0], lc = cb[11], lw = 1.5)
+        p = plot(p, pr, layout = (2, 1), size = (900, 700))
+    end
     push!(figs, "t_phin_dhg" => p)
 
     shift = floor(minimum(dhg.Dtcr), digits = 3)
@@ -397,7 +423,7 @@ function generator_check(dhg::NamedTuple, emp::AbstractMatrix, t̅ᶜ::AbstractV
     plot!(p, xs, pdf.(dist, xs .- shift), lw = 2, lab = generate_param_label(Weibull, pars) * ", shift=$(shift)")
     plot!(p, title = latexstring(raw"\mathrm{PDF-f(\overline{\Delta t}^c_d)}"), xlab = L"\overline{\Delta t}^c_d", ylab = L"f(\overline{\Delta t}^c_d)")
     push!(figs, "dist_Dtcr_dhg" => p)
-    return figs, (tdA = M12, ATd = M23, TdOmn = M34)
+    return figs, (tdA = M12, ATd = M23, TdOmn = M34, phase_band = phase_band)
 end
 
 end # module

@@ -175,7 +175,12 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   ideas, the new DHG sets after them (author, 2026-12-16): done, idea 8 (`resp_correlations`
   of `<Set>_post.db`, `GF_siweh` in the response tables, whose rerun waits for the author) and
   idea 3 (E̅ > 1 in every DHG, `methodology.md` §5.13; `E_JS` in `CalibrationData.db`; the old
-  LEH `DHGs` set to be isolated by the author before the next one). The margin (0) and the ERGEEs low-pass
+  LEH `DHGs` set to be isolated by the author before the next one; isolated in `bench/`, 2026-12-16), and the
+  bound Hmax ≤ Hrem of the DHG waves (`Nw`, `Hrem` in `CalibrationData.db`; `methodology.md` §5.13; the
+  NewWave's Tz fixed, its rows and OpenFAST run to redo), and the coding fixes (2026-12-16: the
+  DHG sets in their own folders `library/DHGs/<FOWT>/<set>/` and ofpipe `<wt>/<set>/`; sanity check
+  4 and `generator_check` against the phase model's band). Left for later: the number of GEEs
+  per DHG and idea 7b (`methodology.md` §5.15). The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,
   `PostOFastCalibration`/`PostOFastValidation` (`HyperGroupsResponse`) done (2026-12-14),

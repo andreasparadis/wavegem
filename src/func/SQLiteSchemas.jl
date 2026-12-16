@@ -231,8 +231,8 @@ Value columns (the response columns are the same in both tables of a pair):
 
 `newwave` (one row per case, `case_id`): the NewWave of the expected Rayleigh maximum wave
 height of the long runs, its response and parameters. `Nr`, `Lr` [s]: number and length of the
-long runs (`ext_resp_stats`); `Tz` [s]: zero up-crossing period of the JONSWAP (m₂ ≈ 0.043ωₚ²m₀,
-as before); `Nwaves` = Nr·Lr/Tz; `Hrem` = Hₛᴿ·√(ln(Nwaves)/2) [m]; `Hmax`, `H13`, `Smax` of the
+long runs (`ext_resp_stats`); `Tz` [s]: zero up-crossing period of the JONSWAP (√(m₀/m₂), moments in Hz; until
+2026-12-16 from m₂ ≈ 0.043ωₚ²m₀, ≈ 6× too long); `Nwaves` = Nr·Lr/Tz; `Hrem` = Hₛᴿ·√(ln(Nwaves)/2) [m]; `Hmax`, `H13`, `Smax` of the
 NewWave, normalised as above in `Hmax_nrm`, `H13_nrm`, `E_nrm`, `Smax_nrm`; `t_Fmax`, `F_max`,
 `Fi_nrm` of its OpenFAST run (`outD_NewWave`; NULL until it exists).
 
@@ -1233,10 +1233,14 @@ alone (it was hard-coded in `DHGen_IO.jl` until 2026-12-15).
   e.g. `Hs7_Tp12`, the label of the generator's folders): the nominal `Hs_nom`, `Tp_nom`, the
   reference sea state of the long runs (`Hs` = Hm0, `Tp`, `gamma` of the JONSWAP fitted to
   `Wave1Elev1`, `read_long_ref`; `methodology.md` §2.3, §5.3), the spectral energy of that
-  JONSWAP `E_JS` = m₀ = Hs²/16 [m²] (`spectrum` is normalised to it; the reference of the
+  JONSWAP `E_JS` = m₀ = Hs²/16 in m² (`spectrum` is normalised to it; the reference of the
   normalised energy E̅ of the generated DHGs, which must exceed it, `methodology.md` §5.13), the cut-off `fcut` [Hz] and
   return period `Te` [s] of the case, the 99th-percentile threshold of the response `Fthr`
-  [kN] and normalised, `Fi_norm_99th` = Fthr/Fi_ref − 1, and the long runs (`Nr` of `Lr` s);
+  [kN] and normalised, `Fi_norm_99th` = Fthr/Fi_ref − 1, the long runs (`Nr` of `Lr` s), the
+  number of zero down-crossing waves of their linear elevation `Nw` (the sum of `Nw` of the
+  `lin` rows of `comp_pars` in `Decomp_<case>.db`, over the decomposed records) and the Rayleigh
+  most probable maximum wave height of those waves, `Hrem` = Hs·√(ln Nw/2) [m], the upper bound
+  of the wave height of a generated DHG (`methodology.md` §5.13);
 - `energy_thresholds`: the power law F̅ᵢ = aE̅₁ᵇ of a set of input wave trains (`source`, e.g.
   `refogws_p1`, `dhg`) per case, from `E1_power_law` of its `<Set>_post.db`, and the energy
   threshold `E1_norm_99th` = (Fi_norm_99th/a)^(1/b) on the JONSWAP scale (E̅₁ = H₁/₃²/Hₛᴿ²).
@@ -1276,7 +1280,9 @@ function init_calibdata_db(db_path::String)
         Fthr REAL NOT NULL,
         Fi_norm_99th REAL NOT NULL,
         Nr INTEGER NOT NULL,
-        Lr REAL NOT NULL
+        Lr REAL NOT NULL,
+        Nw INTEGER NOT NULL,
+        Hrem REAL NOT NULL
     )
     """)
 
