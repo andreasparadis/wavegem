@@ -2,7 +2,7 @@
 # src/func/{directories, calc_globals, jonswap, case_setup, signal_processing, wave_theory, gausgress}.jl
 module TestWaveTheory
 
-using Test, FFTW, DSP, Statistics, Plots, LaTeXStrings
+using Test, FFTW, DSP, Statistics, Plots, LaTeXStrings, Random
 
 # Settings passed to the helpers (and read as globals by some, e.g. wave_theory.jl)
 const g = 9.81
@@ -99,6 +99,33 @@ end
         @test abs(τ[argmax(η_t)]) ≤ τ[2] - τ[1]        # crest at the focus time
         @test τ ≈ -reverse(τ) && η_t ≈ reverse(η_t)      # symmetric about the focus
         @test maximum(η_x) ≈ Hₘₐₓ / 2 rtol = 1e-2
+    end
+
+    @testset "wave-height distributions (wave_height_stats)" begin
+        # The largest of N Rayleigh heights, exactly (methodology.md §5.13): N = 15,275 (LEH)
+        S = h -> exp(-2h^2)                        # Hs = 1
+        md = max_height_dist(S, 15275)
+        @test md.mode ≈ 2.2008 atol = 2e-4         # asymptotic √(ln N/2) = 2.1948
+        @test md.mean ≈ 2.2553 atol = 2e-4
+        @test md.hp[1] ≈ sqrt(log(15275/log(2))/2) atol = 1e-3   # median of the largest (Gumbel)
+        @test survival_quantile(S, 0.01) ≈ sqrt(log(100)/2)
+        # Weibull fit of a sample of known quantiles
+        u = (0.5:1:9999.5) ./ 10000
+        k, λ = weibull_mle(1.7 .* (-log.(1 .- u)) .^ (1/2.3))
+        @test isapprox(k, 2.3; rtol = 0.01) && isapprox(λ, 1.7; rtol = 0.01)
+        # A narrow-band Gaussian sea: heights nearly Rayleigh, ρ near −1
+        Random.seed!(1)
+        t = collect(0.0:0.25:40000.0)
+        f = range(0.095, 0.105, length = 400)
+        η = sum(cos.(2π * fi .* t .+ ϕ) for (fi, ϕ) ∈ zip(f, 2π .* rand(400))) ./ sqrt(200)   # σ = 1
+        st = wave_height_stats((η, t))
+        @test st.rho < -0.99 && isapprox(st.Hm0, 4.0; rtol = 0.02)
+        @test isapprox(st.H13 / st.Hm0, 1.0; atol = 0.03)
+        @test isapprox(st.models.weibull_fit.pars.k, 2.0; atol = 0.15)
+        @test isapprox(st.models.naess.q[3], st.models.rayleigh.q[3]; rtol = 0.01)
+        @test all(abs.(st.models.rayleigh.exc[1:3] .- (0.5, 0.1, 0.01)) .< (0.03, 0.02, 0.005))   # few groups: loose
+        @test 0 ≤ st.models.rayleigh.p_obs ≤ 1 && st.N == length(wave_heights(η, t))
+        @test isempty(wave_heights([1.0, 2.0, 3.0], [0.0, 1.0, 2.0]))
     end
 
 end

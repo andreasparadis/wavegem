@@ -1168,6 +1168,42 @@ case N_w is given (`CustomCase.Nw`). No further margin.
   decomposition; on LEH it gives 2.200 Hₛ against 2.195 from the count. The `newwave` rows and
   the NewWave OpenFAST runs predate the fix: rerun `PostOFastCalibration` with `fnewwave` after
   `ofpipe other --like dhg --name NewWave` on the new profile.
+- *Check on the wave heights of the long runs (2026-12-16; `wave_height_stats` of
+  `wave_theory.jl`).* The zero down-crossing heights of the linear elevation, 20 runs per case
+  (15,275–21,730 waves), against the Rayleigh with the reference Hm0, Naess (1985) with ρ the first
+  minimum of the autocorrelation of the elevation, Forristall (1978), and a Rayleigh (H_rms) and a
+  2-parameter Weibull fitted to the heights by maximum likelihood. H in units of the reference Hm0:
+
+  | Case | H₁/₃ | H_rms | ρ | Weibull k | 99.9 %: data / Rayleigh / Naess / Weibull / Forristall | largest | most probable largest: Rayleigh / Naess / Weibull / Forristall |
+  |---|---|---|---|---|---|---|---|
+  | LAE | 0.987 | 0.700 | −0.81 | 2.05 | 1.80 / 1.86 / 1.77 / 1.80 / 1.69 | 2.06 | 2.24 / 2.13 / 2.16 / 2.02 |
+  | LAF | 0.990 | 0.702 | −0.83 | 2.07 | 1.71 / 1.86 / 1.78 / 1.80 / 1.69 | 1.95 | 2.24 / 2.14 / 2.15 / 2.01 |
+  | LCF | 0.978 | 0.697 | −0.77 | 2.10 | 1.77 / 1.86 / 1.75 / 1.77 / 1.69 | 2.14 | 2.22 / 2.09 / 2.10 / 2.00 |
+  | LCG | 0.979 | 0.698 | −0.79 | 2.08 | 1.79 / 1.86 / 1.76 / 1.78 / 1.69 | 2.04 | 2.22 / 2.10 / 2.11 / 2.00 |
+  | LCH | 0.983 | 0.700 | −0.80 | 2.09 | 1.71 / 1.86 / 1.77 / 1.78 / 1.69 | 2.03 | 2.22 / 2.11 / 2.11 / 2.00 |
+  | LEG | 0.970 | 0.692 | −0.75 | 2.09 | 1.77 / 1.86 / 1.74 / 1.76 / 1.69 | 2.15 | 2.20 / 2.06 / 2.07 / 1.98 |
+  | LEH | 0.973 | 0.696 | −0.76 | 2.12 | 1.77 / 1.86 / 1.74 / 1.75 / 1.69 | 1.94 | 2.20 / 2.07 / 2.05 / 1.98 |
+
+  (The most probable largest of N waves from the exact distribution (1 − S)^N; the Rayleigh's
+  2.201 on LEH against the asymptotic 2.195 of Hrem.)
+  - The body of the distribution is close to a Rayleigh (Weibull k 2.05–2.12, H_rms 0.69–0.70 Hm0
+    against 0.707); the narrow-band Rayleigh with Hm0 lies above the data from the 90 % quantile
+    on, in every case: at its own 99.9 % quantile 0.014–0.061 % of the waves exceed it instead of
+    0.1 %.
+  - Naess and the Weibull fit follow the data to the 99.9 % quantile (0.04–0.14 % above it);
+    Forristall falls below it (0.12–0.21 %), although it places the largest wave best: P(largest
+    of N > observed) 0.15–0.83 across the cases (Naess 0.34–0.99, Weibull 0.37–1.00, Rayleigh
+    0.79–1.00).
+  - Several cases (LAF, LCH, LEH) have an upper tail that steepens beyond about P = 10⁻³, lighter
+    than every model; with 15–20 waves there it may be sampling, or a limit of the linear component
+    of a nonlinear OW3D field (e.g. its breaking filter); not tested.
+  - For the bound: the Rayleigh's most probable largest lies 0.10–0.14 Hm0 (5–7 %) above those of
+    Naess and of the Weibull fitted to the data, and above the largest wave of every case: Hrem is
+    an upper bound with a margin of that size, as intended. A case-specific estimate would be
+    Naess, which needs only m₀ and ρ (both from the spectrum, so also for a sea state that has not
+    been simulated). The bound is unchanged.
+  Figure (not kept): exceedance of H/Hm0 against (H/Hm0)², a Rayleigh a straight line. Script:
+  a scratch script calling `wave_height_stats` on the `lin` records of `Decomp_<case>.db`.
 - *Open.* The share of DHGs removed changes with the number of GEEs per DHG and the resolution
   test (§5.15, ideas 6–7), which should remove most of the cause.
 

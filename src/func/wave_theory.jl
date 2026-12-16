@@ -498,6 +498,180 @@ function wave_runs(H, Hᵗʰ)
     return maximum(runs), mean(runs), runs
 end
 
+#############################################################################################
+# Distribution of the zero down-crossing wave heights of a sea state (methodology.md §5.13):
+# the Rayleigh of a narrow-band sea, the finite-bandwidth forms of Naess and Forristall, and
+# Rayleigh and Weibull fits to the heights; the distribution of the largest of N waves.
+
+"""
+    wave_heights(η, t)
+
+The zero down-crossing wave heights of the record `η` (mean removed; `max_wave_height`) [m].
+Empty if the record holds fewer than two down-crossings.
+"""
+function wave_heights(η, t)
+    out = max_wave_height(η .- mean(η), t)
+    return out[end] ? Float64[] : out[1]
+end
+
+"""
+    acf_first_min(η; kmax = length(η) ÷ 4)
+
+The first minimum of the normalised autocorrelation of `η` (mean removed), ρ = r(τ*) < 0, and
+its lag τ* in samples; r(k) = Σ xᵢxᵢ₊ₖ / Σ xᵢ². ρ is the bandwidth parameter of the wave-height
+distribution of Naess (1985): −1 for a narrow-band sea, typically −0.65 to −0.75 for wind seas.
+"""
+function acf_first_min(η; kmax::Integer = length(η) ÷ 4)
+    x = η .- mean(η)
+    n = length(x)
+    r₀ = sum(abs2, x)
+    rprev = 1.0
+    for k ∈ 1:kmax
+        s = 0.0
+        @inbounds for i ∈ 1:n-k
+            s += x[i] * x[i+k]
+        end
+        r = s / r₀
+        r > rprev && rprev < 0 && return rprev, k - 1
+        rprev = r
+    end
+    error("No minimum of the autocorrelation within $kmax lags")
+end
+
+"""
+    weibull_mle(H)
+
+The 2-parameter Weibull P(H > h) = exp(−(h/λ)^k) fitted to the positive values of `H` by maximum
+likelihood: k solves Σ Hᵏ ln H / Σ Hᵏ − 1/k = mean(ln H) (bisection on k ∈ [0.2, 20]), then
+λ = mean(Hᵏ)^(1/k). Returns `(k, λ)`.
+"""
+function weibull_mle(H)
+    x = filter(>(0), collect(Float64, H))
+    length(x) ≥ 2 || throw(ArgumentError("Weibull fit: fewer than two positive values"))
+    lx = log.(x)
+    m = mean(lx)
+    g(k) = (w = x .^ k; sum(w .* lx) / sum(w) - 1/k - m)   # increasing in k
+    lo, hi = 0.2, 20.0
+    for _ ∈ 1:100
+        k = (lo + hi)/2
+        g(k) < 0 ? (lo = k) : (hi = k)
+    end
+    k = (lo + hi)/2
+    return k, mean(x .^ k)^(1/k)
+end
+
+"""
+    height_models(m₀, ρ; Hs = 4√m₀, H = nothing)
+
+Distributions of the zero down-crossing wave height of a sea state, as exceedance probabilities
+S(h) = P(H > h) [h in m], from the variance `m₀` [m²] of the elevation and the first minimum `ρ`
+of its autocorrelation (`acf_first_min`):
+- `rayleigh`: the narrow-band sea, exp(−2h²/Hs²), with `Hs` (4√m₀, or e.g. the Hm0 of a fitted
+  JONSWAP); an upper bound of the heights in a sea of finite bandwidth;
+- `naess`: exp(−h²/(4m₀(1 − ρ))), Naess (1985); ρ = −1 gives the Rayleigh with Hs = 4√m₀;
+- `forristall`: exp(−(h/√m₀)^2.126/8.42), Forristall (1978), fitted to storm records;
+and, with the heights `H` of the sea state, the fits to them by maximum likelihood:
+- `rayleigh_fit`: exp(−h²/H²ᵣₘₛ), H²ᵣₘₛ = mean(H²);
+- `weibull_fit`: exp(−(h/λ)^k) (`weibull_mle`).
+Returns a named tuple of `(S, pars)` per model, `pars` a named tuple of its parameters.
+"""
+function height_models(m₀::Real, ρ::Real; Hs::Real = 4sqrt(m₀), H = nothing)
+    M = (rayleigh = (S = h -> exp(-2(h/Hs)^2), pars = (Hs = Float64(Hs),)),
+         naess = (S = h -> exp(-h^2/(4m₀*(1 - ρ))), pars = (m0 = Float64(m₀), rho = Float64(ρ))),
+         forristall = (S = h -> exp(-(h/sqrt(m₀))^2.126/8.42), pars = (m0 = Float64(m₀),)))
+    H === nothing && return M
+    Hrms = sqrt(mean(abs2, H))
+    k, λ = weibull_mle(H)
+    return merge(M, (rayleigh_fit = (S = h -> exp(-(h/Hrms)^2), pars = (Hrms = Hrms,)),
+                     weibull_fit = (S = h -> exp(-(h/λ)^k), pars = (k = k, lambda = λ))))
+end
+
+"""
+    survival_quantile(S, p; hi)
+
+The height h at which the exceedance probability `S` (decreasing, S(0) = 1) equals `p`, by
+bisection between 0 and `hi`, which is doubled until S(hi) < p.
+"""
+function survival_quantile(S, p::Real; hi::Real = 1.0)
+    0 < p < 1 || throw(ArgumentError("p = $p must lie in (0, 1)"))
+    while S(hi) ≥ p
+        hi *= 2
+    end
+    lo = 0.0
+    for _ ∈ 1:100
+        h = (lo + hi)/2
+        S(h) > p ? (lo = h) : (hi = h)
+    end
+    return (lo + hi)/2
+end
+
+"""
+    max_height_dist(S, N; href = 1.0, pmax = (0.5, 0.1, 0.01), n = 200_001)
+
+The largest of `N` independent wave heights of exceedance probability `S`: its distribution
+F(h) = (1 − S(h))^N, exact (not the Gumbel limit; the asymptotic most probable value of the
+Rayleigh, Hs√(ln N/2), is 0.3 % low at N ≈ 15,000). Returns the most probable value `mode` and
+the `mean` [m], on a grid of `n` heights up to where N·S < 10⁻¹², and `hp`, the heights the
+largest exceeds with the probabilities `pmax`. `href` is a height scale for the grid (e.g. Hs).
+"""
+function max_height_dist(S, N::Integer; href::Real = 1.0, pmax = (0.5, 0.1, 0.01), n::Integer = 200_001)
+    hhi = Float64(href)
+    while N * S(hhi) ≥ 1e-12
+        hhi *= 1.25
+    end
+    h = range(0.0, hhi, length = n)
+    F = [exp(N * log1p(-min(S(x), 1.0))) for x ∈ h]
+    dF = diff(F)
+    mode = (h[argmax(dF)] + h[argmax(dF) + 1])/2
+    mean_ = step(h) * (sum(1 .- F) - (2 - F[1] - F[end])/2)   # trapezoid of 1 − F
+    hp = map(p -> survival_quantile(x -> 1 - exp(N * log1p(-min(S(x), 1.0))), p; hi = href), pmax)
+    return (mode = mode, mean = mean_, hp = hp)
+end
+
+"""
+    wave_height_stats(records; Hs = nothing, probs = (0.5, 0.9, 0.99, 0.999), pmax = (0.5, 0.1, 0.01))
+
+The distribution of the zero down-crossing wave heights of a sea state from its surface
+elevation: `records` a vector of `(η, t)` pairs, the runs of one sea state (pooled), or one
+`(η, t)`. `Hs` the significant wave height of the Rayleigh model (default 4√m₀ of the records;
+e.g. the Hm0 of the fitted JONSWAP); `probs` non-exceedance probabilities of one wave height;
+`pmax` exceedance probabilities of the largest of the N waves.
+
+Returns a named tuple:
+- `N` waves, `Hmax`, `H13` (mean of the highest third), `Hrms`, `Hmean` [m], `m0` (variance of
+  the elevation, all records) [m²], `Hm0` = 4√m₀ [m], `rho` (`acf_first_min`, the mean over the
+  records, weighted by their length);
+- `emp`: the empirical quantiles of H at `probs`;
+- `models`: per model of `height_models` (with the fits), a named tuple of its `pars`, the
+  quantiles `q` at `probs`, `exc` the share of the waves above each (to compare with 1 − probs),
+  the `mode` and `mean` of the largest of N waves, `hp` the heights it exceeds with the
+  probabilities `pmax`, and `p_obs` = P(largest > Hmax), the probability that the largest of N
+  waves of the model exceeds the observed one.
+"""
+function wave_height_stats(records; Hs = nothing, probs = (0.5, 0.9, 0.99, 0.999), pmax = (0.5, 0.1, 0.01))
+    recs = records isa Tuple ? [records] : records
+    H = reduce(vcat, [wave_heights(η, t) for (η, t) ∈ recs])
+    N = length(H)
+    N ≥ 2 || throw(ArgumentError("fewer than two waves in the records"))
+    n = [length(η) for (η, _) ∈ recs]
+    m₀ = sum(sum(abs2, η .- mean(η)) for (η, _) ∈ recs) / sum(n)
+    ρ = sum(acf_first_min(η)[1] * length(η) for (η, _) ∈ recs) / sum(n)
+    Hm0 = 4sqrt(m₀)
+    Hs = something(Hs, Hm0)
+    Hsort = sort(H; rev = true)
+    Hmax = Hsort[1]
+    M = height_models(m₀, ρ; Hs, H)
+    sq(S, p) = survival_quantile(S, p; hi = Hm0)
+    models = map(M) do m
+        q = map(p -> sq(m.S, 1 - p), probs)
+        md = max_height_dist(m.S, N; href = Hm0, pmax)
+        (pars = m.pars, q = q, exc = map(x -> mean(H .> x), q), mode = md.mode, mean = md.mean, hp = md.hp,
+         p_obs = -expm1(N * log1p(-m.S(Hmax))))
+    end
+    return (N = N, Hmax = Hmax, H13 = mean(Hsort[1:max(1, N ÷ 3)]), Hrms = sqrt(mean(abs2, H)), Hmean = mean(H),
+            m0 = m₀, Hm0 = Hm0, rho = ρ, emp = map(p -> quantile(H, p), probs), models = models)
+end
+
 function goda_peakedness(f, S)
     # Goda's peakedness factor Qp = 2/m₀² ∫ f S(f)² df
     #   f, S : variance spectrum on a uniform frequency grid
