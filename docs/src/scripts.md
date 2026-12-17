@@ -446,8 +446,8 @@ with `correct` = 0, 1, 2, …
 - **Outputs:** `CalibrationData.db`, deleted and rewritten on every run.
 
 ### `DHGFunctions.jl`
-- **Purpose:** Every function of the DHG generator. Its own: the sampler of the GEE positions
-  (`tcr_cond_samp`), a joint-pdf heat map without the dependence statistics and the writers
+- **Purpose:** Every function of the DHG generator. Its own: the placement of the GEEs one at a
+  time with the resolution test of each pair (`gee_place`, `gee_pair_resolved`), a joint-pdf heat map without the dependence statistics and the writers
   of `DHG_<case>.db`. Copies of `src/func`: the conditional and phase models and their readers
   (`cond_samp`, `phase_samp`, `read_dhg_model`, `read_calibration_data`), the JONSWAP spectrum
   and normalisation (`spectrum`, `spectral_parameters`), spectral analysis, Gaussian envelopes

@@ -11,7 +11,7 @@ const SOURCES = ["func/wave_theory.jl", "func/jonswap.jl", "func/signal_processi
                  "func/cond_model.jl", "func/phase_model.jl", "func/SQLiteQuery.jl", "func/stat_process.jl"]
 # Defined in DHGFunctions.jl only, or on purpose different from a function of the same name
 # (joint_pdf_hmap: without the dependence statistics of stat_process.jl)
-const LOCAL = Set(["tcr_cond_samp", "joint_pdf_hmap", "initialize_database", "add_time_history",
+const LOCAL = Set(["gee_pair_resolved", "gee_place", "joint_pdf_hmap", "initialize_database", "add_time_history",
                    "add_gee_pars", "write_stats"])
 
 isdoc(e) = e isa Expr && e.head == :macrocall && e.args[1] == GlobalRef(Core, Symbol("@doc"))
@@ -149,16 +149,42 @@ end
     end
 end
 
-@testset "Placement of the GEEs (tcr_cond_samp)" begin
-    # The dominant GEE at its centre, ⌈(N − 1)/2⌉ GEEs before it and ⌊(N − 1)/2⌋ after it
+@testset "Resolution of two GEEs (gee_pair_resolved)" begin
+    # Equal widths: two maxima iff |ln r| < 2 ln x₋ + Δ√(Δ²/4 − 1), Δ = √2 d/T (two normal densities)
+    function exact(r, d, T)
+        Δ = √2*d/T;  Δ ≤ 2 && return false
+        q = sqrt(Δ^2/4 - 1)
+        return abs(log(r)) < 2log(Δ/2 - q) + Δ*q
+    end
+    nbad = 0
+    for r in 0.1:0.05:1.0, s in 0.5:0.01:1.4     # s = d/(T₁ + T₂)
+        nbad += Gen.gee_pair_resolved(1.0, 0.0, 0.3, r, 0.6s, 0.3) != exact(r, 0.6s, 0.3)
+    end
+    @test nbad == 0
+    @test !Gen.gee_pair_resolved(1.0, 0.0, 0.3, 1.0, 0.99*√2*0.3, 0.3)   # never below d = √2·T
+    @test Gen.gee_pair_resolved(1.0, 0.0, 0.3, 1.0, 1.01*√2*0.3, 0.3)
+    @test Gen.gee_pair_resolved(1.0, 0.5, 0.3, 0.6, -0.5, 0.25) == Gen.gee_pair_resolved(0.6, -0.5, 0.25, 1.0, 0.5, 0.3)
+    # A small group on the flank of a large one merges where two equal groups do not (§5.15 table)
+    @test Gen.gee_pair_resolved(1.0, 0.0, 0.3, 1.0, 0.48, 0.3) && !Gen.gee_pair_resolved(1.0, 0.0, 0.3, 0.4, 0.48, 0.3)
+end
+
+@testset "Placement of the GEEs (gee_place)" begin
+    # The central GEE at its centre, ⌈(N − 1)/2⌉ GEEs before it and ⌊(N − 1)/2⌋ after it; every
+    # adjacent pair resolved; the draws returned in the order of the centres
     Δ = Gen.Distributions.Uniform(0.3, 0.9)
-    for (N, nl, nr) in ((1, 0, 0), (5, 2, 2), (6, 3, 2), (7, 3, 3), (8, 4, 3))
-        t, dt = Gen.tcr_cond_samp(-0.1, Δ, N)
-        @test length(t) == N && issorted(t) && dt ≈ diff(t)
+    draw(c) = (rand(Gen.Distributions.Uniform(0.2, 1.0)), rand(Gen.Distributions.Uniform(0.15, 0.45)), c)
+    for (N, nl, nr) in ((1, 0, 0), (5, 2, 2), (6, 3, 2), (7, 3, 3), (8, 4, 3), (9, 4, 4))
+        t, dt, P, nred, ok = Gen.gee_place(-0.1, Δ, N, draw)
+        @test ok && length(t) == N == length(P) && issorted(t) && dt ≈ diff(t)
         @test count(<(-0.1), t) == nl && count(>(-0.1), t) == nr && -0.1 ∈ t
         @test all(x -> 0.3 ≤ x ≤ 0.9, dt)
+        @test getindex.(P, 3) == t
+        @test all(Gen.gee_pair_resolved(P[j][1], t[j], P[j][2], P[j+1][1], t[j+1], P[j+1][2]) for j in 1:N-1)
     end
-    @test_throws ArgumentError Gen.tcr_cond_samp(0.0, Δ, 0)
+    # Groups too wide for any interval: every redraw fails, the cap is reached
+    t, dt, P, nred, ok = Gen.gee_place(0.0, Δ, 3, c -> (1.0, 2.0); cap = 5)
+    @test !ok && nred == 10 && length(t) == 3
+    @test_throws ArgumentError Gen.gee_place(0.0, Δ, 0, draw)
 end
 
 @testset "Wave height of a DHG (max_wave_height)" begin

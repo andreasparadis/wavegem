@@ -5,7 +5,7 @@
 # alone. Most of the functions below are therefore copies of src/func, grouped by their source
 # file; test/test_dhg_copies.jl checks that each copy is the same code as its source (comments
 # and docstrings aside). Fix a function in src/func and copy it here, never the other way round.
-# Generator-only, at the top: `tcr_cond_samp`, `joint_pdf_hmap` (a variant without the
+# Generator-only, at the top: `gee_pair_resolved`, `gee_place`, `joint_pdf_hmap` (a variant without the
 # dependence statistics of stat_process.jl, which take n² steps on the 2¹⁶ samples of the sanity
 # checks), and the writers of the DHG database (`DHG_<case>.db`).
 #
@@ -17,33 +17,70 @@
 # Generator only
 
 """
-    tcr_cond_samp(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs)
+    gee_pair_resolved(A₁, c₁, T₁, A₂, c₂, T₂; n = 4001)
 
-Centres t̅ᶜ_d of `NoGEEs` GEEs: the dominant one at `t̅ᶜᵣ_dom`, ⌈(NoGEEs − 1)/2⌉ before it and
-⌊(NoGEEs − 1)/2⌋ after it (an even count puts the extra GEE before the dominant one), at
-intervals drawn from `Δtᶜᵣ_Fit`. Returns the sorted centres and their intervals. Until
-2026-12-17 the count was odd and the placement symmetric.
+Whether ERGEEs could tell two GEEs apart: their summed envelope A₁g₁ + A₂g₂,
+g = exp(−((t − c)/T)²), has two maxima (methodology.md §5.15, idea 7b). Every stationary point of
+the sum lies between the centres, where the derivative is positive at the left centre and negative
+at the right one, so it has one or three zeros there: two maxima if three. Counted as the sign
+changes of the derivative on `n` points between the centres. For equal widths the exact
+condition is |ln(A₂/A₁)| < 2 ln x₋ + Δ√(Δ²/4 − 1), x₋ = Δ/2 − √(Δ²/4 − 1), Δ = √2·|c₂ − c₁|/T
+(two normal densities; never for Δ ≤ 2, i.e. |c₂ − c₁| ≤ √2·T). Not required: that the two maxima
+are MinPeakDist apart, as ERGEEs' peak detection also asks; it changed the generated parameters by
+about 0.01 (§5.15).
 """
-function tcr_cond_samp(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs)
+function gee_pair_resolved(A₁, c₁, T₁, A₂, c₂, T₂; n::Int = 4001)
+    c₁ > c₂ && return gee_pair_resolved(A₂, c₂, T₂, A₁, c₁, T₁; n)
+    c₁ == c₂ && return false
+    nz, s₀ = 0, 0.0
+    for t in range(c₁, c₂, length = n)
+        ġ = -2A₁*(t - c₁)/T₁^2*exp(-((t - c₁)/T₁)^2) - 2A₂*(t - c₂)/T₂^2*exp(-((t - c₂)/T₂)^2)
+        s = sign(ġ)
+        s != 0 && s₀ != 0 && s != s₀ && (nz += 1)
+        s != 0 && (s₀ = s)
+    end
+    return nz ≥ 3
+end
+
+"""
+    gee_place(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs, draw; cap = 100)
+
+The GEEs of a DHG, placed one at a time outward from the central one at `t̅ᶜᵣ_dom`: first
+⌈(NoGEEs − 1)/2⌉ before it, then ⌊(NoGEEs − 1)/2⌋ after it (an even count puts the extra GEE
+before the central one). `draw(t̅ᶜ)` draws the rest of a GEE at the centre t̅ᶜ and returns a tuple
+whose first two entries are A̅ and T̅_d (the generator: A̅ | t̅ᶜ_d, T̅_d | A̅ and their parameters).
+Each new GEE, its interval from `Δtᶜᵣ_Fit` and then `draw`, is redrawn whole until it is resolved
+against the GEE placed before it on its side (`gee_pair_resolved`; methodology.md §5.15, idea 7b),
+at most `cap` times. Returns `(t̅ᶜᵣ, Δtᶜᵣ, P, nredraw, ok)`: the sorted centres, their intervals,
+the tuples of `draw` in the same order, the number of redraws, and `false` if a GEE reached the
+cap (the DHG is then to be rejected). Replaced `tcr_cond_samp` (2026-12-17), which drew all the
+centres first, so that nothing tied the widths to the spacing.
+"""
+function gee_place(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs, draw; cap::Int = 100)
     NoGEEs ≥ 1 || throw(ArgumentError("NoGEEs = $NoGEEs: at least 1"))
-    # Random selection of intervals
-    wΔ = rand(Δtᶜᵣ_Fit, NoGEEs-1)
-    # GEEs before (left) and after (right) the dominant one; the left side first
+    c = [float(t̅ᶜᵣ_dom)]
+    P = [draw(c[1])]
+    nredraw, ok = 0, true
     Nₗ = cld(NoGEEs - 1, 2)
-
-    # Vectorized cumulative sums
-    left_offsets  = cumsum(@views wΔ[1:Nₗ])
-    right_offsets = cumsum(@views wΔ[Nₗ+1:end])
-
-    # The positions before and after the dominant GEE
-    left_side  = t̅ᶜᵣ_dom .- left_offsets
-    right_side = t̅ᶜᵣ_dom .+ right_offsets
-
-    # Combine positions and sort the final timeline
-    t̅ᶜᵣ = sort([left_side; t̅ᶜᵣ_dom; right_side])
-    Δtᶜᵣ = diff(t̅ᶜᵣ)
-    
-    return t̅ᶜᵣ, Δtᶜᵣ
+    for (side, nside) in ((-1, Nₗ), (1, NoGEEs - 1 - Nₗ))
+        cₚ, Pₚ = c[1], P[1]          # the GEE placed before, on this side
+        for _ in 1:nside
+            cₙ, Pₙ = cₚ, Pₚ
+            resolved = false
+            for _ in 1:cap
+                cₙ = cₚ + side*rand(Δtᶜᵣ_Fit)
+                Pₙ = draw(cₙ)
+                resolved = gee_pair_resolved(Pₚ[1], cₚ, Pₚ[2], Pₙ[1], cₙ, Pₙ[2])
+                resolved && break
+                nredraw += 1
+            end
+            ok &= resolved
+            push!(c, cₙ);  push!(P, Pₙ)
+            cₚ, Pₚ = cₙ, Pₙ
+        end
+    end
+    i = sortperm(c)
+    return c[i], diff(c[i]), P[i], nredraw, ok
 end
 
 function joint_pdf_hmap(x₁, x₂, fbin; lims = nothing)

@@ -130,9 +130,11 @@ t̅ᵈᵒᵐᵣ_Fit = truncated(DHGM.marginals["tcd_dom"], -t̅ₑ/2, t̅ₑ/2)
 iter = 0
 # Candidates drawn, and those failing each condition (a candidate may fail more than one)
 ncand, nrej_EJ, nrej_E99, nrej_S, nrej_H = 0, 0, 0, 0, 0
+nrej_R, nredraw = 0, 0     # Candidates with a GEE unresolved after cap_redraw redraws; redraws
+cap_redraw = 100           # Redraws of a GEE before its DHG is rejected (gee_place)
 u_all, ϕ_all = Float64[], Float64[]   # (u, ϕₙ) of the GEEs of every DHG kept (sanity check 4)
 while iter < Nᴰᴴᴳ
-    global iter, ncand, nrej_EJ, nrej_E99, nrej_S, nrej_H
+    global iter, ncand, nrej_EJ, nrej_E99, nrej_S, nrej_H, nrej_R, nredraw
     # Initialise variables
     plt_img_names = Array{String}(undef,0)
     AllPlots = Array{Any}(undef,0)
@@ -146,17 +148,26 @@ while iter < Nᴰᴴᴳ
         t̅ᶜᵣ_dom = t̅ᶜᵣ_mpv  # Based on most propable value (mpv)
     end
 
-    t̅ᶜᵣ, Δtᶜᵣ = tcr_cond_samp(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs)
+    ## 3–5: The GEEs one at a time, outward from the central one (gee_place): the interval
+    ## Δt̅ᶜ_d, then A̅ | t̅ᶜ_d (Weibull κ, λ), then T̅_d | A̅ (InverseGaussian μ, λ; between the cut-off
+    ## period and half the return period, truncated: the same as redrawing). A new GEE is redrawn
+    ## whole until the summed envelope with its placed neighbour has two maxima, as ERGEEs needs to
+    ## tell them apart (methodology.md §5.15, idea 7b); after `cap_redraw` failures the DHG is rejected.
+    ## Until 2026-12-17 all the centres were drawn first (tcr_cond_samp), so nothing tied the
+    ## widths to the spacing and unresolvable pairs gave the extreme envelope peaks.
+    draw_AT(c) = (a = cond_samp(m_At, [c]; mode = mpv);
+                  w = cond_samp(m_TA, a[1]; mode = mpv, lims = (Tᶜᵘᵗ/T₀ₚ, Tₑ/2/T₀ₚ));
+                  (a[1][1], w[1][1], a[2][1], a[3][1], w[2][1], w[3][1]))
+    t̅ᶜᵣ, Δtᶜᵣ, P, nred, placed = gee_place(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs, draw_AT; cap = cap_redraw)
+    nredraw += nred
+    if !placed
+        ncand += 1;  nrej_R += 1
+        continue
+    end
+    A̅, T̅ᵣ, κₐ, λₐ, μₜᵣ, σₜᵣ = (getindex.(P, k) for k in 1:6)
     tᶜ = t̅ᶜᵣ.*T₀ₚ   # Dimensionalise based on given T₀ₚ
-
-    ## 4: Conditional sampling for A̅ based on t̅ᶜᵣ values (Weibull κ, λ)
-    A̅, κₐ, λₐ = cond_samp(m_At, t̅ᶜᵣ; mode = mpv)
-    A = A̅.*Hₛ  # Dimensionalise based on given Hₛ
-
-    ## 5: Conditional sampling for T̅ᵣ based on A̅ values (InverseGaussian μ, λ), between the
-    ## cut-off period and half the return period (truncated: the same as redrawing)
-    T̅ᵣ, μₜᵣ, σₜᵣ = cond_samp(m_TA, A̅; mode = mpv, lims = (Tᶜᵘᵗ/T₀ₚ, Tₑ/2/T₀ₚ))
-    T = T̅ᵣ.*T₀ₚ # Dimensionalise based on given T₀ₚ
+    A = A̅.*Hₛ       # Dimensionalise based on given Hₛ
+    T = T̅ᵣ.*T₀ₚ     # Dimensionalise based on given T₀ₚ
 
     ## 6: Conditional sampling for Ωₙ (Gamma α, θ), given T̅ᵣ (and t̅ᶜᵣ if the model is
     ## conditioned on it, the direct variant; other models ignore x₃)
@@ -452,6 +463,9 @@ end
 # Acceptance of the screening (a candidate may fail more than one condition)
 println("Candidates drawn: $ncand, kept: $iter ($(round(100*iter/ncand, digits = 1)) %)")
 println("  failing E̅ > 1 (JONSWAP): $nrej_EJ", fscreen ? ", E̅ ≥ E̅₉₉ₜₕ = $E̅₉₉ₜₕ: $nrej_E99" : "",
-        ", Sₘₐₓ ≤ $Sₘₐₓˡⁱᵐ: $nrej_S, Hmax ≤ Hrem = $(round(Hrem, digits = 2)) m: $nrej_H")
+        ", Sₘₐₓ ≤ $Sₘₐₓˡⁱᵐ: $nrej_S, Hmax ≤ Hrem = $(round(Hrem, digits = 2)) m: $nrej_H",
+        ", a GEE unresolved after $cap_redraw redraws: $nrej_R")
+println("GEEs redrawn to resolve them from their neighbour: $nredraw ",
+        "($(round(nredraw/(ncand*max(NoGEEs - 1, 1)), digits = 2)) per placed GEE)")
 
 wout && close(db)

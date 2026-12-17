@@ -553,6 +553,17 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Repository and workflow
 
+- **ofpipe reads the DHG inputs from the set's folder by default: `ofpipe dhg <case> --wt N --set
+  DHGs` reads `ExtElev/<case>/d<depth>m/<WT>/DHGs/`** (`dhg_input_dir` of `ofpipe/jobs.py`, also
+  used by the GUI). `--dhg-type` still names another sub-directory of `<WT>/`, and `--dhg-type .`
+  reads `<WT>/` itself (the flat layout of the older validation inputs). — With `--set` alone
+  ofpipe read `<WT>/` directly, so the folders of 2026-12-16 (entry below, which assumed
+  `--dhg-type DHGs --set DHGs`) needed the input folder named twice. ofpipe is not under git; the
+  previous `jobs.py`, `cli.py`, `gui.py`, `README.md` were backed up outside it. Checked: dry runs
+  on LEH (`--set DHGs`: the 200 DHGs of `OC4Semi/DHGs/`; `--dhg-type bench`; `--dhg-type .`: no
+  files, as expected). *(2026-12-17; author's request; `ofpipe/jobs.py`, `cli.py`, `gui.py`,
+  README)*
+
 - **Each DHG set has its own folders: `library/DHGs/<FOWT>/<set>/` (`DHG_<case>.db`,
   `<case>/ExtElev/`, figures) and ofpipe's `<ofpipe_root>/<case code>/d<depth>m/<ofpipe_wt>/<set>/`,
   with `<set>` = `DHGs` or `DHGs_E99` (`DHGen_IO.set_folder`, from `fscreen`).** The ofpipe

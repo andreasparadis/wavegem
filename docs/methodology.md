@@ -861,8 +861,8 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
   duration the GEEs take, to the next power of 2, at least 256 s.*
   - *The rule* (`DHGenerator`): N = ⌊N̅·ΔT̅ₑᵥ·ϵₛₛ⌋ (at least 1), with N̅ and ΔT̅ₑᵥ the most probable
     values of `DHGModel.db`; the record ΔTₑᵥ = max(nextpow2(T₀ₛ·N/N̅), 256 s), T₀ₛ·N/N̅ the duration
-    of N GEEs by the definition of N̅ (GEEs per T₀ₛ). `tcr_cond_samp` places ⌈(N − 1)/2⌉ GEEs before
-    the central one and ⌊(N − 1)/2⌋ after it.
+    of N GEEs by the definition of N̅ (GEEs per T₀ₛ). `tcr_cond_samp` (since the same day `gee_place`,
+    idea 7b) places ⌈(N − 1)/2⌉ GEEs before the central one and ⌊(N − 1)/2⌋ after it.
   - *Before* (until 2026-12-16): the band W = max(nextpow2(ΔT̅ₑᵥ·ϵₛₛ·T₀ₛ), 128 s), N = ⌊N̅·W/T₀ₛ⌋ + 1
     made odd, the record 2W ≥ 256 s. The count followed the power of 2 of W, so it took only the
     values 7 and 15: with the MPVs of 2026-12-16 (N̅ 6.051, ΔT̅ₑᵥ 29.31) the most probable duration
@@ -966,6 +966,85 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
      its simplest form, the dependence on the previous GEE through a constraint only; a full
      transition model on about 2,500 pairs is thin, and is worth it only if (b) leaves a
      dependence the checks still see.
+
+   *Decided (the author, 2026-12-17): (b), each new GEE redrawn whole until the pair with its
+   placed neighbour has two envelope maxima.*
+   - *The rule* (`gee_place`, `gee_pair_resolved` of `DHGFunctions.jl`, replacing `tcr_cond_samp`).
+     The central GEE first (t̅ᶜ_d from `tcd_dom`, then A̅ | t̅ᶜ_d, T̅_d | A̅), then outward, first the
+     ⌈(N − 1)/2⌉ before it, then the ⌊(N − 1)/2⌋ after it. Each new GEE takes Δt̅ᶜ_d, A̅ | t̅ᶜ_d and T̅_d | A̅,
+     and is redrawn whole until A̅₁g₁ + A̅₂g₂ with the GEE placed before it on its side has two maxima
+     (adjacent pair only). After 100 redraws of one GEE the DHG is rejected and counted. Ωₙ and ϕₙ
+     follow as before, since they do not change the envelope.
+   - *The test.* All stationary points of the sum lie between the two centres, so there are one
+     or three; two maxima if three (sign changes of the derivative on 4001 points). For equal
+     widths T the exact condition is that of a mixture of two normal densities (σ = T/√2): with
+     Δ = √2 d/T and r = A̅₂/A̅₁, two maxima iff Δ > 2 and |ln r| < 2 ln x₋ + Δ√(Δ²/4 − 1),
+     x₋ = Δ/2 − √(Δ²/4 − 1) (from the stationary-point equation ln r = ln(x/(Δ − x)) + Δ²/2 − Δx,
+     odd about Δ/2). So two equal groups need s = d/(T̅_a + T̅_b) > 1/√2 whatever the amplitudes, and
+     s* rises as r falls (0.81, 0.89, 0.97, 1.09 for r = 0.8, 0.6, 0.4, 0.2), as in the table
+     above. Classical results on the bimodality of normal mixtures (Robertson & Fryer 1969;
+     Schilling, Watkins & Watkins 2002; to check before citing). `test_dhgen.jl` checks the
+     numerical test against this condition.
+   - *Why the floor of Δt̅ᶜ_d does not suffice* (the author's question). The shift of Δt̅ᶜ_d
+     (MinPeakDist/T₀ₚ = 0.287) keeps the centres apart, not the groups: with T̅ ≈ 0.25–0.33 two
+     equal groups need d of about 0.35–0.47 to show two maxima, and a smaller neighbour more.
+   - *Not required: the two maxima MinPeakDist apart*, as ERGEEs' peak detection also asks. A
+     scratch comparison (below) gave the same parameters within about 0.01 with and without it:
+     most failing draws of the chain are far inside the merged region (s 0.45–0.8), not at its
+     edge. The data pass the test without it 94.3 % of their pairs, with it 91.7 % (ERGEEs' joint
+     fit moves and widens the GEEs after the detection).
+   - *Evidence* (scratch script, not kept: the GEE parameters of the chain, 5000 DHGs per case, no
+     synthesis or screening; data: the kept GEEs of the 471 kept events, pooled P1, sorted by
+     t̅ᶜ_d within each event; LEH, 6 GEEs; LAF, 9 GEEs, within about 0.01 of LEH):
+
+     | | Data | Chain, no test | Two maxima ≥ MinPeakDist apart | Two maxima (adopted) |
+     |---|---|---|---|---|
+     | Δt̅ᶜ_d 5 / 50 / 95 % | 0.324 / 0.576 / 1.197 | 0.334 / 0.560 / 1.029 | 0.395 / 0.631 / 1.092 | 0.384 / 0.628 / 1.080 |
+     | T̅_d median | 0.251 | 0.250 | 0.236 | 0.237 |
+     | A̅ median | 0.512 | 0.554 | 0.543 | 0.542 |
+     | s 1 / 5 / 50 % | 0.80 / 0.87 / 1.09 | 0.45 / 0.56 / 1.09 | 0.69 / 0.80 / 1.25 | 0.67 / 0.78 / 1.24 |
+     | Gₘₐₓ 50 / 99 %, max | 0.892 / 1.179, 1.212 | 0.968 / 1.577, 2.20 | 0.891 / 1.269, 1.61 | 0.888 / 1.250, 1.56 |
+     | Gₘₐₓ > 1.212 (the data's max) | 0 % | 13.7 % | 1.8 % | 1.4 % |
+     | Pairs with two maxima | 94.3 % | 76.6 % | 100 % | 100 % |
+
+     About 0.3 redraws per placed GEE; no DHG reached the cap.
+   - *Reading.* The envelope peaks come back to the data's (median Gₘₐₓ 0.89; 1.4 % of the DHGs
+     above the data's largest against 13.7 %). The price is a selection applied twice: the data
+     hold only pairs ERGEEs resolved, the marginals and conditionals were fitted on them, and the
+     test selects again. The spacing in the body rises by about 10 % (median Δt̅ᶜ_d 0.628 against
+     0.576 in the data) and the widths fall by about 5 % (median T̅_d 0.237 against 0.251); the
+     amplitudes hardly move (the redraws remove small groups beside large ones, so if anything
+     towards similar amplitudes, not smaller ones). The upper tail of Δt̅ᶜ_d stays below the data's
+     with or without the test (95 %: 1.08 against 1.20), a property of the fitted Weibull. Accepted
+     by the author (option 1); the alternative, refitting the Δt̅ᶜ_d marginal and T̅_d | A̅ so that
+     the chain matches the data after the filter (by simulation, or a likelihood truncated by the
+     probability of resolution), is left to (c).
+   - *Dry run of the generator* (LEH and LAF, 100 DHGs each, nothing written): LEH 122 candidates,
+     22 failing E̅ > 1, none Hmax ≤ Hrem, Sₘₐₓ ≤ 0.5 or the cap; LAF 134, 33, 0, 1, 0; 0.3 redraws per
+     placed GEE. Before (LEH, 2026-12-16, 7 GEEs): 118 candidates, 10 failing E̅ > 1, 8 Hmax ≤ Hrem.
+     The count also fell to 6, so the change in E̅ is not the test's alone.
+   - *Variants: the test on fewer pairs* (the author's suggestion; same scratch comparison, LEH,
+     5000 DHGs each, two maxima, another draw than the table above):
+
+     | Pairs tested | Δt̅ᶜ_d 5 / 50 / 95 % | T̅_d median | s 1 / 50 % | Gₘₐₓ 50 / 99 % | Gₘₐₓ > 1.212 | Pairs with two maxima | Redraws per placed GEE |
+     |---|---|---|---|---|---|---|---|
+     | None | 0.334 / 0.560 / 1.029 | 0.250 | 0.45 / 1.09 | 0.968 / 1.577 | 13.7 % | 76.6 % | – |
+     | Every pair (adopted) | 0.384 / 0.626 / 1.090 | 0.237 | 0.68 / 1.24 | 0.897 / 1.263 | 1.8 % | 100 % | 0.32 |
+     | Central + its left neighbour | 0.339 / 0.578 / 1.051 | 0.247 | 0.46 / 1.12 | 0.933 / 1.451 | 6.9 % | 81.8 % | 0.07 |
+     | **Central + both neighbours** | 0.351 / 0.596 / 1.058 | 0.244 | 0.49 / 1.17 | 0.909 / 1.338 | 3.4 % | 88.0 % | 0.15 |
+
+     (Data: 0.324 / 0.576 / 1.197, 0.251, 0.80 / 1.09, 0.892 / 1.179, 0 %, 94.3 %. LAF, 9 GEEs:
+     13.5, 1.7, 7.1 and 3.6 % above 1.212.) The fewer pairs tested, the closer the spacing and the
+     widths stay to the data, and the more excess envelope peaks remain: the left neighbour alone
+     leaves the overlap with the GEE after the central one (the extreme LEH DHGs had large groups on
+     both sides of the crest). *Central + both neighbours* is the option the author favours (2026-12-17):
+     about half the excess of the left-only variant, with a spacing shift of about 3 % instead of 9 %
+     and widths 3 % narrower instead of 5 %. To decide after the set generated with every pair has
+     been run through OpenFAST. In `gee_place` it would test only the first GEE on each side.
+   - *Open.* The next DHG set through OpenFAST: s, Gₘₐₓ, Hmax and the response tail against the data
+     (`resp_correlations`, s_min); the share failing E̅ > 1; non-adjacent overlap (the remaining
+     Gₘₐₓ above the data's largest); the §5.14 definition (a neighbour closer to t = 0 than the
+     central GEE) is still not enforced.
 8. *Store the correlations of the wave metrics with the response.* Per set and case, the
    Pearson and Spearman coefficients and n of each wave metric (E̅, Sₘₐₓ, Hmax/Hₛ, H₁/₃, Gₘₐₓ, the
    smallest s, GF_siweh, …) with Fi, in a table of each `<Set>_post.db` (`PostOFastCalibration`),
