@@ -302,3 +302,21 @@ rediscovered as bugs.
   Accepted: 2 events do not justify changing the rule (methodology §3.1); the fixes
   considered were starting from the nearest in-band sample or bridging out-of-band gaps
   shorter than a fraction of Tₚ. *(2026-12-13)*
+- **`src/DHGenerator.jl:226, 241` — the conditions of a DHG; `src/func/wave_theory.jl:466` —
+  `Hs13`** · The generator tests E̅ > 1, Sₘₐₓ and Hmax ≤ Hrem on the synthesised ηᴳ as written to
+  `DHG_<n>.Elev`, which keeps content below 1/32 Hz (a median 1.5 % of the variance, up to
+  8.9 %; a mean of up to 0.07 m: the focused groups of narrow GEEs spread down to 0 Hz). OpenFAST
+  zeroes everything outside WvLowCOff–WvHiCOff (1/32–17/32 Hz, `SeaState.dat`), the mean
+  included, so its `Wave1Elv1` is ηᴳ band-passed (correlation 1.0000, no lag or change in the
+  band), and that is what `PostOFastCalibration` measures. E = H₁₃²/16 is not spectral: H₁₃ is
+  the mean of the `round(n/3)` highest zero down-crossing waves above 0.05·4σ. Without the slow
+  part, small flank oscillations cross zero and pass the filter (130 of 200 LEH DHGs gain waves,
+  median 9 → 10), and with about 10 waves one more can take a 4th, much smaller wave into the
+  average (DHG 66: 10 → 11 waves, H₁₃ 8.22 → 6.94 m, E̅ 1.143 → 0.814). On the LEH set of
+  2026-12-17 E̅ post/generator has median 0.985, 5 % quantile 0.776; 6 DHGs (#31, 66, 73, 124,
+  138, 167) fall below 1 after passing E̅ > 1 in the generator. Band-passing the `.Elev` files
+  reproduces the post E̅ of all 200. The post value is the one comparable with the CWEs (also
+  measured on `Wave1Elv1`, methodology §2.2). Accepted (author, 2026-12-17). Fixes considered:
+  band-pass ηᴳ to [1/Tₑ, 1/Tᶜᵘᵗ] in the generator before the conditions and the writing (the
+  filter then needs its copy in `DHGFunctions.jl`); an energy measure less sensitive to the wave
+  count on short records (m₀, or H₁₃ from a fixed number of waves). *(2026-12-17)*
