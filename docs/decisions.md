@@ -138,7 +138,8 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   (`elev_params`, Bartlett window of length Tₚᴿ over the whole record, as `Events.jl`) is a new
   value column, so the response tables must be regenerated: delete `HyperGroupsResp_<case>.db`
   and rerun `PostOFastCalibration` with `fresp` (and `fnewwave`) on every set; until then the
-  metric is left out of the set rows. `PostOFastCalibration` writes the table with `fcorr`
+  metric is left out of the set rows (done by the author, the 7 cases, `refogws_p1`, `refogws`
+  and the LEH `dhg` set; checked 2026-12-17: no NULL `GF_siweh`). `PostOFastCalibration` writes the table with `fcorr`
   (with `fstats`); the validation chain does not (no CWEs). Writer `add_resp_correlations`
   (deletes the rows of the case and source first), reader `read_resp_correlations`; I/O in
   `func/hgresp_io.jl` (`ergees_gees`, `dhg_gees`, `set_gees`, `cwe_metrics`,

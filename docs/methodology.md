@@ -822,8 +822,8 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
   of the response is restricted; over the wider range of the DHGs the correlations are much
   higher (Hmax 0.90). GF does not depend on the energy level, so it can say whether the shape of
   the energy in time matters once the energy is known: a partial correlation (GF given E̅ or Hmax)
-  would test it. GF is not stored for the DHGs and the reconstructions (`HyperGroupsResp`); it
-  belongs in the table of idea 8.
+  would test it. GF was not stored for the DHGs and the reconstructions (`HyperGroupsResp`); it
+  belongs in the table of idea 8 (stored since 2026-12-17, `GF_siweh`: idea 8).
 - *The number of GEEs per DHG (2026-12-16; kept GEEs of the kept events, pooled P1, 471 events;
   a scratch script, not kept).* The generator gives every DHG of every case 7 GEEs, 3 + 1 + 3 about
   the central one (`issues.md`). Kept GEEs per event in the data: mean 6.33, median 6, 90 % 11,
@@ -1057,8 +1057,9 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
    reference row, from `params_lin` against their peaks, with Gₘₐₓ from `ERGEEs_<case>.db`. On
    LEH: r(Fi, E̅) 0.83, r(Fi, Gₘₐₓ) 0.87, r(Fi, Hmax) 0.90 for the DHGs; r(Fi, E̅) 0.51–0.54 for
    the reconstructions. *Implemented 2026-12-16* (`resp_correlations`, `decisions.md`; the
-   author chose all CWEs as the reference, and GF_siweh, which needs the responses rerun). A
-   read-only run on LEH with the stored responses (no GF_siweh yet for the trains); Pearson /
+   author chose all CWEs as the reference, and GF_siweh, which needed the responses rerun:
+   done by the author, the 7 cases, checked 2026-12-17; first values for a set in the second LEH
+   set below). A read-only run on LEH with the stored responses (no GF_siweh yet for the trains); Pearson /
    Spearman:
 
    | Metric | DHGs (200) | ReFoGWs_P1 (136) | ReFoGWs (136) | CWEs (136) |
@@ -1422,9 +1423,10 @@ case N_w is given (`CustomCase.Nw`). No further margin.
   in Hz, f ≤ fcut). It took m₂ ≈ 0.043ωₚ²m₀ until 2026-12-16, which gave Tz ≈ 4.8Tₚ instead of
   ≈ 0.785Tₚ (9.35 s on LEH), N ≈ 6× too few and Hrem ≈ 10 % low (1.99 against 2.20 Hₛ on LEH).
   The spectral Tz is kept there, not the count (the author), since the validation cases have no
-  decomposition; on LEH it gives 2.200 Hₛ against 2.195 from the count. The `newwave` rows and
-  the NewWave OpenFAST runs predate the fix: rerun `PostOFastCalibration` with `fnewwave` after
-  `ofpipe other --like dhg --name NewWave` on the new profile.
+  decomposition; on LEH it gives 2.200 Hₛ against 2.195 from the count. The NewWave OpenFAST runs
+  and the `newwave` rows were redone on the new profile by the author (checked 2026-12-17: every
+  `outD_NewWave` newer than its `NewWave.Elev`, a response in each row; Tz = 0.785–0.81 Tₚ, Hrem
+  2.20–2.25 Hₛ over the 7 cases).
 - *Check on the wave heights of the long runs (2026-12-16; `wave_height_stats` of
   `wave_theory.jl`).* The zero down-crossing heights of the linear elevation, 20 runs per case
   (15,275–21,730 waves), against the Rayleigh with the reference Hm0, Naess (1985) with ρ the first
@@ -2353,6 +2355,53 @@ against −0.207), not the larger ones of 16 Dec.
 
 *Open.* The 158 Ωₙ outliers are carriers the model now never generates; whether they are
 regression artefacts or real groups (e.g. a second carrier in the band) is not checked.
+*Checked 2026-12-17 (below).*
+
+*The GEEs outside the Ωₙ fences (2026-12-17; analysis; read-only scratch script, not kept).* With
+the per-case fences 160 GEEs of the kept events lie outside the Ωₙ fences (the 158 above were
+counted against the pooled fences of 2026-12-16), 144 of them outside no other fence, in 126 of
+the 473 kept events. The fences recomputed from `CleanDsets.db` reproduce the stored `kept` flags of
+all 3385 GEEs. For each GEE the spectrum of η·exp(−((t − tᶜ)/T)²) (the linear elevation of
+`time_histories`, the window of ERGEEs) was recomputed: its interpolated peak reproduces Ωₙ in all
+but 2 GEEs. Two other carrier estimates came from the same window: the energy centroid of the
+spectrum, and the mean period of the zero down-crossings within tᶜ ± T. The ratio of the second
+spectral maximum to the first tests for a second carrier.
+
+| | Kept (2982) | Ωₙ high (146) | Ωₙ low (14) |
+|---|---|---|---|
+| Ωₙ 10 / 50 / 90 % | 0.95 / 1.06 / 1.21 | 1.35 / 1.46 / 1.66 | 0.26 / 0.76 / 0.80 |
+| A̅ median | 0.51 | 0.28 | 0.24 |
+| T̅_d median | 0.25 | 0.19 | 0.17 |
+| \|t̅ᶜ_d\| median | 1.18 | 1.92 | 2.20 |
+| Rank n median | 4 | 7 | 7 |
+| Ω of the spectral centroid, median | 1.10 | 1.50 | 0.92 |
+| Ω of the zero crossings, median | 1.09 | 1.52 | 0.74 |
+| Second spectral maximum > ½ of the first | 1 % | 3 % | 14 % |
+
+Per case (low / high): LAE 5 / 14, LAF 2 / 18, LCF 0 / 14, LCG 3 / 19, LCH 0 / 22, LEG 3 / 28,
+LEH 1 / 31 (of 352–602 GEEs); the upper fences 1.28–1.41.
+
+- *The high outliers are real short-period groups, not a second carrier.* The spectral peak, the
+  centroid and the zero crossings agree at about 1.5 ωₚ, and their windows hold a single spectral
+  peak. They are small (one with A̅ > 0.75), narrow, low in rank and far from the dominant group.
+- *They lie mostly before the dominant group* (73 %, against 54 % of the kept GEEs). Their share
+  of the GEEs is 9 % for t̅ᶜ_d < −2, 11 % in [−2, −1), 3 % in [−1, −0.3), none in [−0.3, 0.3), 1 %
+  in [0.3, 1), 3 % in [1, 2) and 5 % beyond 2. The median Ωₙ of the kept GEEs follows the same
+  pattern: 1.07, 1.11, 1.09, 1.04, 1.01, 1.05, 1.06 over the same bins. This is the
+  high-before, low-after carrier of g(t̅ᶜ_d) (§5.12) and of Ω₋ > Ω₊ (§5.10), in its tail. Shorter
+  waves arriving ahead of the focus is what linear dispersion gives for a focusing group at a
+  point before its focus (t − t_f = (x − x_f)/c_g(ω)); a reading, not tested.
+- Their number grows with Tₚ (14–18 per case at Tₚ = 8 s, 28–31 at 12 s).
+- *The low outliers look like estimation artefacts:* weak groups far from the crest (median rank
+  7), whose three carrier estimates disagree (centroid inside the fences in 13 of 14, the zero
+  crossings in none, the peak down to 0.26).
+
+*Reading.* The fences remove a real tail of the carrier distribution, the short groups before the
+crest, together with a few artefacts. Leaving them out keeps the Gamma of Ωₙ | (T̅_d, t̅ᶜ_d) valid
+(above); the generator then never places a group of Ωₙ ≳ 1.4, mostly ahead of the crest. Since
+these groups are small, the effect on the response is expected to be small; not tested. *Open:* a
+heavier upper tail of the Ωₙ model before the crest (e.g. in g or h of §5.12, or a mixture) if the
+DHGs need it.
 
 ### 5.1 The DHG parameter model of `DHGenerator.jl` replaces the design-wave model of `DWGenerator.jl` *(2026-12-10; from `decisions.md`)*
 
