@@ -1060,7 +1060,8 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
    - *Open.* The next DHG set through OpenFAST: s, Gₘₐₓ, Hmax and the response tail against the data
      (`resp_correlations`, s_min); the share failing E̅ > 1; non-adjacent overlap (the remaining
      Gₘₐₓ above the data's largest); the §5.14 definition (a neighbour closer to t = 0 than the
-     central GEE) is still not enforced. *Run 2026-12-17: the second LEH set, below.*
+     central GEE) is still not enforced. *Run 2026-12-17: the second LEH set, below; `:central`,
+     the third LEH set, below it.*
 8. *Store the correlations of the wave metrics with the response.* Per set and case, the
    Pearson and Spearman coefficients and n of each wave metric (E̅, Sₘₐₓ, Hmax/Hₛ, H₁/₃, Gₘₐₓ, the
    smallest s, GF_siweh, …) with Fi, in a table of each `<Set>_post.db` (`PostOFastCalibration`),
@@ -1183,6 +1184,106 @@ Quantiles of the second set (linear elevation): Hmax/Hₛ 1.07, 1.20, 1.31, 1.47
 *To compare with the next set* (the variant *central + both neighbours* of idea 7b, or another
 case): the tables above, the share of Gₘₐₓ above 1.212 and of pairs not resolved, the spacing s
 against the data, and the response quantiles against the CWEs.
+
+**The third LEH set: only the central GEE resolved from its two neighbours *(2026-12-17;
+analysis)*.** As the second set (direct model, N = 6 = 3 + 1 + 2, record 256 s, E̅ > 1,
+Sₘₐₓ ≤ 0.5, Hmax ≤ Hrem, no energy screening: `DHGs`), but with `resolve_pairs = :central`
+(idea 7b, the variant *central + both neighbours*): only the first GEE on each side of the central
+one is tested, the outer GEEs are placed without the test. 200 DHGs, OpenFAST with its 2nd-order
+waves, `PostOFastCalibration` (set `dhg`). The tables come from `sandbox/compare_dhg_sets.jl`
+(git-ignored), which reproduces those of the second set above; the split by resolution and the
+tests from read-only scratch scripts, not kept.
+
+*Response*, Fi = (F − F_ref)/F_ref:
+
+| Set | n | min | 5 % | 25 % | median | 75 % | 95 % | 99 % | max |
+|---|---|---|---|---|---|---|---|---|---|
+| CWEs (long runs) | 136 | 1.05 | 1.07 | 1.12 | 1.23 | 1.38 | 1.69 | 1.88 | 2.25 |
+| ReFoGWs_P1 | 136 | 0.61 | 0.68 | 0.96 | 1.11 | 1.37 | 1.61 | 1.87 | 1.98 |
+| DHGs, second set (`:all`) | 200 | 0.47 | 0.70 | 0.92 | 1.17 | 1.45 | 1.91 | 2.14 | 2.50 |
+| **DHGs, third set (`:central`)** | 200 | 0.47 | 0.69 | 0.96 | 1.23 | 1.63 | 2.15 | 2.42 | 2.68 |
+
+| | Second set | Third set | Long runs |
+|---|---|---|---|
+| GEV ξ / σ / μ | −0.084 / 0.325 / 1.045 | −0.054 / 0.389 / 1.113 | 0.395 / 0.114 / 1.165 |
+| GEV median / 99 % | 1.162 / 2.286 | 1.254 / 2.695 | 1.21 / 2.652 |
+| Above the long-run 99th (1.043) | 125 / 200 | 133 / 200 | |
+| Fi < 0.86 / < 1.05 (the smallest CWE) | 43 / 79 | 33 / 67 | |
+| Fi > 1.5 / > 2.0 | 44 / 3 | 70 / 22 | |
+| Power law F̅ᵢ = aE̅ᵇ: a, b, E̅₉₉ₜₕ | 0.853, 0.796, 1.288 | 0.867, 0.813, 1.256 | |
+| Response peak time, median (IQR) | 127.9 s (116.8–128.2) | 127.9 s (116.6–128.2) | |
+
+Third against second set (each one draw of 200): Mann–Whitney p 0.037, KS p 0.040; above the
+long-run 99th z 0.84, above 1.05 z 1.25 (two-proportion), above 1.5 z 2.88, above 2.0 z 3.92.
+
+*Wave inputs* (data: kept GEEs of the kept events, pooled P1; pairs with two maxima by the exact
+test, corrected above):
+
+| | Second set | Third set | Data |
+|---|---|---|---|
+| Gₘₐₓ 50 / 95 / 99 %, max | 0.904 / 1.075 / 1.131, 1.193 | 0.931 / 1.150 / 1.277, 1.357 | 0.892 / 1.088 / 1.179, 1.212 |
+| DHGs with Gₘₐₓ > 1.212 | 0 | 5 | – |
+| s 1 / 5 / 50 % | 0.67 / 0.79 / 1.24 | 0.50 / 0.65 / 1.14 | 0.80 / 0.87 / 1.09 |
+| Pairs with s < 0.75 | 3.4 % | 9.4 % | 0.4 % |
+| Adjacent pairs with two maxima (trains with all) | 100 % (100 %) | 89.9 % (62 %) | 96.7 % (83 %) |
+| Hmax/Hₛ (linear) 99 %, max; > Hrem/Hₛ (2.195) | 1.96, 1.99; 0 | 2.16, 2.21; 1 | 1.94 (CWEs, max) |
+| Sₘₐₓ linear / with 2nd order, max | 0.39 / 0.42 | 0.49 / 0.47 (5 above 0.4) | ≈ 0.54 (CWEs) |
+| Central GEE the largest | 64 % | 68 % | |
+
+Quantiles of the third set (linear elevation; min, 5, 25, 50, 75, 95, 99 %, max): Hmax/Hₛ 0.99,
+1.14, 1.34, 1.52, 1.71, 1.94, 2.16, 2.21; E̅ 0.74, 0.96, 1.23, 1.52, 1.92, 2.68, 3.05, 3.86 (second
+set 95 % 2.22, max 2.68); Sₘₐₓ 0.15, 0.17, 0.20, 0.23, 0.26, 0.32, 0.38, 0.49; GF_siweh 1.22, 1.40,
+1.60, 1.72, 1.87, 2.09, 2.17, 2.28. E̅ and Hmax measured on OpenFAST's elevation fall below what
+the generator tests on its own (E̅ 0.74, one Hmax just above Hrem; `issues.md`, accepted
+limitations).
+
+*Correlations with Fi* (`resp_correlations`, Pearson / Spearman): E̅ 0.72 / 0.70 (second set 0.61 /
+0.63), Sₘₐₓ 0.19 / 0.20 (0.25 / 0.31), Hmax/Hₛ 0.80 / 0.81 (0.68 / 0.69), H₁/₃/Hₛ 0.72 / 0.70
+(0.61 / 0.63), GF_siweh 0.48 / 0.49 (0.41 / 0.48), Gₘₐₓ 0.70 / 0.72 (0.62 / 0.63), s_min −0.17 /
+−0.19 (−0.18 / −0.20).
+
+*Split by resolution* (Fi 5 / 25 / 50 / 75 / 95 %, max):
+
+| Third set | n | Fi | Hmax/Hₛ median |
+|---|---|---|---|
+| Every adjacent pair resolved | 124 | 0.65 / 0.94 / 1.21 / 1.59 / 2.12, 2.68 | 1.51 |
+| An unresolved pair | 76 | 0.74 / 0.99 / 1.32 / 1.65 / 2.17, 2.47 | 1.55 |
+| … with a GEE within 1 T₀ₚ of t = 0 | 50 | 0.78 / 1.00 / 1.35 / 1.65 / 2.13, 2.47 | 1.55 |
+| … only farther out | 26 | 0.73 / 0.98 / 1.22 / 1.63 / 2.22, 2.42 | 1.53 |
+| *Second set, all resolved* | 200 | 0.70 / 0.92 / 1.17 / 1.45 / 1.90, 2.50 | 1.46 |
+
+Of the 20 most responsive DHGs, 11 hold an unresolved pair (9 with a GEE within 1 T₀ₚ of t = 0).
+
+*The central GEE (§5.14, counted only).* t̅ᶜ_d 1, 5, 25, 50, 75, 95, 99 %: −0.281, −0.245, −0.166,
+−0.105, −0.029, 0.094, 0.240. A neighbour closer to t = 0 in 9 of 200 DHGs (second set 11), median
+Fi 1.52 against 1.21; 3 DHGs with the central GEE more than 0.3 T₀ₚ from t = 0. Most responsive
+DHGs: #18 (Fi 2.68, Hmax 2.11 Hₛ, E̅ 2.04, Gₘₐₓ 1.06), #16 (2.47, 1.64, 2.32, 1.01), #197 (2.42, 2.07, 2.52,
+1.09), #192 (2.38, 1.65, 1.96, 1.05; peak at 115.5 s), #43 (2.35, 2.02, 2.86, 1.10; 116.75 s).
+
+*Reading.*
+- *Efficiency is about the same; the upper tail is heavier.* The share above the long-run 99th
+  (133 against 125) and below the smallest CWE peak (67 against 79) differ within sampling
+  noise. Above Fi = 1.5 and 2.0 the difference is clear (z 2.9, 3.9), and the distributions differ
+  as a whole (p ≈ 0.04). The median now equals that of the CWEs (1.230 against 1.228).
+- *The tail against the long run.* The fitted GEV of the set reaches 2.70 at 99 %, against 2.65 of
+  the long-run GEV (second set 2.29); the empirical quantiles lie above the CWEs' from 75 % up (95 %:
+  2.15 against 1.69), where the 136 CWEs constrain the long-run tail little (idea 2).
+- *Not mainly the overlap.* The DHGs with every pair resolved carry the heavier tail too (75 / 95 %
+  1.59 / 2.12 against 1.45 / 1.90 in the second set); those with an unresolved pair respond a
+  little more (median 1.32 against 1.21), and none reaches the extremes of the first set (Gₘₐₓ at
+  most 1.36 against 1.70). Testing fewer pairs keeps the spacing of the outer GEEs closer to the
+  data, and with it more energy in the record (E̅ 95 % 2.68 against 2.22), as expected from the
+  scratch comparison of idea 7b.
+- *Inputs beyond the CWEs.* Hmax/Hₛ reaches 2.16 at 99 % and 2.21 at most, above the largest CWE
+  wave (1.94 Hₛ) and up to Hrem; the three largest responses come with 2.11, 2.07 and 2.02 Hₛ. By
+  idea 2 the part of the tail built on waves outside the range of the CWEs is not efficiency, so the
+  upper tail is to be read with this in mind. The correlations rise with the wider range, Hmax/Hₛ
+  still the best single predictor.
+
+*Not decided:* `:central` or `:all`. The next step is a case at Tₚ = 8 s (LAF, started by the author
+2026-12-17), where the slow surge carries most of the extreme (§3.6). The third set is the current
+`DHGs` set of LEH (`library/DHGs/1_OC4Semi/DHGs/DHG_Hs8_Tp12.db`, `HyperGroupsResp_Hs8_Tp12.db`,
+`PostOFastCalibration/P1/DHGs_post.db`).
 
 **Open.** All of the above, and a case at Tₚ = 8 s (LAE or LAF), where the slow surge carries
 most of the extreme (§3.6), before the model is changed. Figures and tables:
