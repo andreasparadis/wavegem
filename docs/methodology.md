@@ -1041,6 +1041,11 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
      about half the excess of the left-only variant, with a spacing shift of about 3 % instead of 9 %
      and widths 3 % narrower instead of 5 %. To decide after the set generated with every pair has
      been run through OpenFAST. In `gee_place` it would test only the first GEE on each side.
+     *Implemented 2026-12-17* as `gee_place(…; resolve = :central)`, chosen by `resolve_pairs` of
+     `DHGen_IO.jl` (`:all`, every pair, the set of 2026-12-17 now in `bench/`; `:central`, the
+     default for the next set). Dry run (LEH, 100 DHGs, nothing written): 121 candidates, 21
+     failing E̅ > 1, none the other conditions or the cap; 0.15 redraws per placed GEE (0.38 per
+     tested GEE). With `:all` on the same day 119 candidates, 19 failing E̅ > 1, 0.37 per placed GEE.
    - *Open.* The next DHG set through OpenFAST: s, Gₘₐₓ, Hmax and the response tail against the data
      (`resp_correlations`, s_min); the share failing E̅ > 1; non-adjacent overlap (the remaining
      Gₘₐₓ above the data's largest); the §5.14 definition (a neighbour closer to t = 0 than the
@@ -1076,8 +1081,10 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
 for the next set)*.** `DHGenerator` on the direct model with the rules of 2026-12-17 (the count
 N = 6 = 3 + 1 + 2, record 256 s; idea 7b, every adjacent pair with two envelope maxima; E̅ > 1,
 Sₘₐₓ ≤ 0.5, Hmax ≤ Hrem, no energy screening: `DHGs`), 200 DHGs, OpenFAST with its 2nd-order waves,
-`PostOFastCalibration` (set `dhg`). The first set (7 GEEs, no resolution test, Sₘₐₓ ≤ 0.4, none of
-the conditions of §5.13 of 2026-12-16) is called *bench* below (the author's isolation in `bench/`).
+`PostOFastCalibration` (set `dhg`). The *first set* below is the one of 2026-12-16 analysed above
+(7 GEEs, no resolution test, Sₘₐₓ ≤ 0.4, none of the conditions of §5.13 of 2026-12-16). Since
+2026-12-17 the second set is in the `bench/` folders and the first set's files are gone (its `DHGs_post.db` is in
+git history).
 Read-only scratch scripts, not kept.
 
 *Response*, Fi = (F − F_ref)/F_ref:
@@ -1086,10 +1093,10 @@ Read-only scratch scripts, not kept.
 |---|---|---|---|---|---|---|---|---|---|
 | CWEs (long runs) | 136 | 1.05 | 1.07 | 1.12 | 1.23 | 1.38 | 1.68 | 1.90 | 2.25 |
 | ReFoGWs_P1 | 136 | 0.61 | 0.68 | 0.96 | 1.11 | 1.37 | 1.61 | 1.87 | 1.98 |
-| DHGs, bench | 200 | 0.34 | 0.56 | 0.86 | 1.29 | 1.90 | 3.22 | 4.38 | 5.41 |
+| DHGs, first set | 200 | 0.34 | 0.56 | 0.86 | 1.29 | 1.90 | 3.22 | 4.38 | 5.41 |
 | **DHGs, second set** | 200 | 0.47 | 0.70 | 0.92 | 1.17 | 1.45 | 1.91 | 2.14 | 2.50 |
 
-| | Bench | Second set | Long runs |
+| | First set | Second set | Long runs |
 |---|---|---|---|
 | GEV ξ / σ / μ | 0.216 / 0.534 / 1.045 | −0.084 / 0.325 / 1.045 | 0.395 / 0.114 / 1.165 (NMSE 0.146) |
 | GEV median / 99 % | 1.248 / 5.254 | 1.162 / 2.286 | 1.21 / 2.652 |
@@ -1101,7 +1108,7 @@ Read-only scratch scripts, not kept.
 *Wave inputs* (GEEs from `gees` of `DHG_<case>.db`; the data: kept GEEs of the kept events, pooled
 P1, as in idea 7):
 
-| | Bench | Second set | Data |
+| | First set | Second set | Data |
 |---|---|---|---|
 | Gₘₐₓ 50 / 95 / 99 %, max | 0.948 / 1.384 / 1.577, 1.703 | 0.904 / 1.075 / 1.131, 1.193 | 0.892 / 1.088 / 1.179, 1.212 |
 | DHGs with Gₘₐₓ > 1.212 | 28 | 0 | – |
@@ -1118,9 +1125,9 @@ Quantiles of the second set (linear elevation): Hmax/Hₛ 1.07, 1.20, 1.31, 1.47
 2.62, 3.31, 3.81); Sₘₐₓ 0.12, 0.16, 0.20, 0.22, 0.25, 0.31, 0.36, 0.39; GF_siweh 1.18, 1.35, 1.51,
 1.64, 1.77, 2.04, 2.13, 2.19.
 
-*Correlations with Fi* (`resp_correlations`, Pearson / Spearman; bench and CWEs from idea 8):
+*Correlations with Fi* (`resp_correlations`, Pearson / Spearman; first set and CWEs from idea 8):
 
-| Metric | Bench (200) | Second set (200) | CWEs (136) |
+| Metric | First set (200) | Second set (200) | CWEs (136) |
 |---|---|---|---|
 | E̅ | 0.83 / 0.83 | 0.61 / 0.63 | 0.39 / 0.27 |
 | Sₘₐₓ | 0.60 / 0.58 | 0.25 / 0.31 | 0.13 / 0.15 |
@@ -1135,16 +1142,16 @@ Quantiles of the second set (linear elevation): Hmax/Hₛ 1.07, 1.20, 1.31, 1.47
   data's largest (1.4 % were expected from the scratch comparison of idea 7b; non-adjacent overlap
   did not show), every pair is resolved, and the largest wave is 1.99 Hₛ, against 1.94 Hₛ in the
   CWEs and the bound 2.195 Hₛ, which no longer binds. The fitted GEV of the set has a bounded tail
-  (ξ −0.08), its 99 % value 2.29 against 5.25 of the bench set and 2.65 of the long runs.
-- The upper tail lies 5–13 % above the CWE quantiles from the 75 % level up (bench: two to three
-  times above); the median, 1.17, is now slightly below that of the CWEs (1.23; bench 1.29) and
+  (ξ −0.08), its 99 % value 2.29 against 5.25 of the first set and 2.65 of the long runs.
+- The upper tail lies 5–13 % above the CWE quantiles from the 75 % level up (first set: two to three
+  times above); the median, 1.17, is now slightly below that of the CWEs (1.23; first set 1.29) and
   above that of ReFoGWs_P1 (1.11).
-- The lower tail stays wide: 79 of 200 DHGs below the smallest CWE peak, 43 below 0.86 (bench
+- The lower tail stays wide: 79 of 200 DHGs below the smallest CWE peak, 43 below 0.86 (first set
   52). E̅ > 1 in the generator did not remove it, partly because E̅ measured on OpenFAST's elevation
   is lower (6 DHGs below 1, `issues.md`, accepted limitations).
 - The correlations fall in every metric with the narrower range, towards those of the CWEs, as the
   restriction of range predicts. Hmax/Hₛ is now the best single predictor, as in the CWEs (Gₘₐₓ in
-  the bench set). GF_siweh, stored for the first time for a set, is clearly tied to the response
+  the first set). GF_siweh, stored for the first time for a set, is clearly tied to the response
   (0.41 / 0.48, against 0.19 / 0.14 in the CWEs).
 - The spacing: s in the body at 1.24 against 1.09 in the data, the price of the test predicted in
   idea 7b.
@@ -1155,7 +1162,7 @@ Quantiles of the second set (linear elevation): Hmax/Hₛ 1.07, 1.20, 1.31, 1.47
   than 0.3 T₀ₚ from t = 0 respond less (median Fi 0.98).
 - Most responsive DHGs: #156 (Fi 2.50, Hmax 1.67 Hₛ, E̅ 1.30, Gₘₐₓ 1.10), #173 (2.34, 1.44, 1.40,
   0.90), #104 (2.14, 1.68, 2.02, 1.02); all with their peak at 128 ± 0.5 s. The two largest come
-  with moderate waves and energy, unlike the bench set, whose largest responses had the largest
+  with moderate waves and energy, unlike the first set, whose largest responses had the largest
   waves.
 
 *To compare with the next set* (the variant *central + both neighbours* of idea 7b, or another
@@ -1164,9 +1171,11 @@ against the data, and the response quantiles against the CWEs.
 
 **Open.** All of the above, and a case at Tₚ = 8 s (LAE or LAF), where the slow surge carries
 most of the extreme (§3.6), before the model is changed. Figures and tables:
-`TotStats/1_OC4Semi/PostOFastCalibration/P1/` (`DHGs_post.db`, the second set; `bench/DHGs_post.db`,
-the first); the generated sets `library/DHGs/1_OC4Semi/DHGs/DHG_Hs8_Tp12.db` (second) and
-`library/DHGs/1_OC4Semi/DHG_Hs8_Tp12_bench.db` (first).
+`TotStats/1_OC4Semi/PostOFastCalibration/P1/bench/` (`DHGs_post.db`, the second set); its
+responses `HyperGroupsResp_Hs8_Tp12_bench.db` and OpenFAST outputs `MaxFair/DHGs/bench/` in
+`LEH/d100m/0/1_OC4Semi/HyperGroupsResponse/`; the generated set
+`library/DHGs/1_OC4Semi/DHG_Hs8_Tp12_bench.db` with `Hs8_Tp12_bench/`, and ofpipe's inputs
+`ExtElev/LEH/d100m/OC4Semi/bench/`.
 
 ### 5.14 The location of the dominant group: Student-t of the GEE closest to the response peak, within the IQR fences, fitted in `StatsERGEEs` *(2026-12-15; the definition, the cleaning and the fit replaced 2026-12-16, author's decision: see the addition at the end)*
 

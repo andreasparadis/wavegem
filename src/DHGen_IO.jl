@@ -45,6 +45,12 @@ Sₘₐₓˡⁱᵐ = 0.5       # Largest maximum local envelope steepness Sₘ�
 ## "dhg"; the 1st-pass reconstructions until the DHG set exists)
 e99_source = "refogws_p1"
 
+## The GEEs are placed outward from the central one, each redrawn until the pair with the GEE
+## placed before it has two envelope maxima (gee_place; methodology.md §5.15, idea 7b). Which GEEs
+## are tested: :all, every adjacent pair (the LEH set of 2026-12-17, now in bench/), or :central,
+## only the central GEE against its two neighbours (the variant central + both neighbours)
+resolve_pairs = :central
+
 #############################################################################################
 # Calibration case (fcase = true): the code of the case (js_case: LAE, LAF, LCF, LCG, LCH, LEG,
 # LEH). Its reference sea state (Hm0, Tp, γ of the JONSWAP fitted to the linear elevation of the

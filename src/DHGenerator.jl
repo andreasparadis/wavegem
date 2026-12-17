@@ -28,6 +28,7 @@ Nᴰᴴᴳ, Tₑ, fₛ = DHGen_IO.MainPars
 fcase, wout, fplot, fsane, mpv, fscreen, fofpipe = DHGen_IO.Flags
 ρ, g = DHGen_IO.ρ, DHGen_IO.g
 Sₘₐₓˡⁱᵐ = DHGen_IO.Sₘₐₓˡⁱᵐ
+resolve_pairs = DHGen_IO.resolve_pairs   # GEEs tested for resolution in gee_place: :all, :central
 
 # The case: a calibration case from CalibrationData.db (reference sea state of the long runs,
 # cut-off, energy threshold, FOWT), or the custom case of DHGen_IO
@@ -61,6 +62,9 @@ end
 println("Energy condition (default): E̅ > 1, the spectral energy of the equivalent JONSWAP of the case")
 println("Wave height condition: Hmax ≤ Hrem = $(round(Hrem, digits = 3)) m = $(round(Hrem/Hₛ, digits = 3)) Hₛ, ",
         "the Rayleigh most probable maximum of $Nw waves")
+println("Resolution test (two envelope maxima): ",
+        resolve_pairs === :all ? "every adjacent pair of GEEs" : "the central GEE and its two neighbours",
+        " (resolve_pairs = :$resolve_pairs)")
 parent, child, gchild1, db_path = DHGen_IO.case_paths(case_label)
 ofp_dir = DHGen_IO.ofpipe_dir(case_code, d)   # where ofpipe reads the DHG_<n>.Elev files (fofpipe)
 
@@ -158,7 +162,8 @@ while iter < Nᴰᴴᴳ
     draw_AT(c) = (a = cond_samp(m_At, [c]; mode = mpv);
                   w = cond_samp(m_TA, a[1]; mode = mpv, lims = (Tᶜᵘᵗ/T₀ₚ, Tₑ/2/T₀ₚ));
                   (a[1][1], w[1][1], a[2][1], a[3][1], w[2][1], w[3][1]))
-    t̅ᶜᵣ, Δtᶜᵣ, P, nred, placed = gee_place(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs, draw_AT; cap = cap_redraw)
+    t̅ᶜᵣ, Δtᶜᵣ, P, nred, placed = gee_place(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs, draw_AT; cap = cap_redraw,
+                                           resolve = resolve_pairs)
     nredraw += nred
     if !placed
         ncand += 1;  nrej_R += 1
@@ -465,7 +470,9 @@ println("Candidates drawn: $ncand, kept: $iter ($(round(100*iter/ncand, digits =
 println("  failing E̅ > 1 (JONSWAP): $nrej_EJ", fscreen ? ", E̅ ≥ E̅₉₉ₜₕ = $E̅₉₉ₜₕ: $nrej_E99" : "",
         ", Sₘₐₓ ≤ $Sₘₐₓˡⁱᵐ: $nrej_S, Hmax ≤ Hrem = $(round(Hrem, digits = 2)) m: $nrej_H",
         ", a GEE unresolved after $cap_redraw redraws: $nrej_R")
-println("GEEs redrawn to resolve them from their neighbour: $nredraw ",
-        "($(round(nredraw/(ncand*max(NoGEEs - 1, 1)), digits = 2)) per placed GEE)")
+## GEEs tested per DHG: every one placed (:all), or the first on each side (:central)
+Nₜₑₛₜ = resolve_pairs === :all ? NoGEEs - 1 : (cld(NoGEEs - 1, 2) > 0) + (fld(NoGEEs - 1, 2) > 0)
+println("GEEs redrawn to resolve them from their neighbour ($resolve_pairs): $nredraw ",
+        "($(round(nredraw/(ncand*max(Nₜₑₛₜ, 1)), digits = 2)) per tested GEE)")
 
 wout && close(db)

@@ -43,7 +43,7 @@ function gee_pair_resolved(A₁, c₁, T₁, A₂, c₂, T₂; n::Int = 4001)
 end
 
 """
-    gee_place(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs, draw; cap = 100)
+    gee_place(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs, draw; cap = 100, resolve = :all)
 
 The GEEs of a DHG, placed one at a time outward from the central one at `t̅ᶜᵣ_dom`: first
 ⌈(NoGEEs − 1)/2⌉ before it, then ⌊(NoGEEs − 1)/2⌋ after it (an even count puts the extra GEE
@@ -51,26 +51,31 @@ before the central one). `draw(t̅ᶜ)` draws the rest of a GEE at the centre t�
 whose first two entries are A̅ and T̅_d (the generator: A̅ | t̅ᶜ_d, T̅_d | A̅ and their parameters).
 Each new GEE, its interval from `Δtᶜᵣ_Fit` and then `draw`, is redrawn whole until it is resolved
 against the GEE placed before it on its side (`gee_pair_resolved`; methodology.md §5.15, idea 7b),
-at most `cap` times. Returns `(t̅ᶜᵣ, Δtᶜᵣ, P, nredraw, ok)`: the sorted centres, their intervals,
+at most `cap` times. `resolve` chooses the GEEs tested: `:all`, every one (every adjacent pair
+resolved), or `:central`, only the first on each side, so the central GEE is resolved from both
+neighbours and the outer GEEs are placed without the test (the variant *central + both
+neighbours* of §5.15). Returns `(t̅ᶜᵣ, Δtᶜᵣ, P, nredraw, ok)`: the sorted centres, their intervals,
 the tuples of `draw` in the same order, the number of redraws, and `false` if a GEE reached the
 cap (the DHG is then to be rejected). Replaced `tcr_cond_samp` (2026-12-17), which drew all the
 centres first, so that nothing tied the widths to the spacing.
 """
-function gee_place(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs, draw; cap::Int = 100)
+function gee_place(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs, draw; cap::Int = 100, resolve::Symbol = :all)
     NoGEEs ≥ 1 || throw(ArgumentError("NoGEEs = $NoGEEs: at least 1"))
+    resolve ∈ (:all, :central) || throw(ArgumentError("resolve = :$resolve: :all or :central"))
     c = [float(t̅ᶜᵣ_dom)]
     P = [draw(c[1])]
     nredraw, ok = 0, true
     Nₗ = cld(NoGEEs - 1, 2)
     for (side, nside) in ((-1, Nₗ), (1, NoGEEs - 1 - Nₗ))
         cₚ, Pₚ = c[1], P[1]          # the GEE placed before, on this side
-        for _ in 1:nside
+        for k in 1:nside
+            test = resolve === :all || k == 1   # :central tests only the central GEE's neighbour
             cₙ, Pₙ = cₚ, Pₚ
             resolved = false
             for _ in 1:cap
                 cₙ = cₚ + side*rand(Δtᶜᵣ_Fit)
                 Pₙ = draw(cₙ)
-                resolved = gee_pair_resolved(Pₚ[1], cₚ, Pₚ[2], Pₙ[1], cₙ, Pₙ[2])
+                resolved = !test || gee_pair_resolved(Pₚ[1], cₚ, Pₚ[2], Pₙ[1], cₙ, Pₙ[2])
                 resolved && break
                 nredraw += 1
             end

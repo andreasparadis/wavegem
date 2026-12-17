@@ -185,6 +185,20 @@ end
     t, dt, P, nred, ok = Gen.gee_place(0.0, Δ, 3, c -> (1.0, 2.0); cap = 5)
     @test !ok && nred == 10 && length(t) == 3
     @test_throws ArgumentError Gen.gee_place(0.0, Δ, 0, draw)
+    @test_throws ArgumentError Gen.gee_place(0.0, Δ, 3, draw; resolve = :none)
+    # :central tests only the first GEE on each side: the central GEE resolved from both
+    # neighbours, the outer GEEs placed without the test (5 GEEs: 2 tested, not 4)
+    t, dt, P, nred, ok = Gen.gee_place(0.0, Δ, 5, c -> (1.0, 2.0); cap = 5, resolve = :central)
+    @test !ok && nred == 10 && length(t) == 5
+    t, dt, P, nred, ok = Gen.gee_place(0.0, Δ, 5, c -> (1.0, 2.0); cap = 5)
+    @test !ok && nred == 20
+    for (N, nl, nr) in ((1, 0, 0), (2, 1, 0), (6, 3, 2), (9, 4, 4))
+        t, dt, P, nred, ok = Gen.gee_place(-0.1, Δ, N, draw; resolve = :central)
+        @test ok && length(t) == N && issorted(t) && count(<(-0.1), t) == nl && count(>(-0.1), t) == nr
+        j = findfirst(==(-0.1), t)
+        @test all(Gen.gee_pair_resolved(P[j][1], t[j], P[j][2], P[i][1], t[i], P[i][2])
+                  for i in (j - 1, j + 1) if 1 ≤ i ≤ N)
+    end
 end
 
 @testset "Wave height of a DHG (max_wave_height)" begin
