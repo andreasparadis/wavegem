@@ -781,7 +781,10 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
   Equal amplitudes and widths give 1/√2; a small neighbour on the flank of a large group needs up
   to about 1.2. The floor near 0.8 of the data is the mix of these. Pairs that pass the test:
   CWEs pooled 94 % (events with every pair passing 73 %), CWEs LEH 94 % (77 %), DHGs LEH 76 %
-  (20 %); the smallest s of a failing pair is 0.66 in the data (most above 0.75) and 0.34 in the
+  (20 %) (*recomputed 2026-12-17* with the exact pointwise test: CWEs pooled 94.1 % (72 % of the
+  events with two or more GEEs), LEH 93.8 % (76 %); without the condition of `MinPeakDist`, two
+  maxima only, 96.7 % (83 %) and 96.8 % (88 %); the DHG figures not rechecked, their files are
+  gone); the smallest s of a failing pair is 0.66 in the data (most above 0.75) and 0.34 in the
   DHGs. The test is not exact on the data, since ERGEEs detects the peaks on the measured envelope
   (other groups included) and the joint fit then moves and widens the GEEs; the data's failures
   are marginal, the DHGs' far off. The 39 LEH DHGs whose pairs all pass respond like the CWEs
@@ -991,8 +994,12 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
    - *Not required: the two maxima MinPeakDist apart*, as ERGEEs' peak detection also asks. A
      scratch comparison (below) gave the same parameters within about 0.01 with and without it:
      most failing draws of the chain are far inside the merged region (s 0.45–0.8), not at its
-     edge. The data pass the test without it 94.3 % of their pairs, with it 91.7 % (ERGEEs' joint
-     fit moves and widens the GEEs after the detection).
+     edge. The data pass the test without it 96.7 % of their pairs, with it 94.1 % (ERGEEs' joint
+     fit moves and widens the GEEs after the detection). *(Corrected 2026-12-17; were 94.3 % and
+     91.7 %:* the scratch script evaluated the derivative by broadcasting over the time range, which
+     leaves t − tᶜ ≈ 10⁻¹⁵ at the centres, larger than the derivative there for distant groups, so
+     well-separated pairs were counted as one maximum. The exact pointwise evaluation, as in
+     `gee_pair_resolved`, gives the values above; `sandbox/compare_dhg_sets.jl` uses it.)
    - *Evidence* (scratch script, not kept: the GEE parameters of the chain, 5000 DHGs per case, no
      synthesis or screening; data: the kept GEEs of the 471 kept events, pooled P1, sorted by
      t̅ᶜ_d within each event; LEH, 6 GEEs; LAF, 9 GEEs, within about 0.01 of LEH):
@@ -1005,9 +1012,11 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
      | s 1 / 5 / 50 % | 0.80 / 0.87 / 1.09 | 0.45 / 0.56 / 1.09 | 0.69 / 0.80 / 1.25 | 0.67 / 0.78 / 1.24 |
      | Gₘₐₓ 50 / 99 %, max | 0.892 / 1.179, 1.212 | 0.968 / 1.577, 2.20 | 0.891 / 1.269, 1.61 | 0.888 / 1.250, 1.56 |
      | Gₘₐₓ > 1.212 (the data's max) | 0 % | 13.7 % | 1.8 % | 1.4 % |
-     | Pairs with two maxima | 94.3 % | 76.6 % | 100 % | 100 % |
+     | Pairs with two maxima | 96.7 % | 76.6 % | 100 % | 100 % |
 
-     About 0.3 redraws per placed GEE; no DHG reached the cap.
+     About 0.3 redraws per placed GEE; no DHG reached the cap. (Data corrected 2026-12-17, was
+     94.3 %: see above. The chain's 76.6 % came from the same scratch script and may be low by a
+     similar amount, about 2–3 points; not rechecked.)
    - *Reading.* The envelope peaks come back to the data's (median Gₘₐₓ 0.89; 1.4 % of the DHGs
      above the data's largest against 13.7 %). The price is a selection applied twice: the data
      hold only pairs ERGEEs resolved, the marginals and conditionals were fitted on them, and the
@@ -1033,7 +1042,9 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
      | Central + its left neighbour | 0.339 / 0.578 / 1.051 | 0.247 | 0.46 / 1.12 | 0.933 / 1.451 | 6.9 % | 81.8 % | 0.07 |
      | **Central + both neighbours** | 0.351 / 0.596 / 1.058 | 0.244 | 0.49 / 1.17 | 0.909 / 1.338 | 3.4 % | 88.0 % | 0.15 |
 
-     (Data: 0.324 / 0.576 / 1.197, 0.251, 0.80 / 1.09, 0.892 / 1.179, 0 %, 94.3 %. LAF, 9 GEEs:
+     (Data: 0.324 / 0.576 / 1.197, 0.251, 0.80 / 1.09, 0.892 / 1.179, 0 %, 96.7 % (corrected
+     2026-12-17, was 94.3 %; the shares of the variants not tested on every pair, 76.6, 81.8 and
+     88.0 %, may be low by 2–3 points for the same reason, not rechecked). LAF, 9 GEEs:
      13.5, 1.7, 7.1 and 3.6 % above 1.212.) The fewer pairs tested, the closer the spacing and the
      widths stay to the data, and the more excess envelope peaks remain: the left neighbour alone
      leaves the overlap with the GEE after the central one (the extreme LEH DHGs had large groups on
@@ -1115,10 +1126,13 @@ P1, as in idea 7):
 | DHGs with Gₘₐₓ > 1.212 | 28 | 0 | – |
 | s 1 / 5 / 50 % | 0.43 / 0.55 / 1.13 | 0.67 / 0.79 / 1.24 | 0.80 / 0.87 / 1.09 |
 | Pairs with s < 0.75 | 18 % | 3.4 % | 0.4 % |
-| Adjacent pairs with two maxima | 77 % | 100 % | 94 % |
+| Adjacent pairs with two maxima | 77 %¹ | 100 % | 97 % (was 94 %; corrected 2026-12-17, idea 7b) |
 | Hmax/Hₛ (linear) max; > 2.35; > Hrem/Hₛ (2.195) | 2.93; 11; – | 1.99; 0; 0 | 1.94 (CWEs) |
 | Sₘₐₓ linear / with 2nd order, max | 0.37 / 0.43 | 0.39 / 0.42 (2 above 0.4) | ≈ 0.54 (CWEs) |
 | Central GEE the largest | 51 % | 65 % | |
+
+¹ From the same scratch computation as the data's former 94 %; may be low by a few points, not
+rechecked (the first set's files are gone).
 
 Quantiles of the second set (linear elevation): Hmax/Hₛ 1.07, 1.20, 1.31, 1.47, 1.60, 1.82, 1.96,
 1.99 (min, 5, 25, 50, 75, 95, 99 %, max; ReFoGWs_P1 1.07, 1.17, 1.36, 1.50, 1.62, 1.80, 1.91,
@@ -2399,9 +2413,11 @@ LEH 1 / 31 (of 352–602 GEEs); the upper fences 1.28–1.41.
 *Reading.* The fences remove a real tail of the carrier distribution, the short groups before the
 crest, together with a few artefacts. Leaving them out keeps the Gamma of Ωₙ | (T̅_d, t̅ᶜ_d) valid
 (above); the generator then never places a group of Ωₙ ≳ 1.4, mostly ahead of the crest. Since
-these groups are small, the effect on the response is expected to be small; not tested. *Open:* a
-heavier upper tail of the Ωₙ model before the crest (e.g. in g or h of §5.12, or a mixture) if the
-DHGs need it.
+these groups are small, the effect on the response is expected to be small; not tested.
+*Not pursued (the author, 2026-12-17):* the groups are small and not expected to matter for the
+response; the gain in accuracy does not justify reworking the Ωₙ model (a heavier upper tail
+before the crest, in g or h of §5.12 or a mixture). The fences stay, and the limitation is
+stated: the generator does not produce carriers above about 1.4 ωₚ.
 
 ### 5.1 The DHG parameter model of `DHGenerator.jl` replaces the design-wave model of `DWGenerator.jl` *(2026-12-10; from `decisions.md`)*
 
