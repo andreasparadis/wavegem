@@ -148,27 +148,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   N̅ and ΔT̅ₑᵥ *(2026-12-16)*: N̅ the median of its Normal (6.051), ΔT̅ₑᵥ the fullest cell in the N̅
   row (29.31; `methodology.md` §5.2, addition). ΔT̅ₑᵥ is still a single cell (its Gamma: mean
   27.1, mode 22.3), and t̅ᶜ_d, A̅, T̅_d (used with `mpv = true`) are the fullest cells as before.
-- **`src/DHGenerator.jl:110-116` — number of GEEs of a DHG** · NoGEEs = ⌊N̅·W/T₀ₛ⌋ + 1, made
-  odd, with W = max(nextpow2(ΔT̅ₑᵥ·ϵₛₛ·T₀ₛ), 128 s). N̅ (`ergees_norm`) counts GEEs per T₀ₛ over
-  the event band, but is applied over W, 1.2–2× the most probable ΔTₑᵥ (63–105 s on the 7
-  calibration cases; over ΔTₑᵥ N̅ gives 3.0–4.9 GEEs). The 128 s floor binds in every
-  calibration case, so every DHG of every case has 7 GEEs: the count is fixed by the floor and
-  the odd rounding, not by the case or the model, and is not sampled. N̅·W/T₀ₛ = 6.04 sits at a
-  step: N̅ < 4.80 (within the noise of the mode, previous entry) gives 5. Data (pooled P1, kept
-  events): mean 5.7 (LCF) to 10.2 (LAF) GEEs per event, most often 4–5, range 1–38. Options:
-  sample (ΔT̅ₑᵥ, N̅) per DHG, or draw the count from the observed GEEs per event; decide after
-  the first DHG set. *(2026-12-16)* First set (LEH, 200 DHGs, `methodology.md` §5.15): all 7
-  GEEs, against 4.9 on average in the LEH kept CWEs; the extra GEEs add to the overlap of large
-  groups at the crest that gives the DHGs envelope peaks and wave heights beyond the data.
-  *(2026-12-16)* A band-fill rule (count from a drawn band and the spacing) reproduces the counts
-  per case only with a band conditioned on the sea state; not adopted (`methodology.md` §5.15):
-  the count stays derived from the fixed duration. Left: the noisy mode N̅ at the step (previous
-  entry), the odd rounding (needed only for the symmetric placement) and the placement itself
-  (a left-heavy one considered, open). *(2026-12-16)* With the new MPVs (N̅ 6.051, ΔT̅ₑᵥ 29.31)
-  the duration ΔT̅ₑᵥ·ϵₛₛ·T₀ₛ exceeds 128 s in LAE, LAF and LCH (138, 154, 141 s): there W doubles
-  to 256 s, and a DHG gets 15 GEEs and a record of 512 s (the data: 7.1, 10.2, 7.6 GEEs per
-  event); the other cases keep 7 and 256 s (`methodology.md` §5.2, addition). The power of 2 of
-  W makes the count jump by a factor of 2 at 128 s.
 - **`src/func/wave_theory.jl:627` — `spectral_parameters`** · Reads the globals `ρ` (for the
   spectral power P̅) and `cb` (the plot palette) of the calling script; `HyperGroupsResponse`,
   `Events` and `DHGenerator` (its copy in `DHGFunctions.jl`) define both. Pass them in, in the

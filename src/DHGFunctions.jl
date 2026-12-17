@@ -19,21 +19,23 @@
 """
     tcr_cond_samp(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs)
 
-Centres t̅ᶜ_d of `NoGEEs` GEEs (odd): the dominant one at `t̅ᶜᵣ_dom`, and (NoGEEs − 1)/2 on each
-side of it at intervals drawn from `Δtᶜᵣ_Fit`. Returns the sorted centres and their intervals.
+Centres t̅ᶜ_d of `NoGEEs` GEEs: the dominant one at `t̅ᶜᵣ_dom`, ⌈(NoGEEs − 1)/2⌉ before it and
+⌊(NoGEEs − 1)/2⌋ after it (an even count puts the extra GEE before the dominant one), at
+intervals drawn from `Δtᶜᵣ_Fit`. Returns the sorted centres and their intervals. Until
+2026-12-17 the count was odd and the placement symmetric.
 """
 function tcr_cond_samp(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs)
+    NoGEEs ≥ 1 || throw(ArgumentError("NoGEEs = $NoGEEs: at least 1"))
     # Random selection of intervals
     wΔ = rand(Δtᶜᵣ_Fit, NoGEEs-1)
-    # Number of GEEs to be placed symmetrically 
-    # (i.e. NoGEEs_Sym to the left and NoGEEs_Sym to the right)
-    NoGEEs_Sym = Int((NoGEEs-1)/2) 
+    # GEEs before (left) and after (right) the dominant one; the left side first
+    Nₗ = cld(NoGEEs - 1, 2)
 
     # Vectorized cumulative sums
-    left_offsets  = cumsum(@views wΔ[1:NoGEEs_Sym])
-    right_offsets = cumsum(@views wΔ[NoGEEs_Sym+1:2*NoGEEs_Sym])
+    left_offsets  = cumsum(@views wΔ[1:Nₗ])
+    right_offsets = cumsum(@views wΔ[Nₗ+1:end])
 
-    # Symmetrically calculate all left and right positions
+    # The positions before and after the dominant GEE
     left_side  = t̅ᶜᵣ_dom .- left_offsets
     right_side = t̅ᶜᵣ_dom .+ right_offsets
 

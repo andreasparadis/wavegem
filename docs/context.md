@@ -180,14 +180,15 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   bound Hmax ≤ Hrem of the DHG waves (`Nw`, `Hrem` in `CalibrationData.db`; `methodology.md` §5.13; the
   NewWave's Tz fixed, its rows and OpenFAST run to redo), and the coding fixes (2026-12-16: the
   DHG sets in their own folders `library/DHGs/<FOWT>/<set>/` and ofpipe `<wt>/<set>/`; sanity check
-  4 and `generator_check` against the phase model's band). Left for later: the number of GEEs
-  per DHG and idea 7b (`methodology.md` §5.15). Done 2026-12-16: the GEE fences moved from
+  4 and `generator_check` against the phase model's band). Left for later: idea 7b
+  (`methodology.md` §5.15; the number of GEEs per DHG done 2026-12-17, below). Done 2026-12-16: the GEE fences moved from
   `CleanDatasets` to each marginal fit of `StatsERGEEs` (table `fences`), `FitDHGModel` on all the
   GEEs of the kept events, N̅ the median of its marginal (`methodology.md` §5.2, addition; the
   chain rerun). Since 2026-12-17 the fences of T̅_d, t̅ᶜ_d, Ωₙ are back in `CleanDatasets` (the
   Ωₙ model fitted worse without them; `StatsERGEEs` does not fence the three again, `prefenced`;
-  §5.2, addition of 2026-12-17; chain rerun, 2982 GEEs). Open: the new ΔT̅ₑᵥ gives 15 GEEs and
-  512 s in LAE, LAF, LCH (the power of 2 in the count). The margin (0) and the ERGEEs low-pass
+  §5.2, addition of 2026-12-17; chain rerun, 2982 GEEs). The number of GEEs per DHG
+  (2026-12-17, §5.15): N = ⌊N̅·ΔT̅ₑᵥ·ϵₛₛ⌋, any count, the extra GEE before the central one; record
+  max(nextpow2(T₀ₛ·N/N̅), 256 s) (5–9 GEEs, 256 s on the 7 cases; was 7 or 15, 256 or 512 s). The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,
   `PostOFastCalibration`/`PostOFastValidation` (`HyperGroupsResponse`) done (2026-12-14),

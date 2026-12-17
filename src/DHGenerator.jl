@@ -104,19 +104,15 @@ end
 #############################################################################################
 # 1: Effective steepness
 ϵₛₛ = Hₛ/Tₚ^2 * 2π/g 
-# 2: Determine number of Gaussian Elementary Envelopes
-ΔTₑᵥᴴ = nextpow(2,ΔT̅ₑᵥ_mpv*(ϵₛₛ*T₀ₛ))
-ΔTₑᵥᴴ = max(ΔTₑᵥᴴ,128)  # Default to 128 to accomodate OpenFast simulations
-ΔT̅ₑᵥᴴ =  ΔTₑᵥᴴ / (ϵₛₛ*T₀ₛ)
-NoGEEs = Int(floor(N̅_mpv * ΔT̅ₑᵥᴴ * ϵₛₛ) + 1)
-if mod(NoGEEs,2) == 0
-    NoGEEs -= 1
-end
+# 2: Number of GEEs, N = ⌊N̅·ΔT̅ₑᵥ·ϵₛₛ⌋ (N̅ = N/(ΔTₑᵥ/T₀ₛ), ΔT̅ₑᵥ = ΔTₑᵥ/(ϵₛₛT₀ₛ)), and the record:
+#    the duration the GEEs take, T₀ₛ·N/N̅, to the next power of 2, at least 256 s (room for the
+#    outer groups and a build-up from rest in OpenFAST). Methodology.md §5.15 (2026-12-17). Until
+#    2026-12-16 the count came from the band nextpow2(ΔT̅ₑᵥ·ϵₛₛ·T₀ₛ) ≥ 128 s, made odd (7 or 15), and
+#    the record was twice the band
+NoGEEs = max(1, floor(Int, N̅_mpv * ΔT̅ₑᵥ_mpv * ϵₛₛ))
 
 ## Time vector (non-dimensional)
-pow2 = log(nextpow(2,ΔT̅ₑᵥ_mpv*(ϵₛₛ*T₀ₛ)))/log(2) + 1 # Power of 2
-pow2 = max(pow2,8)  # Default to 8 to accomodate OpenFast simulations
-ΔTₑᵥ = 2^pow2     # Event duration [s]
+ΔTₑᵥ = max(nextpow(2, T₀ₛ * NoGEEs / N̅_mpv), 256)   # Record length [s]
 t̅ₑ = ΔTₑᵥ/T₀ₚ     # Normalised event duration
 
 dt = 1/fₛ          # Time step

@@ -856,6 +856,53 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
   the one that drives the extreme, it is only less likely. The pooled data are not left-heavy
   (above), so such a placement would be a design choice rather than a fit; open.
 
+  *Decided (the author, 2026-12-17): the count from the most probable duration, not from the
+  rounded record; any count, the extra GEE of an even count before the central one; the record the
+  duration the GEEs take, to the next power of 2, at least 256 s.*
+  - *The rule* (`DHGenerator`): N = ⌊N̅·ΔT̅ₑᵥ·ϵₛₛ⌋ (at least 1), with N̅ and ΔT̅ₑᵥ the most probable
+    values of `DHGModel.db`; the record ΔTₑᵥ = max(nextpow2(T₀ₛ·N/N̅), 256 s), T₀ₛ·N/N̅ the duration
+    of N GEEs by the definition of N̅ (GEEs per T₀ₛ). `tcr_cond_samp` places ⌈(N − 1)/2⌉ GEEs before
+    the central one and ⌊(N − 1)/2⌋ after it.
+  - *Before* (until 2026-12-16): the band W = max(nextpow2(ΔT̅ₑᵥ·ϵₛₛ·T₀ₛ), 128 s), N = ⌊N̅·W/T₀ₛ⌋ + 1
+    made odd, the record 2W ≥ 256 s. The count followed the power of 2 of W, so it took only the
+    values 7 and 15: with the MPVs of 2026-12-16 (N̅ 6.051, ΔT̅ₑᵥ 29.31) the most probable duration
+    exceeds 128 s in LAE, LAF and LCH (138, 154, 141 s), where W, the count and the record doubled
+    (15 GEEs, 512 s).
+  - *The counts* (reference Hₛ, Tₚ of `CalibrationData.db`; the data: GEEs per kept event, P1,
+    all 1st-pass GEEs / those within the fences):
+
+    | Case | N̅·ΔT̅ₑᵥ·ϵₛₛ | N (before + central + after) | T₀ₛ·N/N̅ [s] | Record [s] | Before | Data, mean |
+    |---|---|---|---|---|---|---|
+    | LAE | 8.13 | 8 = 4 + 1 + 3 | 135.4 | 256 | 15 / 512 s | 7.1 / 6.2 |
+    | LAF | 9.11 | 9 = 4 + 1 + 4 | 152.3 | 256 | 15 / 512 s | 10.2 / 9.3 |
+    | LCF | 6.46 | 6 = 3 + 1 + 2 | 101.5 | 256 | 7 / 256 s | 5.7 / 5.3 |
+    | LCG | 7.40 | 7 = 3 + 1 + 3 | 118.4 | 256 | 7 / 256 s | 7.3 / 6.6 |
+    | LCH | 8.30 | 8 = 4 + 1 + 3 | 135.4 | 256 | 15 / 512 s | 7.6 / 6.6 |
+    | LEG | 5.44 | 5 = 2 + 1 + 2 | 84.6 | 256 | 7 / 256 s | 6.8 / 5.8 |
+    | LEH | 6.16 | 6 = 3 + 1 + 2 | 101.5 | 256 | 7 / 256 s | 6.0 / 4.9 |
+
+    Against the all-GEE means the count is off by +0.9, −1.2, +0.3, −0.3, +0.4, −1.8, 0: the floor
+    (−0.5 on average) about offsets the product of the two MPVs, which lies above the median of
+    N̅·ΔT̅ₑᵥ over the events (177 against 156). Variants compared: the same rule with + 1 (9, 10, 7,
+    8, 9, 6, 7) and made odd (9, 9, 7, 7, 9, 5, 7) are high in most cases; the median of N̅·ΔT̅ₑᵥ
+    times ϵₛₛ follows the all-GEE medians in 6 of 7 cases (not LAF) but needs a new stored value.
+  - *Why the 256 s floor.* A record of nextpow2(T₀ₛ·N/N̅) alone would be 128 s for 5–7 GEEs, with no
+    room for the widths of the outer groups, the offset of the central one and the spread of the
+    intervals: in 10⁵ draws of the placement (intervals 0.287 + Weibull(1.464, 0.355), the central
+    GEE from `tcd_dom`), an outer GEE centre falls outside a 128 s record in 11 % (6 GEEs) and 16 %
+    (7 GEEs) of the DHGs, and an outer envelope is cut (within 2T̅ of the edge, T̅ ≈ 0.28 T₀ₚ) in 52
+    and 68 %; the record would also start inside a group, with a median 15 s before the first
+    centre. At 256 s none is outside and 0.1 % are cut (8–9 GEEs), with a median 63 s before the
+    first centre. The floor holds up to about 12 GEEs with that room; beyond, the next power of 2
+    takes over with less. Twice the power of 2 (the old record) was not kept: it doubles the
+    OpenFAST runs of LAE, LAF and LCH for no gain in what the record holds.
+  - *The left-first placement* applies only to an even count (LAE, LCF, LCH, LEH here) and is a
+    design choice, not a fit (pooled before / after 2.63 / 2.70; LEG and LEH lean after).
+  - *Checked:* `test_dhgen.jl` (the counts before and after for N = 1, 5–8); dry runs of the
+    generator on LAE (8 GEEs, 256 s) and LEG (5, 256 s), 20 DHGs each, nothing written.
+  - *Open.* The count is fixed per case (not sampled per DHG); the DHG sets generated before
+    (LEH, 7 GEEs) are on the old rule, and with 6 GEEs the LEH DHGs carry one fewer group.
+
 **Ideas, to discuss (not decided).**
 1. *Wave statistics of the sets as targets* (author). Fit distributions to the wave parameters of
    the ReFoGWs_P1 (E̅, Sₘₐₓ, Hmax/Hₛ), to know what to expect of the DHGs; not as thresholds.
@@ -2079,7 +2126,8 @@ GEEs per event in these cases.
 
 *Open.* (1) Ωₙ: fit the conditional models on the GEEs within the fences of the variables each
 model uses (the stored ones), or accept the outliers. *Resolved 2026-12-17 (next addition).* (2)
-The step of the power of 2 in the count of GEEs (§5.15). (3) The Student-t of t̅ᶜ_d after the
+The step of the power of 2 in the count of GEEs (§5.15). *Resolved 2026-12-17 (§5.15, the number
+of GEEs per DHG): the count no longer follows the power of 2.* (3) The Student-t of t̅ᶜ_d after the
 fences. *Moot since 2026-12-17: t̅ᶜ_d is no longer fenced twice.* (4) A fallback added to
 `fit_conditional_gf_ml` for a cross-validation fold of `fit_checks` (`issues.md`,
 `fit_gauss_fourier`).
@@ -2109,7 +2157,7 @@ dataset would be the same sample fenced twice, which §5.14 found to cut into th
 in A̅, T̅ or t̅ᶜ (or an interval) no longer leaves the other samples; the intervals are fenced
 (Δt̅ᶜ_d 0.287 + Weibull(1.464, 0.355), 2837 of 2912); N̅ is still the median of its Normal and
 ΔT̅ₑᵥ the fullest cell in its row (29.31), so the 15 GEEs and 512 s of LAE, LAF and LCH remain
-(open (2) above). What reverts: the GEEs of the conditional models (2982, was 3385), the
+(open (2) above; resolved the same day, §5.15). What reverts: the GEEs of the conditional models (2982, was 3385), the
 Student-t of t̅ᶜ_d (μ −0.005, σ 1.78, ν 6.6, on the 2982 per-case-fenced GEEs), `tcd_dom`
 (μ −0.0963, σ 0.1151, ν 13.9, 423 of 471 events; was −0.0904, 0.117, 28.4, 437 of 473) and the
 other MPVs (t̅ᶜ_d −0.262, A̅ 0.880, T̅_d 0.183; used only with `mpv`).

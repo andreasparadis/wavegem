@@ -149,6 +149,18 @@ end
     end
 end
 
+@testset "Placement of the GEEs (tcr_cond_samp)" begin
+    # The dominant GEE at its centre, ⌈(N − 1)/2⌉ GEEs before it and ⌊(N − 1)/2⌋ after it
+    Δ = Gen.Distributions.Uniform(0.3, 0.9)
+    for (N, nl, nr) in ((1, 0, 0), (5, 2, 2), (6, 3, 2), (7, 3, 3), (8, 4, 3))
+        t, dt = Gen.tcr_cond_samp(-0.1, Δ, N)
+        @test length(t) == N && issorted(t) && dt ≈ diff(t)
+        @test count(<(-0.1), t) == nl && count(>(-0.1), t) == nr && -0.1 ∈ t
+        @test all(x -> 0.3 ≤ x ≤ 0.9, dt)
+    end
+    @test_throws ArgumentError Gen.tcr_cond_samp(0.0, Δ, 0)
+end
+
 @testset "Wave height of a DHG (max_wave_height)" begin
     t = collect(0.0:0.125:64.0)
     η = 2.0 .* sin.(2π .* t ./ 8) .* (1 .+ (t .> 32))     # waves of 4 m, then of 8 m
