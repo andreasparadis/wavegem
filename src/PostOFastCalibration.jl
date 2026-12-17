@@ -47,7 +47,7 @@ include("func/hgresp_io.jl")
 #############################################################################################
 # INPUT
 # cases = WAVEGEM.cases          # all calibration cases
-cases = ([8.0 12.0],)
+cases = ([6.0 8.0],)
 sets = ("dhg", )         # any of "refogws_p1", "refogws", "dhg", "dhg_e99"
 fresp = true       # Process the OpenFAST outputs into HyperGroupsResp_<case>.db
 fstats = true     # Statistics of the sets (needs StatsERGEEs per case for the comparison)

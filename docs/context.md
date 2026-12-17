@@ -192,8 +192,15 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   (2026-12-17, §5.15): N = ⌊N̅·ΔT̅ₑᵥ·ϵₛₛ⌋, any count, the extra GEE before the central one; record
   max(nextpow2(T₀ₛ·N/N̅), 256 s) (5–9 GEEs, 256 s on the 7 cases; was 7 or 15, 256 or 512 s).
   Idea 7b done (2026-12-17, §5.15): the GEEs placed one at a time from the central one, each
-  redrawn whole until the pair with its neighbour has two envelope maxima (`gee_place`); the
-  next DHG set is to be generated and run on it. The margin (0) and the ERGEEs low-pass
+  redrawn whole until the pair with its neighbour has two envelope maxima (`gee_place`). Two LEH
+  sets run on it (2026-12-17, §5.15): every pair tested (`resolve_pairs = :all`, in `bench/`) and
+  only the central GEE against its neighbours (`:central`, the current `DHGs` set): efficiency
+  about the same, `:central` a heavier upper tail, closer to the long-run GEV. Not decided which;
+  now LAF (Tₚ = 8 s, run by the author): 200 DHGs with `:all`, moved aside (as LEH's `bench/`; copy,
+  not move, the pooled `PostOFastCalibration/P1/DHGs_post.db`), then 200 with `:central`.
+  `sandbox/compare_dhg_sets.jl` (git-ignored, read-only) prints the §5.15 comparison tables of two
+  sets of a case; its case and paths are hard-coded for LEH, to point at LAF and the `:all` copies.
+  The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,
   `PostOFastCalibration`/`PostOFastValidation` (`HyperGroupsResponse`) done (2026-12-14),
