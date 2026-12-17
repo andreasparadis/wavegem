@@ -1103,7 +1103,10 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
      0.576 in the data) and the widths fall by about 5 % (median T̅_d 0.237 against 0.251); the
      amplitudes hardly move (the redraws remove small groups beside large ones, so if anything
      towards similar amplitudes, not smaller ones). The upper tail of Δt̅ᶜ_d stays below the data's
-     with or without the test (95 %: 1.08 against 1.20), a property of the fitted Weibull. Accepted
+     with or without the test (95 %: 1.08 against 1.20), a property of the fitted Weibull
+     (*corrected 2026-12-17:* the data column of this table pairs the kept GEEs across fenced ones;
+     from the intervals Δt̅ᶜ_d is 0.324 / 0.562 / 1.024 and 96.5 % of the pairs have two maxima, so the
+     Weibull is not short in the tail: *The pairing*, under "Next: the interval through s"). Accepted
      by the author (option 1); the alternative, refitting the Δt̅ᶜ_d marginal and T̅_d | A̅ so that
      the chain matches the data after the filter (by simulation, or a likelihood truncated by the
      probability of resolution), is left to (c).
@@ -1511,9 +1514,10 @@ the energy screening not pursued for this.
     (idea 2) does not use it.
   - *The `:all` trains look less clustered than the CWEs.* Measured by s = (t̅ᶜ_d,ᵢ₊₁ − t̅ᶜ_d,ᵢ)/(T̅ᵢ +
     T̅ᵢ₊₁) of adjacent GEEs (s < 0.9 close, s > 1.5 a wide gap): data of the case LEH 10 % / 7.5 %, LAF
-    7 % / 16 %; `:all` 15 % / 29 % in both; `:central` 23 % / 26.5 %, 27 % / 27 %. Both sets have more
-    close pairs than the data, `:central` the most; what both get wrong is the wide gaps, three to
-    four times too many at LEH. The chain draws the interval apart from the widths (data ρ(Δt̅ᶜ_d,
+    7 % / 16 % (*corrected 2026-12-17*, from the intervals: LEH 10.5 % / 3.4 %, LAF 7.8 % / 11.9 %;
+    *The pairing*, below); `:all` 15 % / 29 % in both; `:central` 23 % / 26.5 %, 27 % / 27 %. Both
+    sets have more close pairs than the data, `:central` the most; what both get wrong is the wide
+    gaps, three to four times too many at LEH (about eight times, corrected). The chain draws the interval apart from the widths (data ρ(Δt̅ᶜ_d,
     T̅ₐ + T̅_b) 0.78, chain about 0), so narrow groups end up behind long gaps; `:central` does not
     change this.
 - *A crest window* (a pair tested if its inner GEE lies within w·T₀ₚ of t = 0; chain simulation, 5000
@@ -1535,9 +1539,14 @@ the energy screening not pursued for this.
 - *The energy screening* (`DHGs_E99`) stays a demonstration of how the efficiency can be raised after
   the fact (the author), not the remedy.
 
-**Next: the interval through s *(2026-12-17; analysis, the author's earlier idea; not decided)*.**
+**Next: the interval through s *(2026-12-17; analysis, the author's earlier idea; the marginal of s
+and the record rule decided by the author, below)*.**
 The author had tried to tie the intervals to the widths with a measure like s and dropped it; the
 link is not one to one. Data: the 2511 adjacent pairs of kept GEEs of the kept events, pooled P1.
+*Corrected 2026-12-17:* these "pairs" are the kept GEEs taken in time order, which pairs two GEEs
+across one removed by the fences between them; the data values of the first three items below
+(and the s sample of the feasibility check) are kept as written, the corrected ones are in *The
+pairing* further down.
 
 - *The interval follows the widths, s does not.* Spearman ρ with Δt̅ᶜ_d: T̅ₐ + T̅_b +0.78, the width
   of the GEE placed first (the inner one) +0.59, of the new one +0.51, max/min of the two +0.74 /
@@ -1632,17 +1641,160 @@ link is not one to one. Data: the 2511 adjacent pairs of kept GEEs of the kept e
   90 % 0.38 against 0.43; T̅_d | A̅ does not depend on the location), s wider (1.08 against 1.03; the
   local packing of the location table, s | location), and fewer close pairs (s < 0.9 6.5 % against
   9.1 %: the test removes the data's close pairs that ERGEEs resolved).
-- *The price: the record.* With the longer intervals, 9 GEEs no longer fit in 256 s as often: at
+
+  *The fixed point, step by step.* A draw X from a distribution F is the same as X = F⁻¹(u) with u
+  uniform on (0, 1), the u-quantile of F. For a conditional model, A̅ = F⁻¹(u_A | t̅ᶜ_d): with u_A held,
+  A̅ is no longer random but a function of the position, and a GEE drawn at the 80th percentile stays
+  at the 80th percentile of A̅ | t̅ᶜ_d wherever it is moved. Given the GEE placed before (c_p, T̅_p) and
+  the side (− before the central GEE, + after it):
+
+  1. Draw the random numbers once: u_A and u_T uniform, and s from its distribution. Nothing random
+     is drawn after this step.
+  2. A first guess of the position: c⁽⁰⁾ = c_p ± Δ, Δ from the Δt̅ᶜ_d marginal (the shifted Weibull).
+     Only a starting point; the iteration forgets it.
+  3. The GEE at the guess c⁽ᵏ⁾: A̅⁽ᵏ⁾ = F⁻¹(u_A | t̅ᶜ_d = c⁽ᵏ⁾) from A̅ | t̅ᶜ_d, then
+     T̅⁽ᵏ⁾ = F⁻¹(u_T | A̅⁽ᵏ⁾) from T̅_d | A̅, truncated to the generator's limits.
+  4. The position this width implies: c⁽ᵏ⁺¹⁾ = c_p ± s·(T̅_p + T̅⁽ᵏ⁾).
+  5. If c⁽ᵏ⁺¹⁾ differs from c⁽ᵏ⁾ by less than 10⁻⁴ T₀ₚ, stop; otherwise back to 3, with the same
+     u_A, u_T and s.
+  6. The resolution test of `:all` on the placed pair. If it fails, the GEE is discarded and drawn
+     again from 1 with new random numbers (at most `cap_redraw` times, as now).
+  7. The new GEE becomes the placed one for the next GEE outward on its side; the other side
+     starts again from the central GEE.
+
+  *Why it converges.* With the random numbers held, 3–4 are a fixed function of the position (from
+  a position, the width there; from the width, the position it implies). Its solution c\* =
+  c_p ± s·(T̅_p + T̅(c\*)) is the position where the GEE lies s times the summed widths from its
+  neighbour with the width drawn for that very position. A̅ | t̅ᶜ_d and T̅_d | A̅ change slowly with the
+  position, so each round changes the width a little and the position less: 2–4 rounds in the
+  check, every placement converged.
+
+  *Against the fresh redraws.* New random numbers in each round are no iteration: each round is a
+  new GEE, and the loop stopped when one happened to land within 0.05 T₀ₚ of where it was drawn,
+  which favours some draws (a selection), with a threshold that is a modelling choice. With the
+  numbers held, the percentile of the GEE is set once and the loop only finds where it belongs; the
+  tolerance only says how precisely the position is computed, and any small value gives the same
+  result.
+
+  *A subtlety.* The final position depends on the width (a wider new GEE lies farther out), so the
+  widths of the GEEs that end at a given position are not exactly a fresh draw of T̅_d | A̅ there.
+  This is intended: it is how the interval comes to depend on the widths, as in the data. It holds
+  for any rule that ties the position to the width, the fresh redraws included; the quantiles make
+  the tie exact and free of selection.
+- *The price: the record* (from the false pairs; corrected below: with the intervals the record
+  hardly binds). With the longer intervals, 9 GEEs no longer fit in 256 s as often: at
   LAF an outer centre lies outside the record in 4 % of the DHGs and an envelope is cut in 7.6 %
   (LEH 0.9 and 2.0 %; now 0 and 0.4 %). The 256 s floor was checked on the Weibull intervals (above,
   the number of GEEs per DHG). To decide with the model: reject such DHGs (which would bias against
-  the long intervals), a longer record for the larger counts, or another rule.
-- *Open.* A family for s: the pool rejected every family for s_min (the sharp floor near 0.8, a long
-  upper tail; idea 1); a shifted family or the empirical distribution. Whether s | location is worth
-  modelling (a bump about t = 0) once the marginal is in. Where the s fit belongs (`StatsERGEEs`, the
-  marginals, §5.2) and its storage in `DHGModel.db`. `gee_place` would draw A̅ and T̅_d before the
-  interval, by quantiles held fixed, and iterate the position (above). The widths near the peak
-  (T̅_d | A̅ narrower than the data there). The record (above).
+  the long intervals), a longer record for the larger counts, or another rule. *Decided (the
+  author, 2026-12-17): a DHG with a GEE envelope cut by the record edge (|t̅ᶜ| + 2T̅ > t̅ₑ/2) is rejected
+  and counted, like the other conditions; the record stays as it is.*
+- *The pairing (correction, 2026-12-17; the author's question).* `CleanDatasets` keeps the intervals
+  per event apart from the GEE fences (`Dt`: all 2912 intervals of the 473 kept events kept, the
+  floor removes none), and each is the gap between two GEEs adjacent in time before fencing (the
+  `peak_intervals` view ranks the GEEs by t̅ᶜ; `n` of `GEE` is not the time order); a fenced GEE stays
+  in `GEE` with `kept = 0`, its width with it. So the pairing is never lost in the data, and the
+  Δt̅ᶜ_d marginal is fitted on these intervals. The scratch scripts of this session formed pairs from
+  the kept GEEs only: where a GEE inside a train was fenced, its two neighbours became a pair across
+  a double gap (every "pair" with s > 3, 38 % of those between 1.69 and 3). Taken from the
+  intervals, with both GEEs kept (2391; all 2912 within about 0.01 unless given) against the
+  kept-only pairing (2511):
+
+  | | Intervals, both GEEs kept | Kept-only pairing (before) |
+  |---|---|---|
+  | s 1 / 5 / 50 / 90 / 95 / 99 %, max | 0.801 / 0.868 / 1.079 / 1.425 / 1.579 / 2.000, 2.78 | 0.803 / 0.872 / 1.092 / 1.551 / 1.96 / 4.39, 9.68 |
+  | s < 0.75 / < 0.9 / > 1.5 | 0.4 / 9.6 / 7.3 % | 0.4 / 9.1 / 11.5 % |
+  | Pairs with two maxima | 96.5 % (all 2912: 96.3 %) | 96.7 % |
+  | Δt̅ᶜ_d 5 / 50 / 95 % | 0.324 / 0.562 / 1.024 | 0.32 / 0.58 / 1.20 |
+  | ρ(Δt̅ᶜ_d, T̅ₐ + T̅_b) / ρ(s, T̅ₐ + T̅_b) | +0.85 / +0.17 (all: +0.86 / +0.14) | +0.78 / +0.16 |
+  | log Δt̅ᶜ_d = a + b·log(T̅ₐ + T̅_b) | a 0.169, b 1.094, R² 0.71 | a 0.205, b 1.076, R² 0.48 |
+  | Gₘₐₓ of the events 50 / 95 / 99 %, max | 0.900 / 1.100 / 1.215, 1.457 (every GEE of the event) | 0.892 / 1.088 / 1.179, 1.212 (kept GEEs) |
+
+  The tie of the interval to the widths is stronger than the first item says: the widths explain
+  71 % of the log-variance of the interval, with a slope of about 1. The location table, from the
+  intervals (n, Δt̅ᶜ_d median, s 10 / 50 / 90 %, s < 0.9, s > 1.5): < −1: 624, 0.56, 0.93 / 1.10 /
+  1.53, 6.1 %, 11.4 %; (−1, −0.5]: 268, 0.62, 0.94 / 1.14 / 1.46, 4.5 %, 7.8 %; (−0.5, 0]: 294, 0.50,
+  0.88 / 1.01 / 1.26, 17.3 %, 2.4 %; (0, 0.5]: 343, 0.59, 0.89 / 1.05 / 1.30, 11.4 %, 3.8 %;
+  (0.5, 1]: 228, 0.56, 0.91 / 1.05 / 1.43, 9.6 %, 6.6 %; > 1: 634, 0.56, 0.90 / 1.10 / 1.42, 10.6 %,
+  7.4 %. Per case, median s within 0.5 T₀ₚ of t = 0 / beyond 1 T₀ₚ: LAE 1.06 / 1.13, LAF 1.03 / 1.13,
+  LCF 1.09 / 1.08, LCG 1.02 / 1.11, LCH 1.05 / 1.10, LEG 1.01 / 1.07, LEH 0.98 / 1.07. The tighter
+  packing just before the peak stands; the wide gaps away from it are 7–11 %, not 10–17 %.
+  Consequences for the record of this session: the data's wide gaps are 7.3 % (per case LEH 3.4 %,
+  LAF 11.9 %; s < 0.9 10.5 % and 7.8 %), so the current chain (29–32 %) is further from the data
+  than stated; the data's Δt̅ᶜ_d 95 % is 1.02, so the Weibull marginal (1.03–1.08 in the chain) is not
+  short in the tail (idea 7b says it is, from the same false pairs); the share of resolved pairs is
+  96.5 % rather than 96.7 %; and the data's Gₘₐₓ, with every GEE of an event in its envelope (as
+  `gee_metrics` and the `_rp1` fits compute it), reaches 1.457, not 1.212. Which reference the DHG
+  comparisons should use (the CWEs' envelopes, all GEEs, or what the fenced model was fitted on)
+  is open; the counts "above 1.212" of the DHG sets in this section use the kept GEEs.
+- *The marginal of s. Decided (the author, 2026-12-17): s − 1/√2 ~ Gamma, fitted on the intervals of
+  kept GEE pairs within 1/√2 ≤ s ≤ q₃ + 1.5·IQR.* The lower bound is the floor ERGEEs imposes: two
+  equal groups merge for s ≤ 1/√2 (idea 7b), 7 of the 2391 values lie below it, and the IQR lower
+  fence (0.583) removes nothing; the upper fence (1.620) removes 98 values (4.1 %), all real wide gaps
+  now. 2286 values fitted; α 5.010, θ 0.0788. The author's reason: a shifted Gamma, its shift the
+  physical floor, is the more physical description of the variable, against a GEV that follows the
+  whole sample. Fits on the fenced sample (quantiles 1 / 5 / 50 / 95 / 99 %; KS p on the fenced
+  sample; > 1.5 the fitted share):
+
+  | Family, shift | ΔBIC | KS p | Quantiles | > 1.5 |
+  |---|---|---|---|---|
+  | Data, fenced / all | – | – | 0.815 / 0.870 / 1.071 / 1.452 / 1.577 ; 0.801 / 0.868 / 1.079 / 1.579 / 2.000 | – ; 7.3 % |
+  | **Gamma, 1/√2** | 0 | 0.585 | 0.808 / 0.863 / 1.076 / 1.430 / 1.623 | 2.8 % |
+  | InverseGaussian, 0.562 (profiled) | 4.5 | 0.406 | 0.808 / 0.865 / 1.075 / 1.433 / 1.639 | 3.0 % |
+  | Gamma, 0.692 (profiled) | 5.2 | 0.374 | 0.805 / 0.862 / 1.077 / 1.426 / 1.615 | 2.7 % |
+  | LogNormal, 0.573 (profiled) | 10.0 | 0.310 | 0.807 / 0.865 / 1.075 / 1.434 / 1.650 | 3.1 % |
+  | GEV (ξ −0.027) | 12.9 | 0.167 | 0.802 / 0.865 / 1.075 / 1.428 / 1.638 | 2.9 % |
+  | Weibull, 0.717 (profiled) / 1/√2 | 84.3 / 87.7 | 0.000 | 0.778 / 0.840 / 1.089 / 1.413 / 1.553 | 1.9 % |
+
+  The Weibull (the author's first guess) needs a shape of about 2.4 above the floor, nearly
+  symmetric, while the data rise sharply from it and fall slowly. Not adopted: the GEV on all the
+  values, unfenced (μ 1.027, σ 0.163, ξ 0.066; KS p 0.211 on all 2391, 6.8 % above 1.5, 99 % 1.90;
+  per case KS p 0.245, 0.127, 0.905, 0.242, 0.439, 0.016, 0.000 for LAE, LAF, LCF, LCG, LCH, LEG, LEH,
+  against 0.003, 0.000, 0.436, 0.000, 0.547, 0.128, 0.000 of the Gamma on each case's values), the
+  only fit of the whole sample with the tail; the empirical quantiles (a schema change); the
+  shifted LogNormal on all the values (shift 0.528, KS p 0.004). Before the correction of the
+  pairing no family fitted (the false pairs' tail).
+- *Chain check with the fitted s* (scratch, 5000 DHGs per row; the fixed point, the test of `:all`,
+  the record rejection; data from the intervals of kept GEE pairs, Gₘₐₓ with every GEE). LEH (LAF
+  within about 0.01 unless given):
+
+  | | Data | Gamma, 1/√2 (adopted) | GEV, all values |
+  |---|---|---|---|
+  | Δt̅ᶜ_d 5 / 50 / 95 % | 0.324 / 0.562 / 1.024 | 0.355 / 0.570 / 0.918 | 0.356 / 0.580 / 0.970 |
+  | ρ(Δt̅ᶜ_d, T̅ₐ + T̅_b) / ρ(s, T̅ₐ + T̅_b) | +0.85 / +0.17 | +0.85 / −0.00 | +0.80 / −0.02 |
+  | s 10 / 50 / 90 % | 0.903 / 1.079 / 1.425 | 0.915 / 1.085 / 1.345 | 0.912 / 1.102 / 1.437 |
+  | s < 0.9 / > 1.5 | 9.6 / 7.3 % | 7.6 / 2.9 % (LAF 3.1) | 8.1 / 7.4 % (7.1) |
+  | s median, midpoint in (−0.5, 0] | 1.011 | 1.054 | 1.062 |
+  | T̅_d 10 / 50 / 90 %; median within 0.5 T₀ₚ of t = 0 | 0.154 / 0.251 / 0.412; 0.257 | 0.158 / 0.251 / 0.398; 0.245 | 0.157 / 0.250 / 0.397; 0.246 |
+  | Gₘₐₓ 50 / 99 % | 0.900 / 1.215 | 0.891 / 1.183 | 0.889 / 1.182 |
+  | Pairs with two maxima | 96.5 % | 100 % | 100 % |
+  | Redraws per placed GEE; candidates rejected at the record | – | 0.06; 0 % (LAF 0.1 %) | 0.06; 0 % (LAF 0.5 %) |
+
+  With the Gamma the chain reproduces the tie of the interval to the widths exactly, the widths, the
+  envelope peaks and the resolution floor, with almost no redraws; the wide gaps are about 40 % of
+  the data's (the fenced tail) and the intervals reach 0.92 at 95 % against 1.02. The record hardly
+  binds once the false pairs are gone (the 4–8 % at LAF above came from their tail). Neither fit
+  reproduces the tighter spacing just before the peak (1.05 against 1.01): s | location, open.
+- *Open.* Whether s | location is worth modelling (a bump about t = 0). The widths near the peak
+  (T̅_d | A̅ narrower than the data there: 0.245 against 0.257). The Gₘₐₓ reference of the DHG
+  comparisons (above).
+- *Implemented (2026-12-17; decisions.md).* `StatsERGEEs` fits s (`pair_s`: the pairs of GEEs
+  adjacent in time in the kept events, both kept, from all the GEE rows), `FitDHGModel` copies it
+  into `marginals` of `DHGModel.db` (shift 1/√2, Gamma(5.01, 0.079), rounded as every
+  `distributions` row: no schema change), `gee_place` draws A̅, T̅_d and s by quantiles held fixed
+  and iterates the position (`s_Fit`; tolerance 1e-4 T₀ₚ), `DHGenerator` rejects a DHG cut by the
+  record (`interval_model = :s`, `resolve_pairs = :all`). Per case the fit of s (P1) ranges over
+  α 4.1–6.8, θ 0.051–0.100 (LEH and LAF 6.77/0.051 and 4.80/0.089), the pool 5.01/0.079. Dry runs
+  of the generator with the model from scratch copies (200 DHGs, nothing written):
+
+  | | Δt̅ᶜ_d 5/50/95 % | s 5/50/95 % | < 0.9 / > 1.5 | T̅_d 5/50/95 % | Gₘₐₓ 50/99 % | resolved | failed attempts / GEE | cut by the record |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | LEH | 0.366/0.574/0.924 | 0.872/1.084/1.407 | 8.5 / 2.7 % | 0.140/0.253/0.449 | 0.903/1.262 | 100 % | 0.06 | 0 of 219 |
+  | LAF | 0.339/0.552/0.913 | 0.870/1.092/1.439 | 9.0 / 3.3 % | 0.133/0.243/0.445 | 0.893/1.146 | 100 % | 0.07 | 0 of 236 |
+
+  as the chain check above (on the kept DHGs; the energy condition rejects 19 and 34
+  candidates). The pass-2 fits of s (not used by the generator) lie far higher (pool 1/√2 +
+  Gamma(5.33, 0.507), fence 6.40): the 2nd-pass GEEs are not the generator's.
 
 **Open.** All of the above (a case at Tₚ = 8 s: LAF, run 2026-12-17, above), before the model is
 changed. Figures and tables:

@@ -191,6 +191,42 @@ end
                                                  rp1 = (E_nrm = rp1.E_nrm,))
     end
 
+    @testset "scale of the intervals (pair_s, s_pairs)" begin
+        # Pairs adjacent in time within an event, both kept; a fenced GEE between two kept ones
+        # breaks the pair; the rows of an event in any order
+        keys = [1, 1, 1, 1, 2, 2, 3]
+        tcd = [0.0, 2.0, 1.0, 3.5, 0.5, -0.5, 0.0]
+        Td = [0.2, 0.3, 0.3, 0.2, 0.25, 0.25, 0.4]
+        kept = [1, 1, 0, 1, 1, 1, 1]
+        s = pair_s(keys, tcd, Td, kept)
+        @test s ≈ [1.5/0.5, 1.0/0.5]          # event 1: (2.0, 3.5) only; event 2: (−0.5, 0.5); event 3 none
+        @test pair_s(keys, tcd, Td, Bool.(kept)) == s
+        @test isempty(pair_s([1, 2], [0.0, 1.0], [0.2, 0.2], [1, 1]))
+        @test_throws ErrorException pair_s(keys, tcd, Td, kept[1:end-1])
+        # A Gamma above 1/√2 recovered, within (1/√2, q₃ + 1.5·IQR]; the values below 1/√2 and above
+        # the upper fence out; the other rows unchanged
+        rng = MersenneTwister(11)
+        sp = [S_FLOOR .+ rand(rng, Gamma(5.0, 0.08), 3000); 0.6; 0.65; 5.0]
+        Random.seed!(1)
+        r = stats_dataset(gee, cwe, dt, Fi; dtc_floor = 0.7, dtcd_floor = 0.287, s_pairs = sp)
+        R = r.distributions
+        i = findfirst(==("s"), R.variable)
+        @test i == 19 && R.distribution[i] == "Gamma" && R.shift[i] == S_FLOOR
+        @test R.variable[1:18] == D.variable && R.stats[1:18, :] == D.stats
+        f = only(f for f ∈ r.fences if f.variable == "s")
+        # the MLE of the fenced values (the upper fence cuts the tail of the Gamma: not its parameters)
+        g = fit_mle(Gamma, sp[S_FLOOR .< sp .<= f.x_ub] .- S_FLOOR)
+        @test R.stats[i, 1:2] == round.(collect(params(g)), digits = 3)
+        @test isapprox(R.stats[i, 1], 5.0, rtol = 0.3) && isapprox(R.stats[i, 2], 0.08, rtol = 0.3)
+        @test f.x_lb == S_FLOOR && f.x_ub == iqr_fences(sp)[2] && f.n_all == 3003
+        @test f.n == count(S_FLOOR .< sp .<= f.x_ub) && f.n < 3000
+        @test any(x -> x.name == "fit_s", r.fits)
+        # Without fences: no upper fence, the lower one stays
+        r0 = stats_dataset(gee, cwe, dt, Fi; dtc_floor = 0.7, dtcd_floor = 0.287, s_pairs = sp, iqr_k = nothing)
+        f0 = only(f for f ∈ r0.fences if f.variable == "s")
+        @test f0.n == 3001 && ismissing(f0.x_ub) && ismissing(f0.k)
+    end
+
     @testset "reproducible with the seed" begin
         Random.seed!(1)
         res2 = stats_dataset(gee, cwe, dt, Fi; dtc_floor = 0.7, dtcd_floor = 0.287)

@@ -19,7 +19,9 @@ module StatsERGEEs
 #   (`Dtcd_1`) and its high regime Weibull above floor(min, 3) (`Dtcd_2`), the regimes of the
 #   2-component Gaussian mixture (`gmm_cluster`, the sets without the ambiguous band); and,
 #   for comparison with the mixture (docs/methodology.md §4.2), Δt̅ᶜ_d Gamma and LogNormal above
-#   its floor (`Dtcd_gamma`, `Dtcd_lognormal`);
+#   its floor (`Dtcd_gamma`, `Dtcd_lognormal`); when given (`s_pairs`), the scale of the
+#   intervals s = Δt̅ᶜ_d/(T̅_d,i + T̅_d,i+1), Gamma above 1/√2 (`s`; methodology.md §5.15, since
+#   2026-12-17), the generator's interval;
 # - the mixture itself (`mixtures`): weights, means, stds, boundary, log-likelihood, AIC, BIC;
 # - pass 1, when given (`rp1`): the wave metrics of the 1st-pass reconstructions (ReFoGWs_P1)
 #   of the kept events, `<metric>_rp1`, one family each (`RP1_FITS`; E̅ a GEV in `GEV_Distros`,
@@ -49,7 +51,8 @@ gr()
 default(size = (630, 540), titlefontsize = 11, guidefontsize = 11, tickfontsize = 10,
         legendfontsize = 9, fontfamily = "Computer Modern")
 
-export stats_dataset, stats_figures, fit_figure, dominant_tcd, iqr_fences, GEE_FITS, CWE_FITS, RP1_FITS, LABELS
+export stats_dataset, stats_figures, fit_figure, dominant_tcd, iqr_fences, pair_s, S_FLOOR,
+       GEE_FITS, CWE_FITS, RP1_FITS, LABELS
 
 #############################################################################################
 # Variables and families
@@ -91,7 +94,16 @@ const LABELS = Dict(
     "Dtcd_lognormal" => raw"\overline{\Delta t}^c_d", "tcd_dom" => raw"\overline{t}^c_{d,dom}",
     "E_nrm_rp1" => raw"\overline{E}^{P1}", "Smax_rp1" => raw"S_{max}^{P1}",
     "Hmax_nrm_rp1" => raw"\overline{H}_{max}^{P1}", "H13_nrm_rp1" => raw"\overline{H}_{1/3}^{P1}",
-    "GF_siweh_rp1" => raw"GF^{P1}_{siweh}", "Gmax_rp1" => raw"G_{max}^{P1}")
+    "GF_siweh_rp1" => raw"GF^{P1}_{siweh}", "Gmax_rp1" => raw"G_{max}^{P1}", "s" => raw"s")
+
+"""
+    S_FLOOR
+
+The lower fence and the shift of the fit of s, 1/√2: two GEEs of equal width T̅ closer than
+√2·T̅ (s ≤ 1/√2) have one envelope maximum, so ERGEEs cannot have told them apart
+(`gee_pair_resolved` of DHGFunctions.jl; methodology.md §5.15).
+"""
+const S_FLOOR = 1 / √2
 
 #############################################################################################
 # Fits
@@ -121,6 +133,36 @@ function dominant_tcd(keys::AbstractVector, tcd::AbstractVector{<:Real})
 end
 
 """
+    pair_s(keys, tcd, Td, kept)
+
+s = (t̅ᶜ_d,i+1 − t̅ᶜ_d,i)/(T̅_d,i + T̅_d,i+1) of each pair of GEEs adjacent in time within an
+event, both kept (methodology.md §5.15): the interval of the pair over the sum of its widths.
+`keys` identify the event of each GEE (e.g. `(case_id, run_id, local_id)`), `tcd`, `Td` and
+`kept` (`Bool` or 0/1) are per GEE; give all the GEEs of the events, the fenced ones
+(`kept` false) among them, so that a pair is formed only by GEEs adjacent in time: two kept GEEs
+with a fenced one between them are not a pair (pairing the kept GEEs alone made false pairs,
+§5.15, the correction of 2026-12-17). The pairs in the order of the sorted keys, then of time.
+"""
+function pair_s(keys::AbstractVector, tcd::AbstractVector{<:Real}, Td::AbstractVector{<:Real},
+                kept::AbstractVector)
+    n = length(keys)
+    length(tcd) == length(Td) == length(kept) == n || error("keys, tcd, Td and kept differ in length")
+    groups = Dict{eltype(keys), Vector{Int}}()
+    for (i, k) ∈ enumerate(keys)
+        push!(get!(groups, k, Int[]), i)
+    end
+    s = Float64[]
+    for k ∈ sort!(collect(Base.keys(groups)))
+        i = groups[k][sortperm(tcd[groups[k]])]
+        for j ∈ 1:length(i)-1
+            Bool(kept[i[j]]) && Bool(kept[i[j+1]]) || continue
+            push!(s, (tcd[i[j+1]] - tcd[i[j]]) / (Td[i[j]] + Td[i[j+1]]))
+        end
+    end
+    return s
+end
+
+"""
     iqr_fences(x; k = 1.5)
 
 The fences `(q₁ − k·IQR, q₃ + k·IQR)` of the sample `x` (applied once); `(-Inf, Inf)` for fewer
@@ -134,8 +176,8 @@ end
 
 """
     stats_dataset(gee, cwe, dt, Fi; dtc_floor, dtcd_floor, tdist_init = nothing,
-                  tcd_dom = nothing, iqr_k = 1.5, prefenced = (), rp1 = nothing, nbins = 2^9,
-                  digits = 3)
+                  tcd_dom = nothing, iqr_k = 1.5, prefenced = (), rp1 = nothing, s_pairs = nothing,
+                  nbins = 2^9, digits = 3)
 
 The fits of one clean dataset (a case, or the pool of the calibration cases), as
 `read_clean_dbs` returns it: `gee` (columns `A, T, Td, tc, tcd, Om_n, phi_n`), `cwe` (`Om,
@@ -158,7 +200,12 @@ the kept events, a `DataFrame` (or any table indexable by the metric name) with 
 metric of [`RP1_FITS`](@ref) (`recon_p1_metrics` of func/hgresp_io.jl), or `nothing` (pass 2):
 each metric is fitted unfenced, on its finite values, as `<metric>_rp1` (E̅ a GEV, the others a
 row of `distributions`), with a `fences` row without fences (methodology.md §5.15, idea 1); an
-`ArgumentError` if a metric is missing. `digits`: rounding of the `distributions` rows (as
+`ArgumentError` if a metric is missing. `s_pairs`: s of the pairs of adjacent kept GEEs
+([`pair_s`](@ref)), or `nothing`: when given, the values above [`S_FLOOR`](@ref) (1/√2) and at
+most q₃ + `iqr_k`·IQR of all of them (no upper fence with `iqr_k = nothing`) are fitted with a
+Gamma above 1/√2, the row `s` of `distributions` (its `fences` row: `x_lb` 1/√2), the marginal
+of the interval of the generator, Δt̅ᶜ_d = s·(T̅_d,i + T̅_d,i+1) (methodology.md §5.15, the author's
+decision of 2026-12-17). `digits`: rounding of the `distributions` rows (as
 before 2026-12-15; the shifts are not rounded).
 
 Returns a named tuple:
@@ -178,7 +225,7 @@ function stats_dataset(gee::AbstractMatrix{<:Real}, cwe::AbstractMatrix{<:Real},
                        dt::AbstractMatrix{<:Real}, Fi::AbstractVector{<:Real};
                        dtc_floor::Real, dtcd_floor::Real, tdist_init = nothing,
                        tcd_dom = nothing, iqr_k::Union{Real, Nothing} = 1.5, prefenced = (),
-                       rp1 = nothing, nbins::Int = 2^9, digits::Int = 3)
+                       rp1 = nothing, s_pairs = nothing, nbins::Int = 2^9, digits::Int = 3)
     size(gee, 2) == length(GEE_FITS) || error("gee has $(size(gee, 2)) columns, expected $(length(GEE_FITS))")
     known = (first.(GEE_FITS)..., first.(CWE_FITS)..., "Dtc", "Dtcd")
     for v ∈ prefenced
@@ -282,6 +329,17 @@ function stats_dataset(gee::AbstractMatrix{<:Real}, cwe::AbstractMatrix{<:Real},
     family!("Dtcd_2", ER₂, Weibull, s₂)
     family!("Dtcd_gamma", Dtcd, Gamma, Float64(dtcd_floor))
     family!("Dtcd_lognormal", Dtcd, LogNormal, Float64(dtcd_floor))
+
+    # s, the interval over the sum of the widths of the pair: Gamma above 1/√2, below the upper
+    # fence of all the pairs (the lower fence is the resolution of two equal GEEs, not the IQR's)
+    if s_pairs !== nothing
+        x = collect(Float64, s_pairs)
+        ub = iqr_k === nothing ? Inf : iqr_fences(x; k = iqr_k)[2]
+        xs = x[(x .> S_FLOOR) .& (x .<= ub)]
+        push!(fences, (variable = "s", k = iqr_k === nothing ? missing : Float64(iqr_k), n = length(xs),
+                       n_all = length(x), x_lb = S_FLOOR, x_ub = isfinite(ub) ? ub : missing))
+        family!("s", xs, Gamma, S_FLOOR)
+    end
 
     # The wave metrics of the 1st-pass reconstructions of the kept events, unfenced (their tails
     # are what the DHGs are compared with)

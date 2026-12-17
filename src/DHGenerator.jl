@@ -29,6 +29,8 @@ fcase, wout, fplot, fsane, mpv, fscreen, fofpipe = DHGen_IO.Flags
 ρ, g = DHGen_IO.ρ, DHGen_IO.g
 Sₘₐₓˡⁱᵐ = DHGen_IO.Sₘₐₓˡⁱᵐ
 resolve_pairs = DHGen_IO.resolve_pairs   # GEEs tested for resolution in gee_place: :all, :central
+interval_model = DHGen_IO.interval_model # The interval of gee_place: :s (s·(T̅_d,i + T̅_d,i+1)) or :dtcd
+interval_model ∈ (:s, :dtcd) || error("interval_model = :$interval_model: :s or :dtcd")
 
 # The case: a calibration case from CalibrationData.db (reference sea state of the long runs,
 # cut-off, energy threshold, FOWT), or the custom case of DHGen_IO
@@ -65,6 +67,8 @@ println("Wave height condition: Hmax ≤ Hrem = $(round(Hrem, digits = 3)) m = $
 println("Resolution test (two envelope maxima): ",
         resolve_pairs === :all ? "every adjacent pair of GEEs" : "the central GEE and its two neighbours",
         " (resolve_pairs = :$resolve_pairs)")
+println("Interval of adjacent GEEs: ", interval_model === :s ? "s·(T̅_d,i + T̅_d,i+1), s from its marginal (fixed point)" :
+        "Δt̅ᶜ_d from its marginal", " (interval_model = :$interval_model)")
 parent, child, gchild1, db_path = DHGen_IO.case_paths(case_label)
 ofp_dir = DHGen_IO.ofpipe_dir(case_code, d)   # where ofpipe reads the DHG_<n>.Elev files (fofpipe)
 
@@ -72,7 +76,13 @@ ofp_dir = DHGen_IO.ofpipe_dir(case_code, d)   # where ofpipe reads the DHG_<n>.E
 # Beyond the fitted range of a model its parameters are held at the edge (cond_samp, clamp).
 DHGM = read_dhg_model(DHGen_IO.model_db)
 m_At, m_TA, m_ΩT = DHGM.models["A_tcd"], DHGM.models["Td_A"], DHGM.models["Omn_Td"]
-Δtᶜᵣ_Fit = DHGM.marginals["Dtcd"]    # shift (MinPeakDist/T₀ₚ) + Weibull
+Δtᶜᵣ_Fit = DHGM.marginals["Dtcd"]    # shift (MinPeakDist/T₀ₚ) + Weibull (with :s, the provisional interval)
+if interval_model === :s
+    haskey(DHGM.marginals, "s") || error("$(DHGen_IO.model_db) has no s: rerun BatchStatsERGEEs.jl and FitDHGModel.jl")
+    s_Fit = DHGM.marginals["s"]      # 1/√2 + Gamma (methodology.md §5.15)
+else
+    s_Fit = nothing
+end
 t̅ᶜᵣ_Fit = DHGM.marginals["tcd"]      # Student-t (sanity checks)
 haskey(DHGM.marginals, "tcd_dom") || error("$(DHGen_IO.model_db) has no tcd_dom: rerun FitDHGModel.jl")
 ΔT̅ₑᵥ_mpv, N̅_mpv, t̅ᶜᵣ_mpv = DHGM.mpv["DTev"], DHGM.mpv["N"], DHGM.mpv["tcd"]
@@ -135,10 +145,11 @@ iter = 0
 # Candidates drawn, and those failing each condition (a candidate may fail more than one)
 ncand, nrej_EJ, nrej_E99, nrej_S, nrej_H = 0, 0, 0, 0, 0
 nrej_R, nredraw = 0, 0     # Candidates with a GEE unresolved after cap_redraw redraws; redraws
+nrej_C = 0                 # Candidates with a GEE envelope cut by the record, |t̅ᶜ| + 2T̅_d > t̅ₑ/2
 cap_redraw = 100           # Redraws of a GEE before its DHG is rejected (gee_place)
 u_all, ϕ_all = Float64[], Float64[]   # (u, ϕₙ) of the GEEs of every DHG kept (sanity check 4)
 while iter < Nᴰᴴᴳ
-    global iter, ncand, nrej_EJ, nrej_E99, nrej_S, nrej_H, nrej_R, nredraw
+    global iter, ncand, nrej_EJ, nrej_E99, nrej_S, nrej_H, nrej_R, nrej_C, nredraw
     # Initialise variables
     plt_img_names = Array{String}(undef,0)
     AllPlots = Array{Any}(undef,0)
@@ -152,17 +163,24 @@ while iter < Nᴰᴴᴳ
         t̅ᶜᵣ_dom = t̅ᶜᵣ_mpv  # Based on most propable value (mpv)
     end
 
-    ## 3–5: The GEEs one at a time, outward from the central one (gee_place): the interval
-    ## Δt̅ᶜ_d, then A̅ | t̅ᶜ_d (Weibull κ, λ), then T̅_d | A̅ (InverseGaussian μ, λ; between the cut-off
-    ## period and half the return period, truncated: the same as redrawing). A new GEE is redrawn
-    ## whole until the summed envelope with its placed neighbour has two maxima, as ERGEEs needs to
-    ## tell them apart (methodology.md §5.15, idea 7b); after `cap_redraw` failures the DHG is rejected.
-    ## Until 2026-12-17 all the centres were drawn first (tcr_cond_samp), so nothing tied the
-    ## widths to the spacing and unresolvable pairs gave the extreme envelope peaks.
-    draw_AT(c) = (a = cond_samp(m_At, [c]; mode = mpv);
-                  w = cond_samp(m_TA, a[1]; mode = mpv, lims = (Tᶜᵘᵗ/T₀ₚ, Tₑ/2/T₀ₚ));
-                  (a[1][1], w[1][1], a[2][1], a[3][1], w[2][1], w[3][1]))
-    t̅ᶜᵣ, Δtᶜᵣ, P, nred, placed = gee_place(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs, draw_AT; cap = cap_redraw,
+    ## 3–5: The GEEs one at a time, outward from the central one (gee_place): A̅ | t̅ᶜ_d (Weibull κ,
+    ## λ) and T̅_d | A̅ (InverseGaussian μ, λ; between the cut-off period and half the return period,
+    ## truncated: the same as redrawing) at their quantiles u_A, u_T (draw_AT), and the interval:
+    ## with :s, s·(T̅_d,placed + T̅_d,new), s and the quantiles drawn once and the centre found by a
+    ## fixed point (methodology.md §5.15, the interval through s, 2026-12-17); with :dtcd, from the
+    ## marginal of Δt̅ᶜ_d. A new GEE is drawn whole again until the summed envelope with its placed
+    ## neighbour has two maxima, as ERGEEs needs to tell them apart (§5.15, idea 7b); after
+    ## `cap_redraw` failures the DHG is rejected. Until 2026-12-17 all the centres were drawn first
+    ## (tcr_cond_samp), so nothing tied the widths to the spacing and unresolvable pairs gave the
+    ## extreme envelope peaks.
+    function draw_AT(c, u)
+        dA = cond_dist(m_At, c)
+        a = mpv ? mode(dA) : quantile(dA, u[1])
+        dT = cond_dist(m_TA, a)
+        w = mpv ? mode(dT) : quantile(truncated(dT, Tᶜᵘᵗ/T₀ₚ, Tₑ/2/T₀ₚ), u[2])
+        return (a, w, params(dA)..., params(dT)...)
+    end
+    t̅ᶜᵣ, Δtᶜᵣ, P, nred, placed = gee_place(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs, draw_AT; s_Fit, cap = cap_redraw,
                                            resolve = resolve_pairs)
     nredraw += nred
     if !placed
@@ -170,6 +188,12 @@ while iter < Nᴰᴴᴳ
         continue
     end
     A̅, T̅ᵣ, κₐ, λₐ, μₜᵣ, σₜᵣ = (getindex.(P, k) for k in 1:6)
+    ## The record: a DHG with a GEE whose envelope (±2T̅_d) the record cuts is rejected and counted
+    ## (methodology.md §5.15, the author's decision of 2026-12-17)
+    if any(abs.(t̅ᶜᵣ) .+ 2 .* T̅ᵣ .> t̅ₑ/2)
+        ncand += 1;  nrej_C += 1
+        continue
+    end
     tᶜ = t̅ᶜᵣ.*T₀ₚ   # Dimensionalise based on given T₀ₚ
     A = A̅.*Hₛ       # Dimensionalise based on given Hₛ
     T = T̅ᵣ.*T₀ₚ     # Dimensionalise based on given T₀ₚ
@@ -469,10 +493,11 @@ end
 println("Candidates drawn: $ncand, kept: $iter ($(round(100*iter/ncand, digits = 1)) %)")
 println("  failing E̅ > 1 (JONSWAP): $nrej_EJ", fscreen ? ", E̅ ≥ E̅₉₉ₜₕ = $E̅₉₉ₜₕ: $nrej_E99" : "",
         ", Sₘₐₓ ≤ $Sₘₐₓˡⁱᵐ: $nrej_S, Hmax ≤ Hrem = $(round(Hrem, digits = 2)) m: $nrej_H",
-        ", a GEE unresolved after $cap_redraw redraws: $nrej_R")
+        ", a GEE unresolved after $cap_redraw redraws: $nrej_R, a GEE envelope cut by the record: $nrej_C")
 ## GEEs tested per DHG: every one placed (:all), or the first on each side (:central)
 Nₜₑₛₜ = resolve_pairs === :all ? NoGEEs - 1 : (cld(NoGEEs - 1, 2) > 0) + (fld(NoGEEs - 1, 2) > 0)
-println("GEEs redrawn to resolve them from their neighbour ($resolve_pairs): $nredraw ",
+println("GEEs redrawn to resolve them from their neighbour ($resolve_pairs",
+        interval_model === :s ? "; or the fixed point not converged" : "", "): $nredraw ",
         "($(round(nredraw/(ncand*max(Nₜₑₛₜ, 1)), digits = 2)) per tested GEE)")
 
 wout && close(db)

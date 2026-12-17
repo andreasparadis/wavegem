@@ -20,6 +20,10 @@
 #                                         (PostOFastCalibration.jl, fresp, set refogws_p1)
 #   <case>/d<depth>m/0/<FOWT>/CWEs/<CET>/ERGEEs_<case>.db     pass-1 GEEs (Gₘₐₓ)
 # and the kept flags of the pass-1 CleanDsets_<case>.db; the run stops if one is missing.
+# With fs (since 2026-12-17; methodology.md §5.15, the interval through s): also the scale of the
+# intervals s = Δt̅ᶜ_d/(T̅_d,i + T̅_d,i+1), per case and pooled, of the pairs of GEEs adjacent in time
+# in the kept events, both kept (the GEE rows of the clean database with their kept flags), Gamma
+# above 1/√2 within the upper fence: the row `s` of distributions (FitDHGModel.jl copies it).
 # Figures: GR quick-looks (.svg); for the pool also PGFPlotsX .tex (ftex), not compiled.
 # Settings from WAVEGEM.jl (FOWT, CET, ERGEEs MinPeakDist) and WAVEGEM.case (paths, Tᵢ).
 using SQLite, DataFrames, Random, DelimitedFiles, Statistics
@@ -49,6 +53,7 @@ seed = 1             # Random seed before each dataset (k-means start of the Gau
 iqr_k = 1.5          # IQR factor of the fences of each variable before its fits (nothing: none)
 prefenced = ("Td", "tcd", "Om_n")   # fenced per case in CleanDatasets: not fenced again
 frp1 = true          # Pass 1: also the wave metrics of the ReFoGWs_P1 of the kept events
+fs = true            # The scale s of the intervals (the generator's interval, methodology.md §5.15)
 
 case_str = cet_info(WAVEGEM.CET).label
 case_str == "MaxFair" || error("StatsERGEEs normalises by the initial fairlead tension: set WAVEGEM.CET = 1 (MaxFair)")
@@ -67,6 +72,17 @@ function check_prefenced(db_path)
     any(ismissing, k) && error("$db_path: no GEE fences in conditioning (iqr_k); rerun BatchCleanDatasets.jl ",
                                "or set prefenced = ()")
     return nothing
+end
+
+# s of the pairs of GEEs adjacent in time in the kept events, both kept (StatsERGEEs.pair_s): all
+# the GEEs of those events are read, the fenced ones among them, so that a kept pair with a
+# fenced GEE between them is not taken as adjacent. The pooled database keys its rows by case_id too
+function s_pairs(db_path; pooled::Bool = false)
+    k = pooled ? ["case_id", "run_id", "local_id"] : ["run_id", "local_id"]
+    E, _ = query_table(db_path, "event_flags"; cols = k, cond = "kept = 1")
+    G, _ = query_table(db_path, "GEE"; cols = [k; "tcd"; "Td"; "kept"])
+    G = semijoin(G, E; on = Symbol.(k))
+    return StatsERGEEs.pair_s(collect(zip((G[!, c] for c ∈ k)...)), G.tcd, G.Td, G.kept)
 end
 
 # The wave metrics of the ReFoGWs_P1 of the kept events of a case (pass 1), read once per case
@@ -119,6 +135,13 @@ function summary(label, res, gee, dt)
             "99th = $(round(g[5], digits=3)); Δt̅ᶜ_d AIC: mixture $(round(res.mixtures[1].AIC, digits=1)), ",
             join(("$(v) $(round(res.distributions.stats[i, 10], digits=1))" for (i, v) ∈ enumerate(res.distributions.variable)
                   if v ∈ ("Dtcd", "Dtcd_gamma", "Dtcd_lognormal")), ", "))
+    D = res.distributions
+    i = findfirst(==("s"), D.variable)
+    if i !== nothing
+        f = only(f for f ∈ res.fences if f.variable == "s")
+        println("  s: $(f.n) of $(f.n_all) pairs within (1/√2, $(round(f.x_ub, digits = 3))]; 1/√2 + ",
+                "$(D.distribution[i])($(D.stats[i, 1]), $(D.stats[i, 2]))")
+    end
     rp = [f for f ∈ res.fences if endswith(f.variable, "_rp1")]
     isempty(rp) || println("  ReFoGWs_P1 metrics of the kept events: ", join(("$(f.variable) $(f.n)" for f ∈ rp), ", "))
 end
@@ -138,8 +161,9 @@ for fgee ∈ fgees
             Fi = read_cwe_peaks(clean)    # the F̅ⁱ GEV of all CWEs, kept or not (methodology.md §5.3)
             Random.seed!(seed)
             rp1 = frp1 && fgee == 1 ? rp1_metrics(cs) : nothing
+            sp = fs ? s_pairs(clean) : nothing
             res = StatsERGEEs.stats_dataset(gee, cwe, dt, Fi; dtc_floor = dtc_floor(clean), dtcd_floor = dtcd_floor(cs),
-                                            iqr_k, prefenced, rp1)
+                                            iqr_k, prefenced, rp1, s_pairs = sp)
             out_dir = WAVEGEM.stage_dir(cs, WAVEGEM.FOWT_mdl, "StatsERGEEs"; fgee)
             db_path = joinpath(out_dir, "ERGEEsStats_$(cs.case_label).db")
             write_stats(db_path, res)
@@ -171,7 +195,8 @@ for fgee ∈ fgees
         end
         Random.seed!(seed)
         res = StatsERGEEs.stats_dataset(gee, cwe, dt, Fi; dtc_floor = dtc_floor(pooled),
-                                        dtcd_floor = minimum(dtcd_floor, case_sets), tcd_dom = tdom, iqr_k, prefenced, rp1)
+                                        dtcd_floor = minimum(dtcd_floor, case_sets), tcd_dom = tdom, iqr_k, prefenced, rp1,
+                                        s_pairs = fs ? s_pairs(pooled; pooled = true) : nothing)
         out_dir = WAVEGEM.totstats_dir(WAVEGEM.stats_path, WAVEGEM.FOWT_mdl, "StatsERGEEs"; fgee)
         write_stats(joinpath(out_dir, "ERGEEsStats.db"), res)
         fplot_pool && save_figures(out_dir, res; tex = ftex)

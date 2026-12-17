@@ -47,9 +47,15 @@ e99_source = "refogws_p1"
 
 ## The GEEs are placed outward from the central one, each redrawn until the pair with the GEE
 ## placed before it has two envelope maxima (gee_place; methodology.md §5.15, idea 7b). Which GEEs
-## are tested: :all, every adjacent pair (the LEH set of 2026-12-17, now in bench/), or :central,
-## only the central GEE against its two neighbours (the variant central + both neighbours)
-resolve_pairs = :central
+## are tested: :all, every adjacent pair (decided by the author on 2026-12-17, §5.15), or :central,
+## only the central GEE against its two neighbours (the variant central + both neighbours; the
+## LEH and LAF :central sets of 2026-12-17)
+resolve_pairs = :all
+## The interval of a new GEE from the one placed before it (gee_place; methodology.md §5.15, the
+## interval through s, decided by the author on 2026-12-17): :s, Δt̅ᶜ_d = s·(T̅_d,placed + T̅_d,new),
+## s from its marginal in DHGModel.db (1/√2 + Gamma), the centre found by a fixed point with the
+## quantiles of A̅, T̅_d and s held; or :dtcd, Δt̅ᶜ_d from its marginal (shift + Weibull), as before
+interval_model = :s
 
 #############################################################################################
 # Calibration case (fcase = true): the code of the case (js_case: LAE, LAF, LCF, LCG, LCH, LEG,
@@ -127,7 +133,7 @@ calib_db = joinpath(libpath, "SE", "TotStats", "1_OC4Semi", "CalibrationData", "
 # DHG Stochastic Framework: the DHG parameter model
 ## The model database, written by FitDHGModel.jl (FOWT 1, 1st-pass GEEs): the
 ## conditional models A̅ | t̅ᶜ_d, T̅_d | A̅, Ωₙ | T̅_d (or Ωₙ | (T̅_d, t̅ᶜ_d)), the marginals of t̅ᶜ_d,
-## Δt̅ᶜ_d and the location of the dominant GEE (tcd_dom) and the most probable values (read_dhg_model). `model_variant`: the folder of the
+## Δt̅ᶜ_d, s (interval_model = :s) and the location of the dominant GEE (tcd_dom) and the most probable values (read_dhg_model). `model_variant`: the folder of the
 ## variant (`direct` or `binned`, methodology.md §5.12). Until 2026-12-15 their coefficients,
 ## fitted ranges, MPVs and marginals were hard-coded here, copied by hand from the log of DHGModel.jl.
 model_variant = "direct"

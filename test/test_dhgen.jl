@@ -172,7 +172,8 @@ end
     # The central GEE at its centre, ⌈(N − 1)/2⌉ GEEs before it and ⌊(N − 1)/2⌋ after it; every
     # adjacent pair resolved; the draws returned in the order of the centres
     Δ = Gen.Distributions.Uniform(0.3, 0.9)
-    draw(c) = (rand(Gen.Distributions.Uniform(0.2, 1.0)), rand(Gen.Distributions.Uniform(0.15, 0.45)), c)
+    draw(c, u) = (Gen.quantile(Gen.Distributions.Uniform(0.2, 1.0), u[1]),
+                  Gen.quantile(Gen.Distributions.Uniform(0.15, 0.45), u[2]), c)
     for (N, nl, nr) in ((1, 0, 0), (5, 2, 2), (6, 3, 2), (7, 3, 3), (8, 4, 3), (9, 4, 4))
         t, dt, P, nred, ok = Gen.gee_place(-0.1, Δ, N, draw)
         @test ok && length(t) == N == length(P) && issorted(t) && dt ≈ diff(t)
@@ -182,15 +183,15 @@ end
         @test all(Gen.gee_pair_resolved(P[j][1], t[j], P[j][2], P[j+1][1], t[j+1], P[j+1][2]) for j in 1:N-1)
     end
     # Groups too wide for any interval: every redraw fails, the cap is reached
-    t, dt, P, nred, ok = Gen.gee_place(0.0, Δ, 3, c -> (1.0, 2.0); cap = 5)
+    t, dt, P, nred, ok = Gen.gee_place(0.0, Δ, 3, (c, u) -> (1.0, 2.0); cap = 5)
     @test !ok && nred == 10 && length(t) == 3
     @test_throws ArgumentError Gen.gee_place(0.0, Δ, 0, draw)
     @test_throws ArgumentError Gen.gee_place(0.0, Δ, 3, draw; resolve = :none)
     # :central tests only the first GEE on each side: the central GEE resolved from both
     # neighbours, the outer GEEs placed without the test (5 GEEs: 2 tested, not 4)
-    t, dt, P, nred, ok = Gen.gee_place(0.0, Δ, 5, c -> (1.0, 2.0); cap = 5, resolve = :central)
+    t, dt, P, nred, ok = Gen.gee_place(0.0, Δ, 5, (c, u) -> (1.0, 2.0); cap = 5, resolve = :central)
     @test !ok && nred == 10 && length(t) == 5
-    t, dt, P, nred, ok = Gen.gee_place(0.0, Δ, 5, c -> (1.0, 2.0); cap = 5)
+    t, dt, P, nred, ok = Gen.gee_place(0.0, Δ, 5, (c, u) -> (1.0, 2.0); cap = 5)
     @test !ok && nred == 20
     for (N, nl, nr) in ((1, 0, 0), (2, 1, 0), (6, 3, 2), (9, 4, 4))
         t, dt, P, nred, ok = Gen.gee_place(-0.1, Δ, N, draw; resolve = :central)
@@ -199,6 +200,49 @@ end
         @test all(Gen.gee_pair_resolved(P[j][1], t[j], P[j][2], P[i][1], t[i], P[i][2])
                   for i in (j - 1, j + 1) if 1 ≤ i ≤ N)
     end
+end
+
+@testset "Placement through s (gee_place, s_Fit)" begin
+    # The interval of each pair is s·(T̅₁ + T̅₂), s from s_Fit, the width of a GEE depending on its
+    # centre (as T̅_d | A̅ | t̅ᶜ_d does): the centre a fixed point with the quantiles held
+    Δ = Gen.Distributions.Uniform(0.3, 0.9)
+    S = 1/√2 + Gen.Distributions.Gamma(5.0, 0.08)
+    width(c, u) = 0.15 + 0.2u/(1 + c^2)                        # narrower away from t = 0
+    draw(c, u) = (0.3 + 0.7u[1], width(c, u[2]), u)
+    for N in (1, 2, 5, 9)
+        t, dt, P, nred, ok = Gen.gee_place(-0.1, Δ, N, draw; s_Fit = S)
+        @test ok && length(t) == N && issorted(t) && -0.1 ∈ t
+        # the width of each GEE is that of its own centre: the fixed point reached
+        @test all(isapprox(P[j][2], width(t[j], P[j][3][2]); atol = 1e-3) for j in 1:N)
+        s = dt ./ [P[j][2] + P[j+1][2] for j in 1:N-1]
+        @test all(>(1/√2), s)                                   # the support of s_Fit
+        @test all(Gen.gee_pair_resolved(P[j][1], t[j], P[j][2], P[j+1][1], t[j+1], P[j+1][2]) for j in 1:N-1)
+    end
+    # s exact for the GEEs returned (the last draw of the iteration), whatever the tolerance
+    Gen.Random.seed!(3)
+    ok_s = true
+    for _ in 1:200
+        t, dt, P, _, ok = Gen.gee_place(0.0, Δ, 5, draw; s_Fit = Gen.Distributions.Dirac(1.2), tol = 1e-2)
+        ok_s &= ok && all(j -> isapprox(dt[j], 1.2*(P[j][2] + P[j+1][2]); rtol = 1e-12), 1:4)
+    end
+    @test ok_s
+    # A width independent of the centre: the interval is s·(T̅₁ + T̅₂) after one step, and the
+    # s of the pairs follows s_Fit
+    Gen.Random.seed!(5)
+    sr = Float64[]
+    for _ in 1:2000
+        t, dt, P, _, ok = Gen.gee_place(0.0, Δ, 2, (c, u) -> (1.0, 0.3); s_Fit = S, resolve = :central)
+        push!(sr, dt[1]/0.6)
+    end
+    @test isapprox(Gen.mean(sr), Gen.mean(S); rtol = 0.02) && isapprox(Gen.std(sr), Gen.std(S); rtol = 0.08)
+    # Not converging (a width that oscillates with the centre): every attempt fails, the cap is reached
+    # (the central GEE 0.5 wide; a new one 3 wide within 2 of it, 0.3 beyond: −3.5, −0.8, −3.5, …)
+    flip(c, u) = (1.0, c ≥ 0 ? 0.5 : c > -2 ? 3.0 : 0.3)
+    t, dt, P, nred, ok = Gen.gee_place(0.0, Δ, 2, flip; s_Fit = Gen.Distributions.Dirac(1.0), cap = 4, maxiter = 10)
+    @test !ok && nred == 4
+    # Without s_Fit the interval is drawn from Δ, as before 2026-12-17
+    t, dt, P, nred, ok = Gen.gee_place(0.0, Δ, 7, draw)
+    @test ok && all(x -> 0.3 ≤ x ≤ 0.9, dt)
 end
 
 @testset "Wave height of a DHG (max_wave_height)" begin

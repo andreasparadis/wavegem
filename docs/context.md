@@ -202,9 +202,19 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   response peak comes late (slow surge). Decided 2026-12-17 (the author, §5.15): `:all`; a crest
   window, a left-heavier placement and the energy screening not pursued for efficiency. Next: the
   interval drawn through s = Δt̅ᶜ_d/(T̅ᵢ + T̅ᵢ₊₁), which in a scratch check of the chain reproduces the
-  data's spacing, widths and Gₘₐₓ, the test of `:all` then rarely acting; open: a family for s,
-  s | location, and the record (9 GEEs no longer fit in 256 s as often). `DHGen_IO.resolve_pairs`
-  is still `:central` (the code not yet changed). LAF `:all` is in `bench/`; the pooled
+  data's spacing, widths and Gₘₐₓ, the test of `:all` then rarely acting. Decided (the author,
+  2026-12-17, §5.15): s − 1/√2 ~ Gamma on the intervals of kept GEE pairs within 1/√2 and the upper
+  IQR fence; A̅, T̅_d and s of a new GEE by quantiles held fixed, the position by a fixed point; a DHG
+  with a GEE envelope cut by the record rejected and counted. Implemented 2026-12-17 (decisions.md:
+  `StatsERGEEs.pair_s` and row `s`, `BatchStatsERGEEs` `fs`, `FitDHGModel`, `gee_place(…; s_Fit)`,
+  `DHGen_IO.interval_model = :s`, `resolve_pairs = :all`); checked on scratch copies and dry runs
+  on LEH and LAF; the library `ERGEEsStats*.db` and `DHGModel.db` (both variants) rewritten
+  2026-12-17, the LAF campaign with s and `:all` running into `DHGs/`. The earlier sets are kept
+  suffixed (`HyperGroupsResp_<label>--all/--central.db`, `bench/DHGs_post_<case>--all/--central.db`,
+  DHGs in `bench/`); there is no LEH `:all` post database.
+  Open: s | location, the Gₘₐₓ reference. The data pairs of GEEs are the intervals (`Dt`:
+  time-adjacent before fencing), not the kept GEEs taken in order (the error of the first s
+  analysis, corrected in §5.15). LAF `:all` is in `bench/`; the pooled
   `DHGs_post.db` was moved, not copied, to `PostOFastCalibration/P1/bench/DHGs_post_LAF.db` (LEH
   `:central` and LAF `:all` rows), so the current `DHGs_post.db` holds LAF `:central` only.
   `sandbox/compare_dhg_sets.jl` (git-ignored, read-only) prints the §5.15 comparison tables of two

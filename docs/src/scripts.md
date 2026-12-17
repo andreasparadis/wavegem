@@ -313,8 +313,9 @@ with `correct` = 0, 1, 2, …
   sensitivity refits), `fplot`, `fjpd`, `fchecks`
   (the checks, a few minutes), `nboot`, `nrep`, `seed`;
   `library/SE/TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db` and
-  `TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db` (marginals of t̅ᶜ_d, Δt̅ᶜ_d and the
-  location of the dominant group, `tcd_dom`); per case
+  `TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db` (marginals of t̅ᶜ_d, Δt̅ᶜ_d, the
+  location of the dominant group, `tcd_dom`, and s, the scale of the intervals; the run stops
+  without s); per case
   `CWEs/CWEs_<case>.db` (`params_lin` `dt_crest`), `OFastResp_<case>.db` (Tₚ) and the clean
   database of pass `fgee` (`event_flags`, the kept GEEs), for the crest lag and the phase model.
 - **Outputs:** `TotStats/<FOWT>/FitDHGModel/P<fgee>/<variant>/DHGModel.db` (deleted and rewritten;
@@ -366,11 +367,15 @@ with `correct` = 0, 1, 2, …
   idea 1): also the wave metrics of the 1st-pass reconstructions (ReFoGWs_P1) of the kept events,
   unfenced, one family each (`RP1_FITS`: E̅ GEV; Sₘₐₓ, H₁/₃/Hₛ, Gₘₐₓ LogNormal; Hmax/Hₛ, GF_siweh
   Gamma), as the `<metric>_rp1` rows, read by `recon_p1_metrics` (`func/hgresp_io.jl`).
+  With `fs` (since 2026-12-17, §5.15): s = Δt̅ᶜ_d/(T̅_d,i + T̅_d,i+1) of the pairs of GEEs adjacent
+  in time in the kept events, both kept (`pair_s`, from all the GEE rows of those events and their
+  kept flags), 1/√2 + Gamma within (1/√2, q₃ + 1.5·IQR] (row `s`; `S_FLOOR`), the interval of the
+  generator.
   `stats_figures` builds the quick-look figures with the active backend.
   `BatchStatsERGEEs.jl` runs it per calibration case and on the pool, for both passes.
 - **Inputs:** `WAVEGEM.jl` (`CET`, which must be MaxFair, T₀ᵖ, MinPeakDist through
   `ergees_inp`, `cases`, `stats_path`) and `WAVEGEM.case`; the batch's own `cases`, `fgees`,
-  `fcases`, `fpool`, `fplot_case`, `fplot_pool`, `ftex`, `seed`, `iqr_k`, `prefenced`, `frp1`; the `CleanDsets` databases
+  `fcases`, `fpool`, `fplot_case`, `fplot_pool`, `ftex`, `seed`, `iqr_k`, `prefenced`, `frp1`, `fs`; the `CleanDsets` databases
   (`<case>/<d>/0/<FOWT>/CleanDatasets/P<fgee>/` and `TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/`, the
   Δt̅ᶜ floor from their `conditioning`); with `frp1`, per case `refogws_p1_lin_resp` of
   `HyperGroupsResponse/HyperGroupsResp_<case>.db` (`PostOFastCalibration`, `fresp`) and the pass-1
@@ -379,11 +384,11 @@ with `correct` = 0, 1, 2, …
   `TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db` (deleted and rewritten; `distributions` with
   the `shift` of each fit, `GEV_Distros`, `TDist` (with `tcd_dom` in the pooled database), `fences`,
   `mixtures`, `Fmoor_quants`; pass 1 also the `<metric>_rp1` rows of `distributions`, `GEV_Distros` and
-  `fences`); GR `.svg` figures in `figures/` next to each database (`GEV_*`,
+  `fences`); with `fs` the rows `s` of `distributions` and `fences`; GR `.svg` figures in `figures/` next to each database (`GEV_*`,
   `TDist_tcd`, `TDist_tcd_dom` for the pool, `GMM_Dtcd`, `fit_<variable>`), for the pool also PGFPlotsX
   `.tex`.
 - **Notes:** Formerly `StatsERGEEs_V02.jl`; until 2026-12-15 one script of one case or of the
-  pool (`wtot`). `FitDHGModel.jl` copies the marginals of t̅ᶜ_d, Δt̅ᶜ_d and `tcd_dom` of the pool into
+  pool (`wtot`). `FitDHGModel.jl` copies the marginals of t̅ᶜ_d, Δt̅ᶜ_d, `tcd_dom` and s of the pool into
   `DHGModel.db` (until 2026-12-15 `DHGen_IO.jl` held a hand-made transcription).
 
 ### `TemporalProcess.jl`
@@ -403,11 +408,15 @@ with `correct` = 0, 1, 2, …
   down-crossing wave Hmax ≤ Hrem = Hₛ√(ln N_w/2), the Rayleigh most probable maximum of the N_w
   waves of the long runs (since 2026-12-16), and, with `fscreen`, E̅ ≥ E̅₉₉ₜₕ; E̅ is normalised by
   the equivalent JONSWAP of the case (`spectral_parameters`, as `PostOFastCalibration`; until
-  2026-12-15 by a NewWave, with S̅ ≤ 1). `methodology.md` §5.13. It prints the candidates and
-  those failing each condition.
+  2026-12-15 by a NewWave, with S̅ ≤ 1). `methodology.md` §5.13. The GEEs are placed one at a
+  time from the central one (`gee_place`, §5.15): A̅ and T̅_d from their quantiles, the interval
+  s·(T̅_d,placed + T̅_d,new) with s from its marginal and the centre by a fixed point (`interval_model
+  = :s`, since 2026-12-17; `:dtcd`, the marginal of Δt̅ᶜ_d), each pair resolved (`resolve_pairs =
+  :all`; `:central`, the central GEE only); a DHG with a GEE envelope (±2T̅_d) cut by the record is
+  rejected. It prints the candidates and those failing each condition.
 - **Inputs:** `DHGen_IO.jl`; for a calibration case (`fcase`, `calib_case`) `CalibrationData.db`
   (reference sea state, cut-off, FOWT, Hrem, the E̅₉₉ₜₕ of the set `e99_source`); `DHGModel.db` of `FitDHGModel.jl`, the variant `model_variant` (`read_dhg_model`: the
-  conditional models, the marginals of t̅ᶜ_d and Δt̅ᶜ_d, the location of the dominant GEE
+  conditional models, the marginals of t̅ᶜ_d, Δt̅ᶜ_d and s, the location of the dominant GEE
   `tcd_dom`, drawn truncated to the realisation (`methodology.md` §5.14), the most probable values, the crest lag
   tₗ, the phase model: ϕₙ sampled about c − 2πΩ±u with von Mises scatter of concentration
   κ(|u|), u = (tᶜ − tₗ)/Tₚ, `methodology.md` §5.10; until 2026-12-15 −π erf(e·wrap(u)),
@@ -431,7 +440,7 @@ with `correct` = 0, 1, 2, …
 ### `DHGen_IO.jl`
 - **Purpose:** Inputs of `DHGenerator.jl`: number of DHGs, flags, the calibration case
   (`calib_case`) or the custom case (`CustomCase`, with `Nw`, the waves its bound Hrem refers
-  to), the screening (`Sₘₐₓˡⁱᵐ`, `e99_source`), the set and paths (`set_folder`, `case_paths`,
+  to), the screening (`Sₘₐₓˡⁱᵐ`, `e99_source`), the placement (`resolve_pairs`, `interval_model`), the set and paths (`set_folder`, `case_paths`,
   `ofpipe_dir`), the paths of the calibration and model databases (`calib_db`,
   `model_db`).
 - **Notes:** Until 2026-12-15 it also held the model coefficients, fitted ranges, MPVs and
@@ -453,7 +462,8 @@ with `correct` = 0, 1, 2, …
 
 ### `DHGFunctions.jl`
 - **Purpose:** Every function of the DHG generator. Its own: the placement of the GEEs one at a
-  time with the resolution test of each pair (`gee_place`, `gee_pair_resolved`), a joint-pdf heat map without the dependence statistics and the writers
+  time, the interval through s by a fixed point, with the resolution test of each pair
+  (`gee_place`, `gee_pair_resolved`), a joint-pdf heat map without the dependence statistics and the writers
   of `DHG_<case>.db`. Copies of `src/func`: the conditional and phase models and their readers
   (`cond_samp`, `phase_samp`, `read_dhg_model`, `read_calibration_data`), the JONSWAP spectrum
   and normalisation (`spectrum`, `spectral_parameters`), spectral analysis, Gaussian envelopes

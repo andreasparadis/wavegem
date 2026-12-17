@@ -6,7 +6,9 @@
 #                                         of t̅ᶜ_d (Student-t), Δt̅ᶜ_d (Weibull above its shift),
 #                                         the location of the dominant group (tcd_dom, Student-t;
 #                                         fitted here to the largest GEE until 2026-12-16; §5.14)
-#                                         and N̅ (Normal: its median is the MPV of N̅, §5.15)
+#                                         N̅ (Normal: its median is the MPV of N̅, §5.15) and s,
+#                                         the scale of the intervals (1/√2 + Gamma; the generator's
+#                                         interval s·(T̅_d,i + T̅_d,i+1), §5.15, since 2026-12-17)
 #   per case: CWEs/CWEs_<case>.db (params_lin dt_crest), OFastResp_<case>.db (Tₚ) and the
 #             clean database of pass fgee (event_flags kept; the kept GEEs): the crest lag
 #             tlag (§5.9) and the distance u of each GEE from the crest for the phase model (§5.10)
@@ -33,7 +35,7 @@ include("func/SQLiteQueries.jl")
 # INPUT
 fgee = 1             # Pass of the GEEs (1st pass: the GEEs the generator reproduces)
 nmin = 100           # GEEs per bin (equal-count bins; methodology.md §5.5)
-variant = :binned    # :binned (the curves through the bin fits; Ωₙ | T̅_d) or :direct (by maximum
+variant = :direct    # :binned (the curves through the bin fits; Ωₙ | T̅_d) or :direct (by maximum
                      # likelihood on all GEEs; Ωₙ | (T̅_d, t̅ᶜ_d)); methodology.md §5.12
 qΔ = (0.1, 0.9)      # direct A̅ | t̅ᶜ_d: the window of the second Gaussian (the GEEs before the
                      # dominant group) from one short to two long spacings Δt̅ᶜ_d (these quantiles)
@@ -61,6 +63,10 @@ tds = read_TDist(stats_db)
 haskey(tds, "tcd_dom") || error("$stats_db has no tcd_dom (the location of the dominant group): rerun BatchStatsERGEEs.jl")
 td, tdom = tds["tcd"], tds["tcd_dom"]
 dt = read_distributions(stats_db)["Dtcd"]
+# s: the interval of the generator over the sum of the widths of the pair (§5.15)
+dists = read_distributions(stats_db)
+haskey(dists, "s") || error("$stats_db has no s (the scale of the intervals): rerun BatchStatsERGEEs.jl with fs")
+ds = dists["s"]
 fₜ = DHGModel.LocationScale(td[1], td[2], DHGModel.TDist(td[3]))
 fΔ = DHGModel.LocationScale(dt.shift, 1.0, DHGModel.family_type(dt.distribution)(dt.par1, dt.par2))
 direct = (μ₂_window = DHGModel.spacing_window(fΔ; q = qΔ),
@@ -111,6 +117,7 @@ end
 add_dhgmodel_marginal(db_path, "tcd", "TDist", td)
 add_dhgmodel_marginal(db_path, "Dtcd", dt.distribution, (dt.par1, dt.par2); shift = dt.shift)
 add_dhgmodel_marginal(db_path, "tcd_dom", "TDist", tdom)
+add_dhgmodel_marginal(db_path, "s", ds.distribution, (ds.par1, ds.par2); shift = ds.shift)
 add_mpv(db_path, mpvs)
 add_phase_model(db_path, DHGModel.phase_rows(phase))
 add_phase_bands(db_path, bands)
@@ -152,7 +159,8 @@ end
 # Text summary
 summary = DHGModel.model_summary(models) *
           "Marginals: t̅ᶜ_d Student-t μ $(td[1]), σ $(td[2]), ν $(td[3]); Δt̅ᶜ_d $(dt.shift) + $(dt.distribution)($(dt.par1), $(dt.par2)); " *
-          "dominant t̅ᶜ_d Student-t μ $(tdom[1]), σ $(tdom[2]), ν $(tdom[3])\n" *
+          "dominant t̅ᶜ_d Student-t μ $(tdom[1]), σ $(tdom[2]), ν $(tdom[3]); " *
+          "s $(round(ds.shift, digits = 4)) + $(ds.distribution)($(ds.par1), $(ds.par2))\n" *
           "Most probable values: " * join(("$(k) $(round(v, digits = 4))" for (k, v) in mpvs), ", ") * "\n" *
           "Crest lag (tlag, T₀ₚ units): mode $(round(lag.mode, digits = 4)), median $(round(lag.median, digits = 4)) " *
           "($(round(lag.mode * WAVEGEM.FOWT[3], digits = 2)) s, $(round(lag.median * WAVEGEM.FOWT[3], digits = 2)) s); " *

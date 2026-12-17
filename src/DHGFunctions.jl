@@ -43,27 +43,40 @@ function gee_pair_resolved(A₁, c₁, T₁, A₂, c₂, T₂; n::Int = 4001)
 end
 
 """
-    gee_place(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs, draw; cap = 100, resolve = :all)
+    gee_place(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs, draw; s_Fit = nothing, cap = 100, resolve = :all,
+              tol = 1e-4, maxiter = 100)
 
 The GEEs of a DHG, placed one at a time outward from the central one at `t̅ᶜᵣ_dom`: first
 ⌈(NoGEEs − 1)/2⌉ before it, then ⌊(NoGEEs − 1)/2⌋ after it (an even count puts the extra GEE
-before the central one). `draw(t̅ᶜ)` draws the rest of a GEE at the centre t̅ᶜ and returns a tuple
-whose first two entries are A̅ and T̅_d (the generator: A̅ | t̅ᶜ_d, T̅_d | A̅ and their parameters).
-Each new GEE, its interval from `Δtᶜᵣ_Fit` and then `draw`, is redrawn whole until it is resolved
-against the GEE placed before it on its side (`gee_pair_resolved`; methodology.md §5.15, idea 7b),
-at most `cap` times. `resolve` chooses the GEEs tested: `:all`, every one (every adjacent pair
-resolved), or `:central`, only the first on each side, so the central GEE is resolved from both
+before the central one). `draw(t̅ᶜ, u)` gives the rest of a GEE at the centre t̅ᶜ from the
+probabilities `u = (u_A, u_T)` (the generator: A̅ the quantile u_A of A̅ | t̅ᶜ_d, T̅_d the quantile
+u_T of T̅_d | A̅, and their parameters) and returns a tuple whose first two entries are A̅ and
+T̅_d; `u` uniform on (0, 1) makes it a random draw.
+
+The interval of a new GEE from the GEE placed before it on its side (methodology.md §5.15):
+- `s_Fit` a distribution (since 2026-12-17, the author's decision): Δt̅ᶜ_d = s·(T̅_d,placed +
+  T̅_d,new), s from `s_Fit`. `u` and s are drawn once; the centre starts at a provisional interval
+  from `Δtᶜᵣ_Fit` and is iterated, c = c_placed ± s·(T̅_d,placed + T̅_d(c)), T̅_d(c) from `draw(c, u)`
+  with `u` held, until it moves less than `tol` (T₀ₚ units; a fixed point: the same s and
+  quantiles, only the centre adjusting); the GEE is that of the last `draw`, so its interval is
+  exactly s·(T̅_d,placed + T̅_d,new). Not converged in `maxiter` steps: a failed attempt;
+- `s_Fit = nothing`: Δt̅ᶜ_d from `Δtᶜᵣ_Fit` (the marginal of the intervals, before 2026-12-17).
+Each new GEE is drawn whole again (new `u`, s, provisional interval) until it is resolved against
+the GEE placed before it (`gee_pair_resolved`; §5.15, idea 7b), at most `cap` attempts. `resolve`
+chooses the GEEs tested: `:all`, every one (every adjacent pair resolved; the author's decision of
+2026-12-17), or `:central`, only the first on each side, so the central GEE is resolved from both
 neighbours and the outer GEEs are placed without the test (the variant *central + both
 neighbours* of §5.15). Returns `(t̅ᶜᵣ, Δtᶜᵣ, P, nredraw, ok)`: the sorted centres, their intervals,
-the tuples of `draw` in the same order, the number of redraws, and `false` if a GEE reached the
-cap (the DHG is then to be rejected). Replaced `tcr_cond_samp` (2026-12-17), which drew all the
-centres first, so that nothing tied the widths to the spacing.
+the tuples of `draw` in the same order, the failed attempts (unresolved or not converged), and
+`false` if a GEE reached the cap (the DHG is then to be rejected). Replaced `tcr_cond_samp`
+(2026-12-17), which drew all the centres first, so that nothing tied the widths to the spacing.
 """
-function gee_place(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs, draw; cap::Int = 100, resolve::Symbol = :all)
+function gee_place(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs, draw; s_Fit = nothing, cap::Int = 100, resolve::Symbol = :all,
+                   tol::Real = 1e-4, maxiter::Int = 100)
     NoGEEs ≥ 1 || throw(ArgumentError("NoGEEs = $NoGEEs: at least 1"))
     resolve ∈ (:all, :central) || throw(ArgumentError("resolve = :$resolve: :all or :central"))
     c = [float(t̅ᶜᵣ_dom)]
-    P = [draw(c[1])]
+    P = [draw(c[1], (rand(), rand()))]
     nredraw, ok = 0, true
     Nₗ = cld(NoGEEs - 1, 2)
     for (side, nside) in ((-1, Nₗ), (1, NoGEEs - 1 - Nₗ))
@@ -73,9 +86,21 @@ function gee_place(t̅ᶜᵣ_dom, Δtᶜᵣ_Fit, NoGEEs, draw; cap::Int = 100, r
             cₙ, Pₙ = cₚ, Pₚ
             resolved = false
             for _ in 1:cap
+                u = (rand(), rand())
                 cₙ = cₚ + side*rand(Δtᶜᵣ_Fit)
-                Pₙ = draw(cₙ)
-                resolved = !test || gee_pair_resolved(Pₚ[1], cₚ, Pₚ[2], Pₙ[1], cₙ, Pₙ[2])
+                Pₙ = draw(cₙ, u)
+                converged = true
+                if !isnothing(s_Fit)
+                    s = rand(s_Fit)
+                    converged = false
+                    for _ in 1:maxiter
+                        c⁺ = cₚ + side*s*(Pₚ[2] + Pₙ[2])
+                        Δc, cₙ = abs(c⁺ - cₙ), c⁺
+                        Δc < tol && (converged = true; break)
+                        Pₙ = draw(cₙ, u)
+                    end
+                end
+                resolved = converged && (!test || gee_pair_resolved(Pₚ[1], cₚ, Pₚ[2], Pₙ[1], cₙ, Pₙ[2]))
                 resolved && break
                 nredraw += 1
             end

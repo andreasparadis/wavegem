@@ -14,6 +14,43 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Data handling and edge cases
 
+- **The generator draws the interval of two GEEs through s, from a row `s` that `StatsERGEEs`
+  fits and `FitDHGModel` copies; `gee_place` finds the centre by a fixed point; a DHG with a GEE
+  envelope cut by the record is rejected and counted; `resolve_pairs = :all`.**
+  `StatsERGEEs.pair_s` forms s = Δt̅ᶜ_d/(T̅_d,i + T̅_d,i+1) of the pairs of GEEs adjacent in time in
+  an event, both kept, from all its GEEs (the fenced ones break a pair); `stats_dataset(…;
+  s_pairs)` fits 1/√2 + Gamma to the values in (1/√2, q₃ + `iqr_k`·IQR] (`S_FLOOR`; row `s` of
+  `distributions`, its `fences` row with `x_lb` 1/√2). `BatchStatsERGEEs` (`fs`) reads the GEE rows
+  of the kept events with their kept flags (`s_pairs`), per case and pooled; `FitDHGModel` copies
+  the pooled row into `marginals` and stops without it. `gee_place(…; s_Fit)` takes `draw(c, u)`, a
+  GEE from the quantiles `u = (u_A, u_T)`; with `s_Fit` it draws u and s once, starts from a
+  provisional interval of the Δt̅ᶜ_d marginal and iterates c = c_placed ± s·(T̅_d,placed + T̅_d(c))
+  until the centre moves less than `tol` (1e-4 T₀ₚ), the GEE returned the last draw so that its
+  interval is s·(T̅_d,placed + T̅_d,new) exactly; not converged in `maxiter`, an attempt fails; then
+  the resolution test, as before. Without `s_Fit` the interval comes from Δt̅ᶜ_d (`DHGen_IO.
+  interval_model = :dtcd`, the old behaviour in distribution, not draw for draw: the GEEs now
+  come from quantiles). `DHGenerator` rejects a placed DHG with |t̅ᶜ| + 2T̅_d > t̅ₑ/2 for a GEE
+  (`nrej_C`, printed). No schema change (`marginals` and `distributions` hold a family, a shift and
+  its parameters). — `methodology.md` §5.15, the interval through s (the author's decisions:
+  Gamma above 1/√2 on the intervals of kept pairs, the fixed point with the quantiles held,
+  reject and count at the record, `:all`). The pairs from all the GEE rows rather than the kept
+  ones in order, which made false pairs across a fenced GEE (the correction of §5.15). The
+  stored parameters are rounded to 3 digits as every `distributions` row (Gamma(5.01, 0.079),
+  fitted 5.0104, 0.07883). Checked: the suite (`test_stats.jl`: a pair broken by a fenced GEE, the
+  fit the MLE of the fenced values, the other rows unchanged, no upper fence without `iqr_k`;
+  `test_dhgen.jl`: the width of each GEE that of its own centre, s above 1/√2, s exact with a
+  Dirac s at a loose tolerance, the mean and std of s recovered, a width oscillating with the
+  centre failing every attempt, the Δt̅ᶜ_d path); `BatchStatsERGEEs` from a copy into scratch
+  folders (`frp1` off: the LAF `HyperGroupsResp_Hs6_Tp8.db` is now `--all`/`--central`): every
+  other row identical in the 16 databases, the pooled P1 s 2286 of 2391 pairs, fence 1.620;
+  `FitDHGModel` (direct) from a copy: every table identical but the new `s` row (checks off);
+  generator dry runs (nothing written) on LEH and LAF, 200 DHGs: Δt̅ᶜ_d 0.366/0.574/0.924 and
+  0.339/0.552/0.913 (5/50/95 %), Gₘₐₓ median 0.90 and 0.89, every pair resolved, 0.06 and 0.07
+  failed attempts per GEE, no DHG cut by the record, as the chain check of §5.15. The library
+  databases rewritten the same day by the author (`BatchStatsERGEEs`, `FitDHGModel` both
+  variants; pooled P1 s 1/√2 + Gamma(5.01, 0.079)). *(2026-12-17; author's decisions; `StatsERGEEs.jl`,
+  `BatchStatsERGEEs.jl`, `FitDHGModel.jl`, `DHGFunctions.jl`, `DHGenerator.jl`, `DHGen_IO.jl`)*
+
 - **The decomposition and the OpenFAST full-sea-state runs are redone** (FOWT 1, the 7
   calibration cases, runs 1–20; FOWT 2 and d200m later), because of the `decomp_3rd` bugs
   (Numerics). The old outputs are archived, not deleted (`src/ArchiveOutputs.jl`, manifest in
