@@ -1492,6 +1492,158 @@ tail looked like energy kept in the record, at LAF it rests mostly on untested o
 above the CWE range; `:all` is the cleaner set. Either way, the larger issue at LAF is the half of
 the DHGs below the CWE range.
 
+**Decided (the author, 2026-12-17): `resolve_pairs = :all`, every adjacent pair resolved.** The
+spacing of the GEEs to be modelled next through s (below); the window, a left-heavier placement and
+the energy screening not pursued for this.
+
+- *The author's reasons for `:central`, and what was checked* (read-only scratch scripts, not kept):
+  - *Efficiency, a metric of the paper.* The fully resolved `:central` DHGs have the energy of the
+    `:all` set (Mann–Whitney p of E̅ 0.94 at LEH, 0.70 at LAF) and about its response; those with an
+    unresolved pair respond as their higher energy predicts. log Fi on log E̅ and the group (reference
+    `:all`): resolved `:central` +0.051 ± 0.028 (LEH), +0.065 ± 0.041 (LAF); unresolved −0.026 ±
+    0.034, −0.026 ± 0.032. Above the long-run 99th: LEH `:all` 62.5 %, resolved `:central` 64.5 %,
+    unresolved 69.7 %; LAF 52.0, 66.7 (n = 63, z ≈ 2), 60.6 %. So the gain of `:central` is mostly the
+    overlap acting as energy, which takes the inputs beyond the CWEs (Hmax/Hₛ 99 % 2.13–2.16 against
+    the largest CWE wave 1.94–1.95); a hint of a gain apart from the overlap at LAF only. Overlapping
+    groups are physical, but ERGEEs merges them into one larger, wider GEE, so the data already carry
+    them: the untested pairs add overlap on top (Gₘₐₓ and Hmax beyond the data).
+  - *The long-run GEV is no ground truth* (agreed): it argues neither way; the check of the inputs
+    (idea 2) does not use it.
+  - *The `:all` trains look less clustered than the CWEs.* Measured by s = (t̅ᶜ_d,ᵢ₊₁ − t̅ᶜ_d,ᵢ)/(T̅ᵢ +
+    T̅ᵢ₊₁) of adjacent GEEs (s < 0.9 close, s > 1.5 a wide gap): data of the case LEH 10 % / 7.5 %, LAF
+    7 % / 16 %; `:all` 15 % / 29 % in both; `:central` 23 % / 26.5 %, 27 % / 27 %. Both sets have more
+    close pairs than the data, `:central` the most; what both get wrong is the wide gaps, three to
+    four times too many at LEH. The chain draws the interval apart from the widths (data ρ(Δt̅ᶜ_d,
+    T̅ₐ + T̅_b) 0.78, chain about 0), so narrow groups end up behind long gaps; `:central` does not
+    change this.
+- *A crest window* (a pair tested if its inner GEE lies within w·T₀ₚ of t = 0; chain simulation, 5000
+  DHGs per rule, no synthesis): pairs resolved / Gₘₐₓ > 1.212 / median ∫G² against `:all`, LEH: `:all`
+  100 % / 1.9 % / 1.00, w = 1.5 98.3 / 1.7 / 1.00, w = 1.0 95.1 / 1.7 / 1.02, w = 0.5 89.7 / 2.9 /
+  1.05, `:central` 87.7 / 3.3 / 1.06; LAF 100 / 1.8 / 1.00, 93.6 / 2.3 / 1.04, 89.7 / 2.3 / 1.05,
+  85.5 / 2.9 / 1.08, 83.7 / 3.9 / 1.11 (the simulation reproduces the `:central` sets: 87.7 and 83.7
+  against 89.9 and 85.8 % measured). The energy comes only with the untested overlap, so the window
+  is a dial between the two variants. *Not adopted* (the author): a hack; `:all` is the
+  methodologically straightforward rule.
+- *Where the overlap that lifts the response lies* (OpenFAST `:central` sets, unresolved pairs by
+  their midpoint): at LAF 0.5–1.5 T₀ₚ before the peak (63 pairs, DHG Fi median 1.15, 90 % 2.34; after
+  the peak or at it 0.72–0.94), in keeping with the slow surge (§3.6); at LEH less clear (after the
+  peak 1.47, before 1.32).
+- *A left-heavier placement* (more GEEs or energy before the central one, suggested on that
+  evidence). *Not adopted* (the author): the models are most uncertain there, for lack of data, with
+  no guarantee that the FOWT is caught at the right timing; and more GEEs on the left would push the
+  outermost against the start of the record.
+- *The energy screening* (`DHGs_E99`) stays a demonstration of how the efficiency can be raised after
+  the fact (the author), not the remedy.
+
+**Next: the interval through s *(2026-12-17; analysis, the author's earlier idea; not decided)*.**
+The author had tried to tie the intervals to the widths with a measure like s and dropped it; the
+link is not one to one. Data: the 2511 adjacent pairs of kept GEEs of the kept events, pooled P1.
+
+- *The interval follows the widths, s does not.* Spearman ρ with Δt̅ᶜ_d: T̅ₐ + T̅_b +0.78, the width
+  of the GEE placed first (the inner one) +0.59, of the new one +0.51, max/min of the two +0.74 /
+  +0.60, A̅ inner / outer +0.14 / 0.00, the location of the pair (|midpoint|) +0.04.
+  log Δt̅ᶜ_d = 0.205 + 1.076·log(T̅ₐ + T̅_b), R² 0.48 (linear Δt̅ᶜ_d = −0.005 + 1.249(T̅ₐ + T̅_b), R² 0.26: proportional on
+  average, with a wide scatter, hence "not one to one"). With s: T̅ₐ + T̅_b +0.16, width ratio +0.11,
+  amplitude ratio −0.07, |midpoint| +0.16. s is as variable as Δt̅ᶜ_d (CV 0.51 against 0.54), but
+  nearly independent of the widths, so one marginal of s carries the dependence. Quantiles of s
+  (5, 25, 50, 75, 95 %): 0.87, 0.98, 1.09, 1.26, 1.96.
+- *The location: tighter just before the peak, locally* (the author's question, Δt̅ᶜ_d | t̅ᶜ_d). By the
+  midpoint of the pair (T₀ₚ units): n, Δt̅ᶜ_d median, s 10 / 50 / 90 %, s < 0.9, s > 1.5:
+
+  | Midpoint | n | Δt̅ᶜ_d | s | s < 0.9 | s > 1.5 |
+  |---|---|---|---|---|---|
+  | < −1 | 670 | 0.58–0.59 | 0.93 / 1.12 / 1.67 | 6 % | 17 % |
+  | (−1, −0.5] | 274 | 0.63 | 0.94 / 1.14 / 1.50 | 4 % | 10 % |
+  | (−0.5, 0] | 297 | 0.50 | 0.87 / 1.01 / 1.27 | 17 % | 3 % |
+  | (0, 0.5] | 350 | 0.59 | 0.89 / 1.06 / 1.35 | 11 % | 6 % |
+  | (0.5, 1] | 243 | 0.58 | 0.91 / 1.06 / 1.61 | 9 % | 12 % |
+  | > 1 | 677 | 0.58–0.60 | 0.89 / 1.11 / 1.67 | 10 % | 13 % |
+
+  Per case, median s within 0.5 T₀ₚ of t = 0 against beyond 1 T₀ₚ: 0.98–1.10 against 1.08–1.19, in
+  six of the seven cases (not LCF). Away from the peak the location adds nothing once the widths are
+  known (partial Spearman ρ(Δt̅ᶜ_d, |midpoint| | T̅ₐ + T̅_b) −0.01): a local bump, as the second
+  Gaussian of A̅ | t̅ᶜ_d, not a trend. Probably in part the selection of the CWEs by their response,
+  which is what a DHG is to reproduce.
+- *Feasibility in the chain* (scratch, 5000 DHGs per rule, `DHGModel.db`, no synthesis; s
+  bootstrapped from the data pairs, nothing fitted). The new GEE is drawn (A̅ | t̅ᶜ_d, T̅_d | A̅) at a
+  provisional position (the interval from the Δt̅ᶜ_d marginal), placed at s·(T̅placed + T̅new) from its
+  neighbour, and redrawn at the new position with the same s up to 3 times while it moves by more
+  than 0.05 T₀ₚ (fresh random numbers each time; an arbitrary threshold of the scratch script,
+  replaced by the fixed point below). LEH (6 GEEs; LAF, 9 GEEs, within about 0.02 unless given):
+
+  | | Data (pooled) | Δt̅ᶜ_d, no test | Δt̅ᶜ_d, `:all` (now) | s, no test | s, `:all` | s by location, `:all` |
+  |---|---|---|---|---|---|---|
+  | Δt̅ᶜ_d 5 / 50 / 95 % | 0.32 / 0.58 / 1.20 | 0.33 / 0.57 / 1.03 | 0.38 / 0.63 / 1.08 | 0.35 / 0.57 / 1.13 | 0.36 / 0.58 / 1.16 | 0.36 / 0.57 / 1.10 |
+  | ρ(Δt̅ᶜ_d, T̅ₐ + T̅_b) / ρ(s, T̅ₐ + T̅_b) | +0.78 / +0.16 | −0.02 / −0.58 | +0.23 / −0.45 | +0.71 / −0.02 | +0.73 / −0.01 | +0.72 / −0.03 |
+  | s 10 / 50 / 90 % | 0.91 / 1.09 / 1.55 | 0.63 / 1.09 / 1.95 | 0.85 / 1.25 / 2.09 | 0.91 / 1.09 / 1.55 | 0.92 / 1.10 / 1.57 | 0.92 / 1.10 / 1.53 |
+  | s < 0.9 / > 1.5 | 9.1 / 11.5 % | 33.0 / 24.5 % | 14.8 / 31.6 % | 8.9 / 11.5 % | 6.8 / 12.1 % | 7.6 / 11.1 % |
+  | s median, midpoint in (−0.5, 0] | 1.01 | 0.92 | 1.08 | 1.05 | 1.05 | 1.02 |
+  | T̅_d median | 0.251 | 0.250 | 0.235 | 0.245 | 0.247 | 0.245 |
+  | Gₘₐₓ 50 / 99 %; > 1.212 | 0.892 / 1.179; 0 % | 0.964 / 1.560; 13.6 % | 0.893 / 1.258; 1.7 % | 0.890 / 1.176; 0.5 % | 0.892 / 1.179; 0.5 % | 0.896 / 1.188; 0.7 % |
+  | Pairs with two maxima | 96.7 % | 76.8 % | 100 % | 94.2 % | 100 % | 100 % |
+  | Redraws per placed GEE | – | – | 0.31 (LAF 0.29) | – | 0.06 (0.07) | 0.07 (0.07) |
+  | An outer centre outside the record / an envelope cut (2T̅ of the edge) | – | 0 / 0 % (LAF 0 / 0.2) | 0 / 0 % (0 / 0.4) | 1.1 / 2.2 % (3.9 / 7.4) | 0.9 / 2.0 % (4.2 / 7.6) | 1.3 / 2.1 % (4.9 / 8.6) |
+
+  (A̅ median 0.55 at LEH in every rule against 0.512 in the pooled data: the model A̅ | t̅ᶜ_d, not the
+  placement.)
+- *Reading.* Drawn through s, the chain reproduces the dependence of the interval on the widths
+  (ρ 0.73 against 0.78; −0.45 now: the current chain gives the narrow groups the wide gaps), the
+  wide gaps (12 % against 11.5 %; now 32 %), the widths (0.247 against 0.251; now 0.235) and the
+  envelope peaks of the data (Gₘₐₓ 0.892 / 1.179 exactly; 0.5 % above the data's largest, now
+  1.7 %). Without any test 94 % of the pairs are resolved (data 96.7 %), so with the test of `:all`
+  it rarely acts (0.06 redraws per GEE against 0.31) and its price (+10 % spacing, −5 % widths,
+  above) goes. The upper tail of Δt̅ᶜ_d comes back towards the data's (95 % 1.16 against 1.20; the
+  Weibull marginal 1.03–1.08). The provisional position: one draw moves the GEE by a median 0.19 T₀ₚ,
+  up to 3 by 0.047, with the same results, so A̅ | t̅ᶜ_d hardly depends on it. s by location (a crude
+  version: the near-peak s for a pair placed from within 0.5 T₀ₚ) brings the s just before the peak
+  to the data's (1.02 against 1.01) and changes little else. The interval is what changes: it
+  follows from s and the widths instead of the Δt̅ᶜ_d marginal, which only gives the provisional
+  position; A̅ | t̅ᶜ_d and T̅_d | A̅ are unchanged, re-evaluated at the final position only.
+- *The position of A̅ and T̅_d: a fixed point (the author's choice, 2026-12-17).* The fresh redraws
+  above are no convergence (each round a new draw, ending when a move happens to be small, a mild
+  selection) and their threshold is arbitrary. Adopted instead: the new GEE's uniform random numbers
+  (quantiles) of A̅ and T̅_d and its s are drawn once and held; A̅ = F⁻¹(u_A | t̅ᶜ_d), T̅_d = F⁻¹(u_T | A̅)
+  (truncated as in the generator) are re-evaluated at the position, and the position c = c_placed ±
+  s·(T̅placed + T̅_d) is iterated until it moves by less than 10⁻⁴ T₀ₚ, a numerical tolerance. So A̅
+  and T̅_d change only as far as the position changes their conditional distributions, and each GEE's
+  parameters belong to its final position. The resolution test of `:all` then applies to the placed
+  pair as before (a failing GEE is redrawn whole: new quantiles, s and provisional position). Chain
+  check (scratch, 5000 DHGs per option, `:all`; "near": GEEs within 0.5 T₀ₚ of t = 0, pairs with the
+  midpoint within 0.5 T₀ₚ), LEH (LAF within about 0.01 unless given):
+
+  | | Data (pooled) | One draw, kept | Fixed point | Fresh redraws (≤ 3, 0.05 T₀ₚ) |
+  |---|---|---|---|---|
+  | A̅ near the peak, 10 / 50 / 90 % | 0.463 / 0.760 / 0.968 | 0.447 / 0.746 / 0.957 | 0.478 / 0.755 / 0.960 | 0.463 / 0.752 / 0.963 |
+  | T̅_d near the peak, 10 / 50 / 90 % | 0.168 / 0.257 / 0.433 | 0.156 / 0.242 / 0.383 | 0.157 / 0.242 / 0.383 | 0.158 / 0.244 / 0.380 |
+  | Δt̅ᶜ_d / s near the peak, median | 0.543 / 1.030 | 0.559 / 1.076 | 0.561 / 1.076 | 0.553 / 1.074 |
+  | T̅_d, all GEEs, 10 / 50 / 90 % | 0.154 / 0.251 / 0.412 | 0.157 / 0.250 / 0.399 | 0.157 / 0.250 / 0.398 | 0.158 / 0.246 / 0.383 |
+  | ρ(Δt̅ᶜ_d, T̅ₐ + T̅_b) | +0.78 | +0.74 | +0.74 | +0.73 |
+  | s < 0.9 / > 1.5 | 9.1 / 11.5 % | 6.4 / 12.4 % | 6.5 / 12.3 % | 6.9 / 12.0 % |
+  | Gₘₐₓ 50 / 99 % | 0.892 / 1.179 | 0.895 / 1.174 | 0.888 / 1.171 | 0.890 / 1.167 |
+  | Position error, 50 / 90 % [T₀ₚ] | – | 0.193 / 0.559 | 0 (iterations 50 / 99 %: 3 / 4; LAF 2 / 4) | 0.047 / 0.244 |
+  | Redraws per placed GEE (the test) | – | 0.07 | 0.06 | 0.07 |
+
+  The fixed point converged in every placement (about 5·10⁴ per case). The three options agree
+  within sampling noise: one draw leaves the conditioning position a median 0.19 T₀ₚ off with no
+  visible effect beyond a slightly lower 10 % of A̅ near the peak. The fixed point is chosen as exact
+  by construction, without a modelling threshold, at almost no cost; one draw is the fallback if
+  the simpler code matters more. The differences from the data near the peak are the same in every
+  option, so they come from the models, not the placement: T̅_d narrower (median 0.24 against 0.26,
+  90 % 0.38 against 0.43; T̅_d | A̅ does not depend on the location), s wider (1.08 against 1.03; the
+  local packing of the location table, s | location), and fewer close pairs (s < 0.9 6.5 % against
+  9.1 %: the test removes the data's close pairs that ERGEEs resolved).
+- *The price: the record.* With the longer intervals, 9 GEEs no longer fit in 256 s as often: at
+  LAF an outer centre lies outside the record in 4 % of the DHGs and an envelope is cut in 7.6 %
+  (LEH 0.9 and 2.0 %; now 0 and 0.4 %). The 256 s floor was checked on the Weibull intervals (above,
+  the number of GEEs per DHG). To decide with the model: reject such DHGs (which would bias against
+  the long intervals), a longer record for the larger counts, or another rule.
+- *Open.* A family for s: the pool rejected every family for s_min (the sharp floor near 0.8, a long
+  upper tail; idea 1); a shifted family or the empirical distribution. Whether s | location is worth
+  modelling (a bump about t = 0) once the marginal is in. Where the s fit belongs (`StatsERGEEs`, the
+  marginals, §5.2) and its storage in `DHGModel.db`. `gee_place` would draw A̅ and T̅_d before the
+  interval, by quantiles held fixed, and iterate the position (above). The widths near the peak
+  (T̅_d | A̅ narrower than the data there). The record (above).
+
 **Open.** All of the above (a case at Tₚ = 8 s: LAF, run 2026-12-17, above), before the model is
 changed. Figures and tables:
 `TotStats/1_OC4Semi/PostOFastCalibration/P1/bench/` (`DHGs_post.db`, the second set); its

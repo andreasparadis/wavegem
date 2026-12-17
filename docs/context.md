@@ -199,7 +199,12 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   (Tₚ = 8 s, 9 GEEs, 2026-12-17, §5.15): `:central` again more efficient with a heavier tail, but
   there mostly from unresolved pairs (137 of 200 DHGs) and waves above the CWE range; in both sets
   about half the DHGs respond below the smallest CWE peak, the steepness limit binds and the
-  response peak comes late (slow surge). Not decided which. LAF `:all` is in `bench/`; the pooled
+  response peak comes late (slow surge). Decided 2026-12-17 (the author, §5.15): `:all`; a crest
+  window, a left-heavier placement and the energy screening not pursued for efficiency. Next: the
+  interval drawn through s = Δt̅ᶜ_d/(T̅ᵢ + T̅ᵢ₊₁), which in a scratch check of the chain reproduces the
+  data's spacing, widths and Gₘₐₓ, the test of `:all` then rarely acting; open: a family for s,
+  s | location, and the record (9 GEEs no longer fit in 256 s as often). `DHGen_IO.resolve_pairs`
+  is still `:central` (the code not yet changed). LAF `:all` is in `bench/`; the pooled
   `DHGs_post.db` was moved, not copied, to `PostOFastCalibration/P1/bench/DHGs_post_LAF.db` (LEH
   `:central` and LAF `:all` rows), so the current `DHGs_post.db` holds LAF `:central` only.
   `sandbox/compare_dhg_sets.jl` (git-ignored, read-only) prints the §5.15 comparison tables of two
