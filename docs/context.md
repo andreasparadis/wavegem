@@ -195,11 +195,16 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   redrawn whole until the pair with its neighbour has two envelope maxima (`gee_place`). Two LEH
   sets run on it (2026-12-17, §5.15): every pair tested (`resolve_pairs = :all`, in `bench/`) and
   only the central GEE against its neighbours (`:central`, the current `DHGs` set): efficiency
-  about the same, `:central` a heavier upper tail, closer to the long-run GEV. Not decided which;
-  now LAF (Tₚ = 8 s, run by the author): 200 DHGs with `:all`, moved aside (as LEH's `bench/`; copy,
-  not move, the pooled `PostOFastCalibration/P1/DHGs_post.db`), then 200 with `:central`.
+  about the same, `:central` a heavier upper tail, closer to the long-run GEV. The same two on LAF
+  (Tₚ = 8 s, 9 GEEs, 2026-12-17, §5.15): `:central` again more efficient with a heavier tail, but
+  there mostly from unresolved pairs (137 of 200 DHGs) and waves above the CWE range; in both sets
+  about half the DHGs respond below the smallest CWE peak, the steepness limit binds and the
+  response peak comes late (slow surge). Not decided which. LAF `:all` is in `bench/`; the pooled
+  `DHGs_post.db` was moved, not copied, to `PostOFastCalibration/P1/bench/DHGs_post_LAF.db` (LEH
+  `:central` and LAF `:all` rows), so the current `DHGs_post.db` holds LAF `:central` only.
   `sandbox/compare_dhg_sets.jl` (git-ignored, read-only) prints the §5.15 comparison tables of two
-  sets of a case; its case and paths are hard-coded for LEH, to point at LAF and the `:all` copies.
+  sets of a case; its case and paths are hard-coded for LEH (for LAF: the case, the `:all` post file
+  `bench/DHGs_post_LAF.db`, and the post tables selected by `case_id`).
   Done 2026-12-17 (`methodology.md` §5.15 idea 1): `BatchStatsERGEEs` (`frp1`, pass 1) fits the
   wave metrics of the ReFoGWs_P1 of the kept events, per case and pooled, unfenced, one family per
   metric, as `<metric>_rp1` rows of `distributions` / `GEV_Distros` (no schema change); s_min not

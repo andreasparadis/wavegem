@@ -52,6 +52,7 @@ anchored at the rms describes. For pitch and heave (LAE pilot) the Weibull overe
 99th percentile by ≈ 5 % and the Rayleigh exceedance underestimated it by ≈ 2.5 % (§1.2).
 
 **Reasoning.**
+
 1. *Accuracy.* With ~17,000–24,000 peaks per case the empirical 99th percentile is a
    precise estimate of the quantile it names; a parametric 99th percentile is only as good as
    the family, and no 2-parameter family tried fits all cases at that level.
@@ -111,6 +112,7 @@ the counts of maxima and zero up-crossings). y₉₉, and AIC relative to the We
 | MaxHeave | 2.989 | 3.122 | 2.922 (−41) | 2.924 (−42) | 1.950 (+2428) | 2.195 (+876) |
 
 **Reasoning.**
+
 - *Tension.* Fairlead tension is not demeaned and its rms is close to its mean (691 against
   683 kN, std 90 kN), so the cut is at the mean + 0.07 std: the sample is essentially the
   peaks above the mean, the "top half". But not of the process's own Normal, which gives
@@ -189,6 +191,7 @@ return periods; §1.1 shows that neither needs a fitted threshold.
 of the modelled tail (later from the DHGs) defined, given the probability of the sea state?
 
 **Framework** (peaks over threshold). For a sea state s and threshold u:
+
 1. λᵤ(s): the rate of independent events above u. In the data, `rcwe` = N_cwe/(N_r·L_r), a
    count over the simulated time (the stored product r₀·P₉₉·C_cwe reduces to it). Its
    uncertainty is roughly Poisson: ≈ ±14 % for 200 CWEs.
@@ -214,6 +217,7 @@ the same CWEs): the defence is hold-out validation, calibrating on 10 realisatio
 with the CWE tail of the other 10.
 
 **Checks on the current data (MaxFair, Weibull-threshold extremes, 2026-12-13).**
+
 - *Poisson arrivals.* The variance-to-mean ratio of the CWE counts per run is 0.39–0.89 in the
   7 cases, never above 1: no clustering between CWEs, so the Poisson assumption is safe (if
   anything conservative on the variance).
@@ -643,6 +647,7 @@ physical modes. To be repeated on the pooled clean data (`StatsERGEEs` pools the
 pooling unlikely. If it holds, a shifted Gamma is a simpler interval model for the DHGs.
 
 **The interval fits of `StatsERGEEs` *(2026-12-15; author's choices in the refactor)*.**
+
 - *Shift at the floor.* Δt̅ᶜ and Δt̅ᶜ_d are fitted above the shortest interval the peak detection
   allows, MinPeakDist/Tₚ and MinPeakDist/T₀ᵖ (MinPeakDist = 4Tᵢ; for the pool, the smallest of
   its cases: Δt̅ᶜ's floor differs with Tₚ), the same floor `CleanDatasets` applies; the shift
@@ -679,6 +684,7 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
 | DHGs | 200 | 0.34 | 0.56 | 0.86 | 1.29 | 1.90 | 3.22 | 4.38 | 5.41 |
 
 **What works.**
+
 - The median reaches the CWE level (1.29 against 1.23), which the reconstructions do not
   (1.12–1.13, §5.4).
 - The response peak comes where it is placed: median time 127.75 s, the centre of the realisation.
@@ -690,6 +696,7 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
   long runs (ReFoGWs 86/136, ReFoGWs_P1 79/136).
 
 **Observations (author).**
+
 1. *Unrealistic wave heights.* #142 (Fi 5.41), #198, #96 have Hmax above 20 m. Three such trains
    in 200 is far more than the sea state produces.
 2. *The phase model in the generator.* Its dry-run figure looked wrong, while the phases stored in
@@ -698,6 +705,7 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
    values, and the steepness limit is still high.
 
 **Checks (2026-12-16).**
+
 - *The wave heights against the sea.* The linear elevation of the 20 LEH runs holds 15,275 waves
   (`comp_pars` of `Decomp_<case>.db`, T_z ≈ 10.3 s). The Rayleigh most probable maximum,
   √(ln N/2) = 2.19 Hₛ (16.9 m, Hₛ = Hm0 = 7.69 m), is above what the runs reach: the largest wave
@@ -907,6 +915,7 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
     (LEH, 7 GEEs) are on the old rule, and with 6 GEEs the LEH DHGs carry one fewer group.
 
 **Ideas, to discuss (not decided).**
+
 1. *Wave statistics of the sets as targets* (author). Fit distributions to the wave parameters of
    the ReFoGWs_P1 (E̅, Sₘₐₓ, Hmax/Hₛ), to know what to expect of the DHGs; not as thresholds.
    Proposed with it: the CWEs' own (`params_lin`) as the main target, ReFoGWs_P1 as what the 1st
@@ -1131,7 +1140,7 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
      (`resp_correlations`, s_min); the share failing E̅ > 1; non-adjacent overlap (the remaining
      Gₘₐₓ above the data's largest); the §5.14 definition (a neighbour closer to t = 0 than the
      central GEE) is still not enforced. *Run 2026-12-17: the second LEH set, below; `:central`,
-     the third LEH set, below it.*
+     the third LEH set, below it; both variants on LAF, after them.*
 8. *Store the correlations of the wave metrics with the response.* Per set and case, the
    Pearson and Spearman coefficients and n of each wave metric (E̅, Sₘₐₓ, Hmax/Hₛ, H₁/₃, Gₘₐₓ, the
    smallest s, GF_siweh, …) with Fi, in a table of each `<Set>_post.db` (`PostOFastCalibration`),
@@ -1224,6 +1233,7 @@ Quantiles of the second set (linear elevation): Hmax/Hₛ 1.07, 1.20, 1.31, 1.47
 | s_min | −0.41 / −0.38 | −0.18 / −0.20 | 0.05 / 0.11 |
 
 *Reading.*
+
 - The resolution test removes the cause of the heavy tail: no DHG has an envelope peak above the
   data's largest (1.4 % were expected from the scratch comparison of idea 7b; non-adjacent overlap
   did not show), every pair is resolved, and the largest wave is 1.99 Hₛ, against 1.94 Hₛ in the
@@ -1331,6 +1341,7 @@ DHGs: #18 (Fi 2.68, Hmax 2.11 Hₛ, E̅ 2.04, Gₘₐₓ 1.06), #16 (2.47, 1.64,
 1.09), #192 (2.38, 1.65, 1.96, 1.05; peak at 115.5 s), #43 (2.35, 2.02, 2.86, 1.10; 116.75 s).
 
 *Reading.*
+
 - *Efficiency is about the same; the upper tail is heavier.* The share above the long-run 99th
   (133 against 125) and below the smallest CWE peak (67 against 79) differ within sampling
   noise. Above Fi = 1.5 and 2.0 the difference is clear (z 2.9, 3.9), and the distributions differ
@@ -1351,12 +1362,138 @@ DHGs: #18 (Fi 2.68, Hmax 2.11 Hₛ, E̅ 2.04, Gₘₐₓ 1.06), #16 (2.47, 1.64,
   still the best single predictor.
 
 *Not decided:* `:central` or `:all`. The next step is a case at Tₚ = 8 s (LAF, started by the author
-2026-12-17), where the slow surge carries most of the extreme (§3.6). The third set is the current
-`DHGs` set of LEH (`library/DHGs/1_OC4Semi/DHGs/DHG_Hs8_Tp12.db`, `HyperGroupsResp_Hs8_Tp12.db`,
-`PostOFastCalibration/P1/DHGs_post.db`).
+2026-12-17), where the slow surge carries most of the extreme (§3.6): below. The third set is the
+current `DHGs` set of LEH (`library/DHGs/1_OC4Semi/DHGs/DHG_Hs8_Tp12.db`,
+`HyperGroupsResp_Hs8_Tp12.db`); its rows of the pooled `DHGs_post.db` are now in
+`PostOFastCalibration/P1/bench/DHGs_post_LAF.db` (the pooled file was moved there, not copied, before
+the LAF `:central` run, so the current `DHGs_post.db` holds LAF only).
 
-**Open.** All of the above, and a case at Tₚ = 8 s (LAE or LAF), where the slow surge carries
-most of the extreme (§3.6), before the model is changed. Figures and tables:
+**The LAF sets: `:all` and `:central`, 9 GEEs *(2026-12-17; analysis)*.** LAF (Tₚ = 8 s, Hₛ = 6 m),
+the rules of the LEH sets (direct model; E̅ > 1, Sₘₐₓ ≤ 0.5, Hmax ≤ Hrem, no energy screening: `DHGs`),
+N = 9 = 4 + 1 + 4, record 256 s; 200 DHGs with `resolve_pairs = :all`, then 200 with `:central`
+(each run through OpenFAST with its 2nd-order waves and `PostOFastCalibration`, set `dhg`). With 9
+GEEs `:central` tests 2 of the 8 adjacent pairs (LEH: 2 of 5). Files: `:all` in `bench/`
+(`library/DHGs/1_OC4Semi/DHG_Hs6_Tp8_bench.db`, `HyperGroupsResp_Hs6_Tp8_bench.db`,
+`MaxFair/DHGs/bench/`, its post rows in `PostOFastCalibration/P1/bench/DHGs_post_LAF.db`); `:central`
+the current `DHGs` set (`DHGs/DHG_Hs6_Tp8.db`, `HyperGroupsResp_Hs6_Tp8.db`,
+`PostOFastCalibration/P1/DHGs_post.db`). Tables from a copy of `sandbox/compare_dhg_sets.jl` pointed
+at LAF, the post rows selected by case; the tests and the split by resolution from a read-only
+scratch script, not kept.
+
+*Response*, Fi = (F − F_ref)/F_ref:
+
+| Set | n | min | 5 % | 25 % | median | 75 % | 95 % | 99 % | max |
+|---|---|---|---|---|---|---|---|---|---|
+| CWEs (long runs) | 105 | 0.87 | 0.88 | 0.94 | 1.04 | 1.24 | 1.60 | 1.70 | 1.89 |
+| ReFoGWs_P1 | 105 | 0.27 | 0.56 | 0.74 | 0.93 | 1.07 | 1.43 | 1.54 | 1.76 |
+| DHGs, `:all` | 200 | 0.35 | 0.56 | 0.70 | 0.89 | 1.15 | 1.88 | 2.22 | 2.64 |
+| **DHGs, `:central`** | 200 | 0.36 | 0.51 | 0.75 | 0.95 | 1.35 | 2.21 | 2.56 | 2.87 |
+
+| | `:all` | `:central` | Long runs |
+|---|---|---|---|
+| GEV ξ / σ / μ | 0.165 / 0.256 / 0.793 | 0.168 / 0.334 / 0.859 | 0.559 / 0.108 / 0.973 (NMSE 0.642) |
+| GEV median / 99 % | 0.889 / 2.559 | 0.986 / 3.177 | 1.017 / 3.308 |
+| Above the long-run 99th (0.869) | 104 / 200 | 125 / 200 | |
+| Fi < 0.86 / < 0.87 (the smallest CWE) | 94 / 96 | 74 / 77 | |
+| Fi > 1.2 / > 1.5 / > 2.0 (CWEs 31 / 11 / 0 of 105) | 47 / 19 / 7 | 67 / 40 / 15 | |
+| Power law F̅ᵢ = aE̅ᵇ: a, b, E̅₉₉ₜₕ | 0.640, 1.232, 1.281 | 0.631, 1.290, 1.282 | |
+| Response peak time, median (IQR) | 132.25 s (128.1–144.4) | 128.5 s (128.1–137.0) | |
+| Peak more than 5 s from 128 s | 140 | 116 | |
+
+`:central` against `:all`: Mann–Whitney p 0.021, KS p 0.030; above the long-run 99th z 2.12, above
+1.5 z 2.96, above 2.0 z 1.75 (two-proportion).
+
+*Wave inputs* (data: kept GEEs of the kept events, pooled P1; pairs with two maxima by the exact
+test; the CWEs of LAF from `params_lin`):
+
+| | `:all` | `:central` | Data |
+|---|---|---|---|
+| Gₘₐₓ 50 / 95 / 99 %, max | 0.915 / 1.055 / 1.112, 1.143 | 0.951 / 1.164 / 1.259, 1.406 | 0.892 / 1.088 / 1.179, 1.212 |
+| DHGs with Gₘₐₓ > 1.212 | 0 | 5 | – |
+| s 1 / 5 / 50 % | 0.69 / 0.80 / 1.23 | 0.50 / 0.63 / 1.14 | 0.80 / 0.87 / 1.09 |
+| Pairs with s < 0.75 | 2.2 % | 13.4 % | 0.4 % |
+| Adjacent pairs with two maxima (trains with all) | 100 % (100 %) | 85.8 % (31.5 %) | 96.7 % (83 %) |
+| Hmax/Hₛ (linear) 99 %, max; > Hrem/Hₛ (2.231) | 1.98, 2.05; 0 | 2.13, 2.20; 0 | 1.95 (CWEs, max) |
+| Sₘₐₓ linear / with 2nd order, max (> 0.4 with 2nd order) | 0.50 / 0.60 (42) | 0.51 / 0.59 (76) | 0.77 (CWEs, linear, max) |
+| E̅ max | 2.22 | 3.28 | 2.66 (CWEs) |
+| Central GEE the largest | 61 % | 60 % | |
+
+Quantiles (linear elevation; min, 5, 25, 50, 75, 95, 99 %, max), `:all` / `:central` (ReFoGWs_P1):
+Hmax/Hₛ 1.16, 1.26, 1.43, 1.55, 1.71, 1.87, 1.98, 2.05 / 1.14, 1.28, 1.47, 1.62, 1.78, 2.05, 2.13,
+2.20 (1.05, 1.18, 1.41, 1.52, 1.61, 1.79, 1.87, 1.91); E̅ 0.97, 1.05, 1.16, 1.29, 1.48, 1.90, 2.18,
+2.22 / 0.91, 1.04, 1.18, 1.40, 1.70, 2.19, 2.56, 3.28 (0.74, 1.02, 1.14, 1.34, 1.48, 1.79, 1.96,
+2.10); Sₘₐₓ 0.21, 0.25, 0.29, 0.32, 0.35, 0.42, 0.46, 0.50 / 0.21, 0.25, 0.29, 0.33, 0.38, 0.46,
+0.50, 0.51 (0.16, 0.23, 0.27, 0.30, 0.33, 0.38, 0.46, 0.56); GF_siweh 1.02, 1.13, 1.26, 1.40, 1.54,
+1.75, 1.85, 2.01 / 1.10, 1.22, 1.33, 1.47, 1.61, 1.81, 2.07, 2.36 (0.73, 0.87, 1.06, 1.26, 1.41,
+1.70, 2.06, 2.11).
+
+*Correlations with Fi* (`resp_correlations`, Pearson / Spearman):
+
+| Metric | `:all` (200) | `:central` (200) | CWEs (105) |
+|---|---|---|---|
+| E̅ | 0.64 / 0.61 | 0.77 / 0.70 | 0.25 / 0.23 |
+| Sₘₐₓ | 0.24 / 0.26 | 0.36 / 0.37 | 0.06 / 0.02 |
+| Hmax/Hₛ | 0.57 / 0.57 | 0.60 / 0.58 | 0.40 / 0.43 |
+| H₁/₃/Hₛ | 0.65 / 0.61 | 0.77 / 0.70 | 0.27 / 0.24 |
+| GF_siweh | 0.30 / 0.33 | 0.38 / 0.36 | 0.25 / 0.26 |
+| Gₘₐₓ | 0.45 / 0.41 | 0.53 / 0.53 | 0.47 / 0.42 |
+| s_min | −0.14 / −0.13 | −0.17 / −0.11 | −0.25 / −0.19 |
+
+*Split by resolution* (Fi 5 / 25 / 50 / 75 / 95 %, max):
+
+| | n | Fi | Hmax/Hₛ median |
+|---|---|---|---|
+| `:central`, every adjacent pair resolved | 63 | 0.56 / 0.77 / 0.97 / 1.24 / 1.80, 2.29 | 1.58 |
+| `:central`, an unresolved pair | 137 | 0.51 / 0.74 / 0.94 / 1.42 / 2.34, 2.87 | 1.63 |
+| *`:all`, all resolved* | 200 | 0.56 / 0.70 / 0.89 / 1.15 / 1.88, 2.64 | 1.55 |
+
+Of the 20 most responsive `:central` DHGs, 17 hold an unresolved pair.
+
+*The central GEE (§5.14, counted only).* t̅ᶜ_d 1, 5, 25, 50, 75, 95, 99 %: `:all` −0.370, −0.302,
+−0.199, −0.112, −0.034, 0.093, 0.206; `:central` −0.385, −0.280, −0.172, −0.085, −0.009, 0.084,
+0.160. A neighbour closer to t = 0: `:all` 16 of 200 (median Fi 0.95 against 0.89), `:central` 18
+(0.78 against 0.96); the central GEE more than 0.3 T₀ₚ from t = 0: 13 (median Fi 0.93) and 8 (0.72).
+Most responsive DHGs (Fi, Hmax/Hₛ, E̅, Gₘₐₓ, peak time): `:all` #184 (2.64, 1.67, 1.41, 1.13,
+128.5 s), #198 (2.43, 2.00, 1.93, 1.07, 128.6 s), #43 (2.22, 1.86, 1.93, 1.05, 136.6 s);
+`:central` #189 (2.87, 2.05, 2.60, 1.09, 120.4 s), #96 (2.69, 2.16, 2.56, 1.17, 128.8 s), #136
+(2.56, 1.97, 3.28, 1.12, 128.3 s), #62 (2.51, 2.09, 2.30, 1.13, 103.0 s).
+
+*Reading.*
+
+- *Efficiency is the problem at LAF, in both sets.* The DHG medians (0.89, 0.95) lie below the CWE
+  median (1.04) and the reconstructions' (0.93) is not far off; about half the DHGs (96 and 77 of
+  200) respond below the smallest CWE peak (LEH 79 and 67). The power law is steeper than at LEH
+  (b 1.23–1.29 against 0.80–0.81), so a DHG of moderate energy loses more of the response.
+- *`:central` again: more efficient and a heavier upper tail* (125 against 104 above the long-run
+  99th, p ≈ 0.02–0.03 as a whole), the same direction as at LEH.
+- *But at LAF the heavier tail comes from the overlap*, unlike at LEH. With 9 GEEs only 2 of 8
+  pairs are tested: 137 of 200 DHGs hold an unresolved pair (LEH 76), 17 of the 20 most responsive
+  ones. The 63 fully resolved `:central` DHGs respond like the `:all` set (95 % 1.80 against 1.88);
+  the excess lies in the others (95 % 2.34, max 2.87). Pairs resolved 85.8 % against 96.7 % of the
+  data, s < 0.75 in 13.4 % of the pairs (data 0.4 %).
+- *Inputs beyond the CWEs.* `:central` reaches 2.20 Hₛ (99 % 2.13) and E̅ 3.28, against 1.95 Hₛ and
+  2.66 in the CWEs; its four most responsive DHGs carry 1.97–2.16 Hₛ. `:all` stays at most 2.05 Hₛ,
+  E̅ 2.22. By idea 2 that part of the `:central` tail is not efficiency. Both sets exceed the
+  largest CWE response (1.89): `:all` 7 above 2.0, `:central` 15, the CWEs none.
+- *The steepness limit binds at Tₚ = 8 s.* Linear Sₘₐₓ reaches 0.50–0.51; with OpenFAST's 2nd-order
+  waves up to 0.60, 42 and 76 DHGs above 0.4 (LEH 2 and 5). The CWEs reach 0.77 (linear), so the
+  limit still rejects trains as steep as real CWEs (idea 4).
+- *The response peak comes late.* `:all` median 132 s, IQR 128–144 s, 140 of 200 more than 5 s
+  from the centre (LEH: 128 s, the peak where the group is placed): at Tₚ = 8 s the slow surge
+  builds the extreme after the group (§3.6).
+- *Energy, not the largest wave, predicts the response.* E̅ and H₁/₃/Hₛ lead (0.77 / 0.70 in
+  `:central`), Hmax/Hₛ falls to 0.57–0.60 (LEH 0.80); in the CWEs Gₘₐₓ and Hmax/Hₛ lead (0.47, 0.40),
+  all weakly. In keeping with a slow-surge response to the energy over the record.
+- *The long-run GEV of LAF is a poor benchmark*: ξ 0.56, NMSE 0.64 (LEH 0.15), its 99 % 3.31 far
+  above the largest CWE (1.89). Compare LAF with the empirical CWEs.
+
+*Not decided:* `:central` or `:all`. With LAF the case for `:central` weakens: at LEH its heavier
+tail looked like energy kept in the record, at LAF it rests mostly on untested overlap and waves
+above the CWE range; `:all` is the cleaner set. Either way, the larger issue at LAF is the half of
+the DHGs below the CWE range.
+
+**Open.** All of the above (a case at Tₚ = 8 s: LAF, run 2026-12-17, above), before the model is
+changed. Figures and tables:
 `TotStats/1_OC4Semi/PostOFastCalibration/P1/bench/` (`DHGs_post.db`, the second set); its
 responses `HyperGroupsResp_Hs8_Tp12_bench.db` and OpenFAST outputs `MaxFair/DHGs/bench/` in
 `LEH/d100m/0/1_OC4Semi/HyperGroupsResponse/`; the generated set
@@ -1474,6 +1611,7 @@ made with throw-away scripts, not kept; `stats_dataset` reproduces the adopted f
 (`spectral_parameters`, as `PostOFastCalibration` and `Events` do, §5.3): E̅ = H₁/₃²/Hₛ², Hₛ the
 reference Hm0 of the long runs (now read from `CalibrationData.db`, with Tp and γ; before, the
 20-run medians and γ = 3.3). A DHG is kept if
+
 - its maximum local envelope steepness, absolute, is Sₘₐₓ ≤ `Sₘₐₓˡⁱᵐ` = 0.5 (the limit of the
   `qualified` and `PB_Smax` counts of `HyperGroupsResponse.set_stats`), in place of S̅ ≤ 1, the
   steepness of the NewWave of the expected maximum height (0.4 for part of 2026-12-16, below);
@@ -1514,6 +1652,7 @@ Sₘₐₓ with Hmax (ρ 0.64 in the LEH DHGs). Data ranges of a case (the CWEs,
 are guides, not enforced thresholds: for another FOWT or sea state they do not exist, so the
 limit must stand on its definition and a breaking argument alone. Evidence (linear Sₘₐₓ, the 7
 calibration cases; §5.15):
+
 - The 0.4 limit would reject trains as steep as many of the reference events: CWEs above 0.4,
   LAE 44/113, LAF 65/105, LCF 20/166, LCG 42/149, LCH 66/146, LEG 3/135, LEH 13/136; above 0.5,
   17, 17, 3, 11, 22, 1, 2; maxima 0.55–0.77. The CWEs are the same kind of input (linear, with
@@ -1545,6 +1684,7 @@ the reference. A set generated with only this condition is still called unscreen
 `fscreen` adds E̅ ≥ E̅₉₉ₜₕ, a power-law or user-defined threshold (`CustomCase.E̅₉₉ₜₕ`), so the
 stricter of the two decides and a threshold ≤ 1 adds nothing. The generator counts the
 candidates and those failing each condition and prints the acceptance at the end of a run.
+
 - *Why.* Not circular (no response involved) and the same for every case, FOWT and sea state,
   unlike the power laws, whose coefficients and trends vary across cases and FOWTs in ways
   that cannot be modelled. A critical wave train is expected to carry at least the energy of
@@ -1569,6 +1709,7 @@ reference Hm0 and N_w the number of zero down-crossing waves of the linear eleva
 runs of the case, counted by `BatchDecomposition` (the sum of `Nw` of the `lin` rows of
 `comp_pars` over the 20 runs; `Nw` and `Hrem` of `cases` in `CalibrationData.db`). For a custom
 case N_w is given (`CustomCase.Nw`). No further margin.
+
 - *Why.* §5.15: 11 of the 200 LEH DHGs had Hmax > 2.35 Hₛ, up to 2.93 Hₛ, waves the sea state
   produces with a probability of order 10⁻² to 10⁻⁶ in all 20 runs; they drove the heavy upper
   tail of the set's GEV. The cause is the overlap of unresolvable GEE pairs (§5.15, idea 7), which
@@ -1656,6 +1797,7 @@ case N_w is given (`CustomCase.Nw`). No further margin.
 **Decision.** `FitDHGModel` fits the model in one of two variants (`variant`; each written to
 `FitDHGModel/P<fgee>/<variant>/`, `decisions.md`), and `DHGen_IO.model_variant` chooses the one
 the generator reads. The default is `direct`.
+
 - `binned` (§5.5–5.8): the curves through the maximum-likelihood fits of equal-count bins;
   Ωₙ | T̅_d.
 - `direct`: the curves fitted by maximum likelihood on all GEEs, Σᵢ log f(x₂ᵢ | x₁ᵢ), in place of
@@ -1691,6 +1833,7 @@ packages count against a choice. The direct fits need only Nelder–Mead (`Optim
 log-densities of `Distributions`.
 
 **Method.**
+
 - *Ωₙ forms compared* (scratch, pooled P1, 5-fold cross-validation against Ωₙ | T̅_d), the
   held-out log-likelihood gain per GEE: h alone (8 parameters) +0.026; two Gaussians in g (11)
   +0.063; two Gaussians in g and h (14) +0.095; odd g and h (11) +0.094 ± 0.008, BIC −5788.8
@@ -1754,6 +1897,7 @@ The other pairs are as in §5.11 in both variants (t̅ᶜ_d–A̅ and A̅–T̅_
 intervals).
 
 **Reading.**
+
 - Ωₙ | (T̅_d, t̅ᶜ_d) removes the misfit of Ωₙ | T̅_d: the held-out log-likelihood rises by 0.094
   per GEE (6 parameters more, BIC −518), the PIT is uniform and no longer depends on t̅ᶜ_d, and the
   chain reproduces the dependence of Ωₙ on t̅ᶜ_d in all three statistics. It agrees with the phase
@@ -1794,6 +1938,7 @@ dependence statistics are scalars of strength, not of shape, so the figure is ne
 them. The histogram distances of the paper (§5.7) are stored with the floor of a perfect model.
 
 **Method** (`DHGModel.dependence_table`, `fit_checks`; seed 1; about 1 min).
+
 - *Dependence*, for every pair of t̅ᶜ_d, A̅, T̅_d, Ωₙ: Spearman ρ, Kendall τ, the distance
   correlation (zero only under independence, so it sees non-monotone dependence) and the MI by
   the k-nearest-neighbour estimator of Kraskov et al. (2004), on ranks (no grid; the binned MI of
@@ -1830,6 +1975,7 @@ Fit metrics:
 | Ωₙ \| T̅_d | 0.891 / 0.887 (0.016) | 0.001, 0.0004 | −0.018 | 0.090 / 0.532 / 0.891 | 0.092 | 0.83 | 0.139 / 0.133 |
 
 **Reading.**
+
 - The three modelled pairs are reproduced by every statistic: the chain's values lie inside the
   data's intervals. The models generalise: the held-out log-likelihood is within 0.006 of the
   in-sample one.
@@ -1874,6 +2020,7 @@ curve, at any distance from the crest. The data are locked to the crest only nea
 
 **Evidence (pooled P1, 2982 GEEs; R the mean resultant length of the residuals about a model, 1
 when all lie on it).**
+
 - *Shape near the crest* (1043 GEEs within 2 periods of the response peak): −π erf(e u) R =
   0.851; with its scale fitted, −π erf(k u), R = 0.888 at k = 2.12–2.19 (not e); a straight line
   −2πu R = 0.897, with its slope fitted 2π · 1.006. In every case the line beats erf(e u) (R
@@ -2223,6 +2370,7 @@ it rebuilds, and how close is the distribution of the reconstruction responses o
 that of its CWE peaks?
 
 **Evidence (the 7 calibration cases, 950 events; `PostSetsCalibration`).**
+
 - *Event by event* (§4.1 table): F_P1/F_cwe has median 0.920 (10/25/75/90th percentiles 0.787,
   0.845, 0.984, 1.034), F_all/F_cwe median 0.940 (0.803, 0.876, 1.005, 1.058). 181 of 950
   ReFoGWs_P1 runs and 251 ReFoGWs runs reach or exceed the CWE peak. The shortfall is similar
@@ -2250,6 +2398,7 @@ that of its CWE peaks?
   and 43–70 % (ReFoGWs) exceed the threshold of the long runs.
 
 **Possible causes, not tested.**
+
 1. The reconstruction starts from rest, so any surge motion built up before the band is
    missing (§3.6, §4.1: the band starts a median 0.39 T₀ˢ before the peak). Against it: the
    shortfall does not grow with the share of the slow surge. For it: longer bands lose less
@@ -2421,6 +2570,7 @@ waits for the new DHGs. The low-pass of ERGEEs is kept as well: the shortfall of
 follow the reconstruction error, and a rerun of all events is costly.
 
 **Open.**
+
 - *Resolution of the surrogate models.* The pooled 1st-pass dataset now holds 2982 of 6118
   GEEs and 2912 of 5168 intervals (473 events). The joint PDFs of `DHGModel` are pooled, so
   this is workable in the body; the tails (high A̅, t̅ᶜ_d near 0), which matter most for the
