@@ -170,6 +170,28 @@ const Fref = 611.389
         k3 = [Fi; 2.0]; M3 = vcat(M, M[1:1, :]); M3.E_nrm[3] = 2.5
         rows = write_correlations(post, (1, "LXX"), "cwe", k3, M3)
         @test "E_nrm" ∈ rows.metric && read_resp_correlations(post).n[1] == 3
+
+        # ReFoGWs_P1 metrics of the kept events (StatsERGEEs rp1): the responses of the kept events
+        # only, their pass-1 GEEs; a kept event without a response stops the run
+        rdb = joinpath(d, "HyperGroupsResp_test.db"); init_hypergroupsresp_db(rdb)
+        kdb = joinpath(d, "CleanDsets_test.db"); init_clean_db(kdb)
+        db, db2 = SQLite.DB(rdb), SQLite.DB(kdb)
+        for (r, l, E, kept) ∈ ((4, 1, 1.2, 1), (1, 2, 1.8, 1), (7, 7, 0.9, 0))
+            DBInterface.execute(db, """INSERT INTO refogws_p1_lin_resp (run_id, local_id, E_nrm, Smax_nrm, Smax_JS,
+                                       Hmax_nrm, H13_nrm, GF_siweh) VALUES (?, ?, ?, 2.0, 0.2, 1.5, 1.1, 1.3)""", (r, l, E))
+            DBInterface.execute(db2, "INSERT INTO event_flags VALUES (?, ?, 1000.0, 950.0, 0.95, ?, ?)",
+                                (r, l, kept, kept == 1 ? "kept" : "below_threshold"))
+        end
+        close(db); close(db2)
+        k, M = recon_p1_metrics(rdb, edb, kdb)
+        @test k == [(1, 2), (4, 1)] && M.E_nrm == [1.8, 1.2]                    # the dropped event left out
+        @test M.Smax ≈ [0.4, 0.4] && M.GF_siweh == [1.3, 1.3] && M.Gmax[2] ≈ 0.8   # pass 1 only
+        @test M.Gmax[1] ≈ gee_metrics([0.9, 0.5], [0.3, 0.2], [-0.1, 0.5]).Gmax
+        db2 = SQLite.DB(kdb)
+        DBInterface.execute(db2, "INSERT INTO event_flags VALUES (8, 8, 1000.0, 950.0, 0.95, 1, 'kept')")
+        close(db2)
+        @test_throws ErrorException recon_p1_metrics(rdb, edb, kdb)             # kept, no response
+        @test_throws ErrorException recon_p1_metrics(joinpath(d, "none.db"), edb, kdb)
     end
 
     @testset "set_responses" begin

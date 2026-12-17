@@ -362,18 +362,24 @@ with `correct` = 0, 1, 2, …
   fences (`iqr_k`), applied once to the sample of the dataset, all its fits on the same values
   (table `fences`; §5.2, since 2026-12-16), except those fenced upstream (`prefenced`: T̅_d,
   t̅ᶜ_d, Ωₙ, fenced per case by `CleanDatasets` since 2026-12-17; the batch stops if a clean
-  database has no `iqr_k` in its `conditioning`).
+  database has no `iqr_k` in its `conditioning`). Pass 1 with `frp1` (since 2026-12-17, §5.15
+  idea 1): also the wave metrics of the 1st-pass reconstructions (ReFoGWs_P1) of the kept events,
+  unfenced, one family each (`RP1_FITS`: E̅ GEV; Sₘₐₓ, H₁/₃/Hₛ, Gₘₐₓ LogNormal; Hmax/Hₛ, GF_siweh
+  Gamma), as the `<metric>_rp1` rows, read by `recon_p1_metrics` (`func/hgresp_io.jl`).
   `stats_figures` builds the quick-look figures with the active backend.
   `BatchStatsERGEEs.jl` runs it per calibration case and on the pool, for both passes.
 - **Inputs:** `WAVEGEM.jl` (`CET`, which must be MaxFair, T₀ᵖ, MinPeakDist through
   `ergees_inp`, `cases`, `stats_path`) and `WAVEGEM.case`; the batch's own `cases`, `fgees`,
-  `fcases`, `fpool`, `fplot_case`, `fplot_pool`, `ftex`, `seed`, `iqr_k`, `prefenced`; the `CleanDsets` databases
+  `fcases`, `fpool`, `fplot_case`, `fplot_pool`, `ftex`, `seed`, `iqr_k`, `prefenced`, `frp1`; the `CleanDsets` databases
   (`<case>/<d>/0/<FOWT>/CleanDatasets/P<fgee>/` and `TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/`, the
-  Δt̅ᶜ floor from their `conditioning`).
+  Δt̅ᶜ floor from their `conditioning`); with `frp1`, per case `refogws_p1_lin_resp` of
+  `HyperGroupsResponse/HyperGroupsResp_<case>.db` (`PostOFastCalibration`, `fresp`) and the pass-1
+  GEEs of `CWEs/<CET>/ERGEEs_<case>.db` (the run stops if one is missing).
 - **Outputs:** `<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db` and
   `TotStats/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats.db` (deleted and rewritten; `distributions` with
   the `shift` of each fit, `GEV_Distros`, `TDist` (with `tcd_dom` in the pooled database), `fences`,
-  `mixtures`, `Fmoor_quants`); GR `.svg` figures in `figures/` next to each database (`GEV_*`,
+  `mixtures`, `Fmoor_quants`; pass 1 also the `<metric>_rp1` rows of `distributions`, `GEV_Distros` and
+  `fences`); GR `.svg` figures in `figures/` next to each database (`GEV_*`,
   `TDist_tcd`, `TDist_tcd_dom` for the pool, `GMM_Dtcd`, `fit_<variable>`), for the pool also PGFPlotsX
   `.tex`.
 - **Notes:** Formerly `StatsERGEEs_V02.jl`; until 2026-12-15 one script of one case or of the

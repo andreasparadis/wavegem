@@ -49,7 +49,7 @@ e99_source = "refogws_p1"
 ## placed before it has two envelope maxima (gee_place; methodology.md §5.15, idea 7b). Which GEEs
 ## are tested: :all, every adjacent pair (the LEH set of 2026-12-17, now in bench/), or :central,
 ## only the central GEE against its two neighbours (the variant central + both neighbours)
-resolve_pairs = :all
+resolve_pairs = :central
 
 #############################################################################################
 # Calibration case (fcase = true): the code of the case (js_case: LAE, LAF, LCF, LCG, LCH, LEG,

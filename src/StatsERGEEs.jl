@@ -20,7 +20,10 @@ module StatsERGEEs
 #   2-component Gaussian mixture (`gmm_cluster`, the sets without the ambiguous band); and,
 #   for comparison with the mixture (docs/methodology.md §4.2), Δt̅ᶜ_d Gamma and LogNormal above
 #   its floor (`Dtcd_gamma`, `Dtcd_lognormal`);
-# - the mixture itself (`mixtures`): weights, means, stds, boundary, log-likelihood, AIC, BIC.
+# - the mixture itself (`mixtures`): weights, means, stds, boundary, log-likelihood, AIC, BIC;
+# - pass 1, when given (`rp1`): the wave metrics of the 1st-pass reconstructions (ReFoGWs_P1)
+#   of the kept events, `<metric>_rp1`, one family each (`RP1_FITS`; E̅ a GEV in `GEV_Distros`,
+#   the others in `distributions`), unfenced (methodology.md §5.15, idea 1; since 2026-12-17).
 # Each variable is fitted within its own 1.5·IQR fences, applied once to the sample of the
 # dataset (`fences`: the fences and the values kept), every fit of a variable on the same values;
 # not F̅ⁱ, whose GEV is the long-run reference of the tail (methodology.md §5.2), nor the variables
@@ -46,7 +49,7 @@ gr()
 default(size = (630, 540), titlefontsize = 11, guidefontsize = 11, tickfontsize = 10,
         legendfontsize = 9, fontfamily = "Computer Modern")
 
-export stats_dataset, stats_figures, fit_figure, dominant_tcd, iqr_fences, GEE_FITS, CWE_FITS, LABELS
+export stats_dataset, stats_figures, fit_figure, dominant_tcd, iqr_fences, GEE_FITS, CWE_FITS, RP1_FITS, LABELS
 
 #############################################################################################
 # Variables and families
@@ -61,6 +64,18 @@ const GEE_FITS = (("A", Weibull), ("T", InverseGaussian), ("Td", InverseGaussian
 const CWE_FITS = (("Om", LogNormal), ("phi_tld", Beta), ("DTev", Gamma), ("N", Normal), ("maxA", Normal))
 
 """
+    RP1_FITS
+
+The family fitted to each wave metric of the 1st-pass reconstructions (ReFoGWs_P1) of the kept
+events (`HyperGroupsResponse.WAVE_METRICS` but s_min), stored as `<metric>_rp1`: E̅ (`E_nrm`) a
+GEV (`GEV_Distros`; its fitted ξ is about 0, the Gumbel), Sₘₐₓ, H₁/₃/Hₛ and Gₘₐₓ a LogNormal,
+Hmax/Hₛ and GF_siweh a Gamma. The best of each in the pooled comparison of methodology.md
+§5.15, idea 1 (2026-12-17); s_min is not fitted (no family describes its resolution floor).
+"""
+const RP1_FITS = (("E_nrm", GeneralizedExtremeValue), ("Smax", LogNormal), ("Hmax_nrm", Gamma),
+                  ("H13_nrm", LogNormal), ("GF_siweh", Gamma), ("Gmax", LogNormal))
+
+"""
     LABELS
 
 LaTeX label of each variable, for the figures.
@@ -73,7 +88,10 @@ const LABELS = Dict(
     "N" => raw"\overline{N}", "maxA" => raw"\overline{A}_{max}", "Dtc" => raw"\overline{\Delta t}^c",
     "Dtcd" => raw"\overline{\Delta t}^c_d", "Dtcd_1" => raw"\overline{\Delta t}^c_{d,1}",
     "Dtcd_2" => raw"\overline{\Delta t}^c_{d,2}", "Dtcd_gamma" => raw"\overline{\Delta t}^c_d",
-    "Dtcd_lognormal" => raw"\overline{\Delta t}^c_d", "tcd_dom" => raw"\overline{t}^c_{d,dom}")
+    "Dtcd_lognormal" => raw"\overline{\Delta t}^c_d", "tcd_dom" => raw"\overline{t}^c_{d,dom}",
+    "E_nrm_rp1" => raw"\overline{E}^{P1}", "Smax_rp1" => raw"S_{max}^{P1}",
+    "Hmax_nrm_rp1" => raw"\overline{H}_{max}^{P1}", "H13_nrm_rp1" => raw"\overline{H}_{1/3}^{P1}",
+    "GF_siweh_rp1" => raw"GF^{P1}_{siweh}", "Gmax_rp1" => raw"G_{max}^{P1}")
 
 #############################################################################################
 # Fits
@@ -116,7 +134,8 @@ end
 
 """
     stats_dataset(gee, cwe, dt, Fi; dtc_floor, dtcd_floor, tdist_init = nothing,
-                  tcd_dom = nothing, iqr_k = 1.5, prefenced = (), nbins = 2^9, digits = 3)
+                  tcd_dom = nothing, iqr_k = 1.5, prefenced = (), rp1 = nothing, nbins = 2^9,
+                  digits = 3)
 
 The fits of one clean dataset (a case, or the pool of the calibration cases), as
 `read_clean_dbs` returns it: `gee` (columns `A, T, Td, tc, tcd, Om_n, phi_n`), `cwe` (`Om,
@@ -134,8 +153,13 @@ mixture and the families of Δt̅ᶜ_d). `prefenced`: the names of the variables
 start (0.183, 2.918, 10), from which the old Fminbox fit could stall: `student_fit`). `tcd_dom`:
 t̅ᶜ_d of the dominant GEE of each event ([`dominant_tcd`](@ref)), or `nothing`; when given (the
 pool), the values within its fences are fitted with a Student-t, ν ∈ [2, 100], the location of the dominant group the generator draws
-(methodology.md §5.14). `digits`: rounding of the `distributions` rows (as before 2026-12-15;
-the shifts are not rounded).
+(methodology.md §5.14). `rp1`: the wave metrics of the 1st-pass reconstructions (ReFoGWs_P1) of
+the kept events, a `DataFrame` (or any table indexable by the metric name) with a column per
+metric of [`RP1_FITS`](@ref) (`recon_p1_metrics` of func/hgresp_io.jl), or `nothing` (pass 2):
+each metric is fitted unfenced, on its finite values, as `<metric>_rp1` (E̅ a GEV, the others a
+row of `distributions`), with a `fences` row without fences (methodology.md §5.15, idea 1); an
+`ArgumentError` if a metric is missing. `digits`: rounding of the `distributions` rows (as
+before 2026-12-15; the shifts are not rounded).
 
 Returns a named tuple:
 - `distributions`: `(variable, distribution, stats, shift)` for `add_distributions`, `stats`
@@ -154,7 +178,7 @@ function stats_dataset(gee::AbstractMatrix{<:Real}, cwe::AbstractMatrix{<:Real},
                        dt::AbstractMatrix{<:Real}, Fi::AbstractVector{<:Real};
                        dtc_floor::Real, dtcd_floor::Real, tdist_init = nothing,
                        tcd_dom = nothing, iqr_k::Union{Real, Nothing} = 1.5, prefenced = (),
-                       nbins::Int = 2^9, digits::Int = 3)
+                       rp1 = nothing, nbins::Int = 2^9, digits::Int = 3)
     size(gee, 2) == length(GEE_FITS) || error("gee has $(size(gee, 2)) columns, expected $(length(GEE_FITS))")
     known = (first.(GEE_FITS)..., first.(CWE_FITS)..., "Dtc", "Dtcd")
     for v ∈ prefenced
@@ -162,15 +186,22 @@ function stats_dataset(gee::AbstractMatrix{<:Real}, cwe::AbstractMatrix{<:Real},
     end
     size(cwe, 2) == length(CWE_FITS) || error("cwe has $(size(cwe, 2)) columns, expected $(length(CWE_FITS))")
     size(dt, 2) == 2 || error("dt has $(size(dt, 2)) columns, expected 2")
+    if rp1 !== nothing
+        cols = string.(propertynames(rp1))
+        for (m, _) ∈ RP1_FITS
+            m ∈ cols || throw(ArgumentError("rp1: no metric $m"))
+        end
+    end
     fits = NamedTuple[]
     fit!(name, var, x, d, s, lab) = push!(fits, (name = name, variable = var, x = collect(Float64, x),
                                                  dist = d, shift = Float64(s), label = lab))
 
-    # The sample of each variable within its fences, once (not those fenced upstream)
+    # The sample of each variable within its fences, once (not those fenced upstream, nor
+    # `fenced = false`); a value that is not finite falls outside any fences
     fences = NamedTuple[]
-    function clean(var, x)
+    function clean(var, x; fenced = true)
         x = collect(Float64, x)
-        none = iqr_k === nothing || var ∈ prefenced
+        none = !fenced || iqr_k === nothing || var ∈ prefenced
         lb, ub = none ? (-Inf, Inf) : iqr_fences(x; k = iqr_k)
         xs = x[lb .<= x .<= ub]
         fin(v) = isfinite(v) ? v : missing
@@ -251,6 +282,22 @@ function stats_dataset(gee::AbstractMatrix{<:Real}, cwe::AbstractMatrix{<:Real},
     family!("Dtcd_2", ER₂, Weibull, s₂)
     family!("Dtcd_gamma", Dtcd, Gamma, Float64(dtcd_floor))
     family!("Dtcd_lognormal", Dtcd, LogNormal, Float64(dtcd_floor))
+
+    # The wave metrics of the 1st-pass reconstructions of the kept events, unfenced (their tails
+    # are what the DHGs are compared with)
+    if rp1 !== nothing
+        for (m, D) ∈ RP1_FITS
+            var = "$(m)_rp1"
+            x = clean(var, getproperty(rp1, Symbol(m)); fenced = false)
+            if D === GeneralizedExtremeValue
+                d, ξ, σ, μ, _, _, _, _, _, _, _, _, _, _, mg = GEV_fit(x; fplot = false)
+                push!(gev, (var, ξ, σ, μ, quantile(d, 0.99), mg["NMSE"], mg["AIC"], mg["BIC"], mg["KS_Stat"]))
+                fit!("GEV_$var", var, x, d, 0.0, "GEV")
+            else
+                family!(var, x, D, 0.0)
+            end
+        end
+    end
 
     stats = round.(reduce(vcat, permutedims.(rows)); digits)
     return (distributions = (variable = vars, distribution = dnames, stats = stats, shift = shifts),

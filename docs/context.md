@@ -200,6 +200,10 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   not move, the pooled `PostOFastCalibration/P1/DHGs_post.db`), then 200 with `:central`.
   `sandbox/compare_dhg_sets.jl` (git-ignored, read-only) prints the §5.15 comparison tables of two
   sets of a case; its case and paths are hard-coded for LEH, to point at LAF and the `:all` copies.
+  Done 2026-12-17 (`methodology.md` §5.15 idea 1): `BatchStatsERGEEs` (`frp1`, pass 1) fits the
+  wave metrics of the ReFoGWs_P1 of the kept events, per case and pooled, unfenced, one family per
+  metric, as `<metric>_rp1` rows of `distributions` / `GEV_Distros` (no schema change); s_min not
+  fitted. Checked into scratch folders; the library `ERGEEsStats*.db` not yet rewritten.
   The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,

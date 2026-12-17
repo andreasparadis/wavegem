@@ -161,6 +161,36 @@ end
                                                  prefenced = ("Tdd",))
     end
 
+    @testset "ReFoGWs_P1 metrics (rp1)" begin
+        # One family per metric, unfenced, on the finite values; E̅ in the GEV rows
+        rng = MersenneTwister(3)
+        n = 800
+        rp1 = (E_nrm = rand(rng, Gumbel(1.4, 0.3), n), Smax = rand(rng, LogNormal(-1.3, 0.2), n),
+               Hmax_nrm = rand(rng, Gamma(80.0, 0.02), n), H13_nrm = rand(rng, LogNormal(0.2, 0.12), n),
+               GF_siweh = rand(rng, Gamma(25.0, 0.05), n), Gmax = [rand(rng, LogNormal(-0.1, 0.12), n - 1); NaN],
+               s_min = rand(rng, n))
+        rp1.Smax[1] = 5.0                                     # far value: kept (no fences)
+        Random.seed!(1)
+        r = stats_dataset(gee, cwe, dt, Fi; dtc_floor = 0.7, dtcd_floor = 0.287, rp1)
+        R = r.distributions
+        k(v) = findfirst(==(v), R.variable)
+        @test R.variable[end-4:end] == ["Smax_rp1", "Hmax_nrm_rp1", "H13_nrm_rp1", "GF_siweh_rp1", "Gmax_rp1"]
+        @test R.distribution[end-4:end] == ["LogNormal", "Gamma", "LogNormal", "Gamma", "LogNormal"]
+        @test all(==(0.0), R.shift[end-4:end])
+        @test R.variable[1:18] == D.variable && R.stats[1:18, :] == D.stats   # the other fits unchanged
+        @test isapprox(R.stats[k("Hmax_nrm_rp1"), 1:2], [80.0, 0.02], rtol = 0.15)
+        @test isapprox(R.stats[k("GF_siweh_rp1"), 1:2], [25.0, 0.05], rtol = 0.15)
+        g = only(x for x ∈ r.gev if x[1] == "E_nrm_rp1")
+        @test abs(g[2]) < 0.1 && isapprox(g[3], 0.3, rtol = 0.1) && isapprox(g[4], 1.4, rtol = 0.05)   # ξ ≈ 0: a Gumbel
+        @test !any(x -> x[1] == "s_min_rp1", r.gev) && "s_min_rp1" ∉ R.variable
+        F = Dict(f.variable => f for f ∈ r.fences)
+        @test all(m -> ismissing(F["$(m)_rp1"].k) && ismissing(F["$(m)_rp1"].x_lb), first.(RP1_FITS))
+        @test F["Smax_rp1"].n == n && F["Gmax_rp1"].n == n - 1 && F["Gmax_rp1"].n_all == n   # NaN dropped
+        @test any(f -> f.name == "GEV_E_nrm_rp1", r.fits) && any(f -> f.name == "fit_Gmax_rp1", r.fits)
+        @test_throws ArgumentError stats_dataset(gee, cwe, dt, Fi; dtc_floor = 0.7, dtcd_floor = 0.287,
+                                                 rp1 = (E_nrm = rp1.E_nrm,))
+    end
+
     @testset "reproducible with the seed" begin
         Random.seed!(1)
         res2 = stats_dataset(gee, cwe, dt, Fi; dtc_floor = 0.7, dtcd_floor = 0.287)

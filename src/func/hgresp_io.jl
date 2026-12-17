@@ -171,6 +171,31 @@ function cwe_metrics(cwes_db, ergees_db, ofastresp_db; CET::AbstractString, Fref
 end
 
 """
+    recon_p1_metrics(resp_db, ergees_db, clean_db)
+
+The wave metrics (`wave_metrics`) of the 1st-pass reconstructions (ReFoGWs_P1) of the events
+kept by the event condition of `CleanDatasets` (`kept` of `event_flags` in `clean_db`, the
+pass-1 `CleanDsets_<case>.db`): the 1st-order response table `refogws_p1_lin_resp` of
+`resp_db` (`HyperGroupsResp_<case>.db`), and Gₘₐₓ, s_min from the pass-1 GEEs of `ergees_db`
+(`set_gees`). Fitted by `StatsERGEEs` (`rp1`) as the target of the wave inputs of the DHGs
+(methodology.md §5.15, idea 1). Stops if a file is missing or a kept event has no response.
+Returns `(keys, M)`: the `(run_id, local_id)` of each kept event, in key order, and its metrics.
+"""
+function recon_p1_metrics(resp_db::AbstractString, ergees_db::AbstractString, clean_db::AbstractString)
+    for f ∈ (resp_db, ergees_db, clean_db)
+        isfile(f) || error("recon_p1_metrics: $f not found")
+    end
+    flags, _ = query_table(clean_db, "event_flags"; cols = ["run_id", "local_id", "kept"], cond = "kept = 1")
+    kept = Set(zip(flags.run_id, flags.local_id))
+    lin = read_hgresp(resp_db, "refogws_p1_lin_resp")     # ordered by run_id, local_id
+    lin = lin[[k ∈ kept for k ∈ zip(lin.run_id, lin.local_id)], :]
+    nrow(lin) == length(kept) ||
+        error("recon_p1_metrics: $(length(kept)) kept events in $(basename(clean_db)), $(nrow(lin)) with a ReFoGWs_P1 response")
+    M = wave_metrics(lin; gees = set_gees("refogws_p1", lin; ergees_db))
+    return collect(zip(lin.run_id, lin.local_id)), M
+end
+
+"""
     write_correlations(post_db, case_info, source, Fi, M)
 
 `metric_correlations(Fi, M)` rounded to 3 decimals, written to `resp_correlations` of `post_db`

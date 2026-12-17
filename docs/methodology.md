@@ -911,6 +911,76 @@ screening (`DHGs`), Sₘₐₓ ≤ 0.4 (§5.13); OpenFAST with its 2nd-order wav
    the ReFoGWs_P1 (E̅, Sₘₐₓ, Hmax/Hₛ), to know what to expect of the DHGs; not as thresholds.
    Proposed with it: the CWEs' own (`params_lin`) as the main target, ReFoGWs_P1 as what the 1st
    pass can represent, and Gₘₐₓ from the GEEs; `SetsSummary` already reads the set tables.
+
+   *Decided (the author, 2026-12-17): `StatsERGEEs` fits the wave metrics of the ReFoGWs_P1 of the
+   kept events, per case and pooled, one family per metric. Implemented the same day
+   (`stats_dataset(…; rp1)`, `RP1_FITS`, `recon_p1_metrics`; `decisions.md`, Database).*
+   - *The rule.* `BatchStatsERGEEs` (not `SetsSummary`: the fits are to inform the modelling before
+     the generator, and the stage already reads the case databases) takes the metrics of
+     `HyperGroupsResponse.WAVE_METRICS` but s_min: E̅ (`E_nrm`), Sₘₐₓ (absolute), Hmax/Hₛ, H₁/₃/Hₛ and
+     GF_siweh from `refogws_p1_lin_resp` of `HyperGroupsResp_<case>.db`, Gₘₐₓ from the pass-1 GEEs of
+     `gee_pars` of `ERGEEs_<case>.db` (`gee_metrics`, all the GEEs of the event, as
+     `resp_correlations`). Only the events kept by the event condition of `CleanDatasets` (§5.2;
+     `kept` of `event_flags`, pass 1), so `BatchCleanDatasets` must run first; no fences (the tails
+     are what the DHGs are compared on, idea 2). The family of each metric is the best of the pooled
+     comparison below: E̅ a GEV, in `GEV_Distros` (its fitted ξ is about 0, the Gumbel); Sₘₐₓ, H₁/₃/Hₛ
+     and Gₘₐₓ a LogNormal; Hmax/Hₛ and GF_siweh a Gamma, in `distributions`. The variables are named
+     with the suffix `_rp1` (`E_nrm_rp1`, …), so the tables need no schema change. ReFoGWs (both
+     passes) and the CWEs' own metrics are not fitted.
+   - *The comparison* (read-only scratch script, not kept; 473 kept events: LAE 56, LAF 59, LCF 62,
+     LCG 79, LCH 62, LEG 76, LEH 79; maximum likelihood, the Gumbel and the GEV by Nelder–Mead, the
+     shifted families with the shift profiled below the minimum; KS p optimistic, the parameters
+     being estimated). Pooled data, 1, 5, 25, 50, 75, 95, 99 %, max, skewness:
+
+     | Metric | 1 % | 5 % | 25 % | 50 % | 75 % | 95 % | 99 % | max | skew |
+     |---|---|---|---|---|---|---|---|---|---|
+     | E̅ | 0.867 | 1.007 | 1.282 | 1.492 | 1.793 | 2.479 | 3.018 | 3.805 | 1.23 |
+     | Sₘₐₓ | 0.161 | 0.175 | 0.226 | 0.265 | 0.308 | 0.363 | 0.429 | 0.564 | 0.82 |
+     | Hmax/Hₛ | 1.165 | 1.267 | 1.424 | 1.552 | 1.687 | 1.910 | 2.013 | 2.202 | 0.22 |
+     | H₁/₃/Hₛ | 0.931 | 1.003 | 1.132 | 1.221 | 1.339 | 1.574 | 1.737 | 1.951 | 0.73 |
+     | GF_siweh | 0.640 | 0.833 | 1.040 | 1.225 | 1.410 | 1.662 | 1.851 | 2.112 | 0.20 |
+     | Gₘₐₓ | 0.680 | 0.738 | 0.830 | 0.900 | 0.971 | 1.100 | 1.215 | 1.457 | 0.79 |
+
+     Pooled fits, ΔBIC from the best, and the fitted 99 % against the empirical (2-parameter: Normal,
+     LogNormal, Gamma, Weibull, InverseGaussian, Gumbel; 3-parameter: GEV, shifted LogNormal, Gamma,
+     Weibull):
+
+     | Metric | Best (KS p; q₉₉) | Within ΔBIC 2 | Then | Rejected (ΔBIC > 20) |
+     |---|---|---|---|---|
+     | E̅ (q₉₉ 3.018) | Gumbel (0.59; 2.961) | – | LogNormal 5.9 (2.834), GEV 6.1 (2.984), InvGaussian 6.4 | Gamma, sh-Weibull, Normal, Weibull |
+     | Sₘₐₓ (0.429) | LogNormal (0.51; 0.439) | InvGaussian 0.5, Gamma 2.1 | sh-LogNormal 5.8, GEV 10.5 | Normal, Weibull |
+     | Hmax/Hₛ (2.013) | Gamma (0.98; 2.049) | InvGaussian 1.3, LogNormal 1.3 | Normal 4.2, GEV 5.3 | Gumbel, Weibull |
+     | H₁/₃/Hₛ (1.737) | LogNormal (0.16; 1.683) | InvGaussian 0.2, sh-LogNormal 1.4 (1.719), GEV 1.4 (1.723) | sh-Gamma 2.7, Gumbel 5.7 | sh-Weibull, Normal, Weibull |
+     | GF_siweh (1.851) | Gamma (0.39; 1.937) | Normal 1.4 (1.845) | GEV 2.4, sh-Weibull 3.3, LogNormal 10.0 | – |
+     | Gₘₐₓ (1.215) | LogNormal (0.66; 1.204) | InvGaussian 0.5 | sh-LogNormal 3.8, Gamma 6.3, GEV 8.1 | Normal, sh-Weibull, Weibull |
+
+     The GEV of E̅: μ 1.374, σ 0.344, ξ 0.008 (per case −0.15 at LAF, −0.03 to +0.03 in the others),
+     so its BIC loses to the Gumbel only by the extra parameter; stored as the GEV. Mean ΔBIC of the
+     2-parameter families over the 7 cases and the pool: E̅ Gumbel 0.5, LogNormal 1.3, InvGaussian 1.3;
+     Sₘₐₓ LogNormal 1.9, InvGaussian 2.2; Hmax/Hₛ Gamma 0.5, InvGaussian 0.8, LogNormal 0.8; H₁/₃/Hₛ
+     LogNormal 0.1, InvGaussian 0.1; GF_siweh Gamma 1.2, Normal 1.5; Gₘₐₓ LogNormal 2.0, InvGaussian
+     2.1. Per case (56–79 trains) 3–5 families lie within ΔBIC 2 in most cases and the best changes
+     between cases, so the family is chosen on the pool. A LogNormal for every metric would lie
+     within a mean ΔBIC of 3.6 of the best.
+   - *s_min is not fitted.* Its distribution is not a smooth family: a sharp peak at 0.85–0.95, an
+     edge near 0.8 (the resolution floor of ERGEEs, idea 7), a thin lower tail (19 of 468 trains
+     below 0.75) and a long upper one; every family is rejected on the pool (KS p 0.00, a GEV of the
+     minima, −s_min, as well), though most pass per case. Its empirical quantiles (min, 1, 5, 25,
+     50, 75, 95, 99 %, max; trains with one GEE have none):
+
+     | Case | n | min | 1 % | 5 % | 25 % | 50 % | 75 % | 95 % | 99 % | max | < 0.75 | < 0.8 |
+     |---|---|---|---|---|---|---|---|---|---|---|---|---|
+     | LAE | 56 | 0.555 | 0.585 | 0.695 | 0.855 | 0.897 | 0.947 | 1.125 | 1.198 | 1.218 | 4 | 7 |
+     | LAF | 59 | 0.496 | 0.560 | 0.706 | 0.844 | 0.894 | 0.961 | 1.041 | 1.106 | 1.144 | 4 | 7 |
+     | LCF | 62 | 0.664 | 0.720 | 0.818 | 0.875 | 0.927 | 1.016 | 1.146 | 1.359 | 1.456 | 1 | 2 |
+     | LCG | 79 | 0.719 | 0.748 | 0.812 | 0.862 | 0.912 | 0.983 | 1.056 | 1.134 | 1.170 | 1 | 4 |
+     | LCH | 61 | 0.612 | 0.658 | 0.744 | 0.863 | 0.922 | 0.967 | 1.170 | 1.386 | 1.568 | 4 | 5 |
+     | LEG | 73 | 0.682 | 0.724 | 0.801 | 0.863 | 0.898 | 0.973 | 1.167 | 1.354 | 1.384 | 2 | 3 |
+     | LEH | 78 | 0.341 | 0.525 | 0.789 | 0.867 | 0.932 | 0.963 | 1.066 | 1.268 | 1.526 | 3 | 5 |
+     | All | 468 | 0.341 | 0.608 | 0.774 | 0.862 | 0.912 | 0.971 | 1.121 | 1.312 | 1.568 | 19 | 33 |
+
+     (LCH 1, LEG 3, LEH 1 trains with one GEE.) The pooled kept GEEs of the data (idea 7, every pair,
+     not the smallest per event) have s at 1 / 5 / 50 % of 0.80 / 0.87 / 1.09.
 2. *How to judge the DHG GEV* (author's question: should its tail reproduce the long-run tail, or
    is that tail uncertain because of the moderate number of CWEs, an argument for the
    DHGs?). Proposed: first the inputs, whose check involves no response and is not circular: the

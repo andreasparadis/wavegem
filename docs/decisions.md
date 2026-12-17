@@ -54,6 +54,29 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Database
 
+- **`ERGEEsStats*.db` of pass 1 gain the `<metric>_rp1` rows: the wave metrics of the ReFoGWs_P1
+  of the kept events, with no schema change.** `StatsERGEEs.stats_dataset(…; rp1)` fits each metric
+  of `RP1_FITS` unfenced on its finite values: `E_nrm_rp1` a GEV in `GEV_Distros`; `Smax_rp1`,
+  `H13_nrm_rp1`, `Gmax_rp1` LogNormal and `Hmax_nrm_rp1`, `GF_siweh_rp1` Gamma in `distributions`
+  (shift 0); each with a `fences` row without fences (`n` the finite values, `n_all` those given).
+  `BatchStatsERGEEs` (`frp1`, pass 1 only) reads them per case with the new `recon_p1_metrics`
+  (`func/hgresp_io.jl`: the rows of `refogws_p1_lin_resp` of `HyperGroupsResp_<case>.db` whose
+  event is `kept` in `event_flags` of the pass-1 `CleanDsets_<case>.db`, Gₘₐₓ from the pass-1 GEEs of
+  `ERGEEs_<case>.db` through `set_gees` and `wave_metrics`, as `resp_correlations`) and pools the
+  cases of the pooled `CleanDsets.db`; it stops if a file is missing or a kept event has no
+  response, and so now loads `HyperGroupsResponse` and `hgresp_io.jl`. — `methodology.md` §5.15,
+  idea 1 (the author's decisions: `BatchStatsERGEEs`, since the fits are to inform the model before
+  the generator and the stage reads the case databases; ReFoGWs_P1 only, so the suffix carries the
+  source and the tables keep their key `variable`; the kept events, so `BatchCleanDatasets` first;
+  no fences; s_min not fitted). A suffix rather than a `source` column: a column would change the
+  key of three tables. Checked: the suite (`test_stats.jl`: the families, the GEV of E̅ with ξ ≈ 0
+  on a Gumbel sample, no fences, a NaN dropped, the other rows unchanged, a missing metric refused;
+  `test_hgresp.jl`: `recon_p1_metrics` on synthetic databases, a dropped event left out, a kept
+  event without a response refused); the batch run from a copy into scratch folders on the 7
+  cases: the rows of before identical in every pooled table and per case, the `_rp1` rows those of
+  the comparison (473 kept events; E̅ GEV ξ 0.0076, 99 % 2.984). The library databases are not yet
+  rewritten. *(2026-12-17; `StatsERGEEs.jl`, `BatchStatsERGEEs.jl`, `func/hgresp_io.jl`)*
+
 - **`conditioning` of the `CleanDsets` databases gets `iqr_k` back; `fences` of `ERGEEsStats*.db`
   holds NULL fences for T̅_d, t̅ᶜ_d, Ωₙ.** `CleanDatasets.clean_case` fences the GEEs of the kept
   events again (`iqr_fences`, `iqr_k`, `gee_cols`; it returns the `fences`), and
