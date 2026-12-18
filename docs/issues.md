@@ -1,10 +1,11 @@
 # Known issues
 
-Bugs and loose ends noticed while reviewing or documenting the code. **Nothing here has been
-fixed**; each entry is a pointer to check. Line numbers are as of the date given and will
-drift.
+Bugs and loose ends noticed while reviewing or documenting the code. **Open entries only**;
+each is a pointer to check. Line numbers are as of the date given and will drift.
 
-When one is fixed, delete it (or move it to the decision log if the fix involved a choice).
+When one is fully fixed, move it to `docs/issues-archive.md` (create it on first use; read
+only when asked) with the date and how it was fixed; if the fix involved a choice, also add it
+to the decision log. A partial fix stays here, with what remains.
 Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 
 ## Likely bugs: wrong results or errors

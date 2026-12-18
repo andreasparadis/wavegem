@@ -6,9 +6,11 @@ loose ends in `issues.md`; the order of work in `plan.md`.
 
 Each entry states the decision, then the problem it answers, the evidence, the reasoning,
 what it changes downstream and what is still open. Entries are grouped by topic, newest
-first within a topic. A decision that replaces an earlier one says so, and the earlier entry
-is kept, marked as superseded, so the reasoning trail stays readable. Entries carried over
-from `decisions.md` on 2026-12-13 keep their original, shorter form.
+first within a topic. A decision that replaces an earlier one says so; the earlier entry,
+marked as superseded, moves to `methodology-archive.md` (read only when asked), leaving a
+one-line pointer here, so the reasoning trail stays readable. An entry only partly superseded
+stays. Entries carried over from `decisions.md` on 2026-12-13 keep their original, shorter
+form.
 
 Created 2026-12-13.
 
@@ -178,12 +180,7 @@ mooring-line pre-tension (`RefVar` = `WAVEGEM.Fᵢʳᵉᶠ` in `CleanDatasets`, 
 99th threshold can be expressed with either. They are not in conflict: the rms normalisation
 serves the threshold statistics, the pre-tension the description of the extremes.
 
-### 1.5 *Superseded by §1.1:* the threshold of pitch and heave is the 99th percentile of a fitted Rayleigh exceedance *(2026-12-13)*
-
-Briefly in force on 2026-12-13, after the LAE pilot showed the Weibull overestimating the
-99th percentile of pitch and heave by ≈ 5 %: thresholds 2.134° and 0.654 m (Weibull 2.255°,
-0.680 m), 79 and 99 CWEs (Weibull 47 and 67). It was chosen for cross-case comparability and
-return periods; §1.1 shows that neither needs a fitted threshold.
+### 1.5 *Superseded by §1.1; moved to `methodology-archive.md`:* the threshold of pitch and heave was briefly a fitted Rayleigh exceedance *(2026-12-13)*
 
 ### 1.6 Return periods: counted CWE rate × conditional tail *(2026-12-13; framework agreed, not implemented)*
 

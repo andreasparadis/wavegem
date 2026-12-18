@@ -159,12 +159,18 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 - Architectural, coding, data, database and workflow decisions (and why) are recorded in
   `docs/decisions.md`; methodological decisions (physics and statistics) in
   `docs/methodology.md`, written in detail: the decision, the problem, the evidence, the
-  reasoning, the consequences and what is open; a replaced entry stays, marked superseded.
-  Read both before changing a pipeline stage; add an entry when a new decision is made.
+  reasoning, the consequences and what is open; a wholly replaced entry moves to
+  `docs/methodology-archive.md`, leaving a one-line pointer. Before changing a pipeline
+  stage, read the sections of both that cover it (find them from the headings); add an entry
+  when a new decision is made.
+- Archives: `docs/plan-archive.md`, `docs/issues-archive.md`, `docs/methodology-archive.md`
+  hold completed plan items, fixed issues and superseded methodology entries. Read them only
+  when asked.
 
 ## Current plan
 - `docs/plan.md`: the agreed order of work (tidy `test/`, definitive script versions, main-route
-  fixes, versionless role-based data layout). Read it when starting work and tick items off.
+  fixes, versionless role-based data layout). Read it when starting work. It holds open work
+  only: when an item is done, move it with its results to `docs/plan-archive.md`.
   Where work stands: phase 3, item 0 (FOWT 1 calibration rerun). The OpenFAST campaign
   (step E), `BatchPostOFast` on the 7 cases with the empirical threshold (step F) and the
   CWEs rebuild (step G) are done (2026-12-13, MaxFair); H: `BatchERGEEs`, `BatchReEvent`, the
