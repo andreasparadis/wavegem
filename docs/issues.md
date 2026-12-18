@@ -293,7 +293,10 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   nonlinear spectra. To confirm: its amplitude and phase at the four OW3D probes
   (`/run/media/data_storage/OW3D_out_secondary/SE/`) should follow one standing mode, or a
   run with another `Ldom` should move it as 1/L. Analysis scripts:
-  `sandbox/lowfreq_*.jl`. *(2026-12-13)*
+  `sandbox/lowfreq_*.jl`. *(2026-12-13)* Confirmed by the d200m validation runs (Ldom
+  2500 m): the `minus_2nd` peak sits at 87–90 s in LEF, LGJ, LIL d200m against 95–104 s at
+  d100m, independent of Hₛ and Tₚ, as T = 2L_eff/c predicts (99 s × 1.25/1.39 ≈ 89 s;
+  `methodology.md` §2.1). The probe check is no longer needed. *(2026-12-18)*
 
 ## Accepted limitations
 

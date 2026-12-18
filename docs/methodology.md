@@ -257,6 +257,16 @@ needs absorption of the long waves (zones of 1–2 long wavelengths, or long-wav
 generation with the bound second-order components; a longer domain alone only lowers its
 frequency. Details and the confirmation checks: `issues.md`, "Simulation artifacts".
 
+*Addition (2026-12-18): confirmed as a mode of the domain by the d200m runs.* The redone
+validation decompositions put the `minus_2nd` peak at 95–104 s in every d100m case (LEF, LGJ,
+LIL, as in the calibration cases) and at 87–90 s in every d200m case (LEF, LGJ, LIL; Ldom =
+2500 m), independent of Hₛ and Tₚ: a bound set-down would follow the difference frequencies
+of the spectrum instead. With T = 2L_eff/c and L_eff a fixed fraction of Ldom (≈ 0.77), the
+d100m period scales by 2500/2000 = 1.25 over a long-wave celerity √(gh) larger by ≈ 1.39
+(√2, less a little for finite kh): 99 s × 1.25/1.39 ≈ 89 s, as observed. The surge periods
+of FOWTs 3 and 4 (112 s, 134 s) are not near it, and their OpenFAST input is `lin` above
+0.031 Hz as well.
+
 ### 2.2 OpenFAST gets the linear (1st-order) elevation only *(2026-12-11; from `decisions.md`)*
 
 OpenFAST treats the input as 1st order and adds its own 2nd-order waves; a nonlinear input
@@ -294,6 +304,37 @@ bandwidth ν = √(m₀m₂/m₁² − 1) stored in `inp_sea_state`; for events,
 GF = σ(E)/Ē with a Bartlett window of length Tₚ. Qp/ν are computed over f ≤ fcut, without the
 f = 0 bin. — A per-event Goda GF is meaningless with so few runs per event.
 *(`wave_theory.jl`: `goda_groupiness`, `goda_peakedness`, `spectral_bandwidth`, `siweh*`)*
+
+### 2.6 The per-run Tₚ is unstable for low γ; Tm₋₁,₀ describes those sea states *(2026-12-18; data caveat)*
+
+**Observation.** In the redone validation decompositions the Tₚ of `lin` (`comp_pars`, the
+refined argmax of the run's Welch PSD, df = 1/512 Hz) scatters across runs with γ: LEF
+(γ 1.12) 10.7–13.2 s at d200m and 11.6–12.8 s at d100m, LGJ (γ 1.93) ±0.3 s, the calibration
+cases (γ 3.3) ±0.3 s. Tₚ of the 5-run average spectrum: LEF 11.9/12.2 s, LGJ 14.4/14.1 s, LIL
+16.8/15.5 s (d100m/d200m). Tm₋₁,₀ = m₋₁/m₀ (0.03–0.5 Hz) is steady and the same at both
+depths: LEF 10.50–10.66 s, LGJ 12.59–12.75 s, LIL 14.25–14.55 s over all runs.
+
+**Cause.** The estimator, not the seas: for low γ the top of the spectrum is flat (γ ≈ 1:
+within ±10 % of fₚ the PSD is only 8–12 % below the peak), less than the Welch noise of
+≈ 30 segments (≈ ±18 %), so the argmax jumps. The frequency resolution is the same at both
+depths and does not explain the depth difference; LIL's (2.5 bins on a flat top, Tm₋₁,₀ within
+≈ 1 %) is a small difference in shape.
+
+**Consequences.** The normalisations do not use the per-run Tₚ: they use the Tₚ of the
+JONSWAP fitted to the case's pooled `Wave1Elev1` spectrum (§2.3), which the whole spectrum
+determines. In the paper the validation cases are described by the nominal Tₚ or Tm₋₁,₀, not
+the per-run Tₚ (`comp_pars`, `sim_pars`), which is not a descriptor for γ ≲ 2.
+
+**Tm₋₁,₀ and Tₚ.** For a JONSWAP spectrum Tm₋₁,₀/Tₚ = r(γ) depends on γ only: r = 0.859
+(γ 1), 0.863 (1.12), 0.875 (1.55), 0.883 (1.93), 0.899 (2.87), 0.904 (3.3), 0.920 (5)
+(σ = 0.07/0.09; the cut-off 5/Tₚ changes it by < 0.1 %). Within the calibration cases (one
+γ) a normalisation by Tₚ and one by Tm₋₁,₀ differ by a constant factor, so the calibration
+models do not depend on the choice. It matters on transfer to another γ: for the validation
+cases (γ 1.12–2.87) the two time scales differ from the calibration ratio by up to 4.6 %
+(LEF). Which one makes the normalised group statistics independent of γ cannot be decided
+from the calibration cases, which share one γ. *Open:* the measured Tm₋₁,₀ of `lin` is
+2–3 % above r(γ)·Tₚ in every case checked (LEF, LGJ, LIL against the nominal Tₚ; LCF d100m
+against the fitted one), not yet explained.
 
 ---
 
@@ -364,6 +405,23 @@ median CWE. Extreme fairlead tension selects the longest coherent wave groups of
 state, the strongest evidence so far that group length, not only wave height, matters to the
 extreme response. Whether this is surge resonance, or just more large waves in a longer
 group, is open: see §4.2 and the plan for the tests.
+
+**Addition *(2026-12-19)*: what "coherence" means here (question by the author).** For a single
+signal there is no standard definition. In signal processing coherence is a two-signal measure
+(the magnitude-squared coherence |S_xy|²/(S_xx S_yy)), which does not apply. The nearest notion
+is temporal coherence (from optics): how long the phase stays predictable. Its global measure is
+the coherence time, e.g. τ_c = ∫|ρ(τ)|² dτ ≈ 1/Δf, longer for narrower spectra. The band rule is
+its local counterpart, phase coherence of the carrier: with the analytic signal x + i𝓗[x] =
+a·e^{iθ} and ωᴴ = θ̇, the phase advances regularly (ωᴴ near ω̄) while the envelope a is well
+above zero, and slips, with ωᴴ spiking either way, near the nodes of the groups (a → 0). An
+excursion out of |ωᴴ/ω̄ − 1| ≤ α marks such a phase slip; α is a choice, not a standard constant.
+Theory scales it: for a Gaussian sea the instantaneous frequency has a heavy-tailed
+distribution whose width is the spectral bandwidth, σ = ω̄ν with ν = √(m₀m₂/m₁² − 1) (Rice;
+Longuet-Higgins 1957), so the fraction of time in the band is ≈ α/√(α² + ν²): with α = 1 and
+ν ≈ 0.4, ≈ 7 % of the time out of the band. *To check against the source before citing:* the
+form of that distribution was quoted from memory. For the paper: call it phase coherence of the
+carrier, defined by the band; cite Rice for the distribution, to justify α relative to the
+bandwidth; mention the coherence time as the global counterpart.
 
 ### 3.2 The CWE boundary rule is applied to the linear (1st-order) elevation *(2026-12-09; from `decisions.md`)*
 
@@ -934,6 +992,171 @@ selection.
 ---
 
 ## 5. DHG model
+
+### 5.16 The wave metrics correlate better with the response of isolated trains than with the CWE response in the long runs; the FOWT's slow-surge state explains part of the gap *(2026-12-19; analysis, open; question by the author, check by Claude)*
+
+**Observation.** `resp_correlations` (`PostOFastCalibration/P1`, FOWT 1, MaxFair): Pearson r of
+each wave metric with F̅ᵢ, median over the 7 calibration cases:
+
+| Metric | CWEs, long runs | ReFoGWs P1 (same events) | DHGs |
+|---|---|---|---|
+| `Gmax` | 0.39 | 0.64 | 0.55 |
+| `Hmax_nrm` | 0.41 | 0.58 | 0.59 |
+| `E_nrm` | 0.36 | 0.46 | 0.64 |
+| `Smax` | 0.09 | 0.38 | 0.30 |
+| `GF_siweh` | 0.23 | 0.06 | 0.28 |
+
+The rise is already there in the reconstructions of the same events (same n), so it comes from
+taking the train out of the long run, not from the generator. ReFoGWs → DHGs, `E_nrm` rises
+further (0.46 → 0.64): more likely the wider spread of the DHG set (200 generated trains, the
+screens) than physics, since a wider range of the metric raises r by itself.
+
+**Candidate origins.** (1) *Isolation:* in a long run a CWE meets the FOWT already moving
+(slow-drift surge built up over minutes, T₀ˢ ≈ 102 s, and the rest of the sea), which no
+metric of the CWE holds; an isolated train starts from the same state every time (§3.6:
+slow surge and the timing of the critical group drive the extreme). (2) *Reconstruction:* a
+ReFoGW is a sum of Gaussian-envelope groups without the irregular content the regression does
+not capture, so its metrics describe it almost completely; `Smax` shows it most (≈ 0 → ≈ 0.4:
+in the real CWE the largest local steepness is set by short irregular waves).
+
+**Implications.** The response to an isolated group is largely set by its energy, height and
+group overlap (`Gmax`), which supports controlling the DHGs by those (the E̅ screens, §5.13).
+But in situ the same metrics explain ≈ 15 % of the variance of the peak (r ≈ 0.4) against
+≈ 40 % in isolation (r ≈ 0.6). A DHG set cannot reproduce the part set by what the train does
+not carry, so its response distribution may be narrower, with a lighter upper tail: in line
+with §5.4 (the reconstructions fall short of the CWE response) and §5.15. For the paper: the
+higher correlation shows what governs the response to a train, not better realism; the gap
+measures how much of the extreme the sea's history sets.
+
+**Check (a): residuals against the slow-surge state** (950 CWEs, the 7 cases; scripts
+`sandbox/surge_residuals.py`, `surge_lags.py`, Python, with their CSV outputs). Per event ΔF̅ᵢ = F̅ᵢ(CWE, long run) −
+F̅ᵢ(ReFoGW P1, `refogws_p1_lin_resp`), against the surge of the long run (`outD_`) low-passed
+below 0.03 Hz: position x and velocity v relative to the run mean, amplitude
+A = √(x² + (v/ω₀)²), ω₀ = 2π/102.4 s, at the start of the CWE band (t_pk + t_lb; median 40 s
+before the peak) and earlier. Correlations pooled over the cases after standardising within
+each case.
+
+- The reconstruction's response explains little of the CWE's: r(F̅ᵢ CWE, F̅ᵢ ReFoGW) =
+  0.42–0.65 per case, R² = 0.27 pooled. The long run is higher on average: mean ΔF̅ᵢ =
+  0.14–0.26 per case.
+- ΔF̅ᵢ grows with the slow-surge amplitude when the band starts, not with its position
+  (x: ρ = 0.02; v: 0.28; A: 0.48 with a zero-phase filter). The zero-phase filter looks
+  ≈ 30 s ahead and so takes in the train's own forcing. With a causal filter (lag ≈ 14 s),
+  ρ = 0.31 pooled (−0.01–0.61 per case). Taken 20, 40, 60 and 100 s earlier: ρ = 0.27, 0.20,
+  0.14, 0.11. Mean ΔF̅ᵢ by quartile of the causal A: 0.13, 0.13, 0.17, 0.27.
+- Adding the causal A to the reconstruction raises R² only from 0.27 to 0.29 (0.34 with the
+  zero-phase A).
+- The events with a large slow surge at the start have weaker trains: ρ(F̅ᵢ ReFoGW, A) =
+  −0.24. A selection effect: when the platform is already surging, a weaker train is enough to
+  make the extreme of the run.
+- The median A at the band start falls with Tₚ: 1.9–2.0 m at Tₚ = 8 s, 1.1–1.3 m at 10 s,
+  0.8–0.9 m at 12 s.
+
+**Reading.** The history effect is real and acts through the slow-surge amplitude, mostly over
+the last ≈ 20–40 s before the band, and it decides which trains become extremes. But it
+explains only a small part of the gap: the reconstruction still accounts for only ≈ 30 % of
+the CWE response, and the long run exceeds it even when the slow surge at the start is small.
+
+**Open.** (1) Check (b): the exact CWE elevation (cut out and tapered, not reconstructed) run
+in OpenFAST from rest. Its correlation with the metrics, and its response against the CWE's,
+separates the reconstruction from the isolation; this check suggests the reconstruction (and the
+sea within the band that it leaves out) carries most of the gap. (2) The selection effect
+(ρ = −0.24) argues for DHG sets that start from a surging platform, or for comparing them
+with CWEs at a similar slow-surge state; for the 99th threshold it bears on the lighter upper
+tail of §5.15.
+
+**Proposal *(2026-12-19; idea by the author, not decided)*: randomise the FOWT's state when the
+dominant group arrives.** The author's first idea, an impulse (Dirac) in the elevation within
+the first T₀ˢ/4 of the DHG, is set aside. SeaState removes the input below `WvLowCOff` =
+0.031 Hz, while slow surge (0.0098 Hz) is driven by the 2nd-order difference forcing of the
+groups, not by a 1st-order pulse. A band-limited delta is one large steep wave, at odds with the
+Hmax ≤ Hrem and Sₘₐₓ screens, and it adds a peak of its own to the tension. The amplitude and
+phase at arrival could not be controlled. The alternative, which the author had also
+considered but found intrusive: set the state through the initial conditions. ElastoDyn takes
+an initial platform displacement (`PtfmSurge`; no initial velocities, as far as known). Released
+Δt before the dominant group, it decays freely at T₀ˢ (light damping), so x₀ (with its sign)
+and Δt (calm water padded at the start, e.g. uniform in [0, T₀ˢ)) set the amplitude and phase
+at arrival. The target distribution can be measured in the long runs (the scripts of check
+(a)). *Which distribution:* the CWEs' state at the band start is conditional on the extreme and
+depends on the train (ρ = −0.24). Drawn independently of a train from the CWE-train model it
+would overstate the extremes. The unconditional slow-surge state of the sea (at random times)
+is what a train meets, and lets the selection come out of the responses: probably the more
+defensible choice, though not exact either. Judge it on the 99th threshold, not on the
+correlations. *Worth it?* The R² gain of check (a) is small (+0.02 to +0.07), but the top
+quartile of A doubles the excess of the long run (ΔF̅ᵢ 0.13 → 0.27): it acts on the upper
+tail, where §5.15 falls short. *Test first:* rerun the ReFoGWs P1 of LEH (136 runs), each
+from its own CWE's state at the band start (x₀ and the release time chosen so that the free
+decay gives the measured x, v when the band starts). If their responses move clearly towards
+the CWEs', the change to the generator is worth making; if not, the gap is in the
+reconstruction (check (b)).
+
+**Check *(2026-12-19)*: the slow-surge state when the extreme builds, DHGs against CWEs.**
+*Hypothesis (author).* What precedes the dominant FWG differs from DHG to DHG, and so does when
+it arrives (usually near the centre, not always nor exactly). This randomises the FOWT's
+state, but roughly the dominant group finds the FOWT displaced in the positive direction with
+a positive velocity, which may partly explain the slightly inflated tail (§5.15). *Mechanism
+proposed (Claude).* A DHG starts from rest at the unloaded equilibrium, 0.5–1.1 m behind the
+long run's mean offset (x̄ = 0.46–1.12 m per case). The first groups switch the mean drift on
+about as a step, x(t) = x_s(1 − cos ω₀t), so near the centre (≈ 128 s ≈ 1.25 T₀ˢ) the
+platform passes its mean offset at the largest forward velocity. *Data:* the 7 calibration
+cases, 200 DHGs each (`DHGs`, `dhg_lin_resp`, `outD_DHG<n>`); the 950 CWEs; the long runs.
+Surge low-passed below 0.03 Hz, x measured from the long run's mean, A = √(x² + (v/ω₀)²). The
+dominant GEE is the central one of `gee_place` (index ⌈(N − 1)/2⌉ + 1 of the sorted
+centres), at t̅ᶜ·T₀ₚ + ΔT/2 on the `.Elev` time axis (median 125 s; its front tᶜ − T 118 s;
+the response peak 128 s). Scripts `sandbox/dhg_state.py`, `dhg_leads.py` (Python, with their
+CSV outputs; run order in their headers).
+
+- *The ensemble mean of the DHGs swings, locked to their start.* Mean x stays at −x̄ to
+  ≈ 64 s, then rises to +0.5…+1.9 m at 128 s and falls to −0.9…−2.1 m at 192 s. The mean
+  exceeds the spread across DHGs (s.d. 0.5–1.3 m at 128 s).
+- *At the front of the dominant group the author's picture holds.* x > 0 and v > 0 in 62 % of
+  the DHGs (causal filter; 65 % zero-phase), against 21 % of the CWEs at their band start and
+  25 % at random times. But the front is only ≈ 10 s before the DHG's peak, while a CWE band
+  starts ≈ 40 s before its peak, so these instants do not correspond.
+- *At equal leads before the peak, the long runs show the same phase* (zero-phase filter;
+  CWE / DHG):
+
+  | Before the peak [s] | 0 | 10 | 20 | 30 | 40 | 60 | 80 |
+  |---|---|---|---|---|---|---|---|
+  | P(v > 0) | 0.73 / 0.62 | 0.93 / 0.86 | 0.93 / 0.92 | 0.86 / 0.90 | 0.63 / 0.85 | 0.27 / 0.75 | 0.30 / 0.61 |
+  | median x [m] | +1.64 / +1.32 | +1.08 / +0.98 | +0.28 / +0.42 | −0.31 / −0.07 | −0.69 / −0.37 | −0.44 / −0.62 | +0.33 / −0.69 |
+  | median A [m] | 1.85 / 1.51 | 1.76 / 1.39 | 1.50 / 1.12 | 1.21 / 0.81 | 1.13 / 0.70 | 1.19 / 0.73 | 1.15 / 0.75 |
+
+  In situ, the extreme also comes on a forward slow-surge swing: 20 s before the peak 93 % of
+  the CWEs have v > 0, and at the peak 99 % are ahead of the mean. The forward swing belongs to
+  the physics of the extreme; the DHGs reproduce its phase.
+- *The difference is in amplitude and history, not in phase.* In the long runs the swing rides
+  on an oscillation already under way: A ≈ 1.15–1.2 m from 80 to 30 s before the peak, with v < 0
+  at 60–80 s, half a cycle earlier. In the DHGs the platform sits at its unloaded position until
+  ≈ 60 s before the peak (x ≈ −x̄, v ≈ 0; A ≈ 0.75 m is mostly that offset) and is then pushed
+  forward once. At the extreme the DHGs have less slow surge than the CWEs: A 1.12 against
+  1.50 m 20 s before the peak, median v 0.049 against 0.075 m/s. Per case A is 0.64–0.82 and v
+  0.55–0.81 of the CWEs' (lowest at Tₚ = 8 s).
+- *Within the DHGs* the response grows with the forward velocity at the dominant front
+  (Spearman 0.40 pooled, 0.25–0.53 per case; amplitude of the dominant GEE 0.47). Part of this
+  is the train itself: the front is 10 s before the peak, and the groups that push the platform
+  are those of the train. At 40 s before the peak the state is unrelated to the response (≈ 0).
+
+*Reading.* The positive displacement and velocity of the FOWT when the dominant group arrives is
+real and locked to the DHG's start, but the long runs share it at the same lead: it does not
+make the DHGs' extremes larger than in situ. The DHGs carry less slow surge when the extreme
+builds, which would lower their responses, not raise them. So the inflated tail of §5.15 comes
+from elsewhere, from the overlap of the groups as found there. It may even be partly offset by
+the missing slow surge. *For the proposal above:* starting the DHG at the case's mean offset
+removes the start-up step. Adding a slow-surge oscillation from the sea's distribution
+(A ≈ 0.7–1.7 m) would bring the slow surge at the extreme towards the CWEs', and with it raise
+the DHG responses. If the overlap of the groups is not fixed first, that would inflate the tail
+further: the two discrepancies should be corrected together, and judged on the 99th
+threshold.
+
+*In brief.* The dominant group does find the FOWT displaced forward and moving forward (62 % of
+the DHGs at its front, 21 % of the CWEs at their band start), locked to the DHG's start-up from
+the unloaded position. At equal times before the peak the long runs show the same forward swing
+(93 % of the CWEs with v > 0 20 s before), so the state is not what inflates the DHG tail. The
+DHGs differ in amplitude and history: about 2/3 of the CWEs' slow-surge amplitude at the
+extreme, from one push after rest instead of an oscillation already under way. The tail's
+excess stays with the group overlap of §5.15; restoring the slow surge must be done together
+with fixing that overlap.
 
 ### 5.15 The first DHG set (LEH): the median reaches the CWEs, the upper tail comes from overlapping groups *(2026-12-16; analysis, open; observations and ideas by the author, checks by Claude)*
 
@@ -2565,6 +2788,21 @@ it). `DHGModel.db`: `cond_models` gains `x3` and `fit`, and `kind` may be `produ
 matters for the generated DHGs. (2) The window of μ₂ follows the group spacing (above); the
 sensitivity check covers the full fit, not the cross-validation folds, where the window acts. (3) `DHGenerator` not yet run on the direct model; the figures
 `Omn_Td_factors` and `Omn_Td_jpd_x3` not yet reviewed.
+
+**Addition *(2026-12-19)*: how the direct variant depends on the binned one (question by the
+author: can `binned` become the old modelling approach — A̅ | t̅ᶜ_d by Gauss + 4 Fourier terms
+and the old chain for the rest — keeping the refinements, equal-count bins etc.?).** The direct
+variant does not need the binned variant's run or its `DHGModel.db`: each variant writes its own
+folder (`FitDHGModel/P<fgee>/<variant>/`) and the generator reads the one `model_variant` names.
+It does call the binned fit of A̅ | t̅ᶜ_d internally (`fit_conditional_gf_ml` →
+`fit_conditional_gf`, `cond_model.jl`), for the starting values and the Fourier frequencies,
+the bins (figures, checks), the window of μ₂ (`spacing_window` places it from that fit's main
+peak) and the default `T₂_min`. `fit_models` passes one set of A̅ | t̅ᶜ_d settings (`nf`,
+`asym`, `bump`) to both variants, so setting the binned one to the old form would change the
+direct one with it: the binned variant needs its own settings first. T̅_d | A̅ is the same fit
+in both variants; the refinements (equal-count bins, `nmin`) apply to both. *Open:* what the
+old chain for the rest was (now Ωₙ | T̅_d in `binned`, Ωₙ | (T̅_d, t̅ᶜ_d) in `direct`); if its
+conditionals or their order differ, `DHGenerator` must follow them too.
 
 ### 5.11 Checks of the DHG model: dependence statistics and fit metrics, stored with the model *(2026-12-15; author's decision)*
 
