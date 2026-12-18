@@ -41,7 +41,7 @@ include("func/cet.jl")
 #############################################################################################
 # INPUT
 cases = WAVEGEM.cases          # all calibration cases
-sets = ("dhg", )  # any of "refogws_p1", "refogws", "dhg", "dhg_e99"
+sets = ("refogws_p1", "refogws", )  # any of "refogws_p1", "refogws", "dhg", "dhg_e99"
 fgee = 1           # Pass of the long-run statistics the sets were compared with (PostOFastCalibration)
 fpaired = true     # Both reconstructions, event by event
 fgen = false        # Generator check (a DHG set and the DHG databases needed)

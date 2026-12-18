@@ -91,6 +91,23 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Database
 
+- **The per-case writers of `<Set>_post.db` replace a case by `case_id`, not by the key
+  `(case_no, case_id)`.** `add_GEV_pars`, `add_GPD_pars`, `add_E1_power_law`, `add_breaking` and
+  `add_long_stats` go through the new `replace_case_row` (`SQLitePopulate.jl`), which deletes
+  every row of the case, whatever its `case_no`, and inserts the new one in one transaction. —
+  `case_no` is the position of the case in the caller's list (`PostOFastCalibration`,
+  `PostOFastValidation`), so a run on a subset of the cases numbered a case differently, and
+  `INSERT OR REPLACE` on the key left the row of the earlier number. `DHGs_post.db` held LAF,
+  LCF and LEH twice (as case 1 and as 2, 3, 7; the values equal), and not in every table alike,
+  so `PostSetsCalibration` stopped in `set_table` (one row per case). The stale rows were
+  deleted by hand. Deleting by `case_id` (as `add_resp_correlations` already did) rather than
+  fixing `case_no` to the case: the smaller change, and a `case_id` names one case in every post
+  database (the validation ones are per FOWT). After a partial run a case keeps the number of
+  the run that last wrote it, so the order of `case_no` can drift until a full run; no case is
+  counted twice. No schema change. Checked: the suite (`test_database.jl`: a case written as 1
+  then 2 in all eight tables leaves one row, numbered 2, the other case untouched).
+  *(2026-12-18; author's request; `SQLitePopulate.jl`)*
+
 - **`ERGEEsStats*.db` of pass 1 gain the `<metric>_rp1` rows: the wave metrics of the ReFoGWs_P1
   of the kept events, with no schema change.** `StatsERGEEs.stats_dataset(…; rp1)` fits each metric
   of `RP1_FITS` unfenced on its finite values: `E_nrm_rp1` a GEV in `GEV_Distros`; `Smax_rp1`,

@@ -516,6 +516,24 @@ mktempdir() do dir
         @test query(p, "SELECT xi, u, n FROM GPD_DHGs_F99_Fi_norm") == DataFrame(xi = [0.2], u = [0.9], n = [120])   # replaced
         @test nrows(p, "GPD_long_Fi_norm") == 1
         @test_throws ErrorException add_GPD_pars(p, "GEV_long_Fi_norm", (1, "LAE"), g)
+        # A case written under another case_no (a run on a subset of the cases) replaces its
+        # row rather than adding one; the other cases stay (2026-12-18)
+        gv = ((0.1, 0.2, 0.3), (1.0, 2.0, 3.0), (0.0, 1.0, 2.0, 0.1))
+        for no ∈ (1, 2)
+            add_GEV_pars(p, "GEV_DHGs_Fi_norm", (no, "LAF"), gv)
+            add_GEV_pars(p, "GEV_DHGs_F99_Fi_norm", (no, "LAF"), gv)
+            add_GEV_pars(p, "GEV_long_Fi_norm", (no, "LAF"), gv)
+            add_GPD_pars(p, "GPD_long_Fi_norm", (no, "LAF"), g)
+            add_GPD_pars(p, "GPD_DHGs_F99_Fi_norm", (no, "LAF"), g)
+            add_E1_power_law(p, (no, "LAF"), 1.0, 2.0, 3.0, 4.0, 5, 6, 7, 8)
+            add_breaking(p, (no, "LAF"), 1, 2, 3, 4)
+            add_long_stats(p, (no, "LAF"), 5.0, 8.0, 0.05, 1.2, 1000.0)
+        end
+        for t ∈ ("GEV_DHGs_Fi_norm", "GEV_DHGs_F99_Fi_norm", "GEV_long_Fi_norm", "GPD_long_Fi_norm",
+                 "GPD_DHGs_F99_Fi_norm", "E1_power_law", "breaking", "long_stats")
+            @test query(p, "SELECT case_no, case_id FROM $t WHERE case_id = 'LAF'") == DataFrame(case_no = [2], case_id = ["LAF"])
+        end
+        @test query(p, "SELECT case_no FROM long_stats WHERE case_id = 'LAE'").case_no == [1]
         tables = query(p, "SELECT name FROM sqlite_master WHERE type = 'table'").name
         @test "NewWave" ∉ tables      # moved to newwave of HyperGroupsResp (2026-12-14)
 

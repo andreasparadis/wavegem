@@ -951,11 +951,35 @@ end
 #############################################################################################
 # DHGs_post database
 """
+    replace_case_row(db_path, table, case_id, cols, vals)
+
+Replace the row of case `case_id` in `table` of a `<Set>_post.db`: delete every row with that
+`case_id`, whatever its `case_no`, then insert `vals` into `cols`, in one transaction. The key
+is `(case_no, case_id)` and `case_no` is the position of the case in the caller's list, so a
+run on a subset of the cases numbers a case differently; replacing by the key alone left the
+row of the earlier number in place (a case twice, `PostSetsCalibration` refusing the tables).
+`table` must be one of the callers' allowlisted names.
+"""
+function replace_case_row(db_path::String, table::String, case_id::String, cols, vals)
+    sql = "INSERT INTO $table ($(join(cols, ", "))) VALUES ($(join(fill("?", length(cols)), ", ")))"
+    db = SQLite.DB(db_path)
+    try
+        SQLite.transaction(db) do
+            DBInterface.execute(db, "DELETE FROM $table WHERE case_id = ?", (case_id,))
+            DBInterface.execute(db, sql, Any[vals...])
+        end
+    finally
+        close(db)
+    end
+    return nothing
+end
+
+"""
     add_GEV_pars(db_path, table_name, case_info, gev_data)
 
 Write one case's GEV fit of the normalised response to `table_name` (`GEV_DHGs_Fi_norm`,
 `GEV_DHGs_F99_Fi_norm` or `GEV_long_Fi_norm`; any other name throws an error). `case_info = (case_no, case_id)`,
-`gev_data = ((xi, sigma, mu), (Q2, Q1st, Q99th), (NMSE, AIC, BIC, KS_stat))`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+`gev_data = ((xi, sigma, mu), (Q2, Q1st, Q99th), (NMSE, AIC, BIC, KS_stat))`. Opens and closes the connection; every row of the case (`case_id`, whatever its `case_no`) is replaced (`replace_case_row`).
 """
 function add_GEV_pars(
     db_path::String, 
@@ -973,24 +997,10 @@ function add_GEV_pars(
     case_no, case_id = case_info
     (xi, sigma, mu), (Q2, Q1st, Q99th), (NMSE, AIC, BIC, KS_stat) = gev_data
 
-    # 3. Construct SQL
-    sql = """
-    INSERT OR REPLACE INTO $table_name (
-        case_no, case_id, xi, sigma, mu, Q2, Q1st, Q99th, NMSE, AIC, BIC, KS_stat
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-    """
-
-    # 4. Open DB, execute, and guarantee closure
-    db = SQLite.DB(db_path)
-    try
-        DBInterface.execute(
-            db, 
-            sql, 
-            [case_no, case_id, xi, sigma, mu, Q2, Q1st, Q99th, NMSE, AIC, BIC, KS_stat]
-        )
-    finally
-        DBInterface.close!(db) # or close(db)
-    end
+    # 3. Replace the case's row
+    replace_case_row(db_path, table_name, case_id,
+                     ("case_no", "case_id", "xi", "sigma", "mu", "Q2", "Q1st", "Q99th", "NMSE", "AIC", "BIC", "KS_stat"),
+                     (case_no, case_id, xi, sigma, mu, Q2, Q1st, Q99th, NMSE, AIC, BIC, KS_stat))
 end
 
 """
@@ -999,8 +1009,8 @@ end
 Write one case's generalised Pareto fit of the normalised response over its threshold to
 `table_name` (`GPD_long_Fi_norm` or `GPD_DHGs_F99_Fi_norm`, since 2026-12-18; any other name
 throws an error). `case_info = (case_no, case_id)`, `gpd_data = ((xi, sigma, u), (Q2, Q1st,
-Q99th), (NMSE, AIC, BIC, KS_stat), n)`. Opens and closes the connection; rows with the same
-primary key are replaced (`INSERT OR REPLACE`).
+Q99th), (NMSE, AIC, BIC, KS_stat), n)`. Opens and closes the connection; every row of the case
+(`case_id`, whatever its `case_no`) is replaced (`replace_case_row`).
 """
 function add_GPD_pars(db_path::String, table_name::String, case_info::Tuple{<:Integer, String},
                       gpd_data::Tuple{NTuple{3, <:Real}, NTuple{3, <:Real}, NTuple{4, <:Real}, Integer})
@@ -1008,15 +1018,9 @@ function add_GPD_pars(db_path::String, table_name::String, case_info::Tuple{<:In
         error("Invalid table name: '$table_name'. Must be GPD_long_Fi_norm or GPD_DHGs_F99_Fi_norm.")
     case_no, case_id = case_info
     (xi, sigma, u), (Q2, Q1st, Q99th), (NMSE, AIC, BIC, KS_stat), n = gpd_data
-    db = SQLite.DB(db_path)
-    try
-        DBInterface.execute(db, """
-            INSERT OR REPLACE INTO $table_name (case_no, case_id, u, xi, sigma, Q2, Q1st, Q99th, NMSE, AIC, BIC, KS_stat, n)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, Any[case_no, case_id, u, xi, sigma, Q2, Q1st, Q99th, NMSE, AIC, BIC, KS_stat, Int(n)])
-    finally
-        close(db)
-    end
+    replace_case_row(db_path, table_name, case_id,
+                     ("case_no", "case_id", "u", "xi", "sigma", "Q2", "Q1st", "Q99th", "NMSE", "AIC", "BIC", "KS_stat", "n"),
+                     (case_no, case_id, u, xi, sigma, Q2, Q1st, Q99th, NMSE, AIC, BIC, KS_stat, Int(n)))
     return nothing
 end
 
@@ -1027,7 +1031,7 @@ end
 Write one case's power-law fit between normalised energy and response to `E1_power_law`:
 coefficients `a`, `b`, the 99th-percentile thresholds, the count above the energy threshold,
 false positives and negatives, and the count above the long-simulation 99th percentile.
-`case_info = (case_no, case_id)`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+`case_info = (case_no, case_id)`. Opens and closes the connection; every row of the case (`case_id`, whatever its `case_no`) is replaced (`replace_case_row`).
 """
 function add_E1_power_law(
     db_path::String,
@@ -1042,34 +1046,18 @@ function add_E1_power_law(
     gt_F99th_long::Integer
 )
     case_no, case_id = case_info
-
-    sql = """
-    INSERT OR REPLACE INTO E1_power_law (
-        case_no, case_id, a, b, E1_norm_99th, Fi_norm_99th,
-        gt_E1_99th, false_pos, false_neg, gt_F99th_long
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-    """
-
-    db = SQLite.DB(db_path)
-    try
-        DBInterface.execute(
-            db,
-            sql,
-            [
-                case_no, case_id, a, b, E1_norm_99th, Fi_norm_99th,
-                gt_E1_99th, false_pos, false_neg, gt_F99th_long
-            ]
-        )
-    finally
-        DBInterface.close!(db)
-    end
+    replace_case_row(db_path, "E1_power_law", case_id,
+                     ("case_no", "case_id", "a", "b", "E1_norm_99th", "Fi_norm_99th",
+                      "gt_E1_99th", "false_pos", "false_neg", "gt_F99th_long"),
+                     (case_no, case_id, a, b, E1_norm_99th, Fi_norm_99th,
+                      gt_E1_99th, false_pos, false_neg, gt_F99th_long))
 end
 
 """
     add_breaking(db_path, case_info, SB_Smax, PB_Smax, SB_wdot, PB_wdot)
 
 Write one case's breaking counts to `breaking`, by the steepness (`Smax`) and
-vertical-acceleration (`wdot`) criteria. `case_info = (case_no, case_id)`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+vertical-acceleration (`wdot`) criteria. `case_info = (case_no, case_id)`. Opens and closes the connection; every row of the case (`case_id`, whatever its `case_no`) is replaced (`replace_case_row`).
 """
 function add_breaking(
     db_path::String,
@@ -1080,26 +1068,9 @@ function add_breaking(
     PB_wdot::Integer
 )
     case_no, case_id = case_info
-
-    sql = """
-    INSERT OR REPLACE INTO breaking (
-        case_no, case_id, SB_Smax, PB_Smax, SB_wdot, PB_wdot
-    ) VALUES (?, ?, ?, ?, ?, ?);
-    """
-
-    db = SQLite.DB(db_path)
-    try
-        DBInterface.execute(
-            db,
-            sql,
-            [
-                Int(case_no), case_id,
-                Int(SB_Smax), Int(PB_Smax), Int(SB_wdot), Int(PB_wdot)
-            ]
-        )
-    finally
-        DBInterface.close!(db)
-    end
+    replace_case_row(db_path, "breaking", case_id,
+                     ("case_no", "case_id", "SB_Smax", "PB_Smax", "SB_wdot", "PB_wdot"),
+                     (Int(case_no), case_id, Int(SB_Smax), Int(PB_Smax), Int(SB_wdot), Int(PB_wdot)))
 end
 
 """
@@ -1107,7 +1078,7 @@ end
 
 Write one case's long-simulation statistics to `long_stats`: sea state, steepness, the 99th
 percentile of the normalised response and the reference response. `case_info =
-(case_no, case_id)`. Opens and closes the connection; rows with the same primary key are replaced (`INSERT OR REPLACE`).
+(case_no, case_id)`. Opens and closes the connection; every row of the case (`case_id`, whatever its `case_no`) is replaced (`replace_case_row`).
 """
 function add_long_stats(
     db_path::String,
@@ -1119,27 +1090,10 @@ function add_long_stats(
     Fi_ref::Float64
 )
     case_no, case_id = case_info
-
-    sql = """
-    INSERT OR REPLACE INTO long_stats (
-        case_no, case_id, Hs, Tp, ess, Fi_norm_99th, Fi_ref
-    ) VALUES (?, ?, ?, ?, ?, ?, ?);
-    """
-
-    db = SQLite.DB(db_path)
-    try
-        DBInterface.execute(
-            db,
-            sql,
-            [
-                Int(case_no), case_id,
-                Float64(Hs), Float64(Tp), Float64(ess),
-                Float64(Fi_norm_99th), Float64(Fi_ref)
-            ]
-        )
-    finally
-        DBInterface.close!(db)
-    end
+    replace_case_row(db_path, "long_stats", case_id,
+                     ("case_no", "case_id", "Hs", "Tp", "ess", "Fi_norm_99th", "Fi_ref"),
+                     (Int(case_no), case_id, Float64(Hs), Float64(Tp), Float64(ess),
+                      Float64(Fi_norm_99th), Float64(Fi_ref)))
 end
 
 """

@@ -9,6 +9,15 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 
 ## Likely bugs: wrong results or errors
 
+- **`src/SetsSummary.jl:436-444` — `generator_check`, figure `dist_Dtcr_dhg`** · Fits a shifted
+  Weibull (shift floor(min, 3)) to the Δt̅ᶜ_d of the DHGs themselves, the check of the old interval
+  model. Since 2026-12-17 the generator draws the interval through s (`DHGen_IO.interval_model =
+  :s`, `methodology.md` §5.15): the panel is compared with neither the data nor the model, and
+  says nothing about s. Effect: the `fgen` check of `PostSetsCalibration` does not check the
+  spacing the generator uses; the s and Gₘₐₓ comparison of the DHGs with the data is only in
+  `sandbox/compare_dhg_sets.jl`. Replace by s of the DHGs against the data's pairs (`pair_s`) and
+  the stored 1/√2 + Gamma, and Δt̅ᶜ_d of the DHGs against the data's intervals. *(2026-12-18)*
+
 - **`src/BatchPostOFast.jl:184` — `inp_sea_state.eps_ss`** · The steepness of the
   measured sources is 2πHₛ/(gTₚ²) with Hₛ = 4σ (`Hₛᴿ`), while the reference sea state that
   normalises the CWE and GEE parameters is Hm0 (`read_sea_state`); it is also rounded to 5
