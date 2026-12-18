@@ -33,7 +33,7 @@ import .WAVEGEM
 # whichFOWT selects only the depth folder. Only the choices of this script are here.
 const sigf = ("eta0", "eta1", "eta2", "eta3")   # π/2 phase-shifted elevations
 
-runs = 1:5
+runs = 1:10
 # cases = WAVEGEM.cases       # Calibration cases
 cases = ([6.0 12.0],)
 
