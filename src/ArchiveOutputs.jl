@@ -1,43 +1,66 @@
 # Archive the outputs that the decomposition / OpenFAST rerun replaces (docs/plan.md, phase 3,
 # item 0, step B). Moves them, keeping the folder structure, to
-#   library/archive/SE/…            (from library/SE/…)
-#   ~/OpenFAST_Simulations/archive/… (from ~/OpenFAST_Simulations/…)
-# Nothing is copied or deleted: every move is a rename on the same file system, and the script
-# stops if a source and its archive location are on different file systems.
+#   library/<archdir>/SE/…            (from library/SE/…)
+#   ~/OpenFAST_Simulations/<archdir>/… (from ~/OpenFAST_Simulations/…)
+# with <archdir> the scope's archive folder (archive for calibration, archive_validation for
+# validation). Nothing is copied or deleted: every move is a rename on the same file system, and
+# the script stops if a source and its archive location are on different file systems. The
+# calibration archive folders (library/archive, ~/OpenFAST_Simulations/archive) have since been
+# moved to another disk and left as symlinks, so later scopes archive into their own folder
+# beside them on the main disk, to be moved to the other disk by hand.
 #
 # Usage (from the repository root):
-#   julia --project=. src/ArchiveOutputs.jl                 dry run: list every move, change nothing
-#   julia --project=. src/ArchiveOutputs.jl run             move (asks for confirmation)
-#   julia --project=. src/ArchiveOutputs.jl reverse <file>  move back the paths of a manifest
+#   julia --project=. src/ArchiveOutputs.jl [scope]                 dry run: list every move, change nothing
+#   julia --project=. src/ArchiveOutputs.jl [scope] run             move (asks for confirmation)
+#   julia --project=. src/ArchiveOutputs.jl reverse <file>          move back the paths of a manifest
+# scope: calibration (default) or validation (see `scopes` below).
 #
-# A run writes a manifest (library/archive/manifest_<date-time>.tsv, one "source<TAB>archive"
+# A run writes a manifest (library/<archdir>/manifest_<date-time>.tsv, one "source<TAB>archive"
 # line per move, appended after each move), so an interrupted run can also be reversed.
 
 using Dates
 
 #############################################################################################
-# Scope: FOWT 1, the 7 calibration cases at d100m, runs 1–20
-const cases = ("LAE", "LAF", "LCF", "LCG", "LCH", "LEG", "LEH")
-const runs = 1:20
-const dstr = "d100m"
-const FOWT = "1_OC4Semi"    # library and out/ folder name
-const WT = "OC4Semi"        # ExtElev folder name
+# Scopes. A scope has groups, each one depth with its cases, runs and FOWTs (library and out/
+# folder name => ExtElev folder name), the TotStats paths it archives, and the archive folder
+# it moves into (`archdir`, in library/ and ~/OpenFAST_Simulations/). The Decomposition
+# outputs and Full.Elev of a run are shared by the FOWTs of its depth and moved once.
+const scopes = Dict(
+    # FOWT 1, the 7 calibration cases at d100m, runs 1–20 (archived 2026-12)
+    "calibration" => (
+        archdir = "archive",
+        groups = [(dstr = "d100m", cases = ("LAE", "LAF", "LCF", "LCG", "LCH", "LEG", "LEH"),
+                   runs = 1:20, fowts = ("1_OC4Semi" => "OC4Semi",))],
+        totstats = [("TotStatsV02",), ("TotStats", "1_OC4Semi")]),
+    # Validation sea states: N2–N4 with FOWT 1 at d100m, N1–N4 with FOWTs 3 and 4 at d200m
+    # (LEF d200m has runs 1–10, the others 1–5). Only PostOFastValidation of TotStats: the
+    # rest of TotStats/1_OC4Semi is the calibration chain.
+    "validation" => (
+        archdir = "archive_validation",
+        groups = [(dstr = "d100m", cases = ("LEF", "LGJ", "LIL"),
+                   runs = 1:10, fowts = ("1_OC4Semi" => "OC4Semi",)),
+                  (dstr = "d200m", cases = ("LCF", "LEF", "LGJ", "LIL"),
+                   runs = 1:10, fowts = ("3_OC4Semi_OG" => "OC4Semi_OG",
+                                         "4_IEA_UMaineSemi" => "IEA_UMaineSemi"))],
+        totstats = [("TotStats", F, "PostOFastValidation")
+                    for F ∈ ("1_OC4Semi", "3_OC4Semi_OG", "4_IEA_UMaineSemi")]),
+)
 const keep_dec = ("eta0", "eta1", "eta2", "eta3")   # Decomposition inputs (from OW3D): stay
 
 const libSE = joinpath(pwd(), "library", "SE")
-const libarch = joinpath(pwd(), "library", "archive", "SE")
 const ofroot = joinpath(homedir(), "OpenFAST_Simulations")
-const ofarch = joinpath(ofroot, "archive")
-const manifest_dir = joinpath(pwd(), "library", "archive")
+manifest_dir(scope) = joinpath(pwd(), "library", scope.archdir)   # manifests of a scope's runs
 
 #############################################################################################
 """
-    archive_list()
+    archive_list(scope)
 
-Return the vector of `(source, archive)` path pairs in scope, and the list of sources that do
-not exist (skipped). Each pair moves a whole file or folder.
+Return the vector of `(source, archive)` path pairs of `scope` (an entry of `scopes`), and the
+list of sources that do not exist (skipped). Each pair moves a whole file or folder.
 """
-function archive_list()
+function archive_list(scope)
+    libarch = joinpath(pwd(), "library", scope.archdir, "SE")
+    ofarch = joinpath(ofroot, scope.archdir)
     pairs = Tuple{String,String}[]
     missing_src = String[]
     add(root, arch, rel...) = begin
@@ -46,20 +69,20 @@ function archive_list()
     end
 
     # Statistics over all cases
-    add(libSE, libarch, "TotStatsV02")
-    add(libSE, libarch, "TotStats", FOWT)
+    foreach(rel -> add(libSE, libarch, rel...), scope.totstats)
 
-    for c ∈ cases
-        # Case level: OFastResp_*.db, CWEs/, V01/, V02/, figures, …
-        add(libSE, libarch, c, dstr, "0", FOWT)
-        # OpenFAST outputs: DHG runs (0/) and full-sea-state runs; DHG inputs
-        add(ofroot, ofarch, "out", FOWT, c, "0")
-        add(ofroot, ofarch, "ExtElev", c, dstr, WT)
+    for (; dstr, cases, runs, fowts) ∈ scope.groups, c ∈ cases
+        for (FOWT, WT) ∈ fowts
+            # Case level: OFastResp_*.db, CWEs/, V01/, V02/, figures, …
+            add(libSE, libarch, c, dstr, "0", FOWT)
+            # OpenFAST outputs: DHG runs (0/) and full-sea-state runs; DHG inputs
+            add(ofroot, ofarch, "out", FOWT, c, "0")
+            add(ofroot, ofarch, "ExtElev", c, dstr, WT)
+        end
 
         for r ∈ runs
             rs = string(r)
-            # OpenFAST outputs written to WAVEGEM (outD_, dataHdr, MaxFair/…)
-            add(libSE, libarch, c, dstr, rs, "0", "postOFAST", FOWT)
+            # Shared by the FOWTs of this depth
             # Decomposition outputs (everything except eta0–eta3)
             decdir = joinpath(libSE, c, dstr, rs, "Decomposition")
             if isdir(decdir)
@@ -69,10 +92,15 @@ function archive_list()
             else
                 push!(missing_src, decdir)
             end
-            # OpenFAST run folder and inputs (Full.Elev, event inputs)
-            add(ofroot, ofarch, "out", FOWT, c, rs)
             add(ofroot, ofarch, "ExtElev", c, dstr, rs, "Full.Elev")
-            add(ofroot, ofarch, "ExtElev", c, dstr, rs, WT)
+
+            for (FOWT, WT) ∈ fowts
+                # OpenFAST outputs written to WAVEGEM (outD_, dataHdr, MaxFair/…)
+                add(libSE, libarch, c, dstr, rs, "0", "postOFAST", FOWT)
+                # OpenFAST run folder and event inputs
+                add(ofroot, ofarch, "out", FOWT, c, rs)
+                add(ofroot, ofarch, "ExtElev", c, dstr, rs, WT)
+            end
         end
     end
     return pairs, missing_src
@@ -113,7 +141,7 @@ function summary(pairs, missing_src)
         key = startswith(src, libSE) ? "library/SE" : "OpenFAST_Simulations"
         key *= "  …/" * basename(src)
         occursin(r"/Decomposition/", src) && (key = "library/SE  …/Decomposition/" * basename(src))
-        occursin(r"/out/[^/]+/[^/]+/\d+$", src) && (key = "OpenFAST_Simulations  out/$FOWT/<case>/<run or 0>")
+        occursin(r"/out/[^/]+/[^/]+/\d+$", src) && (key = "OpenFAST_Simulations  out/<FOWT>/<case>/<run or 0>")
         groups[key] = get(groups, key, 0) + 1
     end
     for k ∈ sort(collect(keys(groups)))
@@ -138,10 +166,13 @@ function move_all(pairs, manifest)
 end
 
 #############################################################################################
-mode = isempty(ARGS) ? "dry" : ARGS[1]
+args = copy(ARGS)
+scope_name = !isempty(args) && haskey(scopes, args[1]) ? popfirst!(args) : "calibration"
+mode = isempty(args) ? "dry" : args[1]
 
 if mode == "dry" || mode == "run"
-    pairs, missing_src = archive_list()
+    println("Scope: $scope_name")
+    pairs, missing_src = archive_list(scopes[scope_name])
     check_pairs(pairs, 1, 2)
     if mode == "dry"
         foreach(p -> println(p[1], "  →  ", p[2]), pairs)
@@ -151,7 +182,7 @@ if mode == "dry" || mode == "run"
         summary(pairs, missing_src)
         print("\nMove these $(length(pairs)) paths to the archive? Type yes: ")
         if readline() == "yes"
-            manifest = joinpath(manifest_dir, "manifest_" * Dates.format(now(), "yyyymmdd_HHMMSS") * ".tsv")
+            manifest = joinpath(manifest_dir(scopes[scope_name]), "manifest_" * Dates.format(now(), "yyyymmdd_HHMMSS") * ".tsv")
             move_all(pairs, manifest)
             println("Moved $(length(pairs)) paths. Manifest: $manifest")
         else
@@ -159,8 +190,8 @@ if mode == "dry" || mode == "run"
         end
     end
 elseif mode == "reverse"
-    length(ARGS) == 2 || error("Usage: julia --project=. src/ArchiveOutputs.jl reverse <manifest>")
-    lines = filter(!isempty, readlines(ARGS[2]))
+    length(args) == 2 || error("Usage: julia --project=. src/ArchiveOutputs.jl reverse <manifest>")
+    lines = filter(!isempty, readlines(args[2]))
     pairs = [Tuple(String.(split(l, '\t'))) for l ∈ lines]
     pairs = reverse(pairs)                      # undo in the opposite order
     check_pairs(pairs, 2, 1)                    # archive must exist, original place must be free
@@ -175,5 +206,6 @@ elseif mode == "reverse"
         println("Nothing moved.")
     end
 else
-    error("Unknown mode '$mode': use dry (default), run or reverse <manifest>")
+    error("Unknown mode '$mode': use [scope] dry (default), [scope] run or reverse <manifest>; " *
+          "scopes: $(join(sort(collect(keys(scopes))), ", "))")
 end

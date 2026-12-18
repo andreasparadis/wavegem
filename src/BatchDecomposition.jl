@@ -33,11 +33,11 @@ import .WAVEGEM
 # whichFOWT selects only the depth folder. Only the choices of this script are here.
 const sigf = ("eta0", "eta1", "eta2", "eta3")   # π/2 phase-shifted elevations
 
-runs = 1:20
-cases = WAVEGEM.cases       # Calibration cases
-# cases = ([8.0 12.0],)
+runs = 1:5
+# cases = WAVEGEM.cases       # Calibration cases
+cases = ([10.0 14.0],)
 
-fforce = false   # Overwrite existing Full.Elev files? (they may already have been run in OpenFAST)
+fforce = true   # Overwrite existing Full.Elev files? (they may already have been run in OpenFAST)
 fplot = true    # Save a PSD figure of the components per run (Decomposition/Figures/)
 
 const Tₑ = WAVEGEM.Tₑ

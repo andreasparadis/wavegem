@@ -21,7 +21,6 @@ fₛ, Tₑ::Float64 = 2^3, 2^5           # Sampling frequency and return period
 # df = 1/512 Hz. Both scripts used to compute it (10·fₛ·Tₑ and 15·fₛ·Tₑ, both 4096 here)
 welch_nseg::Int = nextpow(2, 10*fₛ*Tₑ)
 const ρ, g::Float64 = 1025.0, 9.81  # Sea water density [kg/m³], Accel. of gravity [m/s²]
-Ldom::Float64 = 2000.0              # [m] Domain length
 γ₀::Float64 = 3.3                   # Nominal JONSWAP peakedness of the calibration cases
 ## For path definition
 whichFOWT::Int8 = 1   # 1: OC4 semi-sub, 2: Mikes, 3: NREL OC4 semi-sub, 4: IEA Semi-sub
@@ -31,13 +30,16 @@ pdir::String = "SE"   # Parent directory in library folder ("SE", "WM", "rand_se
 
 # Flags
 flong = true    # Long simulation? Set true or false
-fcoff = true    # Fixed cut-off frequency fcut = 1/Tₑ + 1/2? False means fcut = 5/Tₚ
-fgamma = false  # γ from the DNV formula (always for d = 200 m)? False means γ₀
+fcoff = false    # Fixed cut-off frequency fcut = 1/Tₑ + 1/2? False means fcut = 5/Tₚ
+fgamma = true  # γ from the DNV formula (always for d = 200 m)? False means γ₀
 
 #############################################################################################
 ## --------------------------------- FOWT models -----------------------------------------##
 FOWTs = ("1_OC4Semi","2_Mikes","3_OC4Semi_OG","4_IEA_UMaineSemi")
 FOWT_depths = (100.0, 100.0, 200.0, 200.0)   # [m] Water depth of each FOWT's cases
+# [m] OW3D domain length of each depth's runs (RUN_INFO): 2000 m at d100m, 2500 m at d200m.
+# Sets tstart = Ldom/2/υ⁻ of the decomposition record (decomp_lims)
+domain_lengths = Dict(100.0 => 2000.0, 200.0 => 2500.0)
 # Natural periods [s]: T₀ₛ (surge), T₀ₕ (heave), T₀ₚ (pitch)
 FOWT_periods = ([102.388, 17.354, 26.253],
                 [93.080, 17.065, 26.944],
@@ -46,6 +48,7 @@ FOWT_periods = ([102.388, 17.354, 26.253],
 Fᵢʳᵉᶠ = (611.389, NaN, 1108.576, 2417.5748)  # [kN] Initial (reference) fairlead tension
 
 d::Float64 = FOWT_depths[whichFOWT]   # [m] Water depth
+Ldom::Float64 = domain_lengths[d]     # [m] Domain length of the OW3D runs at this depth
 FOWT = copy(FOWT_periods[whichFOWT])  # T₀ₛ, T₀ₕ, T₀ₚ of the selected FOWT
 FOWT_mdl = FOWTs[whichFOWT]
 

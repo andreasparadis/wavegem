@@ -1,0 +1,8 @@
+Give me a brief explanation on how you compute the correlation metrics that we store. We does each event have a correlation value? Isn't it supposed to have one correlation value for each metric from all events (by case?) to the corresponding set of tensions?
+
+-------
+Does the direct variant of FitDHGModel need the binned variant in order to run? I am thinking of turning binned to represent my old modelling approach (with the Gauss + 4 Fourier terms for A|tcd) and the old chain of models for the rest. We keep the refinements like fixed count bins etc. just use the old modelling approach and chain.
+
+-----
+
+I use the instantaneous frequency as a marker of coherence of the surface elevation. How is coherence exactly defined for such a time signal such as the surface elevation?

@@ -14,6 +14,16 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Data handling and edge cases
 
+- **The OW3D domain length follows the depth: `WAVEGEM.Ldom = domain_lengths[d]`, 2000 m at
+  d100m and 2500 m at d200m** (the `RUN_INFO` of the runs). — `Ldom` was 2000 m for every FOWT,
+  while the d200m sea states (FOWTs 3, 4) were simulated in a 2500 m domain, so the decomposition
+  record of a d200m case would have started at Ldom/2/υ⁻ = 229 s instead of 286 s (LGJ). Keyed
+  by depth rather than by FOWT, since the domain belongs to the OW3D sea state, which FOWTs at
+  one depth share. Checked: with the validation settings (`fcoff = false`, `fgamma = true`) the
+  record limits reproduce the length of the old `eta_lin` of LGJ, LCF, LIL at d200m and LGJ, LEF
+  at d100m exactly, with their γ and fcut; the calibration cases are unchanged (tstart 340 s).
+  *(2026-12-18; for the validation decompositions; `WAVEGEM.jl`)*
+
 - **The generator draws the interval of two GEEs through s, from a row `s` that `StatsERGEEs`
   fits and `FitDHGModel` copies; `gee_place` finds the centre by a fixed point; a DHG with a GEE
   envelope cut by the record is rejected and counted; `resolve_pairs = :all`.**

@@ -132,7 +132,14 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   `docs/methodology.md` entry.
 
 ## Checking a change without the full data
-- Run `test/runtests.jl` first. For code it does not cover, load the helper file with the
+- Test in proportion to the change:
+  - settings (`WAVEGEM.jl`) or a single script: only the test files that load the changed
+    code (`grep` `test/` for the file), plus a direct check of the change itself;
+  - shared helpers in `src/func/`, database code or the decomposition: the full suite
+    (`test/runtests.jl`);
+  - before a commit that touches code: the full suite once;
+  - docs only: no tests.
+- For code the tests do not cover, load the helper file with the
   packages it uses and the globals it reads (see the test files), and call it on synthetic input. For database code, create temporary `.db` files (outside `library/`) with
   the `init_*_db` functions and round-trip rows through the writers and readers; compare
   schemas with `sqlite_master` when a schema may have changed.
