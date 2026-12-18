@@ -37,7 +37,7 @@ default(size = (630, 540), titlefontsize = 11, guidefontsize = 11, tickfontsize 
         legendfontsize = 9, fontfamily = "Computer Modern")
 
 export SET_INFO, set_files, set_keys, train_response, set_responses, newwave, set_stats, long_gev,
-       set_figures, train_figure, WAVE_METRICS, gee_metrics, wave_metrics, metric_correlations
+       gpd_summary, long_gpd, set_figures, train_figure, WAVE_METRICS, gee_metrics, wave_metrics, metric_correlations
 
 #############################################################################################
 # Sets of input wave trains
@@ -231,6 +231,37 @@ function long_gev(r, Fi::AbstractVector{<:Real})
 end
 
 """
+    gpd_summary(x, u)
+
+Generalised Pareto fit of the peaks `x` over the threshold `u` (`GPD_fit`; methodology.md §5.3,
+2026-12-18): a named tuple with the distribution `dist` (`GeneralizedPareto(u, σ, ξ)`), the
+parameters `pars = (xi, sigma, u)`, the quantiles `(Q2, Q1st, Q99th)`, the metrics `(NMSE, AIC,
+BIC, KS_stat)` (AIC and BIC of 2 parameters), the sample `x` and its size `n`.
+"""
+function gpd_summary(x::AbstractVector{<:Real}, u::Real)
+    dist, ξ, σ, _, m = GPD_fit(Vector{Float64}(x), u)
+    return (dist = dist, pars = (ξ, σ, Float64(u)),
+            quants = (median(dist), quantile(dist, 0.01), quantile(dist, 0.99)),
+            metrics = (m["NMSE"], m["AIC"], m["BIC"], m["KS_Stat"]), x = collect(Float64, x), n = length(x))
+end
+
+"""
+    long_gpd(gpd_row, Fi)
+
+The generalised Pareto of the CWE peak tensions of the long runs over their threshold, as
+stored by `StatsERGEEs` (`gpd_row` from `read_gpd_distr(<ERGEEsStats_<case>.db>, "Fi_moor")`),
+in the form of [`gpd_summary`](@ref), without refitting: the long-run reference since
+2026-12-18 (methodology.md §5.3). `Fi` are the normalised peaks it was fitted to (all CWEs of
+`CleanDsets_<case>.db`, `read_cwe_peaks`, for the empirical curves).
+"""
+function long_gpd(r, Fi::AbstractVector{<:Real})
+    dist = GeneralizedPareto(r.u, r.sigma, r.xi)
+    return (dist = dist, pars = (r.xi, r.sigma, r.u),
+            quants = (median(dist), quantile(dist, 0.01), Float64(r.p99th)),
+            metrics = (r.NMSE, r.AIC, r.BIC, r.KS_stat), x = collect(Float64, Fi), n = Int(r.n))
+end
+
+"""
     set_stats(lin; Fthr, nmin = 10)
 
 Statistics of one set of trains from its 1st-order response table `lin` (`DataFrame` with
@@ -244,7 +275,9 @@ and the normalised threshold of the long runs `Fthr` = F̅ⁱ₉₉ₜₕ = thre
 - breaking: trains with Sₘₐₓ ≤ 0.3 and ≤ 0.5 (below spilling and plunging), and the same for
   ẇ/g;
 - `gev`: GEV of all F̅ᵢ (`gev_summary`); `gev_f99`: GEV of the F̅ᵢ ≥ Fthr with the IQR outliers
-  removed (post-hoc screening), `nothing` with fewer than `nmin` such trains.
+  removed (post-hoc screening), `nothing` with fewer than `nmin` such trains; `gpd_f99` (since
+  2026-12-18): the generalised Pareto of the F̅ᵢ ≥ Fthr over Fthr, all of them ([`gpd_summary`](@ref)),
+  the fit that compares with the long runs' (`long_gpd`), `nothing` with fewer than `nmin`.
 """
 function set_stats(lin::AbstractDataFrame; Fthr::Real, nmin::Int = 10)
     Fi, E1 = Float64.(lin.Fi_nrm), Float64.(lin.E_nrm)
@@ -266,8 +299,9 @@ function set_stats(lin::AbstractDataFrame; Fthr::Real, nmin::Int = 10)
 
     gev = gev_summary(Fi)
     gev_f99 = count(aboveF) ≥ nmin ? gev_summary(remove_outliers_iqr(Fi[aboveF])[1]) : nothing
+    gpd_f99 = count(aboveF) ≥ nmin ? gpd_summary(Fi[aboveF], Fthr) : nothing
     return (a = a, b = b, σ_log = σ_log, Ethr = Ethr, Fthr = Float64(Fthr), counts = counts,
-            breaking = breaking, gev = gev, gev_f99 = gev_f99, N = length(Fi))
+            breaking = breaking, gev = gev, gev_f99 = gev_f99, gpd_f99 = gpd_f99, N = length(Fi))
 end
 
 #############################################################################################
@@ -368,12 +402,15 @@ end
     set_figures(nln, lin, st; case_id, nw = nothing, long = nothing)
 
 Quick-look figures of one set: box plots, the response against the wave parameters, the power
-law with the regions of the energy screening, breaking indicators, the GEV fits of the set and,
-with `long` (`long_gev`), the comparison with the CWE peaks of the long runs. `nln`, `lin` are
+law with the regions of the energy screening, breaking indicators, the GEV fits of the set and
+the comparison with the CWE peaks of the long runs (`cmpr_figures`), each family against itself:
+with `long_gev` (`long_gev`; or a GEV given as `long`) the set's GEV of all trains
+(`<case>_cmpr_*`), with `long` a GPD (`long_gpd`, since 2026-12-18) the set's GPD of its trains
+over the threshold (`gpd_f99`; `<case>_cmpr_gpd_*`). `nln`, `lin` are
 the response tables, `st` from `set_stats`, `nw` the `newwave` row (a `DataFrameRow` or named
 tuple with `Fi_nrm`, `Hmax_nrm`) for the markers. Returns a vector of `name => figure`.
 """
-function set_figures(nln, lin, st; case_id::AbstractString, nw = nothing, long = nothing)
+function set_figures(nln, lin, st; case_id::AbstractString, nw = nothing, long = nothing, long_gev = nothing)
     figs = Pair{String,Any}[]
     Fi = lin.Fi_nrm
     E1, S1, w1 = lin.E_nrm, lin.Smax_nrm .* lin.Smax_JS, lin.wdot ./ g
@@ -434,39 +471,58 @@ function set_figures(nln, lin, st; case_id::AbstractString, nw = nothing, long =
         push!(figs, "$(case_id)_$(nm)" => plot(G.hplt, G.QQplt, G.CCDFplt, layout = @layout [a; b c]))
     end
 
-    # Comparison with the CWE peaks of the long runs
-    if long !== nothing
-        G = st.gev
-        xr = range(min(minimum(G.x), minimum(long.x)), max(maximum(G.x), maximum(long.x)) * 1.2, length = 512)
-        h = plot(title = "Histograms", xlab = L"\overline{F}^i", ylab = L"f(\overline{F}^i)", palette = [cb[11]; cb[8]])
-        histogram!(h, long.x, normalize = :pdf, lab = "Long", alpha = 0.5)
-        histogram!(h, G.x, normalize = :pdf, lab = "Set", alpha = 0.5)
-        plot!(h, xr, pdf.(long.dist, xr), lw = 2, lab = "GEV long")
-        plot!(h, xr, pdf.(G.dist, xr), lw = 2, ls = :dot, lab = "GEV set")
-        pd = plot(title = "PDF", xlab = L"\overline{F}^i", ylab = L"f(\overline{F}^i)", palette = [cb[11]; cb[8]; cb[4]])
-        plot!(pd, xr, pdf.(long.dist, xr), lw = 2, lab = "Long")
-        plot!(pd, xr, pdf.(G.dist, xr), lw = 2, lab = "Set")
-        vline!(pd, [st.Fthr], ls = :dashdot, lab = L"\overline{F}^i_{99th}")
-        vline!(pd, [long.quants[1], G.quants[1]], ls = :dash, lab = [L"Q_{2,long}" L"Q_{2,set}"])
-        qq = plot(xlab = L"Q(p)", ylab = L"\hat{Q}(p)", title = "Quantiles", palette = [cb[11]; cb[8]; cb[5]], leg = :topleft)
-        for (lab, D) ∈ (("Long", long), ("Set", G))
-            pe = (1:length(D.x)) ./ (length(D.x) + 1)
-            plot!(qq, quantile.(D.dist, pe), sort(D.x), lw = 2, lab = lab)
-        end
-        plot!(qq, collect(xr), collect(xr), lw = 1, ls = :dash, lab = L"45^{\circ}")
-        ex = plot(title = "Exceedance probability", xlab = L"\overline{F}^i", ylab = L"P_{exc}", palette = [cb[11]; cb[8]],
-                  yscale = :log10, ylim = (1e-4, 1), legend = :bottomleft, legend_column = 2)
-        for (lab, D) ∈ (("Long", long), ("Set", G))
-            n = length(D.x)
-            plot!(ex, sort(D.x), 1 .- (1:n) ./ (n + 1), lw = 2, ls = :dot, lab = "$lab (emp)")
-        end
-        plot!(ex, xr, ccdf.(long.dist, xr), lw = 2, lab = "Long (GEV)")
-        plot!(ex, xr, ccdf.(G.dist, xr), lw = 2, lab = "Set (GEV)")
-        push!(figs, "$(case_id)_cmpr_hist" => h, "$(case_id)_cmpr_pdfs" => pd,
-                    "$(case_id)_cmpr_quants" => qq, "$(case_id)_cmpr_exceed" => ex,
-                    "$(case_id)_cmpr_multi" => plot(h, qq, pd, ex, layout = (2, 2), size = (1000, 800)))
-    end
+    # Comparison with the CWE peaks of the long runs, each family against itself: the set's GEV
+    # of all trains against the long runs' GEV (`<case>_cmpr_*`), and the set's GPD of the trains
+    # over the threshold against the long runs' GPD, both conditional on the exceedance
+    # (`<case>_cmpr_gpd_*`; since 2026-12-18)
+    isgpd(D) = D !== nothing && D.dist isa GeneralizedPareto
+    lgev = long_gev !== nothing ? long_gev : (long !== nothing && !isgpd(long) ? long : nothing)
+    lgpd = isgpd(long) ? long : nothing
+    lgev === nothing || append!(figs, cmpr_figures(lgev, st.gev, st.Fthr; name = "$(case_id)_cmpr", fam = "GEV"))
+    lgpd === nothing || st.gpd_f99 === nothing ||
+        append!(figs, cmpr_figures(lgpd, st.gpd_f99, st.Fthr; name = "$(case_id)_cmpr_gpd", fam = "GPD",
+                                   setlab = L"Set~(\overline{F}^i \geq \overline{F}^i_{99th})"))
     return figs
+end
+
+"""
+    cmpr_figures(L, S, Fthr; name, fam, setlab = "Set")
+
+The figures comparing a fit of the set `S` with the same family fitted to the CWE peaks of the
+long runs `L` (each with `dist`, `quants` (median first) and the sample `x`): histograms with
+both densities, the densities with the medians and the threshold `Fthr`, the quantile plots and
+the exceedance probabilities (empirical and fitted), and the four together. Returns
+`name_hist`, `name_pdfs`, `name_quants`, `name_exceed`, `name_multi` as `name => figure`.
+"""
+function cmpr_figures(L, S, Fthr::Real; name::AbstractString, fam::AbstractString, setlab = "Set")
+    xr = range(min(minimum(S.x), minimum(L.x)), max(maximum(S.x), maximum(L.x)) * 1.2, length = 512)
+    h = plot(title = "Histograms", xlab = L"\overline{F}^i", ylab = L"f(\overline{F}^i)", palette = [cb[11]; cb[8]])
+    histogram!(h, L.x, normalize = :pdf, lab = "Long", alpha = 0.5)
+    histogram!(h, S.x, normalize = :pdf, lab = setlab, alpha = 0.5)
+    plot!(h, xr, pdf.(L.dist, xr), lw = 2, lab = "$fam long")
+    plot!(h, xr, pdf.(S.dist, xr), lw = 2, ls = :dot, lab = "$fam set")
+    pd = plot(title = "PDF ($fam)", xlab = L"\overline{F}^i", ylab = L"f(\overline{F}^i)", palette = [cb[11]; cb[8]; cb[4]])
+    plot!(pd, xr, pdf.(L.dist, xr), lw = 2, lab = "Long")
+    plot!(pd, xr, pdf.(S.dist, xr), lw = 2, lab = setlab)
+    vline!(pd, [Fthr], ls = :dashdot, lab = L"\overline{F}^i_{99th}")
+    vline!(pd, [L.quants[1]], ls = :dash, lab = L"Q_{2,long}")
+    vline!(pd, [S.quants[1]], ls = :dash, lab = L"Q_{2,set}")
+    qq = plot(xlab = L"Q(p)", ylab = L"\hat{Q}(p)", title = "Quantiles ($fam)", palette = [cb[11]; cb[8]; cb[5]], leg = :topleft)
+    for (lab, D) ∈ (("Long", L), (setlab, S))
+        pe = (1:length(D.x)) ./ (length(D.x) + 1)
+        plot!(qq, quantile.(D.dist, pe), sort(D.x), lw = 2, lab = lab)
+    end
+    plot!(qq, collect(xr), collect(xr), lw = 1, ls = :dash, lab = L"45^{\circ}")
+    ex = plot(title = "Exceedance probability", xlab = L"\overline{F}^i", ylab = L"P_{exc}", palette = [cb[11]; cb[8]],
+              yscale = :log10, ylim = (1e-4, 1), legend = :bottomleft, legend_column = 2)
+    for (lab, D) ∈ (("Long", L), (setlab, S))
+        n = length(D.x)
+        plot!(ex, sort(D.x), 1 .- (1:n) ./ (n + 1), lw = 2, ls = :dot, lab = "$lab (emp)")
+    end
+    plot!(ex, xr, ccdf.(L.dist, xr), lw = 2, lab = "Long ($fam)")
+    plot!(ex, xr, ccdf.(S.dist, xr), lw = 2, lab = "Set ($fam)")
+    return ["$(name)_hist" => h, "$(name)_pdfs" => pd, "$(name)_quants" => qq, "$(name)_exceed" => ex,
+            "$(name)_multi" => plot(h, qq, pd, ex, layout = (2, 2), size = (1000, 800))]
 end
 
 """

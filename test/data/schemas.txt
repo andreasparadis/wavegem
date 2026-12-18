@@ -686,6 +686,18 @@ CREATE TABLE GEV_Distros (
     BIC REAL,
     KS_stat REAL
 )
+CREATE TABLE GPD_Distros (
+    variable TEXT PRIMARY KEY,
+    u REAL,
+    xi REAL,
+    sigma REAL,
+    p99th REAL,
+    NMSE REAL,
+    AIC REAL,
+    BIC REAL,
+    KS_stat REAL,
+    n INTEGER
+)
 CREATE TABLE TDist (
     variable TEXT PRIMARY KEY,
     mu REAL,
@@ -739,6 +751,7 @@ CREATE TABLE mixtures (
     BIC REAL,
     n INTEGER
 )
+missing
 missing
 missing
 missing
@@ -804,6 +817,38 @@ CREATE TABLE GEV_long_Fi_norm (
     KS_stat REAL,
     PRIMARY KEY (case_no, case_id)
 )
+CREATE TABLE GPD_DHGs_F99_Fi_norm (
+    case_no INTEGER,
+    case_id TEXT,
+    u REAL,
+    xi REAL,
+    sigma REAL,
+    Q2 REAL,
+    Q1st REAL,
+    Q99th REAL,
+    NMSE REAL,
+    AIC REAL,
+    BIC REAL,
+    KS_stat REAL,
+    n INTEGER,
+    PRIMARY KEY (case_no, case_id)
+)
+CREATE TABLE GPD_long_Fi_norm (
+    case_no INTEGER,
+    case_id TEXT,
+    u REAL,
+    xi REAL,
+    sigma REAL,
+    Q2 REAL,
+    Q1st REAL,
+    Q99th REAL,
+    NMSE REAL,
+    AIC REAL,
+    BIC REAL,
+    KS_stat REAL,
+    n INTEGER,
+    PRIMARY KEY (case_no, case_id)
+)
 CREATE TABLE breaking (
     case_no INTEGER,    
     case_id TEXT,
@@ -833,6 +878,8 @@ CREATE TABLE resp_correlations (
     spearman REAL,
     PRIMARY KEY (case_id, source, metric)
 )
+missing
+missing
 missing
 missing
 missing

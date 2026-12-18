@@ -236,6 +236,11 @@ const Fref = 611.389
         @test st.gev.quants[2] < st.gev.quants[1] < st.gev.quants[3]          # Q1st < Q2 < Q99th
         @test st.gev_f99 !== nothing && minimum(st.gev_f99.x) ≥ 1.2           # post-hoc screened
         @test set_stats(lin; Fthr = 100.0).gev_f99 === nothing                 # too few above
+        # GPD of the trains over the threshold, at the threshold
+        G = st.gpd_f99
+        @test G !== nothing && G.pars[3] == 1.2 && G.n == count(Fi .≥ 1.2) && minimum(G.x) ≥ 1.2
+        @test G.dist isa GeneralizedPareto && G.quants[2] < G.quants[1] < G.quants[3]
+        @test set_stats(lin; Fthr = 100.0).gpd_f99 === nothing
     end
 
     @testset "newwave and long_gev" begin
@@ -248,6 +253,14 @@ const Fref = 611.389
         @test length(nw.η) == length(nw.t) && nw.Nr == 20
         G = long_gev((xi = 0.1, sigma = 0.3, mu = 1.0, p99th = 2.5, NMSE = 0.0, AIC = 1.0, BIC = 2.0, KS_stat = 0.1), [1.0, 1.2])
         @test G.quants[1] ≈ median(GeneralizedExtremeValue(1.0, 0.3, 0.1)) && G.quants[3] == 2.5 && G.x == [1.0, 1.2]
+        P = long_gpd((u = 0.9, xi = -0.1, sigma = 0.3, p99th = 2.0, NMSE = 0.01, AIC = 1.0, BIC = 2.0, KS_stat = 0.1, n = 2),
+                     [1.0, 1.2])
+        @test P.pars == (-0.1, 0.3, 0.9) && P.quants[1] ≈ median(GeneralizedPareto(0.9, 0.3, -0.1)) && P.quants[3] == 2.0
+        @test P.n == 2 && P.x == [1.0, 1.2]
+        # The comparison figures of one family: the five names
+        S = (dist = GeneralizedPareto(0.9, 0.25, 0.0), quants = (1.07, 0.9, 2.0), x = [0.95, 1.1, 1.4])
+        F = HyperGroupsResponse.cmpr_figures(P, S, 0.9; name = "LXX_cmpr_gpd", fam = "GPD")
+        @test first.(F) == ["LXX_cmpr_gpd_" * k for k ∈ ("hist", "pdfs", "quants", "exceed", "multi")]
     end
 end
 

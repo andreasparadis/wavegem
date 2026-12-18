@@ -16,28 +16,38 @@ function post_rows(; long = true)
     n = length(ids)
     base = DataFrame(case_no = 1:n, case_id = ids)
     gev = hcat(base, DataFrame(xi = fill(0.1, n), sigma = fill(0.1, n), mu = [0.6, 0.8, 1.0], Q2 = [0.65, 0.85, 1.05]))
-    lg = hcat(base, DataFrame(xi = fill(0.1, n), sigma = fill(0.1, n), mu = [0.75, 1.0, 1.25], Q2 = [0.8, 1.0, 1.3]))
+    # GPDs over F̅ⁱ₉₉ₜₕ: of the long runs (GPD_long_Fi_norm) and of the set (GPD_DHGs_F99_Fi_norm; LCG none)
+    lg = hcat(base, DataFrame(xi = [-0.1, 0.0, 0.1], sigma = [0.2, 0.25, 0.3], Q2 = [0.8, 1.0, 1.3], n = [110, 150, 136]))
+    f99 = hcat(base[[1, 3], :], DataFrame(xi = [-0.2, 0.15], sigma = [0.16, 0.33], Q2 = [0.75, 1.35], n = [40, 90]))
     power = hcat(base, DataFrame(a = [0.5, 0.7, 0.9], b = [0.8, 0.3, 0.4], E1_norm_99th = [1.5, 1.7, 1.3],
                                  Fi_norm_99th = [0.66, 0.78, 1.04], gt_E1_99th = [40, 0, 90],
                                  false_pos = [10, 0, 30], false_neg = [20, 60, 15], gt_F99th_long = [50, 80, 75]))
     ls = hcat(base, DataFrame(Hs = [4.58, 6.57, 7.69], Tp = [8.0, 10.04, 11.91], ess = [0.046, 0.042, 0.035],
                               Fi_norm_99th = [0.66, 0.78, 1.04], Fi_ref = fill(611.389, n)))
-    return (gev = gev, long = long ? lg : lg[1:0, :], power = power, long_stats = ls)
+    return (gev = gev, long = long ? lg : lg[1:0, :], f99 = long ? f99 : f99[1:0, :], power = power, long_stats = ls)
 end
 
 @testset "SetsSummary" begin
     @testset "set_table" begin
-        S = set_table(post_rows(), [100, 160, 150], [0.6, missing, 1.3]; T₀ₚ)
+        S = set_table(post_rows(), [100, 160, 150], [0.6, missing, 1.3]; T₀ₚ, Q2_set = [0.7, 0.9, 1.2],
+                      Q2_cwe = [0.8, missing, 1.3])
         @test S.case_id == ids
-        @test S.dmu ≈ [-20.0, -20.0, -20.0]
-        @test S.dQ2 ≈ (S.Q2 .- S.Q2_long) ./ S.Q2_long .* 100
+        # ΔQ₂ and ΔF_NW on the empirical medians (2026-12-18); the GEV and GPD medians kept apart
+        @test S.Q2 == [0.7, 0.9, 1.2] && isequal(S.Q2_long, [0.8, missing, 1.3])
+        @test S.Q2_gev == [0.65, 0.85, 1.05] && S.Q2_gpd_long == [0.8, 1.0, 1.3]
+        @test S.dQ2[1] ≈ -12.5 && ismissing(S.dQ2[2])
+        @test S.sigma_long == [0.2, 0.25, 0.3] && S.n_long == [110, 150, 136]
+        @test S.dsigma[1] ≈ -20.0 && ismissing(S.dsigma[2]) && S.dsigma[3] ≈ 10.0   # LCG: no GPD of the set
+        @test S.dxi[1] ≈ -0.1 && ismissing(S.dxi[2]) && S.dxi[3] ≈ 0.05
+        @test S.n_f99[1] == 40 && ismissing(S.n_f99[2])
         @test S.dNW[1] ≈ (0.6 - 0.8)/0.8 * 100 && ismissing(S.dNW[2]) && S.dNW[3] ≈ 0.0
+        @test_throws ArgumentError set_table(post_rows(), [100, 160, 150], fill(missing, 3); T₀ₚ, Q2_set = [1.0])
         @test S.EL0 ≈ [50.0, 50.0, 50.0]
         @test S.ELt[1] ≈ 75.0 && ismissing(S.ELt[2]) && S.ELt[3] ≈ 60/90 * 100   # no train above E̅₉₉ₜₕ: missing
         @test S.W ≈ sqrt.(S.Hs) ./ (1 .- (S.Tp ./ T₀ₚ) .^ 2)
-        # Without the long-run GEV (no StatsERGEEs): the differences are missing
+        # Without the GPD tables (a post DB of before 2026-12-18): the differences are missing
         S0 = set_table(post_rows(long = false), [100, 160, 150], fill(missing, 3); T₀ₚ)
-        @test all(ismissing, S0.dmu) && all(ismissing, S0.dNW)
+        @test all(ismissing, S0.dsigma) && all(ismissing, S0.dxi) && all(ismissing, S0.dQ2) && all(ismissing, S0.dNW)
         # Tables in different case orders are refused
         p = post_rows(); p.gev.case_id .= reverse(ids)
         @test_throws ArgumentError set_table(p, [1, 2, 3], [0.0, 0.0, 0.0]; T₀ₚ)

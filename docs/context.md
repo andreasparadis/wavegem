@@ -209,21 +209,34 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   `StatsERGEEs.pair_s` and row `s`, `BatchStatsERGEEs` `fs`, `FitDHGModel`, `gee_place(…; s_Fit)`,
   `DHGen_IO.interval_model = :s`, `resolve_pairs = :all`); checked on scratch copies and dry runs
   on LEH and LAF; the library `ERGEEsStats*.db` and `DHGModel.db` (both variants) rewritten
-  2026-12-17, the LAF campaign with s and `:all` running into `DHGs/`. The earlier sets are kept
-  suffixed (`HyperGroupsResp_<label>--all/--central.db`, `bench/DHGs_post_<case>--all/--central.db`,
-  DHGs in `bench/`); there is no LEH `:all` post database.
-  Open: s | location, the Gₘₐₓ reference. The data pairs of GEEs are the intervals (`Dt`:
-  time-adjacent before fencing), not the kept GEEs taken in order (the error of the first s
-  analysis, corrected in §5.15). LAF `:all` is in `bench/`; the pooled
-  `DHGs_post.db` was moved, not copied, to `PostOFastCalibration/P1/bench/DHGs_post_LAF.db` (LEH
-  `:central` and LAF `:all` rows), so the current `DHGs_post.db` holds LAF `:central` only.
-  `sandbox/compare_dhg_sets.jl` (git-ignored, read-only) prints the §5.15 comparison tables of two
-  sets of a case; its case and paths are hard-coded for LEH (for LAF: the case, the `:all` post file
-  `bench/DHGs_post_LAF.db`, and the post tables selected by `case_id`).
+  2026-12-17. LAF result (200 DHGs, 2026-12-17, §5.15): the spacing and Gₘₐₓ of the DHGs lie on
+  the data, every pair resolved; the response matches the ReFoGWs_P1 (the benchmark: the generator
+  is calibrated on them) and exceeds them from the 25th percentile up, 37 % below the smallest CWE
+  against 44 % of the reconstructions; the efficiency of `:central` without its overlap. The LEH
+  set with s and `:all` is running into `DHGs/`. The earlier sets are kept suffixed
+  (`HyperGroupsResp_<label>--all/--central.db`, `bench/DHGs_post_<case>--all/--central.db`, DHGs
+  in `bench/`); `bench/DHGs_post_LAF--all.db` also holds the LEH `:central` rows; there is no LEH
+  `:all` post database. The current `DHGs_post.db` holds the LAF s set.
+  Open: the upper tail of the response (DHG 95th percentile above the largest CWE; needs more
+  CWEs, hence longer simulations), the Gₘₐₓ reference, the widths near the peak. Not pursued
+  (the author, 2026-12-17): s | location; the thin upper tail of s is not an issue. The data pairs
+  of GEEs are the intervals (`Dt`: time-adjacent before fencing), not the kept GEEs taken in order
+  (the error of the first s analysis, corrected in §5.15).
+  `sandbox/compare_dhg_sets.jl [case_id]` (git-ignored, read-only; default LAF) prints the §5.15
+  comparison tables of the Weibull `:all` and `:central` sets and the current s set of a case.
   Done 2026-12-17 (`methodology.md` §5.15 idea 1): `BatchStatsERGEEs` (`frp1`, pass 1) fits the
   wave metrics of the ReFoGWs_P1 of the kept events, per case and pooled, unfenced, one family per
   metric, as `<metric>_rp1` rows of `distributions` / `GEV_Distros` (no schema change); s_min not
-  fitted. Checked into scratch folders; the library `ERGEEsStats*.db` not yet rewritten.
+  fitted. Checked into scratch folders; the library `ERGEEsStats*.db` rewritten 2026-12-17.
+  2026-12-18 (author's decision, `methodology.md` §5.3, decisions.md): the long-run reference of
+  F̅ⁱ is a GPD over F̅ⁱ₉₉ₜₕ instead of a GEV. A GEV on all the CWEs fitted badly, with NMSE up to
+  0.73 (LEG) and 0.64 (LAF); the GPD's NMSE is 0.008–0.036. There are new tables `GPD_Distros`
+  (per-case `ERGEEsStats_<case>.db`) and `GPD_long_Fi_norm`, `GPD_DHGs_F99_Fi_norm`
+  (`<Set>_post.db`), and the GEV tables stay. The set summary compares Δσ and Δξ instead of Δμ.
+  ΔQ₂ and ΔF_NW use empirical medians. `PostOFastCalibration` draws the comparison figures for
+  each family against itself: `<case>_cmpr_*` (GEV) and `<case>_cmpr_gpd_*` (GPD).
+  Code and tests are done. Not yet done: rerunning `BatchStatsERGEEs` (per case) and
+  `PostOFastCalibration` (fstats) on the library databases, which then hold the GPD tables.
   The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,

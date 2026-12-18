@@ -9,7 +9,8 @@ module SetsSummary
 #
 # Parts:
 # 1. `set_table`, `power_law_fits`, `box_figures`, `set_figures`: one set over the cases (its
-#    GEV against the long runs, efficiency, power-law coefficients), for every set.
+#    median against the long runs', its GPD over the threshold against theirs (since 2026-12-18;
+#    the GEV locations until then), efficiency, power-law coefficients), for every set.
 # 2. `cwe_figure`: the critical-event rates of the long runs, once (they do not depend on the set).
 # 3. `compare_figure`: the sets side by side.
 # 4. `paired_recon`, `paired_summary`, `paired_figures`: the reconstructions only, the response
@@ -56,36 +57,50 @@ const SETS = Dict(
 #############################################################################################
 # 1. One set over the cases
 """
-    set_table(post, N, Fnw; T₀ₚ)
+    set_table(post, N, Fnw; T₀ₚ, Q2_set = nothing, Q2_cwe = nothing)
 
 One row per case with the statistics of one set, from its `<Set>_post.db` (`post`, a named
 tuple of `DataFrame`s ordered by `case_no`: `gev` = `GEV_DHGs_Fi_norm`, `long` =
-`GEV_long_Fi_norm` (may be empty), `power` = `E1_power_law`, `long_stats`), the number of
-trains of each case `N` and the normalised peak tension of the NewWave of each case `Fnw`
-(`missing` where it has no response). Columns:
+`GPD_long_Fi_norm` and `f99` = `GPD_DHGs_F99_Fi_norm` (either may be empty or hold fewer
+cases), `power` = `E1_power_law`, `long_stats`), the number of trains of each case `N` and the
+normalised peak tension of the NewWave of each case `Fnw` (`missing` where it has no response),
+and the empirical medians per case of the set's trains `Q2_set` and of the CWE peaks of the long
+runs `Q2_cwe` (`missing` allowed; all missing if not given). Columns:
 - `case_no`, `case_id`, `Hs`, `Tp`, `ess` (reference sea state of the long runs), `Fthr` (F̅ⁱ₉₉ₜₕ);
-- `N`; `mu`, `Q2` (GEV of the set), `mu_long`, `Q2_long` (GEV of the CWE peaks of the long
-  runs), `F_nw`;
-- `dmu`, `dQ2`, `dNW` [%]: Δμ = (μ − μ_long)/μ_long, ΔQ₂ the same for the median, ΔF_NW =
-  (F_nw − Q₂_long)/Q₂_long;
+- `N`; `Q2`, `Q2_long` (the empirical medians `Q2_set`, `Q2_cwe`: model-free, since 2026-12-18);
+  `mu`, `Q2_gev` (GEV of all the trains of the set), `Q2_gpd_long` (median of the GPD of the CWE
+  peaks), `F_nw`;
+- `sigma_long`, `xi_long`, `n_long` (GPD of the CWE peaks over F̅ⁱ₉₉ₜₕ), `sigma_f99`, `xi_f99`,
+  `n_f99` (GPD of the set's trains over F̅ⁱ₉₉ₜₕ): the same threshold, so σ and ξ compare directly
+  (methodology.md §5.3, 2026-12-18);
+- `dsigma`, `dQ2`, `dNW` [%]: Δσ = (σ_f99 − σ_long)/σ_long, ΔQ₂ = (Q₂ − Q₂_long)/Q₂_long, ΔF_NW =
+  (F_nw − Q₂_long)/Q₂_long, on the empirical medians; `dxi` = ξ_f99 − ξ_long (a difference: ξ is
+  near 0). Until 2026-12-18 `dmu`, Δμ of the GEV locations of the set and of the long runs, and
+  Q₂ and Q₂_long the medians of their GEVs;
 - `a`, `b`, `Ethr` (power law F̅ᵢ = aE̅₁ᵇ and E̅₉₉ₜₕ), `gt_E1`, `false_pos`, `false_neg`, `gt_F99`;
 - `EL0` = gt_F99/N [%] (trains above the threshold of the long runs), `ELt` = (gt_E1 −
   false_pos)/gt_E1 [%] (of those above E̅₉₉ₜₕ, the share above the threshold; `missing` if none);
 - `W` = √Hₛ/(1 − (Tₚ/T₀ₚ)²), the weight of the fit of `a` (`power_law_fits`).
 """
-function set_table(post::NamedTuple, N::AbstractVector{<:Integer}, Fnw::AbstractVector; T₀ₚ::Real)
+function set_table(post::NamedTuple, N::AbstractVector{<:Integer}, Fnw::AbstractVector; T₀ₚ::Real,
+                   Q2_set = nothing, Q2_cwe = nothing)
     L, G, P = post.long_stats, post.gev, post.power
-    nrow(L) == nrow(G) == nrow(P) == length(N) == length(Fnw) ||
+    Q2_set === nothing && (Q2_set = fill(missing, length(N)))
+    Q2_cwe === nothing && (Q2_cwe = fill(missing, length(N)))
+    nrow(L) == nrow(G) == nrow(P) == length(N) == length(Fnw) == length(Q2_set) == length(Q2_cwe) ||
         throw(ArgumentError("set_table: the tables and vectors must have one row per case"))
     L.case_id == G.case_id == P.case_id || throw(ArgumentError("set_table: the tables are not in the same case order"))
     S = DataFrame(case_no = L.case_no, case_id = L.case_id, Hs = L.Hs, Tp = L.Tp, ess = L.ess,
-                  Fthr = L.Fi_norm_99th, N = collect(N), mu = G.mu, Q2 = G.Q2)
-    lg = Dict(r.case_id => r for r ∈ eachrow(post.long))
-    S.mu_long = [haskey(lg, c) ? lg[c].mu : missing for c ∈ S.case_id]
-    S.Q2_long = [haskey(lg, c) ? lg[c].Q2 : missing for c ∈ S.case_id]
+                  Fthr = L.Fi_norm_99th, N = collect(N), Q2 = collect(Q2_set), Q2_long = collect(Q2_cwe),
+                  mu = G.mu, Q2_gev = G.Q2)
+    col(T, c) = (d = Dict(r.case_id => r[c] for r ∈ eachrow(T)); [get(d, k, missing) for k ∈ S.case_id])
+    S.Q2_gpd_long = col(post.long, :Q2)
+    S.sigma_long, S.xi_long, S.n_long = col(post.long, :sigma), col(post.long, :xi), col(post.long, :n)
+    S.sigma_f99, S.xi_f99, S.n_f99 = col(post.f99, :sigma), col(post.f99, :xi), col(post.f99, :n)
     S.F_nw = collect(Fnw)
     pc(x, r) = (x .- r) ./ r .* 100
-    S.dmu, S.dQ2, S.dNW = pc(S.mu, S.mu_long), pc(S.Q2, S.Q2_long), pc(S.F_nw, S.Q2_long)
+    S.dsigma, S.dQ2, S.dNW = pc(S.sigma_f99, S.sigma_long), pc(S.Q2, S.Q2_long), pc(S.F_nw, S.Q2_long)
+    S.dxi = S.xi_f99 .- S.xi_long
     S.a, S.b, S.Ethr = P.a, P.b, P.E1_norm_99th
     S.gt_E1, S.false_pos, S.false_neg, S.gt_F99 = P.gt_E1_99th, P.false_pos, P.false_neg, P.gt_F99th_long
     S.EL0 = S.gt_F99 ./ S.N .* 100
@@ -151,21 +166,24 @@ end
     set_figures(S, fits)
 
 Figures of one set over the cases (`S` from `set_table`, `fits` from `power_law_fits`):
-`Dmed_ess` (Δμ, ΔQ₂, ΔF_NW against ϵₛₛ), `efficiency` (the same per case, and EL₀, ELₜ),
+`Dmed_ess` (Δσ, ΔQ₂, ΔF_NW against ϵₛₛ, and Δξ), `efficiency` (the same per case, and EL₀, ELₜ),
 `pl_coeffs` (a, b per case) and `power_law` (a against W·F̅ⁱ₉₉ₜₕ, b against ϵₛₛ, with the fits).
 Returns a vector of `name => figure`.
 """
 function set_figures(S::AbstractDataFrame, fits::NamedTuple)
     figs = Pair{String,Any}[]
     line!(p, x, y; kw...) = (plot!(p, x, y; lw = 2, m = :circle, ms = 3, kw...); p)
-    ds = ((:dmu, L"\Delta \mu"), (:dQ2, L"\Delta Q_2"), (:dNW, L"\Delta F_{NW}"))
+    ds = ((:dsigma, L"\Delta \sigma"), (:dQ2, L"\Delta Q_2"), (:dNW, L"\Delta F_{NW}"))
 
     p = plot(xlab = L"\epsilon_{ss}", ylab = "[%]", palette = [cb[11]; cb[8]; cb[4]])
     o = sortperm(S.ess)
     for (c, l) ∈ ds
         line!(p, S.ess[o], nan(S[o, c]), lab = l)
     end
-    push!(figs, "Dmed_ess" => p)
+    px = plot(xlab = L"\epsilon_{ss}", ylab = L"\Delta \xi = \xi_{set} - \xi_{long}", palette = [cb[11]])
+    line!(px, S.ess[o], nan(S[o, :dxi]), lab = false)
+    hline!(px, [0.0], ls = :dash, lc = :gray, lab = false)
+    push!(figs, "Dmed_ess" => plot(p, px, layout = (1, 2), size = (1000, 400), left_margin = 5mm, bottom_margin = 5mm))
 
     pm = plot(xlab = "Case", ylab = "Relative difference [%]", xticks = caselab(S), palette = [cb[11]; cb[8]; cb[4]])
     for (c, l) ∈ ds
@@ -232,13 +250,14 @@ end
     compare_figure(Ss)
 
 The sets side by side (`Ss`: a vector of `label => S`, `S` from `set_table`, all over the same
-cases): Q₂ of the set (and of the long runs), ΔQ₂, Δμ, EL₀, a and b per case.
+cases): Q₂ of the set (and of the long runs), ΔQ₂, Δσ and Δξ (GPDs over the threshold; Δμ
+until 2026-12-18), EL₀, a and b per case.
 """
 function compare_figure(Ss::AbstractVector{<:Pair})
     S1 = last(Ss[1])
     x = caselab(S1)
-    panels = [(:Q2, L"Q_2(\overline{F}^i)"), (:dQ2, L"\Delta Q_2~[\%]"), (:dmu, L"\Delta \mu~[\%]"),
-              (:EL0, L"EL_0~[\%]"), (:a, "a"), (:b, "b")]
+    panels = [(:Q2, L"Q_2(\overline{F}^i)"), (:dQ2, L"\Delta Q_2~[\%]"), (:dsigma, L"\Delta \sigma~[\%]"),
+              (:dxi, L"\Delta \xi"), (:EL0, L"EL_0~[\%]"), (:a, "a"), (:b, "b")]
     ps = [plot(xlab = "Case", ylab = l, xticks = x, palette = [cb[11]; cb[8]; cb[4]; cb[2]]) for (_, l) ∈ panels]
     for (lab, S) ∈ Ss
         S.case_id == S1.case_id || throw(ArgumentError("compare_figure: the sets are not over the same cases"))
@@ -248,7 +267,7 @@ function compare_figure(Ss::AbstractVector{<:Pair})
     end
     plot!(ps[1], 1:nrow(S1), nan(S1.Q2_long), lw = 2, ls = :dash, lc = :black, lab = "Long runs")
     plot!(ps[1], 1:nrow(S1), S1.Fthr, lw = 1.5, ls = :dot, lc = :gray, lab = L"\overline{F}^i_{99th}")
-    return plot(ps..., layout = (2, 3), size = (1500, 800), left_margin = 8mm, bottom_margin = 5mm)
+    return plot(ps..., plot(framestyle = :none), layout = (2, 4), size = (2000, 800), left_margin = 8mm, bottom_margin = 5mm)
 end
 
 #############################################################################################

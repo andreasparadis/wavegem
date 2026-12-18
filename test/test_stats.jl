@@ -39,6 +39,7 @@ end
         @test all(n -> !occursin('.', n), D.distribution)
         @test size(D.stats) == (18, 12) && D.stats == round.(D.stats, digits = 3)
         @test first.(res.gev) == ["Fi_moor", "A", "maxA"] && res.tdist[1][1] == "tcd"
+        @test isempty(res.gpd)                                  # no threshold given (the pool)
         lb, ub = iqr_fences(dt[:, 2])
         @test res.mixtures[1].variable == "Dtcd" && res.mixtures[1].n == count(lb .<= dt[:, 2] .<= ub)
         @test length(res.quantiles) == 4 && length(res.quantiles[3]) == length(Fi)
@@ -57,6 +58,25 @@ end
         @test isapprox(res.tdist[1][2], 0.2, atol = 0.2) && isapprox(res.tdist[1][3], 3.0, rtol = 0.1)
         m = res.mixtures[1]
         @test m.mu1 < m.mu2 && isapprox(m.w1 + m.w2, 1.0, atol = 1e-8) && m.mu1 < m.x_crit < m.mu2
+    end
+
+    @testset "GPD over the threshold (2026-12-18)" begin
+        # GPD_fit recovers a known GPD
+        rng = MersenneTwister(3)
+        x = rand(rng, GeneralizedPareto(1.0, 0.3, -0.1), 4000)
+        d, ξ, σ, ccdf, m = StatsERGEEs.GPD_fit(x, 1.0)
+        @test isapprox(ξ, -0.1, atol = 0.04) && isapprox(σ, 0.3, rtol = 0.06) && d.μ == 1.0
+        @test ccdf[1][1] == 1.0 && length(ccdf[3]) == length(x) && m["NMSE"] < 0.05
+        @test_throws ArgumentError StatsERGEEs.GPD_fit(x, 1.5)          # values below the threshold
+        # stats_dataset with Fthr: one GPD row, the quantiles from the GPD, the GEV row kept
+        u = quantile(Fi, 0.3)
+        Random.seed!(1)
+        r = stats_dataset(gee, cwe, dt, Fi[Fi .≥ u]; dtc_floor = 0.7, dtcd_floor = 0.287, Fthr = u)
+        g = only(r.gpd)
+        @test g.variable == "Fi_moor" && g.u == u && g.n == count(Fi .≥ u) && g.p99th > u
+        @test first.(r.gev) == ["Fi_moor", "A", "maxA"]
+        @test r.quantiles[1][1] == u && length(r.quantiles[3]) == g.n
+        @test any(f -> f.name == "GPD_Fi_moor", r.fits)
     end
 
     @testset "shifts" begin

@@ -111,8 +111,8 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   `test_hgresp.jl`: `recon_p1_metrics` on synthetic databases, a dropped event left out, a kept
   event without a response refused); the batch run from a copy into scratch folders on the 7
   cases: the rows of before identical in every pooled table and per case, the `_rp1` rows those of
-  the comparison (473 kept events; E̅ GEV ξ 0.0076, 99 % 2.984). The library databases are not yet
-  rewritten. *(2026-12-17; `StatsERGEEs.jl`, `BatchStatsERGEEs.jl`, `func/hgresp_io.jl`)*
+  the comparison (473 kept events; E̅ GEV ξ 0.0076, 99 % 2.984). The library databases rewritten
+  the same day by the author (the pooled `_rp1` rows as in the scratch run). *(2026-12-17; `StatsERGEEs.jl`, `BatchStatsERGEEs.jl`, `func/hgresp_io.jl`)*
 
 - **`conditioning` of the `CleanDsets` databases gets `iqr_k` back; `fences` of `ERGEEsStats*.db`
   holds NULL fences for T̅_d, t̅ᶜ_d, Ωₙ.** `CleanDatasets.clean_case` fences the GEEs of the kept
@@ -314,6 +314,31 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   rather than a keyword of `read_clean_dbs`, whose four outputs stay the aligned kept rows (the
   `Fmoor` vector there is per kept event, as `HyperGroup` reads it). *(2026-12-15;
   `SQLiteQuery.jl`)*
+
+- **New tables for the GPD of F̅ⁱ over F̅ⁱ₉₉ₜₕ; the GEV tables stay as they are.** The long-run
+  reference moves from a GEV to a GPD (`methodology.md` §5.3, 2026-12-18).
+  - **Per-case `ERGEEsStats_<case>.db`:** gets `GPD_Distros` (variable, u, xi, sigma, p99th,
+    NMSE, AIC, BIC, KS_stat, n). `BatchStatsERGEEs` writes it, with `stats_dataset(…; Fthr)` and
+    `add_gpd_distr`; `read_gpd_distr` reads it and returns `nothing` when the table or row is
+    missing. `Fmoor_quants` holds the GPD's quantiles. Pooled database: no GPD, and its
+    `Fmoor_quants` stays the GEV's.
+  - **`<Set>_post.db`:** gets `GPD_long_Fi_norm` and `GPD_DHGs_F99_Fi_norm` (one row per case:
+    u, xi, sigma, Q2, Q1st, Q99th, the metrics and n), written with `add_GPD_pars`.
+    `GEV_long_Fi_norm` and `GEV_DHGs_F99_Fi_norm` are still written.
+  - **`SetsSummary.set_table`:** `dmu` and `mu_long` are replaced by `sigma_long`, `xi_long`,
+    `n_long`, `sigma_f99`, `xi_f99`, `n_f99`, `dsigma` and `dxi`. `PostSetsCalibration` reads an
+    older post DB without the GPD tables and leaves these columns missing.
+  - **Empirical medians:** `Q2` and `Q2_long` are now empirical, from `set_table(…; Q2_set,
+    Q2_cwe)`, which `PostSetsCalibration` fills from `<set>_lin_resp` and `read_cwe_peaks`. No
+    table stores them. The fitted medians stay as `Q2_gev` and `Q2_gpd_long`.
+  - **Figures:** `HyperGroupsResponse.set_figures(…; long, long_gev)` draws the comparison
+    figures per family with the new `cmpr_figures`: `<case>_cmpr_*` for the GEVs and
+    `<case>_cmpr_gpd_*` for the GPDs.
+
+  New tables rather than new columns keep the old databases readable (author's suggestion).
+  *(2026-12-18; `stat_process.jl`, `StatsERGEEs.jl`, `SQLiteSchemas.jl`, `SQLitePopulate.jl`,
+  `SQLiteQuery.jl`, `BatchStatsERGEEs.jl`, `HyperGroupsResponse.jl`, `hgresp_io.jl`,
+  `PostOFastCalibration.jl`, `SetsSummary.jl`, `PostSetsCalibration.jl`)*
 
 - **`ERGEEsStats` databases: `distributions` gains `shift`, and a new `mixtures` table.**
   `shift` is what was subtracted from the sample before the fit (the variable is `shift` + the

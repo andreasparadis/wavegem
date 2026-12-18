@@ -7,8 +7,10 @@
 # <Set>_post.db (PostOFastCalibration, step fstats) is skipped with a warning.
 #
 # Parts (SetsSummary):
-#   every set           box plots per case with the NewWave and F̅ⁱ₉₉ₜₕ; GEV of the set against the
-#                       long runs (Δμ, ΔQ₂, ΔF_NW); efficiency EL₀, ELₜ; power-law coefficients
+#   every set           box plots per case with the NewWave and F̅ⁱ₉₉ₜₕ; the set against the long runs:
+#                       ΔQ₂, ΔF_NW on the empirical medians (all trains of the set, all CWEs), and Δσ,
+#                       Δξ of the GPDs over F̅ⁱ₉₉ₜₕ (since 2026-12-18; Δμ and the medians of the GEVs
+#                       until then); efficiency EL₀, ELₜ; power-law coefficients
 #   once                the critical-event rates of the long runs (λ₀, C_cwe, P₉₉, λ_cwe)
 #   all sets            side by side
 #   fpaired             both reconstructions: F_P1 against F_all and F_cwe, event by event
@@ -18,7 +20,8 @@
 # Inputs, per case, under library/SE/<case>/d100m/0/<FOWT>/:
 #   OFastResp_<case>.db                         ext_resp_stats (CET row)
 #   HyperGroupsResponse/HyperGroupsResp_<case>.db   <set>_lin_resp, newwave
-#   CleanDatasets/P1/CleanDsets_<case>.db       event_flags (F_cwe, kept; fpaired)
+#   CleanDatasets/P<fgee>/CleanDsets_<case>.db  Fmoor (all CWE peaks: the median of the long runs);
+#                                               event_flags (F_cwe, kept; fpaired, P1)
 # and library/SE/TotStats/<FOWT>/PostOFastCalibration/P<fgee>/<Set>_post.db,
 # TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db, library/DHGs/<FOWT>/<Set>/DHG_<case>.db
 # and TotStats/<FOWT>/FitDHGModel/P<fgee>/<model_variant>/DHGModel.db (phase model, crest lag) (fgen).
@@ -38,7 +41,7 @@ include("func/cet.jl")
 #############################################################################################
 # INPUT
 cases = WAVEGEM.cases          # all calibration cases
-sets = ("refogws_p1", "refogws", "dhg", "dhg_e99")  # any of "refogws_p1", "refogws", "dhg", "dhg_e99"
+sets = ("dhg", )  # any of "refogws_p1", "refogws", "dhg", "dhg_e99"
 fgee = 1           # Pass of the long-run statistics the sets were compared with (PostOFastCalibration)
 fpaired = true     # Both reconstructions, event by event
 fgen = false        # Generator check (a DHG set and the DHG databases needed)
@@ -93,6 +96,14 @@ function newwave_table(ids)
     return nw
 end
 
+# Empirical median of all the CWE peaks of a case (the long runs; methodology.md §5.3), missing
+# without its clean-data database
+cwe_medians = Dict{String,Union{Missing,Float64}}()
+cwe_median(c) = get!(cwe_medians, c) do
+    f = WAVEGEM.clean_db_file(css[c], fowt, fgee)
+    isfile(f) ? median(read_cwe_peaks(f)) : (@warn "$(c): $(f) not found: no median of the CWEs"; missing)
+end
+
 # Every set
 tabs = Pair{String,DataFrame}[]
 lins = Dict{String,Vector{DataFrame}}()
@@ -101,15 +112,26 @@ for set ∈ sets
     post_db = joinpath(post_dir, "$(info.post)_post.db")
     isfile(post_db) || (@warn "$(set): $(post_db) not found (PostOFastCalibration, fstats); skipped"; continue)
     q(t) = query_table(post_db, t; order = "case_no")[1]
-    post = (gev = q("GEV_DHGs_Fi_norm"), long = q("GEV_long_Fi_norm"), power = q("E1_power_law"), long_stats = q("long_stats"))
+    # The GPD tables (since 2026-12-18) are empty in a <Set>_post.db written before: rerun
+    # PostOFastCalibration.jl (fstats) for the comparison with the long runs
+    function qgpd(t)
+        db = SQLite.DB(post_db)
+        has = try !isempty(DataFrame(DBInterface.execute(db, "PRAGMA table_info($t)"))) finally close(db) end
+        has ? q(t) : DataFrame(case_id = String[], Q2 = Float64[], sigma = Float64[], xi = Float64[], n = Int[])
+    end
+    post = (gev = q("GEV_DHGs_Fi_norm"), long = qgpd("GPD_long_Fi_norm"), f99 = qgpd("GPD_DHGs_F99_Fi_norm"),
+            power = q("E1_power_law"), long_stats = q("long_stats"))
+    nrow(post.long) == 0 && @warn "$(set): no GPD of the long runs in $(post_db) (rerun PostOFastCalibration.jl, fstats)" 
     sid = String.(post.long_stats.case_id)
     all(haskey(css, c) for c ∈ sid) || error("$(set): $(post_db) holds cases that are not in `cases`")
     lin = [read_hgresp(hgresp(css[c]), "$(set)_lin_resp") for c ∈ sid]
     nw = newwave_table(sid)
-    S = set_table(post, nrow.(lin), nw.Fi_nrm; T₀ₚ)
+    S = set_table(post, nrow.(lin), nw.Fi_nrm; T₀ₚ, Q2_set = [median(l.Fi_nrm) for l ∈ lin],
+                  Q2_cwe = [cwe_median(c) for c ∈ sid])
     fits = power_law_fits(S)
     println("\n$(info.label): ", nrow(S), " cases, ", sum(S.N), " trains")
-    show(select(S, :case_id, :N, :Q2, :Q2_long, :dmu, :dQ2, :dNW, :EL0, :ELt, :a, :b), allrows = true); println()
+    show(select(S, :case_id, :N, :Q2, :Q2_long, :dQ2, :dNW, :sigma_long, :sigma_f99, :dsigma, :xi_long, :xi_f99, :dxi,
+                :EL0, :ELt, :a, :b), allrows = true); println()
     println("a = $(round(fits.λ, digits=3))·W·F̅ⁱ₉₉ₜₕ + $(round(fits.β, digits=3)); ",
             "b = $(round(fits.b2, digits=3))ϵₛₛ² + $(round(fits.b1, digits=3))ϵₛₛ + $(round(fits.b0, digits=3))")
     output(vcat(box_figures(lin, S; nw), set_figures(S, fits)), joinpath(fig_dir, info.label))

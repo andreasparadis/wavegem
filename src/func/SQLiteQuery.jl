@@ -734,6 +734,30 @@ function read_gev_distr(db_path::AbstractString, variable::AbstractString)
 end
 
 """
+    read_gpd_distr(db_path, variable)
+
+The generalised Pareto fit of `variable` (e.g. `"Fi_moor"`) in `GPD_Distros` of a per-case
+`ERGEEsStats` database (`StatsERGEEs.jl`, since 2026-12-18): a named tuple `(u, xi, sigma,
+p99th, NMSE, AIC, BIC, KS_stat, n)`, or `nothing` if the file, the table (a database written
+before 2026-12-18) or the row does not exist.
+"""
+function read_gpd_distr(db_path::AbstractString, variable::AbstractString)
+    isfile(db_path) || return nothing
+    db = SQLite.DB(db_path)
+    has = try
+        !isempty(DataFrame(DBInterface.execute(db, "PRAGMA table_info(GPD_Distros)")))
+    finally
+        close(db)
+    end
+    has || return nothing
+    df, _ = query_table(db_path, "GPD_Distros"; cond = "variable = ?", params = (variable,))
+    nrow(df) == 1 || return nothing
+    r = df[1, :]
+    return (u = r.u, xi = r.xi, sigma = r.sigma, p99th = r.p99th, NMSE = r.NMSE, AIC = r.AIC,
+            BIC = r.BIC, KS_stat = r.KS_stat, n = r.n)
+end
+
+"""
     read_resp_correlations(db_path; case_id = nothing)
 
 The rows of `resp_correlations` of a `<Set>_post.db` (all cases, or one `case_id`), ordered by

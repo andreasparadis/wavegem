@@ -471,6 +471,166 @@ results showed the DHGs only slightly less effective at Tₚ = 8 s. A dedicated 
 the start of a DHG is therefore not the only route, nor one an independent user of the
 generator could justify for another FOWT without the analysis above.
 
+**Addition *(2026-12-17; discussion, the framing corrected by the author; checks by Claude,
+read-only: `sandbox/surge_index.jl`, `x0_spread.jl`, `x0_peak.jl`, `tau_leh.jl`, the shared
+`surge_index_lib.jl`)*: resonance is energy delivered in a mode's band, in phase; two forcing
+channels.** First checks of open item (3), and the direction they suggest for a future DHG
+generator with an explicit structural parameter.
+
+*Checks.* A 1-dof surge oscillator (T₀ˢ = 102.388 s, ζ = 2 %, from rest before the first GEE,
+Newman-type force ∝ G², G the summed 1st-pass GEE envelope in Hₛ): X₀ its displacement at the
+response peak (t = 0), Xₘₐₓ its maximum over the train; on the ReFoGWs_P1 of the 7 cases and the
+LAF DHGs (s set, §5.15). R² of Fi ~ Hmax/Hₛ + E̅ and what each index adds:
+
+| Set | Tₚ | base | +E2m | +X₀ | +Xₘₐₓ | +∫G² | τ = X₀/Xₘₐₓ median | partial r(Fi, X₀ \| E̅) |
+|---|---|---|---|---|---|---|---|---|
+| LAE P1 | 8 | 0.51 | +0.01 | +0.05 | +0.11 | +0.09 | 0.80 | 0.30 |
+| LAF P1 | 8 | 0.30 | +0.02 | +0.19 | +0.09 | +0.09 | 0.75 | 0.51 |
+| LCF / LCG / LCH P1 | 10 | 0.55 / 0.21 / 0.25 | 0 – +0.03 | +0.09 / +0.11 / +0.10 | +0.09 / +0.11 / +0.04 | +0.04 / +0.06 / +0.01 | 0.43–0.50 | 0.36–0.41 |
+| LEG / LEH P1 | 12 | 0.48 / 0.36 | +0.03 / +0.02 | +0.01 / +0.03 | +0.09 / +0.16 | +0.03 / +0.04 | 0.35 | 0.16 / 0.21 |
+| LAF DHGs | 8 | 0.54 | 0 | +0.06 | +0.11 | 0 | 0.71 | 0.29 (0.33 at their own peak) |
+
+(Partial r: the residual of Fi on Hmax/Hₛ and E̅ against the residual of X₀ on E̅. LEH DHGs of the
+Weibull sets in `bench/`: τ 0.69–0.70, partial r 0.11–0.14.) E2m, the energy of the
+difference-frequency elevation, explains nothing: the bound set-down, unfiltered, is not what the
+hull picks up. At given E̅ the DHGs' X₀ varies no less than the reconstructions' (LAF, common E̅
+range: residual sd 0.200 against 0.162, Brown–Forsythe p 0.02; τ KS p 0.40); their higher
+r(X₀, E̅), 0.65 against 0.20, comes from their wider E̅ range and steeper slope. The pooled model
+gives the LEH DHGs the τ of Tₚ = 8 s. Caveats: crude kernel (1-dof, no frequency dependence of
+the drift coefficient, no surge–pitch coupling: the fairlead excursion is x + z_f·θ, and
+mooring, added mass and the drift moment couple the two modes); X₀ needs a defined response
+time; τ depends on the window (from rest); n 100–200 per set, a gain of ±0.03 is noise.
+
+*Reading (the author).* Timing and energy are not two mechanisms. x(0) = ∫G²(t)h(−t)dt is the
+projection of the energy flux on the structure's kernel: its size is the content of G² near the
+natural frequency, the amplitude; whether it adds up at the peak, the phase. τ isolates the
+phase, Xₘₐₓ is close to the amplitude: a band-filtered energy, a resonant quantity (at LEH +0.16
+against +0.04 of the broadband ∫G²). What falls with Tₚ is mostly the phase part; the amplitude
+part matters in every case. The scales of the flux (FOWT 1): one group in G² ≈ 4.6 s (half-width
+T̅_d·T₀ᵖ/√2, T̅_d median 0.25), an impulse against T₀ˢ; the groups about 15 s apart (Δt̅ᶜ_d median
+0.56 T₀ᵖ), about 6 per surge cycle (N̅ = 6.05); the cluster, the CWE or hyper-group, about one
+cycle long (median 0.9 T₀ˢ; lead before the peak 0.5–0.6 T₀ˢ at Tₚ = 8 s, 0.3–0.35 at 12 s);
+the build-up time 1/(ζω₀) ≈ 800 s, about 8 cycles. At the surge frequency the groups are not
+resolved: the surge sees the cluster's G² as one pulse of about a period, and the pocket of
+energy is the whole hyper-group, with the largest single increment when its flux is concentrated
+in about half a cycle, in phase with the motion present (positive work ∫F·ẋ dt).
+And the falling slow-drift share with Tₚ is not a falling share of resonance: as Tₚ/T₀ → 1 the
+linear elevation drives the modes nearer to it, heave (0.058 Hz, inside the WF band of the split
+above, so counted as WF) and pitch (Tₚ/T₀ʰ 0.46–0.69, Tₚ/T₀ᵖ 0.30–0.46 on these cases). Two
+channels to the same kind of response: surge only through the 2nd-order difference frequency
+(G²); pitch and heave through both, the linear one gaining with Tₚ. Tₚ moves the dominant
+resonant channel, from difference-frequency surge to linear heave and pitch. (Unchecked: the
+group spacing, about 15 s, lies near the heave period, 17.4 s.)
+
+*Direction for a future generator.* The structural parameter is the response kernel of each
+mode, applied to its forcing channel: per event, the amplitude and phase of G² at f₀ˢ (and f₀ᵖ,
+f₀ʰ) and of η at f₀ʰ and f₀ᵖ; the controls the group time scales over T₀ (2nd order) and Tₚ/T₀
+(linear). This partly supports the normalisation of the generator (widths and spacing by T₀ᵖ,
+duration by T₀ˢ): the sea, not the selection, sets the spacing (§4.2; but its scale is fixed in
+seconds across Tₚ, unlike the sea's: the addition of 2026-12-17 there), but the response to it
+goes with these ratios. Not a measure of the timing alone (the first reading of the checks
+above, withdrawn), and not a match of X₀ | E̅ (the DHGs do not lack its spread).
+
+*Open, left for another time.* Per case, the amplitude and phase of the forcing at each natural
+frequency (G² at f₀ˢ; η at f₀ʰ, f₀ᵖ; G² at f₀ʰ, f₀ᵖ) and what each adds over Hmax/Hₛ and E̅ from
+Tₚ = 8 to 12 s: if the linear heave and pitch terms gain where the surge term loses, the channel
+switch is shown. The coupling with pitch first by a decomposition of the slow fairlead tension
+on surge and surge + pitch at the CWE peaks, if the platform motions are stored. The validation
+cases (other FOWTs, longer Tₚ) test the kernel: X₀ with each FOWT's own T₀ˢ against FOWT 1's.
+
+**Addition *(2026-12-18; discussion: the author's idea, comments by Claude)*: a dynamic
+amplification factor as the scaling quantity of the response.** *The idea (the author).* A
+scaling quantity of the form of the dynamic amplification factor or the accelerance of a 1-dof
+system, ~1/(1 − q²) or ~q²/(1 − q²) with q = Tₚ/T₀ᵖ, to take in all the mechanisms that drive the
+tension (steepness, wave height, resonance). It led to the weight W = √Hₛ/(1 − (Tₚ/T₀ᵖ)²) of the
+per-case power-law coefficient a (`SetsSummary.set_table`, `power_law_fits`: a = λ·W·F̅ⁱ₉₉ₜₕ + β),
+which seemed to lead somewhere; not explored further.
+
+*Comments.*
+
+- *The two forms are the two transfer functions of a 1-dof system above resonance.* With
+  r = ω/ω₀ = T₀/Tₚ = 1/q: q²/(1 − q²) = 1/(r² − 1), the displacement amplification |x/x_st|;
+  1/(1 − q²) = r²/(r² − 1), the accelerance (acceleration over F/m). All modes of FOWT 1 lie above
+  resonance relative to the wave peak (r > 1, the wave-frequency motion mass-dominated,
+  x ≈ F/(mω²)), and both rise towards q = 1. Which one fits says whether the tension follows the
+  excursion of the fairlead (stiffness: displacement) or the inertial loading (accelerance).
+- *With T₀ᵖ the factor barely varies on these cases.* q = 0.30–0.46, 1/(1 − q²) = 1.10–1.27 (×1.16)
+  against √Hₛ ×1.30: W is mostly √Hₛ here, and its apparent success may be mostly the Hₛ term.
+  More leverage: heave, q = Tₚ/T₀ʰ = 0.46–0.68, 1/(1 − q²) = 1.27–1.88 and q²/(1 − q²) 0.27–0.88
+  (×3.2), heave lying in the WF band that carries 75–86 % of the extreme at Tₚ = 10–12 s; or the
+  displacement form with pitch, 0.10–0.27 (×2.7).
+- *Two refinements.* Damping: the form diverges at q = 1, which the custom cases approach
+  (Tₚ = 14–16 s: q = 0.80–0.92 for heave, 1/(1 − q²) = 2.8–6.5); bounded,
+  1/√((1 − q²)² + (2ζq)²). The spectrum rather than its peak: the tail of the spectrum reaches
+  T₀ʰ and T₀ᵖ long before Tₚ does, which smooths the singularity; the consistent quantity is a
+  spectral DAF per mode, ∫S(ω)|H(ω)|²dω/∫S(ω)dω, which takes in Hₛ, Tₚ and γ (the groupiness)
+  at once and follows from the JONSWAP of each case.
+- *The 1-dof form cannot carry the slow-surge channel.* Tₚ/T₀ˢ = 0.08–0.12, so the linear DAF of
+  surge is ≈ q² and says nothing; slow surge is reached through the difference frequency, its
+  resonant amplification about 1/(2ζ), its forcing ∝ Hₛ⁴ (Hₛ² in amplitude) × the drift
+  coefficient at Tₚ × the group content at f₀ˢ. The drift coefficient of a semi-sub falls steeply
+  as the waves grow long against the columns (≈ (kR)⁴ in the long-wave limit): a likely cause of
+  the falling slow-surge share of the extreme with Tₚ, diffraction rather than less resonance (not
+  checked against the OC4 drift coefficients).
+- *A general scaling quantity is a sum over the channels,* roughly
+  c_WF·Hₛ·DAF_spec(Tₚ/T₀ʰ, Tₚ/T₀ᵖ, ζ) + c_LF·Hₛ²·C_drift(Tₚ)·(group content at f₀ˢ)/√ζ; W is its
+  first term with one mode at the peak frequency. With 7 cases on 3 Tₚ levels the form must come
+  from the physics, with one or two fitted weights at most.
+- *Where it can be tested.* Not on FOWTs 2–4 for a pitch q (T₀ᵖ 26.1–28.3 s); on the custom cases
+  at Tₚ = 14–16 s, which push q towards 1 for heave (0.53–0.61 for pitch): a right form keeps
+  predicting a there, a wrong one diverges or flattens.
+
+*Open, left for another time.* On the per-case a and F̅ⁱ₉₉ₜₕ, by leave-one-out error: √Hₛ alone,
+W, the displacement against the accelerance form, T₀ʰ against T₀ᵖ, and the spectral DAF; seven
+points rank the forms only roughly, but show whether the gain is the DAF's or √Hₛ's.
+
+**Summary of the discussion *(2026-12-18; the author's conclusions, refined with Claude)*: how
+the FOWT's dynamics enter the DHGs.**
+
+1. *A crossing of the dominant tension driver between Tₚ = 8 and 10 s.* The slow-surge share of
+   the extreme is ≈ 60 % at 8 s (LAE 0.63, LAF 0.57) and 24–30 % at 10 s (11 % at 12 s): from 10 s on
+   the linear component dominates, at 8 s the 2nd-order difference-frequency component. A shift of
+   the main driver, not a switch: at 8 s the wave-frequency part still carries 35–41 %; at 12 s the
+   slow part is high for itself at the CWE peaks (1.6 of its own std at LEH) and the surge-band
+   index still adds R² +0.09 to +0.16.
+2. *What carries it on each side.* Below the crossing, the energy the envelope delivers in the
+   surge band, in phase with the motion: the G² of the whole cluster of groups, about one surge
+   period long, not a single group (the "excursion" of the envelope). Above it, the carrier: the
+   largest wave and its frequency relative to heave and pitch (Tₚ/T₀ʰ up to 0.69); the envelope
+   still matters there, through which waves are large, not through its duration.
+3. *Caveats.* The resonance on the linear side is inferred, not shown: the WF share holds both the
+   resonant heave and pitch response and the quasi-static wave-frequency tension (the split about
+   the heave band not done). The crossing is FOWT 1's: it moves with T₀ʰ, T₀ᵖ and the drift
+   coefficients of another hull.
+4. *In the generator these features are included implicitly, statistically:* through models
+   fitted on CWEs that the FOWT's response selected. The shape of the envelope (the low-Tₚ
+   feature): A̅ | t̅ᶜ_d (Weibull parameters on two Gaussians in time, the second the preceding
+   group, §5.6), T̅_d | A̅, the interval through s, the location of the dominant group (`tcd_dom`)
+   and the count N ∝ ϵₛₛ, which together set the cluster's G² and its content in the surge band.
+   The carrier (the high-Tₚ feature): Ωₙ | (T̅_d, t̅ᶜ_d) in units of ωₚ, so the case's Tₚ/T₀ enters
+   through ωₚ, and the phases ϕₙ (von Mises about one carrier through the crest, §5.10), which
+   decide how the largest wave focuses.
+5. *Limits of the implicit route.* The models are pooled over the seven cases in normalised
+   units: the generator reproduces their mix of regimes, not the regime of the case (τ of the LEH
+   DHGs 0.70 against 0.35 of the LEH reconstructions, above). Per case only N (ϵₛₛ), the scaling by
+   Hₛ and ωₚ and the screens (E̅ > 1, Hmax ≤ Hrem) differ, nothing in the timing of the sequence
+   against the surge cycle; no structural kernel enters; the widths and spacing are fixed in
+   seconds (§4.2); Ωₙ above about 1.4 ωₚ is not generated (accepted, §5.15).
+6. *Consequence for a future generator.* Below the crossing a DHG must reproduce the cluster (its
+   duration, the number and spacing of its groups over about one surge cycle), which the generator
+   partly does through N ∝ ϵₛₛ; above it, the extreme wave and its carrier. The pooled model treats
+   both alike: the gap that a generator with structural parameters (the kernels of the modes on
+   their forcing channels, the additions above) would close.
+7. *Open (the author): why the crossing lies where it does.* How the crossing point relates to the
+   structural dynamics: why there, about 9 s for FOWT 1 (linear between the shares at 8 and 10 s,
+   0.60 and ≈ 0.26: equal shares near 8.6 s; two Tₚ levels only, and Hₛ differs between the cases).
+   Candidates, none checked: the falling drift coefficient (kR of the columns at 9 s, λ ≈ 126 m)
+   against the rising wave-frequency amplification of heave and pitch (Tₚ/T₀ʰ ≈ 0.52, Tₚ/T₀ᵖ ≈ 0.34
+   at 9 s), the slow-surge damping, and the mooring's stiffness to each motion; the channel sum of
+   the DAF addition above, with its two weights, would place a crossing, and so test the
+   explanation. Another FOWT, or the custom cases of FOWT 1 at other Tₚ, would show whether it moves
+   as predicted.
+
 ---
 
 ## 4. Envelope regression (ERGEEs) and reconstruction
@@ -665,6 +825,111 @@ pooling unlikely. If it holds, a shifted Gamma is a simpler interval model for t
   case and the pool once the clean data exist; `DHGModel` (was `HyperGroup`) still uses the Weibull (`Dtcd`).
 - *Student-t of t̅ᶜ_d.* The old fit could return its start values (`decisions.md`, Numerics);
   stored t̅ᶜ_d fits before 2026-12-15 may be the start (0.183, 2.918) and not the optimum.
+
+**Addition *(2026-12-17; the question by the author, check by Claude, read-only:
+`sandbox/width_scaling.jl`)*: the GEE widths and spacing are fixed in seconds, the sea's
+envelope scale is not.** *Question.* Why do the widths T normalised by Tₚ vary from case to
+case, while those normalised by T₀ᵖ are steady? Any constant would do the same (the author);
+so is the normalisation by T₀ᵖ an arbitrary insertion of the FOWT into a geometry the sea state
+governs, or does the selection by the structure leave a scale in the groups?
+
+*Evidence (P1, kept GEEs and the intervals of kept pairs; the sea's scale: the envelope
+correlation time of the case's JONSWAP, Hₛ, Tₚ, γ, truncated at fcut, where |ρ| falls to e⁻¹
+and ½):*
+
+| Case | Tₚ [s] | γ | T [s] 25 / 50 / 75 % | T/Tₚ median | T/T₀ᵖ median | Δtᶜ median [s] | Envelope correlation e⁻¹ / ½ [s] |
+|---|---|---|---|---|---|---|---|
+| LAE | 8.00 | 3.46 | 4.96 / 6.27 / 8.02 | 0.784 | 0.239 | 15.0 | 12.4 / 8.2 |
+| LAF | 8.13 | 3.81 | 4.95 / 6.64 / 8.89 | 0.817 | 0.253 | 16.1 | 13.4 / 8.8 |
+| LCF | 10.04 | 3.25 | 4.85 / 6.46 / 8.46 | 0.644 | 0.246 | 15.0 | 14.9 / 9.8 |
+| LCG | 10.04 | 3.40 | 5.13 / 6.65 / 8.75 | 0.663 | 0.253 | 15.4 | 15.4 / 10.1 |
+| LCH | 10.04 | 3.67 | 5.05 / 6.82 / 8.92 | 0.679 | 0.260 | 15.4 | 16.2 / 10.6 |
+| LEG | 11.91 | 3.20 | 4.89 / 6.62 / 8.75 | 0.556 | 0.252 | 14.6 | 17.5 / 11.5 |
+| LEH | 11.91 | 3.19 | 5.13 / 6.53 / 8.12 | 0.548 | 0.249 | 14.5 | 17.5 / 11.5 |
+
+*Reading.* T (6.3–6.8 s) and Δtᶜ (14.5–16.1 s) are constant in seconds: hence T/T₀ᵖ steady and
+T/Tₚ falling as 1/Tₚ; on one FOWT any constant divisor shows it. The sea's envelope scale grows
+with Tₚ, ×1.41 from 8 to 12 s (Tₚ ×1.49); the GEEs change by ×1.04. So the widths and spacing are
+not set by the sea state alone, but by something fixed in seconds on these cases. This revises
+the reading of the control above ("a property of the wave groups of the sea state"): the control
+was within LEH and on the spacing only, and cannot say why the scale does not follow Tₚ. Two
+candidates, both fixed in seconds here:
+
+1. *The structure, through the selection.* The FOWT's periods are the same in all seven cases; if
+   the CWE selection favours groups of a given duration, the GEEs keep a FOWT scale, and a
+   normalisation by a natural period is physics, not an arbitrary insertion (which period, T₀ᵖ,
+   T₀ʰ or a mix, cannot be identified on one FOWT).
+2. *The method.* fcut = 17/32 Hz in every calibration case, so the scales of ERGEEs are the same in
+   seconds: the envelope low-pass fcut/2, MinPeakDist = 4Tᵢ = 7.53 s (Tᵢ = 1/fcut), Tcut = 1.88 s
+   and the width bounds. The median width (≈ 6.5 s) lies near MinPeakDist, the spacing (≈ 15 s)
+   near twice it; against it, MinPeakDist halved on LEH moved the spacing only from 15.0 to
+   14.1 s (above); the low-pass and the width bounds are untested.
+
+*Consequence beyond FOWT 1.* Custom and validation cases use fᶜᵘᵗ = 5/Tₚ (`DHGen_IO.jl`), which
+scales with Tₚ. If the method sets the widths, they change with fcut in validation, and the T₀ᵖ
+normalisation fitted on FOWT 1 mis-predicts them; if the selection does, the normalisation
+stands (FOWTs 2–4, T₀ᵖ 26.1–28.3 s, cannot challenge it).
+
+*Groupiness (the author's question: do widths and spacing follow the groupiness of the sea, and
+does that not follow Tₚ?; `sandbox/groupiness.jl`).* ν the spectral bandwidth, Qₚ the
+peakedness, both of the case's JONSWAP truncated at fcut; τₑ the envelope correlation time (e⁻¹):
+
+| Case | Tₚ | γ | fcut/fₚ | ν | Qₚ | τₑ [s] | τₑ/Tₚ | CWE GF_siweh 25 / 50 / 75 % | GEE T median [s] |
+|---|---|---|---|---|---|---|---|---|---|
+| LAE | 8.00 | 3.46 | 4.25 | 0.333 | 3.24 | 12.4 | 1.55 | 0.64 / 0.76 / 0.88 | 6.27 |
+| LAF | 8.13 | 3.81 | 4.32 | 0.331 | 3.40 | 13.4 | 1.65 | 0.71 / 0.80 / 0.90 | 6.64 |
+| LCF | 10.04 | 3.25 | 5.33 | 0.353 | 3.12 | 14.9 | 1.48 | 0.64 / 0.72 / 0.84 | 6.46 |
+| LCG | 10.04 | 3.40 | 5.33 | 0.351 | 3.20 | 15.4 | 1.53 | 0.67 / 0.77 / 0.88 | 6.65 |
+| LCH | 10.04 | 3.67 | 5.33 | 0.348 | 3.33 | 16.2 | 1.61 | 0.68 / 0.79 / 0.90 | 6.82 |
+| LEG | 11.91 | 3.20 | 6.33 | 0.363 | 3.10 | 17.5 | 1.47 | 0.61 / 0.72 / 0.83 | 6.62 |
+| LEH | 11.91 | 3.19 | 6.33 | 0.363 | 3.09 | 17.5 | 1.47 | 0.63 / 0.71 / 0.83 | 6.53 |
+
+- Groupiness, dimensionless, is nearly the same in all seven cases (ν 0.33–0.36, Qₚ 3.1–3.4, CWE
+  GF_siweh medians 0.71–0.80, τₑ/Tₚ 1.47–1.65): it is set by the shape of the spectrum, γ
+  (3.2–3.8 here) and a little the tail the fixed fcut admits, not by Tₚ. The group duration in
+  seconds is Tₚ times that shape factor, and so is the expected envelope about a high maximum
+  (it follows the envelope autocorrelation, as NewWave): extreme groups too should be ≈ 1.4 times
+  longer at Tₚ = 12 s than at 8 s.
+- Within a Tₚ the widths do follow the groupiness: LAE → LAF (γ 3.46 → 3.81) T +5.9 %, τₑ +8.1 %;
+  LCF → LCG → LCH (γ 3.25 → 3.67) T 6.46 → 6.65 → 6.82 s (+5.6 %), τₑ +8.4 %; LEG and LEH (γ
+  equal) about equal. The differences are about 2 standard errors of a median (≈ 300–450 GEEs per
+  case), a hint, but consistent over the three Tₚ levels.
+- Groupiness follows Tₚ in nature only through γ (steeper, younger seas more peaked; the
+  custom-case rule γ = exp(5.75 − 1.15·Tₚ/√Hₛ)), weakly here, and in the direction of shorter
+  groups relative to Tₚ, not of a scale fixed in seconds.
+
+So the GEEs carry the sea's relative group structure (γ) while their absolute scale is pinned:
+groupiness does not explain the scale fixed in seconds. Either candidate above, the selection or
+the method's fixed fcut, could pin the scale and still pass the relative differences.
+
+*The widths against the DAF factor (2026-12-18; the author's question, `sandbox/width_daf.jl`).*
+The case medians of T divided by 1 − q², q = Tₚ/T₀ᵖ as in the weight W of the power law (§3.6,
+the DAF addition):
+
+| Case | Tₚ [s] | T [s] | q | 1 − q² | T/(1 − q²) [s] | T/(Tₚ(1 − q²)) | T/(1 − qₕ²) [s], qₕ = Tₚ/T₀ʰ |
+|---|---|---|---|---|---|---|---|
+| LAE | 8.00 | 6.27 | 0.305 | 0.907 | 6.91 | 0.864 | 7.95 |
+| LAF | 8.13 | 6.64 | 0.310 | 0.904 | 7.35 | 0.904 | 8.49 |
+| LCF | 10.04 | 6.46 | 0.382 | 0.854 | 7.57 | 0.754 | 9.69 |
+| LCG | 10.04 | 6.65 | 0.382 | 0.854 | 7.79 | 0.776 | 9.98 |
+| LCH | 10.04 | 6.82 | 0.382 | 0.854 | 7.98 | 0.795 | 10.22 |
+| LEG | 11.91 | 6.62 | 0.454 | 0.794 | 8.33 | 0.700 | 12.45 |
+| LEH | 11.91 | 6.53 | 0.454 | 0.794 | 8.22 | 0.691 | 12.28 |
+
+Coefficient of variation over the cases: T 2.6 % (12 s over 8 s ×1.02), T/(1 − q²) 6.5 % (×1.16),
+T/(Tₚ(1 − q²)) 10.1 %, T/Tₚ 15.3 %, T/(1 − qₕ²) 16.9 %. The widths hold no (1 − q²) dependence:
+flat in seconds, any factor that varies with Tₚ comes back as a trend of its own size. Nor does
+T/(Tₚ(1 − q²)), the combination of a sea scale (∝ Tₚ) modified by the DAF, flatten them (it
+falls 0.86–0.90 → 0.69–0.70). Within a Tₚ the factor is constant, so the differences with γ
+above stay. The DAF form was built for the response (the coefficient a of the power law), not
+for the group geometry; the widths remain pinned in seconds, by the selection or the method.
+
+*Open, tests for later.* (a) The structure out: ERGEEs on non-CWE windows of the linear
+long-run records of a Tₚ = 8 s case (`sandbox/random_window_control.jl`, so far LEH), widths as
+well as spacings; widths still ≈ 6.5 s means not the selection. (b) Method against sea: ERGEEs on
+synthetic linear seas of two Tₚ, with fcut fixed and with fcut ∝ 1/Tₚ: constant with fixed fcut
+and following fcut, the method; growing with Tₚ in synthetic seas but not in the CWEs, the
+selection.
 
 ---
 
@@ -1775,9 +2040,10 @@ pairing* further down.
   the data's (the fenced tail) and the intervals reach 0.92 at 95 % against 1.02. The record hardly
   binds once the false pairs are gone (the 4–8 % at LAF above came from their tail). Neither fit
   reproduces the tighter spacing just before the peak (1.05 against 1.01): s | location, open.
-- *Open.* Whether s | location is worth modelling (a bump about t = 0). The widths near the peak
+- *Open.* Whether s | location is worth modelling (a bump about t = 0): *not pursued (the author,
+  2026-12-17, after the LAF set below): much complexity for little gain.* The widths near the peak
   (T̅_d | A̅ narrower than the data there: 0.245 against 0.257). The Gₘₐₓ reference of the DHG
-  comparisons (above).
+  comparisons (above; it barely acts on the LAF set below).
 - *Implemented (2026-12-17; decisions.md).* `StatsERGEEs` fits s (`pair_s`: the pairs of GEEs
   adjacent in time in the kept events, both kept, from all the GEE rows), `FitDHGModel` copies it
   into `marginals` of `DHGModel.db` (shift 1/√2, Gamma(5.01, 0.079), rounded as every
@@ -1795,14 +2061,84 @@ pairing* further down.
   as the chain check above (on the kept DHGs; the energy condition rejects 19 and 34
   candidates). The pass-2 fits of s (not used by the generator) lie far higher (pool 1/√2 +
   Gamma(5.33, 0.507), fence 6.40): the 2nd-pass GEEs are not the generator's.
+- *Result: LAF with s and `:all` (200 DHGs through OpenFAST, 2026-12-17; the pooled model, the
+  library `DHGModel.db` of 2026-12-17; `sandbox/compare_dhg_sets.jl LAF`).* Against the GEE data
+  (the intervals of kept GEE pairs, Gₘₐₓ with every GEE of an event) and the two Weibull sets of
+  this section (`bench/`, `--all`, `--central`). Wave inputs:
 
-**Open.** All of the above (a case at Tₚ = 8 s: LAF, run 2026-12-17, above), before the model is
-changed. Figures and tables:
-`TotStats/1_OC4Semi/PostOFastCalibration/P1/bench/` (`DHGs_post.db`, the second set); its
-responses `HyperGroupsResp_Hs8_Tp12_bench.db` and OpenFAST outputs `MaxFair/DHGs/bench/` in
-`LEH/d100m/0/1_OC4Semi/HyperGroupsResponse/`; the generated set
-`library/DHGs/1_OC4Semi/DHG_Hs8_Tp12_bench.db` with `Hs8_Tp12_bench/`, and ofpipe's inputs
-`ExtElev/LEH/d100m/OC4Semi/bench/`.
+  | | s 5 / 50 / 95 % | s < 0.9 / > 1.5 | Gₘₐₓ 50 / 95 / 99 %, max | Pairs resolved (DHGs all resolved) |
+  |---|---|---|---|---|
+  | Data, pooled | 0.868 / 1.079 / 1.579 | 9.6 / 7.3 % | 0.900 / 1.100 / 1.215, 1.457 | 96.5 % (events 83.0 %) |
+  | Data, LAF | 0.875 / 1.103 / 1.679 | 7.8 / 11.9 % | 0.875 / 0.993 / 1.275, 1.457 | 98.3 % (86.4 %) |
+  | Weibull, `:all` | 0.795 / 1.225 / 2.307 | 14.8 / 29.4 % | 0.915 / 1.055 / 1.112, 1.143 | 100 % (100 %) |
+  | Weibull, `:central` | 0.631 / 1.142 / 2.396 | 27.4 / 26.8 % | 0.951 / 1.164 / 1.259, 1.406 | 85.8 % (31.5 %) |
+  | **s, `:all`** | **0.881 / 1.082 / 1.443** | **7.2 / 3.0 %** | **0.906 / 1.097 / 1.170, 1.261** | **100 % (100 %)** |
+
+  The spacing and the envelope peaks of the DHGs now lie on the pooled data; 2 DHGs have Gₘₐₓ
+  above 1.212, none above 1.457. The wide gaps are fewer than in the data, as the chain check
+  predicted.[^s-tail] Response Fi (min / 5 / 25 / 50 / 75 / 95 / 99 % / max; below 0.87, the
+  smallest CWE):
+
+  | | Fi | < 0.87 |
+  |---|---|---|
+  | CWEs (long runs) | 0.870 / 0.883 / 0.935 / 1.036 / 1.238 / 1.596 / 1.699 / 1.888 | 0 / 105 |
+  | ReFoGWs_P1 | 0.274 / 0.557 / 0.742 / 0.925 / 1.074 / 1.433 / 1.538 / 1.755 | 46 / 105 (44 %) |
+  | Weibull, `:all` | 0.346 / 0.556 / 0.702 / 0.893 / 1.149 / 1.878 / 2.224 / 2.642 | 96 / 200 |
+  | Weibull, `:central` | 0.362 / 0.513 / 0.754 / 0.950 / 1.347 / 2.208 / 2.559 / 2.873 | 77 / 200 |
+  | **s, `:all`** | 0.416 / 0.561 / 0.765 / 0.964 / 1.273 / 1.947 / 2.576 / 3.489 | 73 / 200 (37 %) |
+
+  GEV of the set ξ / σ / μ 0.121 / 0.295 / 0.862 (the lightest of the three; Weibull `:all` 0.165,
+  `:central` 0.168), median 0.972, 99 % 2.68; 128 of 200 above the long-run 99th of the peaks;
+  power law a 0.624, b 1.299, E̅₉₉ₜₕ 1.291; response peak median 128.6 s (IQR 128.0–143.1).
+  Hmax/Hₛ up to 2.231, the screen's Hrem/Hₛ; E̅ median 1.43 (ReFoGWs_P1 1.34; the screen E̅ > 1);
+  Sₘₐₓ with 2nd order up to 0.66 (> 0.4: 47). Correlations with Fi (Pearson / Spearman; CWEs in
+  brackets): E̅ 0.69 / 0.61 (0.25 / 0.23), Gₘₐₓ 0.54 / 0.55 (0.47 / 0.42), s_min −0.07 / −0.05
+  (−0.25 / −0.19; the Weibull sets −0.14 / −0.13 and −0.17 / −0.11). The central GEE is the
+  largest in 60 % of the DHGs, a neighbour lies closer to t = 0 in 22 (§5.14, unchanged). The
+  largest response, #79 (Fi 3.49, 1.85 times the largest CWE): Hmax 2.05 Hₛ, E̅ 2.32, Sₘₐₓ 0.36
+  (linear), its peak at 143.5 s, 15.5 s (0.59 T₀ₚ) after the centre, after a resolved close pair (A̅
+  1.07 then 0.87 with T̅ 0.156, s ≈ 0.92); a single case (95 DHGs peak after 135 s, median Fi 1.00
+  against 0.94).
+  - *Reading (the author, 2026-12-17).* The benchmark is the ReFoGWs_P1, as it was from the
+    start: the generator is calibrated on the GEEs of the 1st-pass reconstructions, so their
+    shortfall against the CWEs carries over to the DHGs by construction, and the question was
+    whether the DHGs can match the reconstructions. They do: the DHG quantiles equal or exceed
+    those of the ReFoGWs_P1 from 25 % up and lie level below (10 %: 0.616 against 0.622), and 37 %
+    of the DHGs lie below the smallest CWE against 44 % of the reconstructions. Without the CWEs,
+    the DHGs match, and in some respects exceed, the accuracy of the reconstructions the generator
+    was calibrated on. The s interval gives the efficiency of `:central` without its unresolved
+    overlap: the gap of the Weibull `:all` set came from its wide spacing (29 % of s above 1.5),
+    not from resolving the pairs.
+  - *Open: the upper tail of the response.* The 95th percentile of the DHGs (1.95) lies above the
+    largest CWE (1.89), the 90th well above the ReFoGWs_P1 (1.67 against 1.31). Whether that is
+    right cannot be judged with confidence from 105 CWEs: it needs more CWEs, hence longer
+    simulations.
+  - *Running (2026-12-17):* the LEH set with s and `:all` (`DHGs/DHG_Hs8_Tp12.db`).
+
+[^s-tail]: s above 1.5 in 3.0 % of the pairs against 7.3 % pooled and 11.9 % at LAF: the
+    fitted Gamma is fenced at the upper IQR fence (the chain check above: 2.9–3.1 %). Not an issue
+    (the author, 2026-12-17).
+
+**Open (as of 2026-12-17, after the LAF set with s and `:all`).** The upper tail of the DHG
+response against the CWEs (more CWEs needed, hence longer simulations); the Gₘₐₓ reference of the
+DHG comparisons; the widths near the peak; the dominant definition of §5.14, not enforced; the
+steepness limit binding at Tₚ = 8 s. Not pursued (the author): s | location; the thin upper tail
+of s; a crest window, a left-heavier placement and the energy screening for efficiency; Ωₙ above
+about 1.4 ωₚ. Running: the LEH set with s and `:all`.
+
+*Where the sets are (2026-12-17).* Paths below `library/`; `<label>` the case's (LAF `Hs6_Tp8`,
+LEH `Hs8_Tp12`).
+- *Current set (s, `:all`):* generated `DHGs/1_OC4Semi/DHGs/DHG_<label>.db` with `<label>/` (its
+  `ExtElev/` the inputs of ofpipe); responses `SE/<case>/d100m/0/1_OC4Semi/HyperGroupsResponse/
+  HyperGroupsResp_<label>.db`, OpenFAST outputs `MaxFair/DHGs/` there; statistics
+  `SE/TotStats/1_OC4Semi/PostOFastCalibration/P1/DHGs_post.db` (LAF).
+- *Weibull sets (`:all`, `:central`):* generated `DHGs/1_OC4Semi/bench/DHG_<label>--all.db` and
+  `DHG_<label>.db` (`:central`), with `<label>--all/` and `<label>--central/`; responses
+  `HyperGroupsResp_<label>--all.db` and `--central.db`, OpenFAST outputs `MaxFair/DHGs/--all/` and
+  `--central/`; statistics `PostOFastCalibration/P1/bench/DHGs_post_LAF--all.db` (also the LEH
+  `:central` rows), `DHGs_post_LAF--central.db`, `DHGs_post_LEH--central.db`.
+- *Comparison:* `sandbox/compare_dhg_sets.jl [case_id]` (git-ignored, read-only) prints the tables
+  of this section.
 
 ### 5.14 The location of the dominant group: Student-t of the GEE closest to the response peak, within the IQR fences, fitted in `StatsERGEEs` *(2026-12-15; the definition, the cleaning and the fit replaced 2026-12-16, author's decision: see the addition at the end)*
 
@@ -2804,6 +3140,61 @@ LCH 1.305 against 1.180, LEH 1.276 against 1.228); the GEE statistics stay on th
 to 0.623 (LCF), 0.943 to 0.889 (LCG), 1.212 to 1.129 (LCH), 0.899 to 0.871 (LEG), 1.231 to
 1.165 (LEH); the 99th percentile moves both ways (LAF 2.23 to 3.31, LEG 3.06 to 2.99), since
 the larger sample changes the fitted shape ξ.
+
+**Addition *(2026-12-18; author's decision "replace the GEVs with GPD", implemented the same
+day)*: the long-run reference is a generalised Pareto distribution over F̅ⁱ₉₉ₜₕ, not a GEV.** The
+CWEs are peaks over a threshold (F̅ⁱ₉₉ₜₕ = `threshold`/Fᵢʳᵉᶠ − 1 of `ext_resp_stats` of the long
+runs), so their density is largest at the threshold. That shape is a GPD's. A GEV fitted to all
+CWEs bends to follow the pile-up and inflates ξ and the upper tail. This was a problem after the
+2026-12-15 change above (LAF 99th percentile 2.23 to 3.31). The kept subset hid it, since the
+event condition drops mostly near-threshold CWEs. The case-by-case archive (V02) also held
+different and fewer CWEs (LAE 46 to LEH 180) and fitted with a low NMSE. Pass 1, all CWEs
+(`sandbox/gev_fi_check.jl`):
+
+| Case | u = F̅ⁱ₉₉ₜₕ | n | GEV NMSE | GPD ξ | GPD 99 % | GPD NMSE |
+|---|---|---|---|---|---|---|
+| LAE | 0.659 | 113 | 0.072 | −0.183 | 1.151 | 0.009 |
+| LAF | 0.869 | 105 | 0.642 | −0.094 | 1.853 | 0.015 |
+| LCF | 0.569 | 166 | 0.107 | 0.075 | 1.185 | 0.036 |
+| LCG | 0.778 | 149 | 0.030 | −0.126 | 1.582 | 0.017 |
+| LCH | 1.019 | 146 | 0.171 | −0.056 | 2.015 | 0.008 |
+| LEG | 0.811 | 135 | 0.726 | 0.190 | 1.797 | 0.013 |
+| LEH | 1.043 | 136 | 0.146 | −0.121 | 1.993 | 0.010 |
+
+The GPD is fitted with the threshold fixed at u, and only σ and ξ are estimated (maximum
+likelihood, `GPD_fit` in `func/stat_process.jl`). How it is wired in:
+
+- `BatchStatsERGEEs` writes the GPD per case to the new table `GPD_Distros`. The quantiles of
+  `Fmoor_quants` are the GPD's. The `GEV_Distros` row of F̅ⁱ is still written, unchanged. The
+  pooled database gets no GPD, because the cases have different thresholds.
+- `PostOFastCalibration` uses the GPD of the case as the long-run reference (`GPD_long_Fi_norm`).
+  It also fits a GPD to the set's trains above the same threshold, with no fences
+  (`GPD_DHGs_F99_Fi_norm`).
+- Δμ of the GEV locations is replaced by Δσ = (σ_set − σ_long)/σ_long and Δξ = ξ_set − ξ_long
+  (a difference, since ξ is near 0). The threshold is the same, so σ and ξ compare directly.
+  Given that a train exceeds u, they ask whether its peak is distributed like a CWE peak. How
+  many trains exceed u is the efficiency (EL₀, ELₜ).
+- ΔQ₂ and ΔF_NW use empirical medians, so they depend on no fitted model (author's choice):
+  - the median of all the set's trains (`<set>_lin_resp`);
+  - the median of all the CWE peaks (`Fmoor` of the clean-data database).
+
+  A fitted median would mix the GEV of the set with the GPD of the long runs. ΔQ₂ compares all
+  the trains with the CWEs, which all lie above u, so it carries efficiency as well as the
+  response. The set summary keeps the fitted medians as separate columns (`Q2_gev`,
+  `Q2_gpd_long`).
+- The GEV of all the trains of a set (`GEV_DHGs_Fi_norm`) stays. A set is not a
+  peaks-over-threshold sample.
+- The comparison figures of `PostOFastCalibration` pair each family with itself:
+  - `<case>_cmpr_*`: the set's GEV of all its trains against the long runs' GEV;
+  - `<case>_cmpr_gpd_*`: the set's GPD of its trains ≥ u against the long runs' GPD, both
+    conditional on exceeding u.
+
+  Each family has `hist`, `pdfs`, `quants`, `exceed` and `multi` figures. Until this change the
+  long-run curve was a GEV fitted to the CWEs. On LAF it misses the tail of the CWEs; the
+  quantile plot shows it.
+
+The library databases written before this change hold no GPD tables until `BatchStatsERGEEs`
+and `PostOFastCalibration` (fstats) are rerun.
 
 **Open.** The Tz of the NewWave (issues.md: m₂ ≈ 0.043ωₚ²m₀ gives Tz ≈ 4.8Tₚ, the spectrum 0.785Tₚ),
 which sets Nwaves and the NewWave height. The window of F_max (§5.2) and the samples skipped

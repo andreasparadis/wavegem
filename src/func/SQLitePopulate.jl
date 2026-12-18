@@ -803,6 +803,28 @@ function add_gev_distr(db_path::String, data::Tuple{String, Float64, Float64, Fl
 end
 
 """
+    add_gpd_distr(db_path, r)
+
+Write a generalised Pareto fit to `GPD_Distros` (since 2026-12-18): `r` a named tuple
+`(variable, u, xi, sigma, p99th, NMSE, AIC, BIC, KS_stat, n)` (`StatsERGEEs.stats_dataset`,
+`gpd`). Opens and closes the connection; rows with the same primary key are replaced (`INSERT
+OR REPLACE`).
+"""
+function add_gpd_distr(db_path::String, r::NamedTuple)
+    db = SQLite.DB(db_path)
+    try
+        SQLite.DBInterface.execute(db, """
+            INSERT OR REPLACE INTO GPD_Distros (variable, u, xi, sigma, p99th, NMSE, AIC, BIC, KS_stat, n)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, Any[String(r.variable), Float64(r.u), Float64(r.xi), Float64(r.sigma), Float64(r.p99th),
+                 Float64(r.NMSE), Float64(r.AIC), Float64(r.BIC), Float64(r.KS_stat), Int(r.n)])
+    finally
+        close(db)
+    end
+    return nothing
+end
+
+"""
     add_TDist(db_path, data; n = missing, n_all = missing, x_lb = missing, x_ub = missing)
 
 Write a Student-t fit to `TDist`: `data = (variable, mu, sigma, v, NMSE, AIC, BIC, KS_stat)`;
@@ -969,6 +991,33 @@ function add_GEV_pars(
     finally
         DBInterface.close!(db) # or close(db)
     end
+end
+
+"""
+    add_GPD_pars(db_path, table_name, case_info, gpd_data)
+
+Write one case's generalised Pareto fit of the normalised response over its threshold to
+`table_name` (`GPD_long_Fi_norm` or `GPD_DHGs_F99_Fi_norm`, since 2026-12-18; any other name
+throws an error). `case_info = (case_no, case_id)`, `gpd_data = ((xi, sigma, u), (Q2, Q1st,
+Q99th), (NMSE, AIC, BIC, KS_stat), n)`. Opens and closes the connection; rows with the same
+primary key are replaced (`INSERT OR REPLACE`).
+"""
+function add_GPD_pars(db_path::String, table_name::String, case_info::Tuple{<:Integer, String},
+                      gpd_data::Tuple{NTuple{3, <:Real}, NTuple{3, <:Real}, NTuple{4, <:Real}, Integer})
+    table_name ∈ ("GPD_long_Fi_norm", "GPD_DHGs_F99_Fi_norm") ||
+        error("Invalid table name: '$table_name'. Must be GPD_long_Fi_norm or GPD_DHGs_F99_Fi_norm.")
+    case_no, case_id = case_info
+    (xi, sigma, u), (Q2, Q1st, Q99th), (NMSE, AIC, BIC, KS_stat), n = gpd_data
+    db = SQLite.DB(db_path)
+    try
+        DBInterface.execute(db, """
+            INSERT OR REPLACE INTO $table_name (case_no, case_id, u, xi, sigma, Q2, Q1st, Q99th, NMSE, AIC, BIC, KS_stat, n)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, Any[case_no, case_id, u, xi, sigma, Q2, Q1st, Q99th, NMSE, AIC, BIC, KS_stat, Int(n)])
+    finally
+        close(db)
+    end
+    return nothing
 end
 
 """

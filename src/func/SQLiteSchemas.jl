@@ -797,6 +797,10 @@ ERGEEsStats.db`), written by `BatchStatsERGEEs.jl` (deleted and rewritten on eve
   subtracted from the sample before the fit (0 if none: the variable is `shift` + the
   distribution), moments and goodness of fit (NMSE, AIC, BIC, KS);
 - `GEV_Distros`: GEV fits (ξ, σ, μ, 99th percentile) with goodness of fit;
+- `GPD_Distros` (since 2026-12-18; per case only): generalised Pareto fits over a known
+  threshold `u` (ξ, σ, 99th percentile, goodness of fit with AIC and BIC of 2 parameters, the
+  number of values `n`): `Fi_moor`, the CWE peaks over F̅ⁱ₉₉ₜₕ, the long-run reference of the
+  tail (methodology.md §5.3; GEV_Distros keeps its `Fi_moor` GEV, unchanged);
 - `TDist`: Student-t fits (μ, σ, ν) with goodness of fit, the values fitted and given, and the
   fences they were kept within (`tcd`; in the pooled database also `tcd_dom`, the dominant GEE
   of each event, the one closest to the response peak; the columns `n`, `n_all`, `x_lb`, `x_ub`
@@ -806,7 +810,8 @@ ERGEEsStats.db`), written by `BatchStatsERGEEs.jl` (deleted and rewritten on eve
   (since 2026-12-16; NULL fences: none applied);
 - `mixtures`: 2-component Gaussian mixtures (weight, mean, std of each component, the boundary
   `x_crit` between them, log-likelihood, AIC, BIC, sample size `n`);
-- `Fmoor_quants`: theoretical and empirical quantiles of the normalised mooring response.
+- `Fmoor_quants`: theoretical and empirical quantiles of the normalised mooring response (of
+  its GPD per case since 2026-12-18; of its GEV in the pooled database and before).
 
 `shift` and `mixtures` since 2026-12-15. Creates the file if needed. Tables are created with
 `CREATE TABLE IF NOT EXISTS`, so existing tables and their rows are kept, and a changed schema
@@ -849,6 +854,22 @@ function init_ergees_stats_db(db_path::String)
         AIC REAL,
         BIC REAL,
         KS_stat REAL
+    )
+    """)
+
+    # Create "GPD_Distros" table (since 2026-12-18)
+    SQLite.DBInterface.execute(db, """
+    CREATE TABLE IF NOT EXISTS GPD_Distros (
+        variable TEXT PRIMARY KEY,
+        u REAL,
+        xi REAL,
+        sigma REAL,
+        p99th REAL,
+        NMSE REAL,
+        AIC REAL,
+        BIC REAL,
+        KS_stat REAL,
+        n INTEGER
     )
     """)
 
@@ -929,7 +950,15 @@ per case (`case_no`, its index in the script's case list, and `case_id`):
 - `GEV_DHGs_F99_Fi_norm`: the same fit post-hoc screened: only the trains with F̅ᵢ ≥ F̅ⁱ₉₉ₜₕ
   (the threshold of the long runs), IQR outliers removed;
 - `GEV_long_Fi_norm`: the GEV of the CWE peak tensions of the long runs, copied from the
-  per-case `ERGEEsStats_<case>.db` of `StatsERGEEs` (calibration only);
+  per-case `ERGEEsStats_<case>.db` of `StatsERGEEs` (calibration only; kept, but no longer the
+  reference since 2026-12-18);
+- `GPD_long_Fi_norm` (since 2026-12-18; calibration only): the generalised Pareto of the CWE peak
+  tensions of the long runs over their threshold `u` = F̅ⁱ₉₉ₜₕ, copied from `GPD_Distros` of the
+  per-case `ERGEEsStats_<case>.db`: the long-run reference (methodology.md §5.3), with its
+  median, 1st and 99th percentiles, goodness of fit and number of CWEs `n`;
+- `GPD_DHGs_F99_Fi_norm` (since 2026-12-18): the generalised Pareto of the trains of the set with
+  F̅ᵢ ≥ F̅ⁱ₉₉ₜₕ over the same threshold (no IQR removal), the columns of `GPD_long_Fi_norm`: its σ
+  and ξ compare directly with the long runs' (the row is deleted with too few trains);
 - `E1_power_law`: power law F̅ᵢ = aE̅₁ᵇ (1st-order energy), with E̅₉₉ₜₕ = (F̅ⁱ₉₉ₜₕ/a)^(1/b) and the
   counts above it, false positives and negatives;
 - `breaking`: counts of trains below spilling (0.3) and plunging (0.5) breaking, by the
@@ -1022,6 +1051,28 @@ function init_dhgs_post_db(db_path::String)
         PRIMARY KEY (case_no, case_id)
     )
     """)
+
+    # Generalised Pareto over F̅ⁱ₉₉ₜₕ of the long runs and of the set's trains above it (2026-12-18)
+    for tab ∈ ("GPD_long_Fi_norm", "GPD_DHGs_F99_Fi_norm")
+        SQLite.DBInterface.execute(db, """
+        CREATE TABLE IF NOT EXISTS $tab (
+            case_no INTEGER,
+            case_id TEXT,
+            u REAL,
+            xi REAL,
+            sigma REAL,
+            Q2 REAL,
+            Q1st REAL,
+            Q99th REAL,
+            NMSE REAL,
+            AIC REAL,
+            BIC REAL,
+            KS_stat REAL,
+            n INTEGER,
+            PRIMARY KEY (case_no, case_id)
+        )
+        """)
+    end
 
     # Create "GEV_long_Fi_norm" table
     SQLite.DBInterface.execute(db, """

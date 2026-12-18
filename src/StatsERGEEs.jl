@@ -7,7 +7,9 @@ module StatsERGEEs
 #
 # Fits of one dataset (rows of ERGEEsStats_<case>.db / ERGEEsStats.db):
 # - GEV (`GEV_Distros`): the normalised peak tension F̅ⁱ (`Fi_moor`), A̅ and max A̅ of the events;
-#   the quantiles of the F̅ⁱ fit (`Fmoor_quants`);
+# - GPD (`GPD_Distros`, since 2026-12-18; per case, given the threshold `Fthr`): F̅ⁱ over its
+#   threshold, the long-run reference of the tail (methodology.md §5.3); the quantiles of the F̅ⁱ
+#   fit (`Fmoor_quants`: the GPD's, the GEV's for the pool);
 # - Student-t (`TDist`): t̅ᶜ_d; for the pool also t̅ᶜ_d of the dominant GEE of each event, the one
 #   closest to the response peak, within the 1.5·IQR fences (`tcd_dom`, methodology.md §5.14;
 #   fitted in FitDHGModel.jl to the largest GEE, n = 1, until 2026-12-16);
@@ -28,7 +30,7 @@ module StatsERGEEs
 #   the others in `distributions`), unfenced (methodology.md §5.15, idea 1; since 2026-12-17).
 # Each variable is fitted within its own 1.5·IQR fences, applied once to the sample of the
 # dataset (`fences`: the fences and the values kept), every fit of a variable on the same values;
-# not F̅ⁱ, whose GEV is the long-run reference of the tail (methodology.md §5.2), nor the variables
+# not F̅ⁱ, whose GPD is the long-run reference of the tail (methodology.md §5.2, §5.3), nor the variables
 # fenced upstream (`prefenced`: T̅_d, t̅ᶜ_d, Ωₙ, fenced per case in CleanDatasets.jl, so that they
 # are fenced once). Until 2026-12-16 only tcd_dom was fenced here; on 2026-12-16 every variable
 # but F̅ⁱ (CleanDatasets did not fence the GEEs that day).
@@ -177,13 +179,18 @@ end
 """
     stats_dataset(gee, cwe, dt, Fi; dtc_floor, dtcd_floor, tdist_init = nothing,
                   tcd_dom = nothing, iqr_k = 1.5, prefenced = (), rp1 = nothing, s_pairs = nothing,
-                  nbins = 2^9, digits = 3)
+                  Fthr = nothing, nbins = 2^9, digits = 3)
 
 The fits of one clean dataset (a case, or the pool of the calibration cases), as
 `read_clean_dbs` returns it: `gee` (columns `A, T, Td, tc, tcd, Om_n, phi_n`), `cwe` (`Om,
 phi_tld, DTev, N, max_A`), `dt` (`Dtc, Dtcd`) and `Fi`, the normalised peak tension of the
-events: in `BatchStatsERGEEs` of all CWEs (`read_cwe_peaks`, the long-run reference GEV), while
-the other datasets are the kept rows. `dtc_floor` and `dtcd_floor` are the shortest intervals the peak detection allows, in
+events: in `BatchStatsERGEEs` of all CWEs (`read_cwe_peaks`), while the other datasets are the
+kept rows. `Fthr`: the threshold of the CWE peaks of the case, F̅ⁱ₉₉ₜₕ (the 99th percentile of
+the peaks of the long runs, normalised as `Fi`), or `nothing` (the pool, whose cases have
+different thresholds): when given, `Fi` is fitted with a generalised Pareto over `Fthr`
+([`GPD_fit`](@ref)), the long-run reference of the tail (methodology.md §5.3, 2026-12-18: the
+CWEs are peaks over the threshold, which a GEV fits badly), and `quantiles` are the GPD's; the
+GEV of F̅ⁱ is fitted either way (`GEV_Distros` unchanged). `dtc_floor` and `dtcd_floor` are the shortest intervals the peak detection allows, in
 units of Tₚ and T₀ᵖ (MinPeakDist/Tₚ, MinPeakDist/T₀ᵖ; for a pool, the smallest of its cases):
 the shifts of the interval fits. Every variable but F̅ⁱ is fitted within its fences
 ([`iqr_fences`](@ref), factor `iqr_k`, applied once to the sample of the dataset; `nothing`: no
@@ -217,7 +224,10 @@ Returns a named tuple:
 - `fences`: per variable fenced, `(variable, k, n, n_all, x_lb, x_ub)`, for `add_fences`
   (`k`, `x_lb`, `x_ub` `missing` without fences);
 - `mixtures`: the rows for `add_mixture` (one, `Dtcd`);
-- `quantiles`: `(Fi_norm_th, Qth, Fi_norm_emp, Qemp)` of the F̅ⁱ GEV, for `add_gev_quantiles`;
+- `gpd`: with `Fthr`, one row `(variable = "Fi_moor", u, xi, sigma, p99th, NMSE, AIC, BIC,
+  KS_stat, n)` for `add_gpd_distr`; empty without;
+- `quantiles`: `(Fi_norm_th, Qth, Fi_norm_emp, Qemp)` of the F̅ⁱ GPD (of the GEV without `Fthr`),
+  for `add_gev_quantiles`;
 - `fits`: per fit, `(name, variable, x, dist, shift, label)`: the sample, the fitted
   distribution of `x − shift`, for `stats_figures`.
 """
@@ -225,7 +235,7 @@ function stats_dataset(gee::AbstractMatrix{<:Real}, cwe::AbstractMatrix{<:Real},
                        dt::AbstractMatrix{<:Real}, Fi::AbstractVector{<:Real};
                        dtc_floor::Real, dtcd_floor::Real, tdist_init = nothing,
                        tcd_dom = nothing, iqr_k::Union{Real, Nothing} = 1.5, prefenced = (),
-                       rp1 = nothing, s_pairs = nothing, nbins::Int = 2^9, digits::Int = 3)
+                       rp1 = nothing, s_pairs = nothing, Fthr = nothing, nbins::Int = 2^9, digits::Int = 3)
     size(gee, 2) == length(GEE_FITS) || error("gee has $(size(gee, 2)) columns, expected $(length(GEE_FITS))")
     known = (first.(GEE_FITS)..., first.(CWE_FITS)..., "Dtc", "Dtcd")
     for v ∈ prefenced
@@ -267,7 +277,7 @@ function stats_dataset(gee::AbstractMatrix{<:Real}, cwe::AbstractMatrix{<:Real},
     X["Dtc"], X["Dtcd"] = clean("Dtc", dt[:, 1]), clean("Dtcd", dt[:, 2])
     fence(var) = only(f for f ∈ fences if f.variable == var)
 
-    # GEV: peak tension (all values: the reference tail), A̅, max A̅
+    # GEV: peak tension (all values), A̅, max A̅
     gev = Tuple{String, Vararg{Float64, 8}}[]
     quantiles = nothing
     for (var, x) ∈ (("Fi_moor", Fi), ("A", X["A"]), ("maxA", X["maxA"]))
@@ -275,6 +285,18 @@ function stats_dataset(gee::AbstractMatrix{<:Real}, cwe::AbstractMatrix{<:Real},
         push!(gev, (var, ξ, σ, μ, quantile(d, 0.99), m["NMSE"], m["AIC"], m["BIC"], m["KS_Stat"]))
         var == "Fi_moor" && (quantiles = ccdf)
         fit!("GEV_$var", var, x, d, 0.0, "GEV")
+    end
+
+    # GPD: the peak tension over its threshold, the long-run reference of the tail (the CWEs are
+    # peaks over F̅ⁱ₉₉ₜₕ; methodology.md §5.3, 2026-12-18); its quantiles replace the GEV's
+    gpd = NamedTuple[]
+    if Fthr !== nothing
+        x = Vector{Float64}(Fi)
+        d, ξ, σ, ccdf, m = GPD_fit(x, Fthr)
+        push!(gpd, (variable = "Fi_moor", u = Float64(Fthr), xi = ξ, sigma = σ, p99th = quantile(d, 0.99),
+                    NMSE = m["NMSE"], AIC = m["AIC"], BIC = m["BIC"], KS_stat = m["KS_Stat"], n = length(x)))
+        quantiles = ccdf
+        fit!("GPD_Fi_moor", "Fi_moor", x, GeneralizedPareto(0.0, σ, ξ), Float64(Fthr), "GPD")
     end
 
     # Student-t: t̅ᶜ_d, ν ∈ [2, 100]
@@ -359,7 +381,7 @@ function stats_dataset(gee::AbstractMatrix{<:Real}, cwe::AbstractMatrix{<:Real},
 
     stats = round.(reduce(vcat, permutedims.(rows)); digits)
     return (distributions = (variable = vars, distribution = dnames, stats = stats, shift = shifts),
-            gev = gev, tdist = tdist, tdist_sample = tdist_sample, fences = fences, mixtures = mixtures,
+            gev = gev, gpd = gpd, tdist = tdist, tdist_sample = tdist_sample, fences = fences, mixtures = mixtures,
             quantiles = quantiles, fits = fits)
 end
 

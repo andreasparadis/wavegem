@@ -176,6 +176,15 @@ mktempdir() do dir
         add_gev_distr(q, ("Fi_moor", 0.1, 0.2, 1.0, 1.5, 0.01, 10.0, 12.0, 0.05))
         @test read_gev_distr(q, "Fi_moor") == (xi = 0.1, sigma = 0.2, mu = 1.0, p99th = 1.5, NMSE = 0.01, AIC = 10.0, BIC = 12.0, KS_stat = 0.05)
         @test read_gev_distr(q, "A") === nothing && read_gev_distr(joinpath(dir, "none.db"), "Fi_moor") === nothing
+        add_gpd_distr(q, (variable = "Fi_moor", u = 0.8, xi = -0.1, sigma = 0.3, p99th = 1.9, NMSE = 0.01,
+                          AIC = 5.0, BIC = 6.0, KS_stat = 0.04, n = 120))
+        @test read_gpd_distr(q, "Fi_moor") == (u = 0.8, xi = -0.1, sigma = 0.3, p99th = 1.9, NMSE = 0.01, AIC = 5.0,
+                                               BIC = 6.0, KS_stat = 0.04, n = 120)
+        @test read_gpd_distr(q, "A") === nothing && read_gpd_distr(joinpath(dir, "none.db"), "Fi_moor") === nothing
+        # An ERGEEsStats.db of before 2026-12-18 has no GPD_Distros
+        q0 = joinpath(dir, "old_stats.db"); db0 = SQLite.DB(q0)
+        DBInterface.execute(db0, "CREATE TABLE GEV_Distros (variable TEXT)"); close(db0)
+        @test read_gpd_distr(q0, "Fi_moor") === nothing
     end
 
     @testset "ERGEEs: event results" begin
@@ -500,6 +509,13 @@ mktempdir() do dir
         @test all(nrows(p, t) == 1 for t in ("E1_power_law", "breaking", "long_stats"))
         add_GEV_pars(p, "GEV_DHGs_F99_Fi_norm", (1, "LAE"), ((0.1, 0.2, 0.3), (1.0, 2.0, 3.0), (0.0, 1.0, 2.0, 0.1)))
         @test nrows(p, "GEV_DHGs_F99_Fi_norm") == 1
+        g = ((-0.1, 0.3, 0.9), (1.1, 0.9, 2.0), (0.01, 1.0, 2.0, 0.05), 120)
+        add_GPD_pars(p, "GPD_long_Fi_norm", (1, "LAE"), g)
+        add_GPD_pars(p, "GPD_DHGs_F99_Fi_norm", (1, "LAE"), g)
+        add_GPD_pars(p, "GPD_DHGs_F99_Fi_norm", (1, "LAE"), ((0.2, 0.3, 0.9), g[2:end]...))
+        @test query(p, "SELECT xi, u, n FROM GPD_DHGs_F99_Fi_norm") == DataFrame(xi = [0.2], u = [0.9], n = [120])   # replaced
+        @test nrows(p, "GPD_long_Fi_norm") == 1
+        @test_throws ErrorException add_GPD_pars(p, "GEV_long_Fi_norm", (1, "LAE"), g)
         tables = query(p, "SELECT name FROM sqlite_master WHERE type = 'table'").name
         @test "NewWave" ∉ tables      # moved to newwave of HyperGroupsResp (2026-12-14)
 

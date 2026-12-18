@@ -4,10 +4,15 @@
 #   <case>/d<depth>m/0/<FOWT>/CleanDatasets/P<fgee>/CleanDsets_<case>.db   (BatchCleanDatasets.jl)
 #   TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db               (AggregateCleanDBs.jl)
 # Outputs (each database deleted and rewritten; init_ergees_stats_db):
-#   <case>/d<depth>m/0/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db   (its F̅ⁱ GEV is the long-run
-#                                         reference of PostOFastCalibration.jl), figures/ if fplot_case
-# The F̅ⁱ GEV is fitted to all CWEs (read_cwe_peaks), the GEE, event and interval statistics to
-# the kept rows (read_clean_dbs); before 2026-12-15 the GEV used the kept CWEs too. Each variable
+#   <case>/d<depth>m/0/<FOWT>/StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db   (its F̅ⁱ GPD, GPD_Distros, is
+#                                         the long-run reference of PostOFastCalibration.jl), figures/ if fplot_case
+# F̅ⁱ is fitted on all CWEs (read_cwe_peaks), the GEE, event and interval statistics on the kept
+# rows (read_clean_dbs); before 2026-12-15 F̅ⁱ used the kept CWEs too. Per case F̅ⁱ is fitted with a
+# generalised Pareto over its threshold F̅ⁱ₉₉ₜₕ (since 2026-12-18; methodology.md §5.3: the CWEs
+# are peaks over the threshold, which the GEV, still written to GEV_Distros, fits badly), the
+# threshold from ext_resp_stats of
+#   <case>/d<depth>m/0/<FOWT>/OFastResp_<case>.db   (BatchPostOFast.jl; threshold/Fᵢʳᵉᶠ − 1)
+# and the pool gets no GPD (its cases have different thresholds). Each variable
 # but F̅ⁱ is fitted within its 1.5·IQR fences (iqr_k), applied once to the sample of the case or of
 # the pool (table fences; methodology.md §5.2), except T̅_d, t̅ᶜ_d, Ωₙ (prefenced), which
 # CleanDatasets fences per case (iqr_k of its conditioning table; the run stops without it).
@@ -64,6 +69,12 @@ T₀ₚ = WAVEGEM.FOWT[3]   # Pitch natural period [s]: Δt̅ᶜ_d = Δtᶜ/T₀
 dtc_floor(db_path) = minimum(query_table(db_path, "conditioning"; cols = ["dt_floor"])[1].dt_floor)
 dtcd_floor(cs) = WAVEGEM.ergees_inp(cs)[3] / T₀ₚ
 
+# The threshold of the CWE peaks of a case, F̅ⁱ₉₉ₜₕ = threshold/Fᵢʳᵉᶠ − 1 (the normalisation of
+# Fmoor, as PostOFastCalibration.jl and CalibrationData.jl compute it): the threshold of its GPD
+Fref = WAVEGEM.Fᵢʳᵉᶠ[WAVEGEM.whichFOWT]   # Initial fairlead tension [kN]
+Fthr(cs) = read_long_ref(joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl, "OFastResp_$(cs.case_label).db");
+                         CET = case_str).threshold / Fref - 1
+
 # The GEEs of a clean database must have been fenced by CleanDatasets (iqr_k in conditioning) if
 # their fences are skipped here
 function check_prefenced(db_path)
@@ -103,6 +114,7 @@ function write_stats(db_path, res)
     D = res.distributions
     add_distributions(db_path, (D.variable, D.distribution, D.stats); shift = D.shift)
     foreach(r -> add_gev_distr(db_path, r), res.gev)
+    foreach(r -> add_gpd_distr(db_path, r), res.gpd)
     foreach(((r, s),) -> add_TDist(db_path, r; s...), zip(res.tdist, res.tdist_sample))
     foreach(r -> add_mixture(db_path, r), res.mixtures)
     add_fences(db_path, res.fences)
@@ -131,8 +143,12 @@ function summary(label, res, gee, dt)
     g = res.gev[1]
     println("$(label): $(size(gee, 1)) GEEs, $(size(dt, 1)) intervals; within the fences: ",
             join(("$(f.variable) $(f.n)/$(f.n_all)" for f ∈ res.fences), ", "))
+    for p ∈ res.gpd
+        println("  GPD F̅ⁱ over u = $(round(p.u, digits=3)) ($(p.n) CWEs): ξ = $(round(p.xi, digits=3)), ",
+                "σ = $(round(p.sigma, digits=3)), 99th = $(round(p.p99th, digits=3)), NMSE = $(round(p.NMSE, digits=3))")
+    end
     println("  GEV F̅ⁱ ξ = $(round(g[2], digits=3)), ",
-            "99th = $(round(g[5], digits=3)); Δt̅ᶜ_d AIC: mixture $(round(res.mixtures[1].AIC, digits=1)), ",
+            "99th = $(round(g[5], digits=3)), NMSE = $(round(g[6], digits=3)); Δt̅ᶜ_d AIC: mixture $(round(res.mixtures[1].AIC, digits=1)), ",
             join(("$(v) $(round(res.distributions.stats[i, 10], digits=1))" for (i, v) ∈ enumerate(res.distributions.variable)
                   if v ∈ ("Dtcd", "Dtcd_gamma", "Dtcd_lognormal")), ", "))
     D = res.distributions
@@ -158,12 +174,12 @@ for fgee ∈ fgees
             end
             check_prefenced(clean)
             gee, cwe, dt, _ = read_clean_dbs(clean)
-            Fi = read_cwe_peaks(clean)    # the F̅ⁱ GEV of all CWEs, kept or not (methodology.md §5.3)
+            Fi = read_cwe_peaks(clean)    # F̅ⁱ of all CWEs, kept or not (methodology.md §5.3)
             Random.seed!(seed)
             rp1 = frp1 && fgee == 1 ? rp1_metrics(cs) : nothing
             sp = fs ? s_pairs(clean) : nothing
             res = StatsERGEEs.stats_dataset(gee, cwe, dt, Fi; dtc_floor = dtc_floor(clean), dtcd_floor = dtcd_floor(cs),
-                                            iqr_k, prefenced, rp1, s_pairs = sp)
+                                            iqr_k, prefenced, rp1, s_pairs = sp, Fthr = Fthr(cs))
             out_dir = WAVEGEM.stage_dir(cs, WAVEGEM.FOWT_mdl, "StatsERGEEs"; fgee)
             db_path = joinpath(out_dir, "ERGEEsStats_$(cs.case_label).db")
             write_stats(db_path, res)

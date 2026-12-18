@@ -406,6 +406,44 @@ function GEV_fit(SampVar; fplot::Bool = true)
     return fitted_dist, ξ_fit, σ_fit, μ_fit, Pfit, Φfit, Qfit, Φemp, Qemp, GEV_CCDF, hplt, QQplt, CCDFplt, x, metrics
 end
 
+"""
+    GPD_fit(x, u; tol = 1e-9)
+
+Generalised Pareto fit of the peaks `x` over the known threshold `u` (peaks over threshold:
+the model of exceedances, whose density is largest at the threshold, where a GEV is not;
+methodology.md §5.3, 2026-12-18): maximum likelihood of the excesses x − u (Nelder–Mead on
+(log σ, ξ), from (log mean(x − u), 0.1)). Every value must be at least `u` (within `tol`, for
+the rounding of a threshold computed apart; values below it by less are taken as at it).
+
+Returns `(dist, ξ, σ, ccdf, metrics)`: `dist = GeneralizedPareto(u, σ, ξ)`; `ccdf = (xr, Sfit,
+Qemp, Semp)`, the fitted survival function on a range from `u` and the empirical one at the
+plotting positions i/(n + 1) (the layout of the `GEV_CCDF` of [`GEV_fit`](@ref), for
+`Fmoor_quants`); `metrics` of [`distr_fit_metrics`](@ref) on `x` against `dist`, with AIC and BIC
+counted with 2 parameters (u is given, not fitted).
+"""
+function GPD_fit(SampVar::AbstractVector{<:Real}, u::Real; tol::Real = 1e-9)
+    x = Vector{Float64}(SampVar)
+    n = length(x)
+    n ≥ 2 || throw(ArgumentError("GPD_fit: at least 2 values needed, got $n"))
+    minimum(x) ≥ u - tol || throw(ArgumentError("GPD_fit: smallest value $(minimum(x)) is below the threshold $u"))
+    y = max.(x .- u, 0.0)
+    function nll(p)
+        σ, ξ = exp(p[1]), p[2]
+        any(1 + ξ * v / σ <= 0 for v ∈ y) && return 1e10
+        return -sum(logpdf(GeneralizedPareto(0.0, σ, ξ), v) for v ∈ y)
+    end
+    p = Optim.minimizer(optimize(nll, [log(max(mean(y), eps())), 0.1], NelderMead()))
+    σ, ξ = exp(p[1]), p[2]
+    d = GeneralizedPareto(Float64(u), σ, ξ)
+    metrics = distr_fit_metrics(x, d)
+    metrics["AIC"] -= 2           # distr_fit_metrics counts 3 parameters; u is not fitted
+    metrics["BIC"] -= log(n)
+    xr = collect(range(u, maximum(x) + 3std(x), length = 2^9))
+    Qemp = sort(x)
+    Semp = 1.0 .- (1:n) ./ (n + 1)
+    return d, ξ, σ, (xr, ccdf.(d, xr), Qemp, collect(Semp)), metrics
+end
+
 function Gumbel_fit(SampVar)
     # Gumbel distribution fitting via maximum likelihood optimization
     ## 1. Define robust NLL function

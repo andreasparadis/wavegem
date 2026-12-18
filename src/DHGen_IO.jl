@@ -62,7 +62,7 @@ interval_model = :s
 # LEH). Its reference sea state (Hm0, Tp, γ of the JONSWAP fitted to the linear elevation of the
 # long runs), cut-off, energy threshold and the FOWT are read from CalibrationData.db
 # (CalibrationData.jl); until 2026-12-15 they were hard-coded here (20-run medians, γ = 3.3).
-calib_case = "LAF"
+calib_case = "LEG"
 
 #############################################################################################
 # Custom case (fcase = false): a sea state or FOWT outside the calibration data

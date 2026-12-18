@@ -8,14 +8,16 @@
 #   "dhg"                    DHGs generated without screening
 #   "dhg_e99"                DHGs generated with the a-priori energy screening (E̅₁ ≥ E̅₉₉ₜₕ of
 #                            the "dhg" power law)
-# The post-hoc screening (only the trains with F̅ᵢ ≥ F̅ⁱ₉₉ₜₕ of the long runs) is a second GEV
-# fit of every set, not a set of its own.
+# The post-hoc screening (only the trains with F̅ᵢ ≥ F̅ⁱ₉₉ₜₕ of the long runs) is a second fit of
+# every set, not a set of its own: a GEV (IQR outliers removed) and, since 2026-12-18, a
+# generalised Pareto over F̅ⁱ₉₉ₜₕ, whose σ and ξ compare with the long runs' GPD.
 #
 # Two steps, run separately where the pipeline needs it:
 #   fresp  : read the OpenFAST outputs, write the responses to HyperGroupsResp_<case>.db. For
 #            "refogws_p1" this comes before BatchCleanDatasets (the event condition).
-#   fstats : statistics of each set from the stored responses, compared with the GEV of the
-#            CWE peaks of the long runs (per case, from StatsERGEEs); written to
+#   fstats : statistics of each set from the stored responses, compared with the generalised
+#            Pareto of the CWE peaks of the long runs over F̅ⁱ₉₉ₜₕ (per case, GPD_Distros of
+#            StatsERGEEs; the GEV until 2026-12-18, still written; methodology.md §5.3); written to
 #            TotStats/<FOWT>/PostOFastCalibration/P<fgee>/<Set>_post.db. Needs StatsERGEEs (per
 #            case); without it the comparison is skipped with a warning.
 #
@@ -26,7 +28,7 @@
 #                                 there by ofpipe (DHGs/, DHGs_E99/: outD_DHG<n>; ReFoGWs/,
 #                                 ReFoGWs_P1/: outD_EV<run_id>_<local_id>_<suffix>)
 #   StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db, CleanDatasets/P<fgee>/CleanDsets_<case>.db
-#                                 the long-run GEV and the CWE peaks it was fitted to (fstats)
+#                                 the long-run GPD (and GEV) and the CWE peaks they were fitted to (fstats)
 #   CWEs/CWEs_<case>.db, CWEs/<CET>/ERGEEs_<case>.db, library/DHGs/<FOWT>/<set>/DHG_<case>.db
 #                                 wave metrics and GEEs of the CWEs, reconstructions and DHGs
 #                                 (fcorr: the table resp_correlations)
@@ -48,7 +50,7 @@ include("func/hgresp_io.jl")
 # INPUT
 cases = WAVEGEM.cases          # all calibration cases
 # cases = ([6.0 8.0],)
-sets = ("refogws_p1", "refogws",)         # any of "refogws_p1", "refogws", "dhg", "dhg_e99"
+sets = ("dhg",)         # any of "refogws_p1", "refogws", "dhg", "dhg_e99"
 fresp = true       # Process the OpenFAST outputs into HyperGroupsResp_<case>.db
 fstats = true     # Statistics of the sets (needs StatsERGEEs per case for the comparison)
 fnewwave = false    # NewWave of each case: NewWave.Elev and the response of outD_NewWave
@@ -80,15 +82,21 @@ for (case_no, case) ∈ enumerate(cases)
     nw = fnewwave ? case_newwave(db_path, resp_dir, case_id, JP, ref; Fref, fₛ = WAVEGEM.fₛ, resp_col) :
                     (r = read_newwave(db_path, case_id); r === nothing ? nothing : r[1, :])
 
-    # Long-run GEV of the case (StatsERGEEs) and the CWE peaks it was fitted to
-    long = nothing
+    # Long-run GPD of the case (StatsERGEEs; the reference since 2026-12-18, methodology.md §5.3),
+    # its GEV (kept), and the CWE peaks they were fitted to
+    long = long_gv = nothing
     if fstats
-        gev_row = read_gev_distr(joinpath(WAVEGEM.stage_dir(cs, fowt, "StatsERGEEs"; fgee), "ERGEEsStats_$(cs.case_label).db"), "Fi_moor")
+        stats_db = joinpath(WAVEGEM.stage_dir(cs, fowt, "StatsERGEEs"; fgee), "ERGEEsStats_$(cs.case_label).db")
+        gpd_row, gev_row = read_gpd_distr(stats_db, "Fi_moor"), read_gev_distr(stats_db, "Fi_moor")
         clean_db = WAVEGEM.clean_db_file(cs, fowt, fgee)
-        if gev_row === nothing || !isfile(clean_db)
-            @warn "$(case_id): no per-case GEV of StatsERGEEs (P$(fgee)) or CleanDsets: the sets are not compared with the long runs"
+        if !isfile(clean_db)
+            @warn "$(case_id): no CleanDsets (P$(fgee)): the sets are not compared with the long runs"
         else
-            long = long_gev(gev_row, read_cwe_peaks(clean_db))   # all CWEs, as the GEV (methodology.md §5.3)
+            Fi_cwes = read_cwe_peaks(clean_db)   # all CWEs (methodology.md §5.3)
+            gpd_row === nothing ? @warn("$(case_id): no per-case GPD of StatsERGEEs (P$(fgee); rerun BatchStatsERGEEs.jl): ",
+                                        "the sets are not compared with the long runs") :
+                                  (long = long_gpd(gpd_row, Fi_cwes))
+            gev_row === nothing || (long_gv = long_gev(gev_row, Fi_cwes))
         end
     end
 
@@ -135,14 +143,14 @@ for (case_no, case) ∈ enumerate(cases)
             print_set_summary(case_id, set, st)
             mkpath(post_dir)
             post_db = joinpath(post_dir, "$(info.post)_post.db")
-            write_set_stats(post_db, (case_no, case_id), st, ref; Fref, long)
+            write_set_stats(post_db, (case_no, case_id), st, ref; Fref, long, long_gev = long_gv)
             if fcorr
                 M = wave_metrics(lin; gees = set_gees(set, lin; ergees_db, dhg_db))
                 rows = write_correlations(post_db, (case_no, case_id), "set", lin.Fi_nrm, M)
                 cwe === nothing || write_correlations(post_db, (case_no, case_id), "cwe", cwe.Fi, cwe.M)
                 println("$(case_id) $(set): r(F̅ᵢ, ·) ", join(("$(r.metric) $(r.pearson)" for r ∈ eachrow(rows)), ", "))
             end
-            fsave && save_figures(set_figures(nln, lin, st; case_id, nw, long), fig_dir)
+            fsave && save_figures(set_figures(nln, lin, st; case_id, nw, long, long_gev = long_gv), fig_dir)
         end
     end
 end

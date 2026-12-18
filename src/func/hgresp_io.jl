@@ -61,15 +61,17 @@ function case_set_responses(db_path, dir, set, case_id, JP; Fref, resp_col = 8)
 end
 
 """
-    write_set_stats(post_db, case_info, st, ref; Fref, long = nothing, g = 9.81)
+    write_set_stats(post_db, case_info, st, ref; Fref, long = nothing, long_gev = nothing, g = 9.81)
 
 Writes the statistics of one set and case (`st` from `set_stats`) to the summary database
-`post_db` (`init_dhgs_post_db`): the GEV of the set and of its post-hoc screened part (the row
-is deleted if there are too few trains above the threshold), the GEV of the long runs (`long`
-from `long_gev`, calibration only), the power law, the breaking counts and the reference sea
-state of the long runs. `case_info = (case_no, case_id)`. Values rounded to 3 decimals.
+`post_db` (`init_dhgs_post_db`): the GEV of the set and of its post-hoc screened part, and the
+GPD of the trains over the threshold (`gpd_f99`; each row deleted if there are too few trains
+above the threshold), the GPD of the long runs (`long` from `long_gpd`, the reference since
+2026-12-18, calibration only) and their GEV (`long_gev` from `long_gev`, kept), the power law,
+the breaking counts and the reference sea state of the long runs. `case_info = (case_no,
+case_id)`. Values rounded to 3 decimals.
 """
-function write_set_stats(post_db, case_info, st, ref; Fref, long = nothing, g = 9.81)
+function write_set_stats(post_db, case_info, st, ref; Fref, long = nothing, long_gev = nothing, g = 9.81)
     init_dhgs_post_db(post_db)
     r3(x) = round.(x, digits = 3)
     gevrow(G) = (r3(G.pars), r3(G.quants), r3(G.metrics))
@@ -81,7 +83,16 @@ function write_set_stats(post_db, case_info, st, ref; Fref, long = nothing, g = 
     else
         add_GEV_pars(post_db, "GEV_DHGs_F99_Fi_norm", case_info, gevrow(st.gev_f99))
     end
-    long === nothing || add_GEV_pars(post_db, "GEV_long_Fi_norm", case_info, gevrow(long))
+    gpdrow(G) = (r3(G.pars), r3(G.quants), r3(G.metrics), G.n)
+    if st.gpd_f99 === nothing
+        db = SQLite.DB(post_db)
+        DBInterface.execute(db, "DELETE FROM GPD_DHGs_F99_Fi_norm WHERE case_id = ?", (case_info[2],))
+        close(db)
+    else
+        add_GPD_pars(post_db, "GPD_DHGs_F99_Fi_norm", case_info, gpdrow(st.gpd_f99))
+    end
+    long === nothing || add_GPD_pars(post_db, "GPD_long_Fi_norm", case_info, gpdrow(long))
+    long_gev === nothing || add_GEV_pars(post_db, "GEV_long_Fi_norm", case_info, gevrow(long_gev))
     c, b = st.counts, st.breaking
     add_E1_power_law(post_db, case_info, r3(st.a), r3(st.b), r3(st.Ethr), r3(st.Fthr),
                      c.gt_E1_99th, c.false_pos, c.false_neg, c.gt_F99th)
@@ -235,12 +246,15 @@ end
 """
     print_set_summary(case_id, set, st)
 
-One summary of a set in the REPL: counts against the threshold, power law, GEV quantiles.
+One summary of a set in the REPL: counts against the threshold, power law, GEV quantiles and
+the GPD over the threshold.
 """
 function print_set_summary(case_id, set, st)
     c = st.counts
     println("$(case_id) $(set): $(st.N) trains; F̅ⁱ₉₉ₜₕ = $(round(st.Fthr, digits=3)): ",
             "$(c.gt_F99th) above; F̅ⁱ = $(round(st.a, digits=3))·E̅₁^$(round(st.b, digits=3)), ",
             "E̅₉₉ₜₕ = $(round(st.Ethr, digits=3)): $(c.gt_E1_99th) above, $(c.false_pos) false pos., ",
-            "$(c.false_neg) false neg., $(c.qualified) also Sₘₐₓ ≤ 0.5; GEV Q₂ = $(round(st.gev.quants[1], digits=3))")
+            "$(c.false_neg) false neg., $(c.qualified) also Sₘₐₓ ≤ 0.5; GEV Q₂ = $(round(st.gev.quants[1], digits=3))",
+            st.gpd_f99 === nothing ? "" :
+            "; GPD over F̅ⁱ₉₉ₜₕ ξ = $(round(st.gpd_f99.pars[1], digits=3)), σ = $(round(st.gpd_f99.pars[2], digits=3))")
 end
