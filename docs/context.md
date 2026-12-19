@@ -250,6 +250,10 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   each family against itself: `<case>_cmpr_*` (GEV) and `<case>_cmpr_gpd_*` (GPD).
   Code and tests are done. Not yet done: rerunning `BatchStatsERGEEs` (per case) and
   `PostOFastCalibration` (fstats) on the library databases, which then hold the GPD tables.
+  2026-12-19 (the author's decision, `plan.md` item I, `methodology.md` §5.16 last addition): the
+  exact CWEs (`event.Elev`) run from rest are the benchmark of the reconstructions. They form the
+  set `cwe_iso` (`ofpipe cwe`, `cwe_iso_calibration.fish`), and the code is ready; the
+  OpenFAST campaign is next.
   The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,

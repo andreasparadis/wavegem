@@ -129,7 +129,7 @@ mktempdir() do dir
         p = fresh(dir, init_hypergroupsresp_db)
         # One database per case: a nln/lin table pair per set of wave trains, and the NewWave
         tables = sort(query(p, "SELECT name FROM sqlite_master WHERE type = 'table'").name)
-        @test tables == sort(["newwave"; ["$(s)_$(e)_resp" for s ∈ ("dhg", "dhg_e99", "refogws", "refogws_p1") for e ∈ ("nln", "lin")]])
+        @test tables == sort(["newwave"; ["$(s)_$(e)_resp" for s ∈ ("dhg", "dhg_e99", "refogws", "refogws_p1", "cwe_iso") for e ∈ ("nln", "lin")]])
         vals(N) = DataFrame([Symbol(c) => collect(1.0:N) .* i for (i, c) ∈ enumerate(HGRESP_VALUE_COLS)])
 
         # Generated sets: keyed by (case_id, dhg_id)
@@ -152,6 +152,10 @@ mktempdir() do dir
         add_hgresp(p, "refogws_p1_nln_resp", hcat(k, vals(2)))
         r = read_hgresp(p, "refogws_p1_nln_resp")
         @test r.run_id == [1, 3] && r.local_id == [5, 2] && r.t_Fmax == [2.0, 1.0] && r.Fi_nrm == [6.0, 3.0]
+        add_hgresp(p, "cwe_iso_lin_resp", hcat(k, vals(2)))            # the exact CWEs: keyed by the event too
+        r = read_hgresp(p, "cwe_iso_lin_resp")
+        @test r.run_id == [1, 3] && r.local_id == [5, 2]
+        @test_throws ErrorException add_hgresp(p, "cwe_iso_nln_resp", rows)          # wrong keys
 
         # NewWave: one row per case, response NULL until its OpenFAST run exists
         nw = NamedTuple{Tuple(Symbol.(NEWWAVE_COLS))}(Tuple(Float64(i) for i ∈ eachindex(NEWWAVE_COLS)))

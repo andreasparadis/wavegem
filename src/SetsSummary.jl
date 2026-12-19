@@ -51,6 +51,7 @@ The sets of input wave trains, by the table prefix of `HyperGroupsResp_<case>.db
 const SETS = Dict(
     "refogws_p1" => (post = "ReFoGWs_P1", label = "ReFoGWs_P1", kind = :recon),
     "refogws"    => (post = "ReFoGWs",    label = "ReFoGWs",    kind = :recon),
+    "cwe_iso"    => (post = "CWEs_iso",   label = "CWEs_iso",   kind = :recon),
     "dhg"        => (post = "DHGs",       label = "DHGs",       kind = :dhg),
     "dhg_e99"    => (post = "DHGs_E99",   label = "DHGs_E99",   kind = :dhg))
 

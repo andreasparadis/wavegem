@@ -137,7 +137,8 @@ end
 
 The GEEs of each train of `set`, in the order of the rows of `lin` (`wave_metrics(lin; gees)`):
 for the DHG sets from `dhg_db` (`dhg_gees`, by `dhg_id`), for `refogws_p1` the 1st-pass GEEs and
-for `refogws` those of both passes of the event in `ergees_db` (`ergees_gees`). Returns `nothing`
+for `refogws` those of both passes of the event in `ergees_db` (`ergees_gees`); for `cwe_iso` (the
+exact CWEs) the 1st-pass GEEs, as for the CWEs of the long runs (`cwe_metrics`). Returns `nothing`
 with a warning if the database is not given or missing, or if a DHG database does not hold
 exactly the DHGs of the set (each set has its own `library/DHGs/<FOWT>/<set>/DHG_<case>.db`
 since 2026-12-16; before, one database took the DHGs of both sets); a train without GEEs gets
@@ -154,7 +155,7 @@ function set_gees(set::AbstractString, lin::AbstractDataFrame; ergees_db = nothi
         return [G[Int(i)] for i ∈ lin.dhg_id]
     end
     (ergees_db === nothing || !isfile(ergees_db)) && (@warn "$(set): no ERGEEs database $(something(ergees_db, "")): no Gmax, s_min"; return nothing)
-    G = ergees_gees(ergees_db; passes = set == "refogws_p1" ? (1,) : (1, 2))
+    G = ergees_gees(ergees_db; passes = set ∈ ("refogws_p1", "cwe_iso") ? (1,) : (1, 2))
     return [get(G, (Int(r), Int(l)), nothing) for (r, l) ∈ zip(lin.run_id, lin.local_id)]
 end
 

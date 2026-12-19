@@ -94,6 +94,58 @@ CREATE TABLE thres_peaks_dist (
     PRIMARY KEY (CET, source)
 )
 ## init_hypergroupsresp_db
+CREATE TABLE cwe_iso_lin_resp (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    t_Fmax REAL,
+    F_max REAL,
+    Fi_nrm REAL,
+    Hmax_nrm REAL,
+    H13_nrm REAL,
+    Tp_nrm REAL,
+    ess_nrm REAL,
+    E_nrm REAL,
+    Smax_nrm REAL,
+    Cs_nrm REAL,
+    P_nrm REAL,
+    GF_siweh REAL,
+    wdot REAL,
+    E2m REAL,
+    E2p REAL,
+    Fi_ref REAL,
+    Hs_ref REAL,
+    Tp_ref REAL,
+    E_JS REAL,
+    Smax_JS REAL,
+    Cs_JS REAL,
+    PRIMARY KEY (run_id, local_id)
+)
+CREATE TABLE cwe_iso_nln_resp (
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    t_Fmax REAL,
+    F_max REAL,
+    Fi_nrm REAL,
+    Hmax_nrm REAL,
+    H13_nrm REAL,
+    Tp_nrm REAL,
+    ess_nrm REAL,
+    E_nrm REAL,
+    Smax_nrm REAL,
+    Cs_nrm REAL,
+    P_nrm REAL,
+    GF_siweh REAL,
+    wdot REAL,
+    E2m REAL,
+    E2p REAL,
+    Fi_ref REAL,
+    Hs_ref REAL,
+    Tp_ref REAL,
+    E_JS REAL,
+    Smax_JS REAL,
+    Cs_JS REAL,
+    PRIMARY KEY (run_id, local_id)
+)
 CREATE TABLE dhg_e99_lin_resp (
     case_id TEXT NOT NULL,
     dhg_id INTEGER NOT NULL,
@@ -324,6 +376,8 @@ CREATE TABLE refogws_p1_nln_resp (
     Cs_JS REAL,
     PRIMARY KEY (run_id, local_id)
 )
+missing
+missing
 missing
 missing
 missing

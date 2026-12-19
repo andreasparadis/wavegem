@@ -53,7 +53,11 @@ The sets of input wave trains, by the table prefix of `HyperGroupsResp_<case>.db
 - `post`: name of the statistics database, `<post>_post.db`.
 
 `dhg` are the DHGs generated without screening, `dhg_e99` those generated with the a-priori
-energy screening (E̅₁ ≥ E̅₉₉ₜₕ of the `dhg` power law). Before 2026-12-14 the screened set was
+energy screening (E̅₁ ≥ E̅₉₉ₜₕ of the `dhg` power law). `cwe_iso` are the exact CWEs (the
+1st-order elevation of the long run, `event.Elev` of `BatchReEvent`), run from rest on the record
+and time axis of their reconstructions (`ofpipe cwe`; since 2026-12-19,
+`methodology.md` §5.4, §5.16): the benchmark that separates the reconstruction from the start
+at rest. Before 2026-12-14 the screened set was
 at the top of `V02/postOFAST/MaxFair/` (table `dhg`) and the unscreened one in `NonCondDHGs/`
 (table `ncdhg`). Before 2026-12-15 the reconstructions were gathered from the run folders by
 `gather_outD`, renumbered `outD_EV<global_id>_<variant>`, with an `EVmap.txt`.
@@ -62,7 +66,8 @@ const SET_INFO = Dict(
     "dhg"        => (folder = "DHGs",       pattern = r"^outD_DHG(\d+)$",                 keyed = :generated, post = "DHGs"),
     "dhg_e99"    => (folder = "DHGs_E99",   pattern = r"^outD_DHG(\d+)$",                 keyed = :generated, post = "DHGs_E99"),
     "refogws"    => (folder = "ReFoGWs",    pattern = r"^outD_EV(\d+)_(\d+)_ReFoGWs$",    keyed = :event,     post = "ReFoGWs"),
-    "refogws_p1" => (folder = "ReFoGWs_P1", pattern = r"^outD_EV(\d+)_(\d+)_ReFoGWs_P1$", keyed = :event,     post = "ReFoGWs_P1"))
+    "refogws_p1" => (folder = "ReFoGWs_P1", pattern = r"^outD_EV(\d+)_(\d+)_ReFoGWs_P1$", keyed = :event,     post = "ReFoGWs_P1"),
+    "cwe_iso"    => (folder = "cwe_iso",    pattern = r"^outD_EV(\d+)_(\d+)_cwe_iso$",    keyed = :event,     post = "CWEs_iso"))
 
 """
     set_keys(files, set)

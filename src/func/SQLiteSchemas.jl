@@ -188,7 +188,7 @@ const HGRESP_VALUE_COLS = ("t_Fmax", "F_max", "Fi_nrm", "Hmax_nrm", "H13_nrm", "
 # Input sets: table prefix => keyed by the generated train (dhg_id) or by the event it
 # reconstructs (run_id, local_id, as in CWEs_<case>.db)
 const HGRESP_SETS = ("dhg" => :generated, "dhg_e99" => :generated,
-                     "refogws" => :event, "refogws_p1" => :event)
+                     "refogws" => :event, "refogws_p1" => :event, "cwe_iso" => :event)
 # Columns of the newwave table (one row per case)
 const NEWWAVE_COLS = ("Hs_ref", "Tp_ref", "gamma", "Nr", "Lr", "Tz", "Nwaves", "Hrem", "Hmax",
                       "H13", "Smax", "Hmax_nrm", "H13_nrm", "E_nrm", "Smax_nrm", "t_Fmax", "F_max",
@@ -209,7 +209,9 @@ the 1st-order (`_lin_resp`, `Wave1Elev1`) elevation of the train:
 - `dhg_e99_*`: the DHGs generated with the a-priori energy screening (E̅₁ ≥ E̅₉₉ₜₕ, from the
   power law of the `dhg` set), keyed by `(case_id, dhg_id)`;
 - `refogws_*`, `refogws_p1_*`: reconstructions of the CWEs from all GEEs and from the 1st
-  pass, keyed by the event they reconstruct, `(run_id, local_id)`.
+  pass, keyed by the event they reconstruct, `(run_id, local_id)`;
+- `cwe_iso_*`: the exact CWEs (1st-order elevation of the long run), run from rest on the
+  record of their reconstructions, keyed by `(run_id, local_id)` (since 2026-12-19).
 
 Value columns (the response columns are the same in both tables of a pair):
 - `t_Fmax` [s], `F_max` [kN]: time and value of the peak fairlead tension of the run;

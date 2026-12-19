@@ -103,6 +103,21 @@ files) and FOWTs 3, 4 at d200m used decompositions made with the same `decomp_3r
       worst NMSEᵤ₁ₚ events not checked for peak error.
     - Possible profiling: some events take ≈ 11 s (LEH EV_2_6); `regress_gauss_fun` calls
       `GC.gc()` on every call.
+- [ ] **I. The isolated-CWE benchmark of the reconstructions** *(added 2026-12-19; the author's
+  decision, current paper; `methodology.md` §5.16, last addition, and §5.4)*. The exact CWEs
+  (`event.Elev` of `BatchReEvent`, the 1st-order elevation on the record of their reconstructions)
+  run from rest, so that WaveGEn is judged against the same CWE run in the same way, and the
+  isolation penalty (long run against from rest) is reported apart.
+  - [x] Inputs: the 950 `event.Elev` files exist; checked by the author, used as they are (no taper).
+  - [x] Set `cwe_iso` (folder `cwe_iso/`, `outD_EV<run>_<n>_cwe_iso`) in `SET_INFO`, `HGRESP_SETS`,
+    `SetsSummary.SETS`; `ofpipe cwe` repointed to `cwe_iso/`; `~/OpenFAST_Simulations/cwe_iso_calibration.fish`
+    (10 slots by default) *(2026-12-19)*.
+  - [ ] OpenFAST campaign (950 runs, the author).
+  - [ ] `PostOFastCalibration` with `sets = ("cwe_iso",)`, `fresp` then `fstats`;
+    `PostSetsCalibration` with it beside `refogws_p1`.
+  - [ ] Event by event: F_P1/F_iso, F_iso/F_long and the correlations (extend `paired_recon`, or a
+    sandbox script first).
+  - Open: the variant with a lead-in of 1–2 T₀ˢ before the band (new inputs from `Full.Elev`).
 - Future consideration *(pinned 2026-12-13; not now, the papers focus on mooring tension)*:
   **Min CETs for pitch and heave** (MinPitch, MinHeave: peaks of −(x − μ), own fit and
   threshold, signed values in `resp_extremes`). Both signs can be critical (pitch:
@@ -138,9 +153,11 @@ files) and FOWTs 3, 4 at d200m used decompositions made with the same `decomp_3r
   selection explain only part of it, and about 4–6 % remains for near-exact reconstructions of
   the lower CWE peaks. Tests: a reconstruction preceded by the linear record of the 1–2 surge
   periods before the band, or the surge displacement and velocity of the long run at the
-  start of the band against F_rec/F_cwe. If confirmed, the generator would need a way to set
-  that initial state (a lead-in sequence or initial conditions), which links to the driver
-  group of the previous item.
+  start of the band against F_rec/F_cwe (done 2026-12-19, `methodology.md` §5.16 check (a)).
+  If confirmed, the generator would need a way to set that initial state (a lead-in sequence
+  or initial conditions), which links to the driver group of the previous item. The
+  isolated-CWE test is now item I (2026-12-19); setting the generator's initial state stays
+  here.
 - Loose ends *(2026-12-11)*:
   - Which other batch scripts switch to GR with `.svg` only, like `BatchPostOFast`
     (`decisions.md`, Repository and workflow): `ERGEEs.jl` done (2026-12-14), the others

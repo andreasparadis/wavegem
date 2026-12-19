@@ -1231,6 +1231,80 @@ that focused simulations, iterative design and experiments can run an even small
 - *Test first.* One record on LEH and one on LAF (the two ends of the slow-surge share): A at the
   extreme against the CWEs', the 99th percentile against the isolated DHG sets and the long runs.
 
+**Addition *(2026-12-19; the author's decision, design by Claude)*: the exact CWEs, run from rest,
+become the benchmark of the reconstructions (check (b), now part of the current paper).**
+*The point (the author).* Every reconstruction is run in OpenFAST from a FOWT at rest, while the
+CWE it rebuilds met a FOWT already moving in the long run. Judging WaveGEn (ERGEEs + reconstruction)
+against the long-run CWE peaks therefore charges it with a penalty that is not its own. The fair
+reference for WaveGEn is the same CWE run in the same way, isolated and from rest.
+
+*What the three responses of each event separate.*
+
+| Run | Contains |
+|---|---|
+| F_long: the CWE in the long run (`resp_extremes`) | the waves of the band, and the history before it (slow surge under way, the rest of the sea) |
+| F_iso: the exact 1st-order CWE elevation, from rest (set `cwe_iso`) | the waves of the band only |
+| F_P1: the ReFoGW_P1, from rest | the reconstructed waves of the band only |
+
+- F_long − F_iso is the cost of isolation, the start at rest. Every isolated-train method pays it
+  (NewWave, DHGs, any design wave); it is not WaveGEn's.
+- F_iso − F_P1 is what ERGEEs and the reconstruction lose.
+- OpenFAST is deterministic and gets the 1st-order elevation only (§2.2). For fixed waves in the
+  band, the response can therefore vary only through what lies outside it. The selection effect
+  of §5.4 (cause 3: the CWEs keep the favourable part of the scatter) is the history effect seen
+  from the other side, not a separate cause. F_iso holds causes 1 and 3 together; cause 2
+  (reconstruction error) is what is left between F_iso and F_P1.
+- Isolation also removes the 2nd-order forcing between the components inside the band and those
+  outside it, which OpenFAST computes over the whole record. That belongs to the isolation part,
+  correctly, but should be stated in the paper.
+
+*What the data so far predict.* §5.4: near-exact reconstructions (time NMSE ≤ 0.02) still give
+F/F_cwe ≈ 0.96 in the median, pointing to ≈ 4–5 % of bias from the start at rest and ≈ 3–4 % from
+the reconstruction (F_P1/F_cwe median 0.92). Check (a) above: the slow-surge amplitude explains
+little of the scatter (R² 0.27 → 0.29), pointing to the reconstruction. The two do not conflict:
+one is about the bias (median ratios), the other about the scatter (correlations). The benchmark
+measures both: median F_iso/F_long against median F_P1/F_iso, and r(F_iso, F_P1) against
+r(F_long, F_P1) = 0.42–0.65. A high r(F_iso, F_P1) would mean the reconstruction is sound and the
+unexplained scatter comes from the history.
+
+*The input, as it already exists.* `event.Elev` of `BatchReEvent` (`ReEvent.reevent_event`), next to
+the reconstructions in `ExtElev/<case>/d100m/<run>/OC4Semi/MaxFair/EV<n>/`, one for each of the
+950 events. It is the `lin` column of `time_histories` (`CWEs_<case>.db`), i.e. the 1st-order
+elevation of the long run (`Events.jl`): the band [t_lb, t_ub] extended back to the zero
+up-crossing before it and then to the zero down-crossing before that, and forward to the next
+up-crossing and then the next down-crossing (½–1½ waves at each end, about one wave), so that both
+ends lie on zero down-crossings. It is spline-resampled at fₛ onto the record of the
+reconstructions (nextpow(2, window), the window centred, zeros outside) on the same time axis. So
+the cut CWE and its reconstructions differ only in the wave content. There is no taper: the
+elevation is continuous at the ends and its slope jumps there. The author inspected some of the
+files and judged them fair as they are (2026-12-19): no taper, no change. The reconstructions also
+reach beyond the band, through the Gaussian tails of their GEEs. Both start from rest on the same
+axis, and any difference in what precedes the band is part of the reconstruction's effect, which
+is what is being measured.
+
+*How it is run.* `ofpipe cwe` (repointed 2026-12-19 from the old `<run>/0/postOFAST/` layout)
+writes `outD_EV<run>_<n>_cwe_iso` into
+`<FOWT>/HyperGroupsResponse/MaxFair/cwe_iso/`; the campaign script is
+`~/OpenFAST_Simulations/cwe_iso_calibration.fish` (10 slots by default). `PostOFastCalibration`
+(set `cwe_iso`, tables `cwe_iso_nln_resp`, `cwe_iso_lin_resp`, `CWEs_iso_post.db`) and
+`PostSetsCalibration` (`SetsSummary.SETS`) read it like the reconstructions. Its Gₘₐₓ and s_min are
+taken from the 1st-pass GEEs, as for the CWEs of the long runs (`cwe_metrics`).
+
+*How it will be reported.* The long runs remain the final target: the DHGs are meant to predict
+the long-run extremes, so a DHG set is still judged against the long-run GPD. The benchmark
+splits the gap rather than replacing that comparison:
+- the efficiency of WaveGEn: P1 against iso (EL₀(P1)/EL₀(iso), ΔQ₂, Δσ and Δξ of the GPDs over the
+  same u);
+- the isolation penalty: iso against long, a property of isolated trains in general and the
+  ceiling of any from-rest method;
+- the DHGs against both.
+
+*Open.* The event-by-event comparison (F_P1/F_iso, F_iso/F_long, as `paired_recon` of
+`PostSetsCalibration` does for P1 against all GEEs), once the runs exist. The variant with a lead-in
+(the band preceded by 1–2 T₀ˢ of the long run's 1st-order record, §5.4 "Open") would show how much
+history has to be restored. It needs new input files, cut again from `Full.Elev` or the `lin`
+column of `Decomposition_*.db`. Not decided.
+
 ### 5.15 The first DHG set (LEH): the median reaches the CWEs, the upper tail comes from overlapping groups *(2026-12-16; analysis, open; observations and ideas by the author, checks by Claude)*
 
 **What was run.** `DHGenerator` on the direct model (§5.12), LEH, 200 DHGs of 256 s, no energy
@@ -3400,7 +3474,9 @@ condition as they are (§5.2).
 periods before the band, or the surge displacement and velocity of the long run at the start
 of the band against F_rec/F_cwe. Deferred to the next version of `DHGenerator` *(2026-12-15;
 author's decision)*: pinned in `plan.md` as a future consideration, not part of the current
-paper.
+paper. *Changed 2026-12-19 (the author's decision):* the isolated-CWE test (the exact CWE run from
+rest on the record of its reconstruction) is part of the current paper, as the benchmark that
+separates the reconstruction from the start at rest (§5.16, last addition).
 
 ### 5.3 The responses to input wave trains are normalised by the equivalent JONSWAP, and compared per case *(2026-12-14)*
 

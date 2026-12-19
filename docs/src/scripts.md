@@ -59,7 +59,10 @@ calibration cases, and the **validation chain** (`PostOFastValidation` → `TotS
    ReFoGWs_P1`, which writes `outD_EV<run_id>_<local_id>_ReFoGWs_P1` into
    `<FOWT>/HyperGroupsResponse/MaxFair/ReFoGWs_P1/`); `PostOFastCalibration.jl` with
    `sets = ("refogws_p1",)`, `fresp = true` (`refogws_p1_*` tables of
-   `HyperGroupsResp_<case>.db`); its statistics (`fstats`) after step 11.
+   `HyperGroupsResp_<case>.db`); its statistics (`fstats`) after step 11. The exact CWEs
+   (`event.Elev`, the same record) run the same way as the benchmark of the reconstructions
+   (`ofpipe cwe` → `cwe_iso/`, set `cwe_iso`;
+   `~/OpenFAST_Simulations/cwe_iso_calibration.fish`); they are not needed by step 10.
 10. `BatchCleanDatasets.jl` (`CleanDatasets/P<fgee>/CleanDsets_<case>.db`), then
     `AggregateCleanDBs.jl` (`TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db`, plots).
 11. `BatchStatsERGEEs.jl` (with `StatsERGEEs.jl`): `ERGEEsStats.db` of the pool, and per case
@@ -482,13 +485,16 @@ with `correct` = 0, 1, 2, …
   negatives, breaking counts, GEV fits of all trains and post-hoc screened at F̅ⁱ₉₉ₜₕ), the
   long-run GEV as stored by `StatsERGEEs` (`long_gev`) and the quick-look figures
   (`set_figures`, `train_figure`). `SET_INFO` lists the sets (`dhg`, `dhg_e99`, `refogws`,
-  `refogws_p1`), their folders and file names. Reads no globals, files or databases; the
+  `refogws_p1`, and `cwe_iso`: the exact CWEs from rest, folder `cwe_iso/`, since 2026-12-19),
+  their folders and file names. Reads no globals, files or databases; the
   file and database steps of the batch scripts are in `func/hgresp_io.jl`.
 
 ### `PostOFastCalibration.jl`
 - **Purpose:** Calibration chain (formerly `PostOpenFastSimple.jl`; a module until 2026-12-14,
   now a batch script on `HyperGroupsResponse.jl`). Loops over the calibration cases (FOWT 1)
-  and the sets of input wave trains: the reconstructions `refogws_p1`, `refogws`, the DHGs
+  and the sets of input wave trains: the reconstructions `refogws_p1`, `refogws`, their
+  benchmark `cwe_iso` (the exact CWEs run from rest on the same record, `event.Elev`; since
+  2026-12-19, `methodology.md` §5.4, §5.16), the DHGs
   `dhg` (unscreened) and `dhg_e99` (a-priori energy screening); the post-hoc screening at
   F̅ⁱ₉₉ₜₕ is a second GEV fit of every set. Two steps: `fresp` (OpenFAST outputs → responses
   database; for `refogws_p1` before `BatchCleanDatasets`) and `fstats` (statistics from the

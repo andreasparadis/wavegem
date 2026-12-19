@@ -55,6 +55,13 @@ const Fref = 611.389
         @test basename.(fp) == ["outD_EV2_3_ReFoGWs_P1", "outD_EV2_11_ReFoGWs_P1", "outD_EV10_2_ReFoGWs_P1"]
         @test set_keys(fp, "refogws_p1") == [(2, 3), (2, 11), (10, 2)]
         @test_throws ErrorException set_files(dir, "refogws")    # none (P1 files do not match)
+        @test_throws ErrorException set_files(dir, "cwe_iso")    # none yet
+        for (r, l) ∈ ((7, 1), (2, 3))
+            write_outD(joinpath(dir, "outD_EV$(r)_$(l)_cwe_iso"), train())
+        end
+        fe = set_files(dir, "cwe_iso")                           # the exact CWEs (ofpipe variant event)
+        @test basename.(fe) == ["outD_EV2_3_cwe_iso", "outD_EV7_1_cwe_iso"] && set_keys(fe, "cwe_iso") == [(2, 3), (7, 1)]
+        @test length(set_files(dir, "refogws_p1")) == 3          # not mixed up with the reconstructions
         rm(joinpath(dir, "outD_DHG4"))
         @test_throws ErrorException set_files(dir, "dhg")        # gap
     end
@@ -132,6 +139,7 @@ const Fref = 611.389
         lin = DataFrame(run_id = [4, 1, 9], local_id = [1, 2, 9])
         @test set_gees("refogws_p1", lin; ergees_db = edb) == [G[(4, 1)], G[(1, 2)], nothing]
         @test length(set_gees("refogws", lin; ergees_db = edb)[2][1]) == 3
+        @test set_gees("cwe_iso", lin; ergees_db = edb) == set_gees("refogws_p1", lin; ergees_db = edb)   # pass 1, as cwe_metrics
         @test (@test_logs (:warn,) set_gees("refogws", lin)) === nothing
 
         # DHG database: table gees of DHGenerator, keyed by run_id = dhg_id

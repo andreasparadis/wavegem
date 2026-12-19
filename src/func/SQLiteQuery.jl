@@ -697,11 +697,13 @@ end
     read_hgresp(db_path, tab_name)
 
 All rows of a response table of `HyperGroupsResp_<case>.db` (`<set>_nln_resp` or
-`<set>_lin_resp`, `init_hypergroupsresp_db`), in key order (`dhg_id`, or `run_id, local_id`).
-Throws an error if the file or the table does not exist.
+`<set>_lin_resp`, `init_hypergroupsresp_db`), in key order (`dhg_id`, or `run_id, local_id`
+for the sets keyed by event, `HGRESP_SETS`). Throws an error if the file or the table does not
+exist.
 """
 function read_hgresp(db_path::AbstractString, tab_name::AbstractString)
-    order = startswith(tab_name, "refogws") ? "run_id, local_id" : "case_id, dhg_id"
+    keyed = Dict("$(s)_$(e)_resp" => k for (s, k) ∈ HGRESP_SETS for e ∈ ("nln", "lin"))
+    order = get(keyed, tab_name, :generated) === :event ? "run_id, local_id" : "case_id, dhg_id"
     df, _ = query_table(db_path, tab_name; order = order)
     return df
 end

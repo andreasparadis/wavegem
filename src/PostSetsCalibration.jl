@@ -3,7 +3,8 @@
 # are in src/SetsSummary.jl; this script reads the databases and loops over the sets.
 #
 # Sets (`sets`, the table prefixes of HyperGroupsResp_<case>.db; SetsSummary.SETS): "refogws_p1",
-# "refogws" (reconstructions of the CWEs), "dhg", "dhg_e99" (DHGs). A set without its
+# "refogws" (reconstructions of the CWEs), "cwe_iso" (the exact CWEs from rest, their benchmark),
+# "dhg", "dhg_e99" (DHGs). A set without its
 # <Set>_post.db (PostOFastCalibration, step fstats) is skipped with a warning.
 #
 # Parts (SetsSummary):
@@ -41,7 +42,7 @@ include("func/cet.jl")
 #############################################################################################
 # INPUT
 cases = WAVEGEM.cases          # all calibration cases
-sets = ("refogws_p1", "refogws", )  # any of "refogws_p1", "refogws", "dhg", "dhg_e99"
+sets = ("refogws_p1", "refogws", )  # any of "refogws_p1", "refogws", "cwe_iso", "dhg", "dhg_e99"
 fgee = 1           # Pass of the long-run statistics the sets were compared with (PostOFastCalibration)
 fpaired = true     # Both reconstructions, event by event
 fgen = false        # Generator check (a DHG set and the DHG databases needed)

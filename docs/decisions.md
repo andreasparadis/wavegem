@@ -666,6 +666,28 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Repository and workflow
 
+- **The exact CWEs run from rest are a set of input wave trains, `cwe_iso`, run and read like the
+  reconstructions.** `ofpipe cwe` reads `EV<n>/event.Elev` and now writes `outD_EV<run>_<n>_cwe_iso`
+  into `<FOWT>/HyperGroupsResponse/MaxFair/cwe_iso/` (`CWE_SET_NAME` of `ofpipe/config.py`,
+  `event_jobs` of `jobs.py`), beside the reconstructions, instead of
+  `<run>/0/postOFAST/<WTdir>/<crit>/outD_EV<n>`; `ofpipe other --like cwe` keeps the old layout. In WAVEGEM the set is `cwe_iso`: `SET_INFO` (folder
+  `cwe_iso`, keyed by event, `CWEs_iso_post.db`), `HGRESP_SETS` (tables `cwe_iso_nln_resp`,
+  `cwe_iso_lin_resp`), `SetsSummary.SETS` (`:recon`); `set_gees` gives it the 1st-pass GEEs, as
+  `cwe_metrics` does for the CWEs of the long runs. `read_hgresp` now takes the key order from
+  `HGRESP_SETS` instead of the `refogws` prefix. The campaign script is
+  `~/OpenFAST_Simulations/cwe_iso_calibration.fish`, a copy of `refogws_calibration.fish` for the
+  CWEs (10 slots by default). — Nothing read the old layout (no Julia reader, no outputs of
+  `ofpipe cwe` in it), and `PostOFastCalibration` reads the set folders with the event key in the
+  name, so the existing post-processing applies unchanged. A reconstruction variant `event` was
+  added first and removed the same day (the author: repoint the command, which already runs the
+  CWEs). The folder and the suffix are the set's name, `cwe_iso` (the author; briefly `event`, after
+  the input file, the same day); not `cwe`, since "cwe" already means the CWE of the long run (`F_cwe`, `source = "cwe"` of
+  `resp_correlations`). Why the set exists:
+  `methodology.md` §5.16, last addition. Checked: the ofpipe dry run of the campaign finds the 950
+  events; tests for `set_files`, `set_gees` and the tables; the schema snapshot regenerated (two
+  new tables only). ofpipe is not under git. *(2026-12-19; author's request; `ofpipe/config.py`,
+  `jobs.py`, README)*
+
 - **ofpipe reads the DHG inputs from the set's folder by default: `ofpipe dhg <case> --wt N --set
   DHGs` reads `ExtElev/<case>/d<depth>m/<WT>/DHGs/`** (`dhg_input_dir` of `ofpipe/jobs.py`, also
   used by the GUI). `--dhg-type` still names another sub-directory of `<WT>/`, and `--dhg-type .`

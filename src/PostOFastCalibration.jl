@@ -5,7 +5,10 @@
 #
 # Sets (`sets`, the table prefixes of HyperGroupsResp_<case>.db; HyperGroupsResponse.SET_INFO):
 #   "refogws_p1", "refogws"  reconstructions of the CWEs from the 1st-pass and from all GEEs
-#   "dhg"                    DHGs generated without screening
+#   "cwe_iso"                the exact CWEs (1st-order elevation), run from rest on the record of
+#                            their reconstructions: the benchmark of the reconstructions
+#                            (methodology.md §5.4, §5.16)
+#   "dhg"                  DHGs generated without screening
 #   "dhg_e99"                DHGs generated with the a-priori energy screening (E̅₁ ≥ E̅₉₉ₜₕ of
 #                            the "dhg" power law)
 # The post-hoc screening (only the trains with F̅ᵢ ≥ F̅ⁱ₉₉ₜₕ of the long runs) is a second fit of
@@ -26,7 +29,7 @@
 #                                 the extremes, number and length of the runs (ext_resp_stats)
 #   HyperGroupsResponse/MaxFair/  outD_NewWave; <set folder>/ with the OpenFAST outputs, written
 #                                 there by ofpipe (DHGs/, DHGs_E99/: outD_DHG<n>; ReFoGWs/,
-#                                 ReFoGWs_P1/: outD_EV<run_id>_<local_id>_<suffix>)
+#                                 ReFoGWs_P1/, cwe_iso/: outD_EV<run_id>_<local_id>_<suffix>)
 #   StatsERGEEs/P<fgee>/ERGEEsStats_<case>.db, CleanDatasets/P<fgee>/CleanDsets_<case>.db
 #                                 the long-run GPD (and GEV) and the CWE peaks they were fitted to (fstats)
 #   CWEs/CWEs_<case>.db, CWEs/<CET>/ERGEEs_<case>.db, library/DHGs/<FOWT>/<set>/DHG_<case>.db
@@ -50,7 +53,7 @@ include("func/hgresp_io.jl")
 # INPUT
 cases = WAVEGEM.cases          # all calibration cases
 # cases = ([8.0 12.0],)
-sets = ("dhg",)         # any of "refogws_p1", "refogws", "dhg", "dhg_e99"
+sets = ("dhg",)         # any of "refogws_p1", "refogws", "cwe_iso", "dhg", "dhg_e99"
 fresp = false       # Process the OpenFAST outputs into HyperGroupsResp_<case>.db
 fstats = true     # Statistics of the sets (needs StatsERGEEs per case for the comparison)
 fnewwave = false    # NewWave of each case: NewWave.Elev and the response of outD_NewWave

@@ -270,6 +270,12 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   `NewWave.Elev` makes the other chain's `outD_NewWave` stale. The same overlap existed before
   (both wrote `dhg_*` there). Either keep FOWT 1 out of the validation runs or give the
   validation chain its own folder. *(2026-12-14)*
+- **`test/test_ergees.jl:26`** · `@test fcut == 17/32` reads the live frontend: `WAVEGEM.case`
+  takes `fcoff` from `src/WAVEGEM.jl`, which holds the validation settings (`fcoff = false`,
+  fcut = 5/Tₚ = 0.5 Hz at Tₚ = 10 s) since 5c07ac5 (2026-12-18). Effect: the suite reports one
+  failure whenever the frontend is not on the calibration settings; the rest of `test_ergees.jl`
+  runs with the validation fcut. Build the case from fixed settings in the test (`case_setup`
+  with its own `SETTINGS`) rather than from `WAVEGEM.jl`. *(2026-12-19)*
 
 ## Simulation artifacts (input data)
 
