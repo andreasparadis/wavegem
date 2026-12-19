@@ -389,6 +389,42 @@ function add_newwave(db_path::String, case_id::AbstractString, nw)
     return nothing
 end
 
+"""
+    add_state_snapshots(db_path, source, rows; clear = true)
+
+Write the state snapshots of one source (`"long"` or a set of `HGRESP_SETS`) to
+`state_snapshots` of a `HyperGroupsResp_<case>.db` (`init_hypergroupsresp_db`; `StateSnapshots.jl`).
+`rows` is a `DataFrame` (or a vector of `NamedTuple`s) with the columns `run_id`, `local_id`,
+`dhg_id`, `instant` and `STATE_SNAPSHOT_VALUE_COLS`, by name; `missing` values are stored as
+NULL. With `clear = true` the rows of `source` are deleted first, so a rerun replaces them; rows
+with the same key are replaced in any case. One transaction. Returns `nothing`.
+"""
+function add_state_snapshots(db_path::String, source::String, rows; clear::Bool = true)
+    valid = ("long", first.(HGRESP_SETS)...)
+    source ∈ valid || error("Invalid source '$source': must be one of $(valid)")
+    df = DataFrame(rows)
+    cols = ("run_id", "local_id", "dhg_id", "instant", STATE_SNAPSHOT_VALUE_COLS...)
+    miss = setdiff(cols, names(df))
+    isempty(miss) || error("rows lack the columns $(miss)")
+    conv(c, v) = ismissing(v) ? missing : c == "instant" ? String(v) :
+                 c ∈ ("run_id", "local_id", "dhg_id") ? Int64(v) : Float64(v)
+    db = SQLite.DB(db_path)
+    try
+        SQLite.transaction(db) do
+            clear && DBInterface.execute(db, "DELETE FROM state_snapshots WHERE source = ?", (source,))
+            stmt = SQLite.Stmt(db, """
+                INSERT OR REPLACE INTO state_snapshots (source, $(join(cols, ", ")))
+                VALUES ($(join(fill("?", length(cols) + 1), ", ")))""")
+            for r ∈ eachrow(df)
+                DBInterface.execute(stmt, (source, (conv(c, r[c]) for c ∈ cols)...))
+            end
+        end
+    finally
+        close(db)
+    end
+    return nothing
+end
+
 #############################################################################################
 # Per case Critical Wave Events database: CWEs_*.db
 """

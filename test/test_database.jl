@@ -129,7 +129,7 @@ mktempdir() do dir
         p = fresh(dir, init_hypergroupsresp_db)
         # One database per case: a nln/lin table pair per set of wave trains, and the NewWave
         tables = sort(query(p, "SELECT name FROM sqlite_master WHERE type = 'table'").name)
-        @test tables == sort(["newwave"; ["$(s)_$(e)_resp" for s ∈ ("dhg", "dhg_e99", "refogws", "refogws_p1", "cwe_iso") for e ∈ ("nln", "lin")]])
+        @test tables == sort(["newwave"; "state_snapshots"; ["$(s)_$(e)_resp" for s ∈ ("dhg", "dhg_e99", "refogws", "refogws_p1", "cwe_iso") for e ∈ ("nln", "lin")]])
         vals(N) = DataFrame([Symbol(c) => collect(1.0:N) .* i for (i, c) ∈ enumerate(HGRESP_VALUE_COLS)])
 
         # Generated sets: keyed by (case_id, dhg_id)

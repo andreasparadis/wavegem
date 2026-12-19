@@ -112,11 +112,20 @@ files) and FOWTs 3, 4 at d200m used decompositions made with the same `decomp_3r
   - [x] Set `cwe_iso` (folder `cwe_iso/`, `outD_EV<run>_<n>_cwe_iso`) in `SET_INFO`, `HGRESP_SETS`,
     `SetsSummary.SETS`; `ofpipe cwe` repointed to `cwe_iso/`; `~/OpenFAST_Simulations/cwe_iso_calibration.fish`
     (10 slots by default) *(2026-12-19)*.
-  - [ ] OpenFAST campaign (950 runs, the author).
-  - [ ] `PostOFastCalibration` with `sets = ("cwe_iso",)`, `fresp` then `fstats`;
-    `PostSetsCalibration` with it beside `refogws_p1`.
-  - [ ] Event by event: F_P1/F_iso, F_iso/F_long and the correlations (extend `paired_recon`, or a
-    sandbox script first).
+  - [x] OpenFAST campaign (950 runs, the author, 2026-12-19).
+  - [x] `PostOFastCalibration` with `sets = ("cwe_iso",)`, `fresp` and `fstats` (calibration
+    settings); `PostSetsCalibration` (`CWEs_iso_summary.csv`) *(the author, 2026-12-19)*.
+  - [x] Event by event: F_P1/F_iso, F_iso/F_long and the correlations, computed inline
+    (`methodology.md` §5.16, "Results"): isolation ≈ 2.3 % of the median, the reconstruction ≈ 4.7 %.
+  - [ ] The event-by-event comparison as a script: extend `paired_recon` of `PostSetsCalibration`
+    with cwe_iso and the long run.
+  - [ ] Analyse `state_snapshots`: the long-run state at the start of the isolated runs against
+    F_iso/F_long; the states at the peaks of the sets against the long runs'.
+  - [x] `StateSnapshots.jl` *(2026-12-19)*: surge, heave, pitch and their rates (raw) at the start
+    and the peak of each run of a set, and of each CWE in its long run, its start aligned exactly
+    on the start of the runs of its window (`state_snapshots` of `HyperGroupsResp_<case>.db`).
+    Checked on LEH (scratch database); run on the 7 cases by the author (2026-12-19), every source
+    (one long-run start before its run: LAF EV_14_5, NULL).
   - Open: the variant with a lead-in of 1–2 T₀ˢ before the band (new inputs from `Full.Elev`).
 - Future consideration *(pinned 2026-12-13; not now, the papers focus on mooring tension)*:
   **Min CETs for pitch and heave** (MinPitch, MinHeave: peaks of −(x − μ), own fit and

@@ -1305,6 +1305,90 @@ splits the gap rather than replacing that comparison:
 history has to be restored. It needs new input files, cut again from `Full.Elev` or the `lin`
 column of `Decomposition_*.db`. Not decided.
 
+**Addition *(2026-12-19; the author's idea, the alignment by Claude)*: the state of the FOWT at the
+start and the peak of each run (`StateSnapshots.jl`).** *The idea (the author).* The runs of the
+sets all start at rest, so the fair comparison is the state of the FOWT in the long run at the
+equivalent of that start, and at the peaks. The author proposed placing that start in the long
+run by the time the cwe_iso run takes from its start to its peak, counted back from the long-run
+peak. *Refinement (Claude, agreed).* The start is known exactly without the isolated runs:
+`event.Elev` and the reconstructions are the long-run window on the grid of `record_grid`
+(`ReEvent.reevent_event`), on the CWE's time axis (t = 0 at the long-run peak). So their OpenFAST
+runs start at t_peak + t₀ of the long run, t₀ the first time of that grid. The two rules agree
+only when the isolated run peaks on the same wave as the long run. The ReFoGWs_P1 do so in 71 %
+of the 950 events within 2 s (51 % LAF to 88 % LEH; offsets 10–90th −8.2 to +10.2 s), and the
+first 79 cwe_iso runs of LEH in 94 %. When the peak moves, the peak-based rule would read the long
+run up to ≈ 10 s away from the moment the same waves began. *Stored (author's choices).* Raw
+values only: surge, heave [m], pitch [deg] and their rates by central differences, in
+`state_snapshots` of `HyperGroupsResp_<case>.db`. No slow-surge low-pass: in long run 1 the
+wave-frequency motion holds 87 % (LAF) and 99 % (LEH) of the variance of the surge velocity and
+6 % and 68 % of the displacement's, so a raw velocity mostly gives the phase of the current wave;
+the slow state (A of check (a)) needs the time series, not these points. On LEH the long-run start
+lies 22–339 s before the peak (median 62 s).
+
+**Results *(2026-12-19)*: the first split of the gap, isolation against reconstruction.** The 950
+cwe_iso runs (`cwe_iso_calibration.fish`), `PostOFastCalibration` (`cwe_iso`, `fresp` and `fstats`,
+calibration settings), `StateSnapshots` (the 7 cases, every source) and `PostSetsCalibration`
+(`CWEs_iso_summary.csv`) were run by the author. The event-by-event numbers below were computed by
+Claude from the 1st-order response tables and `resp_extremes` (inline, not yet a script; F the
+peak fairlead tension):
+
+| Case | Tₚ [s] | F_iso/F_long median (10–90th) | F_P1/F_iso median (10–90th) | F_P1/F_long | r(long, iso) | r(long, P1) | r(iso, P1) | F_iso ≥ F_long |
+|---|---|---|---|---|---|---|---|---|
+| LAE | 8 | 0.951 (0.831–1.046) | 0.974 (0.918–1.025) | 0.931 | 0.45 | 0.46 | 0.89 | 27 % |
+| LAF | 8 | 0.970 (0.844–1.063) | 0.973 (0.884–1.035) | 0.925 | 0.74 | 0.65 | 0.83 | 36 % |
+| LCF | 10 | 0.966 (0.879–1.078) | 0.951 (0.842–1.037) | 0.909 | 0.64 | 0.55 | 0.70 | 28 % |
+| LCG | 10 | 0.982 (0.859–1.080) | 0.934 (0.812–1.022) | 0.915 | 0.67 | 0.42 | 0.65 | 36 % |
+| LCH | 10 | 0.964 (0.841–1.096) | 0.925 (0.808–1.030) | 0.889 | 0.63 | 0.51 | 0.69 | 35 % |
+| LEG | 12 | 0.992 (0.898–1.067) | 0.959 (0.835–1.044) | 0.933 | 0.78 | 0.50 | 0.63 | 41 % |
+| LEH | 12 | 0.998 (0.893–1.094) | 0.947 (0.834–1.045) | 0.933 | 0.67 | 0.54 | 0.70 | 49 % |
+| Pooled (950) | | 0.977 | 0.953 | 0.920 | 0.66 | 0.52 | 0.72 | 36 % |
+
+(Pooled r on F̅ᵢ standardised within each case. F_P1/F_long pooled 0.920 is the §5.4 value, a check
+of the pairing.)
+
+Per case against the long runs (`PostSetsCalibration`; cwe_iso / ReFoGWs_P1):
+
+| Case | ΔQ₂ [%] | EL₀ [%] | EL₀(P1)/EL₀(iso) | Δσ [%] | Δξ |
+|---|---|---|---|---|---|
+| LAE | −8.8 / −14.2 | 61 / 50 | 0.81 | +54 / +8 | −0.42 / −0.15 |
+| LAF | −5.6 / −10.7 | 73 / 56 | 0.77 | +25 / +25 | −0.17 / −0.21 |
+| LCF | −7.3 / −20.7 | 60 / 37 | 0.63 | +71 / +54 | −0.19 / −0.15 |
+| LCG | −3.3 / −15.7 | 73 / 53 | 0.72 | +43 / −14 | −0.17 / −0.14 |
+| LCH | −3.4 / −16.8 | 68 / 42 | 0.63 | +73 / +4 | −0.30 / −0.13 |
+| LEG | −0.7 / −7.9 | 79 / 56 | 0.72 | +60 / +40 | −0.17 / −0.25 |
+| LEH | −0.3 / −9.2 | 83 / 58 | 0.70 | +40 / +53 | −0.08 / −0.28 |
+
+*Reading.*
+- *Bias.* Of the median shortfall of the reconstructions against the long runs (F_P1/F_long 0.920),
+  isolation (the start at rest) accounts for ≈ 2.3 % (F_iso/F_long 0.977) and the reconstruction
+  for ≈ 4.7 % (F_P1/F_iso 0.953). The §5.4 estimate from the near-exact reconstructions (≈ 4–5 %
+  isolation, 3–4 % reconstruction) had the split the other way round.
+- *The isolation penalty follows Tₚ, i.e. the share of the slow surge in the extreme (§3.6: ≈ 60 %
+  at 8 s, 11 % at 12 s).* F_iso/F_long is 0.951–0.970 at Tₚ = 8 s, 0.964–0.982 at 10 s and 0.992–0.998
+  at 12 s; on the set medians ΔQ₂ falls from −5.6…−8.8 % to −0.3…−0.7 %. The reconstruction loss
+  runs the other way: smallest at 8 s (0.973–0.974), largest at 10 s (0.925–0.951). The two together
+  explain why the total shortfall did not follow the slow-surge share (§5.4, cause 1, "Against it").
+- *Scatter.* Isolation alone keeps r(long, iso) = 0.66 pooled (R² ≈ 0.44), the reconstruction of the
+  isolated event r(iso, P1) = 0.72 (R² ≈ 0.52): both lose a similar part of the variance, which
+  compounds to r(long, P1) = 0.52 (R² 0.27, as in check (a)). At LAE the history dominates (r(long,
+  iso) 0.45 against r(iso, P1) 0.89); at Tₚ = 10–12 s the reconstruction loses more.
+- *Isolation is not a one-way loss.* 36 % of the isolated CWEs respond at least as strongly as in the
+  long run (27 % LAE to 49 % LEH): the state the history leaves can also oppose the train.
+- *Efficiency.* From rest, the exact CWEs exceed the long-run threshold in 60–83 % of the events,
+  the ceiling of any from-rest method on these events; the ReFoGWs_P1 reach 63–81 % of it
+  (EL₀(P1)/EL₀(iso)). Over the threshold both sets have a wider body and a lighter, bounded upper
+  tail than the long runs (Δσ > 0 and Δξ < 0 in almost every case), cwe_iso as much as the
+  reconstructions: the lighter tail of the from-rest sets is not the reconstruction's.
+
+*For the DHGs.* Judged against the long runs they carry the isolation penalty too: ≈ 3–5 % of the
+median at Tₚ = 8 s, ≈ 2–4 % at 10 s and < 1 % at 12 s, independent of the generator.
+
+*Open.* The state snapshots (`state_snapshots`, the 7 cases) are stored, not yet analysed: the state of
+the long run at the start of the isolated runs against F_iso/F_long, and the states at the peaks of
+the sets against the long runs'. One long-run start lies before its run (LAF EV_14_5, start at
+−29.3 s, NULL values). The event-by-event table above is not yet produced by a script
+(`paired_recon` of `PostSetsCalibration` takes the reconstructions only).
+
 ### 5.15 The first DHG set (LEH): the median reaches the CWEs, the upper tail comes from overlapping groups *(2026-12-16; analysis, open; observations and ideas by the author, checks by Claude)*
 
 **What was run.** `DHGenerator` on the direct model (§5.12), LEH, 200 DHGs of 256 s, no energy
@@ -3476,7 +3560,9 @@ of the band against F_rec/F_cwe. Deferred to the next version of `DHGenerator` *
 author's decision)*: pinned in `plan.md` as a future consideration, not part of the current
 paper. *Changed 2026-12-19 (the author's decision):* the isolated-CWE test (the exact CWE run from
 rest on the record of its reconstruction) is part of the current paper, as the benchmark that
-separates the reconstruction from the start at rest (§5.16, last addition).
+separates the reconstruction from the start at rest (§5.16, last addition). *Result (2026-12-19,
+§5.16):* of the median shortfall F_P1/F_cwe = 0.920, the start at rest accounts for ≈ 2.3 % (more at
+Tₚ = 8 s, nothing at 12 s) and the reconstruction for ≈ 4.7 % (most at Tₚ = 10 s).
 
 ### 5.3 The responses to input wave trains are normalised by the equivalent JONSWAP, and compared per case *(2026-12-14)*
 

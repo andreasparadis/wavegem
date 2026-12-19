@@ -35,6 +35,7 @@ include(joinpath(SRC, "WAVEGEM.jl")); import .WAVEGEM
         @test length(res.t) == Tₑ * fₛ
         @test res.t[2] - res.t[1] ≈ 1/fₛ
         @test res.t[1] ≈ t[1] - (Tₑ - (t[end] - t[1]))/2
+        @test res.t == ReEvent.record_grid(t[1], t[end], fₛ)   # the grid StateSnapshots.jl aligns the long runs by
         # The resampled event is the event inside the window and zero outside
         i₀ = findfirst(≈(t[1]), res.t)
         @test res.η[i₀:i₀+length(t)-1] ≈ η atol = 1e-12

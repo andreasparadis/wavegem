@@ -63,6 +63,9 @@ calibration cases, and the **validation chain** (`PostOFastValidation` → `TotS
    (`event.Elev`, the same record) run the same way as the benchmark of the reconstructions
    (`ofpipe cwe` → `cwe_iso/`, set `cwe_iso`;
    `~/OpenFAST_Simulations/cwe_iso_calibration.fish`); they are not needed by step 10.
+   `StateSnapshots.jl` (any time after the OpenFAST runs of the sets) stores the state of the
+   FOWT at the start and the peak of each run, and at the same instants in the long runs
+   (`state_snapshots` of `HyperGroupsResp_<case>.db`).
 10. `BatchCleanDatasets.jl` (`CleanDatasets/P<fgee>/CleanDsets_<case>.db`), then
     `AggregateCleanDBs.jl` (`TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db`, plots).
 11. `BatchStatsERGEEs.jl` (with `StatsERGEEs.jl`): `ERGEEsStats.db` of the pool, and per case
@@ -515,6 +518,26 @@ with `correct` = 0, 1, 2, …
   `newwave`), `MaxFair/NewWave.Elev`, `MaxFair/<set folder>/figures/` (`.svg`);
   `TotStats/<FOWT>/PostOFastCalibration/P<fgee>/<Set>_post.db` (`DHGs`, `DHGs_E99`, `ReFoGWs`,
   `ReFoGWs_P1`).
+
+### `StateSnapshots.jl`
+- **Purpose:** The state of the FOWT (surge, heave, pitch and their rates, raw; rates by central
+  differences, `func/snapshots.jl`) at the start of each OpenFAST run of an input wave train and
+  at its response peak, and at the same instants in the long runs (2026-12-19; `methodology.md`
+  §5.16, last addition). Source `long`: per CWE, the state at its peak (`resp_extremes.t`) and at
+  the instant at which the runs of its window (cwe_iso, ReFoGWs, ReFoGWs_P1) start from rest,
+  t_peak + the first time of `record_grid` of the window (the grid `ReEvent.reevent_event` writes
+  them on, so the alignment is exact). Sets (`cwe_iso`, `refogws_p1`, `refogws`, `dhg`,
+  `dhg_e99`): t = 0 (rest, a check) and their own peak, the largest fairlead tension of the run
+  (as `t_Fmax`). Needs no other step: the peaks come from the outputs; a set without outputs is
+  skipped with a warning. LEH takes ≈ 3 min, mostly reading the long runs.
+- **Inputs:** `WAVEGEM.jl` (FOWT, fₛ, CET = MaxFair, cases), `WAVEGEM.case` (paths); per case
+  `OFastResp_<case>.db` (`resp_extremes`), `CWEs/CWEs_<case>.db` (`time_histories`: the windows),
+  the long runs `<run>/0/postOFAST/<FOWT>/outD_`, `dataHdr`, and the set folders of
+  `HyperGroupsResponse/MaxFair/` (`outD_*`, `dataHdr`). Its own `cases`, `sources`.
+- **Outputs:** table `state_snapshots` of `HyperGroupsResponse/HyperGroupsResp_<case>.db`, the
+  rows of each source replaced.
+- **Depends on:** `WAVEGEM.jl`, `HyperGroupsResponse.jl` (`SET_INFO`, `set_files`);
+  `func/{SQLiteQueries, cet, signal_processing, snapshots}.jl`.
 
 ### `PostOFastValidation.jl`
 - **Purpose:** Validation chain (formerly `PostOpenFastDHGs.jl`; a module until 2026-12-14,

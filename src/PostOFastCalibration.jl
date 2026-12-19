@@ -53,8 +53,8 @@ include("func/hgresp_io.jl")
 # INPUT
 cases = WAVEGEM.cases          # all calibration cases
 # cases = ([8.0 12.0],)
-sets = ("dhg",)         # any of "refogws_p1", "refogws", "cwe_iso", "dhg", "dhg_e99"
-fresp = false       # Process the OpenFAST outputs into HyperGroupsResp_<case>.db
+sets = ("cwe_iso",)         # any of "refogws_p1", "refogws", "cwe_iso", "dhg", "dhg_e99"
+fresp = true       # Process the OpenFAST outputs into HyperGroupsResp_<case>.db
 fstats = true     # Statistics of the sets (needs StatsERGEEs per case for the comparison)
 fnewwave = false    # NewWave of each case: NewWave.Elev and the response of outD_NewWave
 fgee = 1           # Pass of the long-run statistics compared with (CleanDsets, StatsERGEEs)

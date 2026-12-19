@@ -666,6 +666,27 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Repository and workflow
 
+- **`StateSnapshots.jl` stores the state of the FOWT at the start and the peak of each run in a
+  new table `state_snapshots` of `HyperGroupsResp_<case>.db`, in a script of its own.** Columns:
+  `source` (`long` or a set of `HGRESP_SETS`; not `set`, an SQL keyword), `run_id`, `local_id`,
+  `dhg_id` (0 where it does not apply), `instant` (`start`, `peak`), `t`, `t_to_peak` and
+  `STATE_SNAPSHOT_VALUE_COLS`; a rerun replaces the rows of its source (`add_state_snapshots`,
+  `read_state_snapshots`). The functions are in `func/snapshots.jl`: channels by name from
+  `dataHdr`, linear interpolation between samples (the long-run start can fall half a sample
+  off the grid), the last point by a backward difference because `derivatives` leaves it at 0.
+  The record grid of the CWE windows moved to `record_grid` (`func/signal_processing.jl`), which
+  `ReEvent.reevent_event` now calls, so the alignment of the long runs cannot drift from the
+  `.Elev` files (`test_reevent.jl` checks it). — A separate script rather than a step of
+  `PostOFastCalibration`: the long-run part reads the long-run outputs, which no post-processing
+  script of the sets reads, and needs only `CWEs_<case>.db` and `resp_extremes`. The set peaks are
+  taken from the outputs (the largest fairlead tension), so the script does not depend on `fresp`.
+  It does not depend on the calibration settings either, so the validation chain can use it.
+  The table goes in `HyperGroupsResp_<case>.db` with the per-train responses, not in the
+  `<Set>_post.db`, which hold statistics over the cases (author's choice). Checked: tests
+  (`test_snapshots.jl`), the schema snapshot (one new table), and LEH run from a scratch copy into
+  a scratch database. The sets start from rest, the set peaks equal `t_Fmax`, and one long-run
+  start matches a Python recomputation to six decimals. *(2026-12-19; author's request)*
+
 - **The exact CWEs run from rest are a set of input wave trains, `cwe_iso`, run and read like the
   reconstructions.** `ofpipe cwe` reads `EV<n>/event.Elev` and now writes `outD_EV<run>_<n>_cwe_iso`
   into `<FOWT>/HyperGroupsResponse/MaxFair/cwe_iso/` (`CWE_SET_NAME` of `ofpipe/config.py`,

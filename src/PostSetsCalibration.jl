@@ -42,9 +42,9 @@ include("func/cet.jl")
 #############################################################################################
 # INPUT
 cases = WAVEGEM.cases          # all calibration cases
-sets = ("refogws_p1", "refogws", )  # any of "refogws_p1", "refogws", "cwe_iso", "dhg", "dhg_e99"
+sets = ("cwe_iso", )  # any of "refogws_p1", "refogws", "cwe_iso", "dhg", "dhg_e99"
 fgee = 1           # Pass of the long-run statistics the sets were compared with (PostOFastCalibration)
-fpaired = true     # Both reconstructions, event by event
+fpaired = false     # Both reconstructions, event by event
 fgen = false        # Generator check (a DHG set and the DHG databases needed)
 model_variant = "direct"   # The DHG model the DHGs were generated with (DHGen_IO.model_variant; fgen)
 fsave = true       # Save the figures and tables

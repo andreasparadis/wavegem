@@ -19,7 +19,7 @@ probabilistic DHG generation.
   `src/SingleRun.jl` (included after `WAVEGEM.jl`).
 - Shared helpers live in `src/func/` and are pulled in with `include(...)`:
   `directories.jl` (`paths`, `make_dirs`, case naming), `wave_theory.jl`, `jonswap.jl`,
-  `signal_processing.jl`, `stat_process.jl`, `event_proc.jl`, `openfast.jl`, `SQLite*.jl`.
+  `signal_processing.jl`, `stat_process.jl`, `event_proc.jl`, `openfast.jl`, `snapshots.jl`, `SQLite*.jl`.
 - `Revise` is a dependency; prefer `includet` when iterating on helper files.
 
 ## Main pipeline (database route)
@@ -81,7 +81,7 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
 - `test/` is the test suite: `julia --project=. test/runtests.jl` from the repo root (about
   30 s, no simulation data needed; there is no `Pkg.test` setup and no CI). One file per area
   (`test_database.jl`, `test_wave_theory.jl`, `test_regression.jl`,
-  `test_signal_processing.jl`, `test_decomposition.jl`, `test_ergees.jl`, `test_reevent.jl`, `test_peak_dist.jl`, `test_clean.jl`, `test_stats.jl`, `test_jpd.jl`, `test_hgresp.jl`, `test_sets_summary.jl`, `test_dhgen.jl`), each loading its helpers into its own module.
+  `test_signal_processing.jl`, `test_decomposition.jl`, `test_ergees.jl`, `test_reevent.jl`, `test_peak_dist.jl`, `test_clean.jl`, `test_stats.jl`, `test_jpd.jl`, `test_hgresp.jl`, `test_snapshots.jl`, `test_sets_summary.jl`, `test_dhgen.jl`), each loading its helpers into its own module.
 - Known bugs from `docs/issues.md` are `@test_broken`; when a fix makes one pass, the suite
   reports "Unexpected Pass": turn it into `@test`. Add a test for each fixed issue.
 - `test/data/schemas.txt` is a snapshot of all database schemas; after an intended schema
@@ -248,12 +248,18 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   (`<Set>_post.db`), and the GEV tables stay. The set summary compares Δσ and Δξ instead of Δμ.
   ΔQ₂ and ΔF_NW use empirical medians. `PostOFastCalibration` draws the comparison figures for
   each family against itself: `<case>_cmpr_*` (GEV) and `<case>_cmpr_gpd_*` (GPD).
-  Code and tests are done. Not yet done: rerunning `BatchStatsERGEEs` (per case) and
-  `PostOFastCalibration` (fstats) on the library databases, which then hold the GPD tables.
+  Code and tests are done; `BatchStatsERGEEs` (per case) and `PostOFastCalibration` (fstats) were
+  rerun on the library databases (2026-12-18), which hold the GPD tables.
   2026-12-19 (the author's decision, `plan.md` item I, `methodology.md` §5.16 last addition): the
   exact CWEs (`event.Elev`) run from rest are the benchmark of the reconstructions. They form the
   set `cwe_iso` (`ofpipe cwe`, `cwe_iso_calibration.fish`), and the code is ready; the
-  OpenFAST campaign is next.
+  campaign and `PostOFastCalibration`/`PostSetsCalibration` on it are done (2026-12-19). Result
+  (§5.16, "Results"): of the reconstructions' median shortfall (F_P1/F_long 0.920) the start at rest
+  is ≈ 2.3 % (3–5 % at Tₚ = 8 s, < 1 % at 12 s) and the reconstruction ≈ 4.7 % (most at 10 s); the
+  DHGs carry the same isolation penalty against the long runs. `StateSnapshots.jl` (2026-12-19)
+  stores the state of the FOWT at the start and the peak of each run of a set and of each CWE in
+  its long run (`state_snapshots` of `HyperGroupsResp_<case>.db`), run on the 7 cases; not yet
+  analysed. Next (plan item I): `paired_recon` with cwe_iso, the snapshot analysis.
   The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,

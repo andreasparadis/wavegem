@@ -720,6 +720,21 @@ function read_newwave(db_path::AbstractString, case_id::AbstractString)
 end
 
 """
+    read_state_snapshots(db_path; source = nothing)
+
+The rows of `state_snapshots` of a `HyperGroupsResp_<case>.db` (`StateSnapshots.jl`), of one
+`source` (`"long"` or a set) or of all, ordered by source, key and instant. Throws an error if
+the file or the table does not exist.
+"""
+function read_state_snapshots(db_path::AbstractString; source = nothing)
+    df, _ = source === nothing ?
+        query_table(db_path, "state_snapshots"; order = "source, run_id, local_id, dhg_id, instant DESC") :
+        query_table(db_path, "state_snapshots"; cond = "source = ?", params = (String(source),),
+                    order = "run_id, local_id, dhg_id, instant DESC")
+    return df
+end
+
+"""
     read_gev_distr(db_path, variable)
 
 The GEV fit of `variable` (e.g. `"Fi_moor"`) in `GEV_Distros` of an `ERGEEsStats` database

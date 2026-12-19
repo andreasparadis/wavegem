@@ -672,6 +672,24 @@ function derivatives(x,t)
 end
 
 """
+    record_grid(t_first, t_last, fₛ)
+
+Time grid of the hyper-group record that holds the window [`t_first`, `t_last`] of a CWE, as
+`ReEvent.reevent_event` builds it: duration Tₑ = `nextpow(2, t_last − t_first)`, the window
+centred, sampled at `fₛ` [Hz], on the time axis of the window (t = 0 at the response peak of the
+long run). The `.Elev` files (`event.Elev`, `ReFoGWs.Elev`, `ReFoGWs_P1.Elev`) start it from 0,
+so its first value is the instant of the long run at which their OpenFAST runs start from rest
+(`StateSnapshots.jl`). Returns the vector.
+"""
+function record_grid(t_first::Real, t_last::Real, fₛ::Real)
+    ΔT = t_last - t_first
+    Tₑ = nextpow(2, ΔT)
+    dt = 1/fₛ
+    Nₜ = Int(round(Tₑ/dt))
+    return collect(0:Nₜ-1) .* dt .- (Tₑ - ΔT)/2 .+ t_first
+end
+
+"""
     time_integration(t, ẋ, x0)
 
 Integrate the rate `ẋ` over the uniform time vector `t` with Simpson's rule, starting from

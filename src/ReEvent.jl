@@ -80,12 +80,10 @@ function reevent_event(tᵢ::AbstractVector, ηᵢ::AbstractVector, band, gees;
     gees.pass isa AbstractVector || throw(ArgumentError("gees must have a column `pass`"))
     any(==(1), gees.pass) || throw(ArgumentError("no 1st-pass GEE"))
 
-    # Hyper-group record: power-of-2 duration, the window centred
-    ΔT = tᵢ[end] - tᵢ[1]
-    Tₑ = nextpow(2, ΔT)
-    dt = 1/fₛ
-    Nₜ = Int(round(Tₑ/dt))
-    t = collect(0:Nₜ-1) .* dt .- (Tₑ - ΔT)/2 .+ tᵢ[1]
+    # Hyper-group record: power-of-2 duration, the window centred (record_grid, also used by
+    # StateSnapshots.jl to place the start of the runs in the long run)
+    t = record_grid(tᵢ[1], tᵢ[end], fₛ)
+    Nₜ = length(t)
 
     # Re-sampled CWE (zero outside the window)
     itp = interpolate(collect(Float64, tᵢ), collect(Float64, ηᵢ), BSplineOrder(4))

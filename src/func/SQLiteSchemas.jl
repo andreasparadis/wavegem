@@ -189,6 +189,10 @@ const HGRESP_VALUE_COLS = ("t_Fmax", "F_max", "Fi_nrm", "Hmax_nrm", "H13_nrm", "
 # reconstructs (run_id, local_id, as in CWEs_<case>.db)
 const HGRESP_SETS = ("dhg" => :generated, "dhg_e99" => :generated,
                      "refogws" => :event, "refogws_p1" => :event, "cwe_iso" => :event)
+# Value columns of state_snapshots (StateSnapshots.jl): time, and the state of the FOWT
+# (func/snapshots.jl, SNAPSHOT_COLS)
+const STATE_SNAPSHOT_VALUE_COLS = ("t", "t_to_peak", "surge", "heave", "pitch", "surge_vel",
+                                   "heave_vel", "pitch_rate")
 # Columns of the newwave table (one row per case)
 const NEWWAVE_COLS = ("Hs_ref", "Tp_ref", "gamma", "Nr", "Lr", "Tz", "Nwaves", "Hrem", "Hmax",
                       "H13", "Smax", "Hmax_nrm", "H13_nrm", "E_nrm", "Smax_nrm", "t_Fmax", "F_max",
@@ -238,6 +242,18 @@ long runs (`ext_resp_stats`); `Tz` [s]: zero up-crossing period of the JONSWAP (
 NewWave, normalised as above in `Hmax_nrm`, `H13_nrm`, `E_nrm`, `Smax_nrm`; `t_Fmax`, `F_max`,
 `Fi_nrm` of its OpenFAST run (`outD_NewWave`; NULL until it exists).
 
+`state_snapshots` (since 2026-12-19, `StateSnapshots.jl`): the state of the FOWT at the start of
+each OpenFAST run of an input wave train and at its response peak, raw (`outD_`; rates by central
+differences). `source`: `long` (the CWE in its long run) or a set of `HGRESP_SETS`. Keys:
+`run_id`, `local_id` of the event (0 for the generated sets), `dhg_id` (0 for the events), and
+`instant`, `start` or `peak`. For the sets, `start` is t = 0 of their record (from rest) and
+`peak` their own peak (`t_Fmax`). For the long run, `peak` is the CWE's peak (`resp_extremes.t`)
+and `start` is the instant of the long run at which the runs of its window (`cwe_iso`, `refogws`,
+`refogws_p1`) start from rest: t_peak + the first time of `record_grid` of the window (NULL
+values if it lies before the run). Values: `t` [s] on the record's own axis (the long run's
+OpenFAST time), `t_to_peak` = t − the record's peak time, `surge`, `heave` [m], `pitch` [deg],
+`surge_vel`, `heave_vel` [m/s], `pitch_rate` [deg/s] (`SNAPSHOT_COLS`).
+
 Until 2026-12-14 the sets were in one file each and normalised by the NewWave (`E_NW`,
 `Smax_NW`, `Cs_NW`); `ncdhg` was the unscreened set and `dhg` the screened one. Creates the
 file if needed (`CREATE TABLE IF NOT EXISTS`: a changed schema is not applied to an existing
@@ -264,6 +280,17 @@ function init_hypergroupsresp_db(db_path::String)
         CREATE TABLE IF NOT EXISTS newwave (
             case_id TEXT PRIMARY KEY,
             $nw
+        )
+        """)
+        SQLite.DBInterface.execute(db, """
+        CREATE TABLE IF NOT EXISTS state_snapshots (
+            source TEXT NOT NULL,
+            run_id INTEGER NOT NULL,
+            local_id INTEGER NOT NULL,
+            dhg_id INTEGER NOT NULL,
+            instant TEXT NOT NULL CHECK (instant IN ('start', 'peak')),
+            $(join(("$c REAL" for c in STATE_SNAPSHOT_VALUE_COLS), ",\n    ")),
+            PRIMARY KEY (source, run_id, local_id, dhg_id, instant)
         )
         """)
     finally

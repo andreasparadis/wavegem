@@ -387,6 +387,23 @@ missing
 missing
 missing
 missing
+missing
+CREATE TABLE state_snapshots (
+    source TEXT NOT NULL,
+    run_id INTEGER NOT NULL,
+    local_id INTEGER NOT NULL,
+    dhg_id INTEGER NOT NULL,
+    instant TEXT NOT NULL CHECK (instant IN ('start', 'peak')),
+    t REAL,
+    t_to_peak REAL,
+    surge REAL,
+    heave REAL,
+    pitch REAL,
+    surge_vel REAL,
+    heave_vel REAL,
+    pitch_rate REAL,
+    PRIMARY KEY (source, run_id, local_id, dhg_id, instant)
+)
 ## init_cwes_db
 CREATE TABLE params_lin (
     CET TEXT NOT NULL,
