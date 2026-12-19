@@ -120,12 +120,19 @@ files) and FOWTs 3, 4 at d200m used decompositions made with the same `decomp_3r
   - [ ] The event-by-event comparison as a script: extend `paired_recon` of `PostSetsCalibration`
     with cwe_iso and the long run.
   - [ ] Analyse `state_snapshots`: the long-run state at the start of the isolated runs against
-    F_iso/F_long; the states at the peaks of the sets against the long runs'.
+    F_iso/F_long; the states at the peaks of the sets against the long runs'. First readings
+    (2026-12-19, `methodology.md` §5.16, last two additions): the surge velocity at the peak barely
+    differs between the sources; surge displacement compares raw (physical offset) or as (x − μ)/σ
+    of the long runs; F_iso/F_long follows the surge difference at the peak (ρ 0.95–0.98 on the same
+    wave) but not the raw state at the start (R² 0.02). Next: the low-passed slow-surge state at the
+    start, propagated to the peak (long-run time series, slow-surge period and damping).
+  - [ ] Idea (the author, 2026-12-19, not decided): chain the DHGs into one record with a filler
+    between them, to restore the slow-surge state at each DHG (`methodology.md` §5.16, last addition).
   - [x] `StateSnapshots.jl` *(2026-12-19)*: surge, heave, pitch and their rates (raw) at the start
     and the peak of each run of a set, and of each CWE in its long run, its start aligned exactly
     on the start of the runs of its window (`state_snapshots` of `HyperGroupsResp_<case>.db`).
     Checked on LEH (scratch database); run on the 7 cases by the author (2026-12-19), every source
-    (one long-run start before its run: LAF EV_14_5, NULL).
+    (four long-run starts before their runs, NULL: LAE EV_9_3, LAF EV_14_5, LCF EV_1_1, LCG EV_8_1).
   - Open: the variant with a lead-in of 1–2 T₀ˢ before the band (new inputs from `Full.Elev`).
 - Future consideration *(pinned 2026-12-13; not now, the papers focus on mooring tension)*:
   **Min CETs for pitch and heave** (MinPitch, MinHeave: peaks of −(x − μ), own fit and

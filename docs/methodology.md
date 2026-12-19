@@ -1385,9 +1385,142 @@ median at Tₚ = 8 s, ≈ 2–4 % at 10 s and < 1 % at 12 s, independent of the 
 
 *Open.* The state snapshots (`state_snapshots`, the 7 cases) are stored, not yet analysed: the state of
 the long run at the start of the isolated runs against F_iso/F_long, and the states at the peaks of
-the sets against the long runs'. One long-run start lies before its run (LAF EV_14_5, start at
-−29.3 s, NULL values). The event-by-event table above is not yet produced by a script
-(`paired_recon` of `PostSetsCalibration` takes the reconstructions only).
+the sets against the long runs'. Four long-run starts lie before their runs, with NULL values
+(see the addition below; first logged as one). The event-by-event table above is not yet produced by
+a script (`paired_recon` of `PostSetsCalibration` takes the reconstructions only).
+
+**Addition *(2026-12-19; questions by the author, numbers by Claude)*: first readings of
+`state_snapshots`, the surge at the response peak.** Medians over the events (the DHGs: 200 per
+case) of the rows at `instant = 'peak'`. The numbers were computed inline from the 7
+`HyperGroupsResp_<case>.db` and `resp_stats` (`PtfmSurge`) of `OFastResp_<case>.db`; no script yet.
+Four long-run starts lie before t = 0 and hold NULL values: LAE EV_9_3 (−9.4 s), LAF EV_14_5
+(−29.3 s), LCF EV_1_1 (−16.4 s) and LCG EV_8_1 (−21.3 s). They are early peaks with long windows
+(t_to_peak −149 to −198 s) and are left out.
+
+*Surge velocity at the peak [m/s]:*
+
+| Case | Tₚ [s] | long | cwe_iso | refogws | refogws_p1 | dhg |
+|---|---|---|---|---|---|---|
+| LAE | 8 | 0.543 | 0.542 | 0.555 | 0.536 | 0.611 |
+| LAF | 8 | 0.657 | 0.649 | 0.675 | 0.678 | 0.711 |
+| LCF | 10 | 0.919 | 0.889 | 0.876 | 0.876 | 0.938 |
+| LCG | 10 | 1.101 | 1.077 | 1.090 | 1.082 | 1.055 |
+| LCH | 10 | 1.124 | 1.100 | 1.134 | 1.119 | 1.118 |
+| LEG | 12 | 1.267 | 1.236 | 1.245 | 1.233 | 1.250 |
+| LEH | 12 | 1.365 | 1.325 | 1.387 | 1.380 | 1.319 |
+
+- Within a case the sources agree to about 3–4 %, and their 10–90th ranges overlap almost
+  entirely. The exception is the DHGs at Tₚ = 8 s, 8–12 % faster. cwe_iso lies 1–3 % below the
+  long run in every case.
+- The velocity is positive in every case, so the peak comes while the platform moves downwave.
+  Across cases it grows with the sea state (×2.5 from LAE to LEH). It is mostly wave-frequency
+  motion (87–99 % of the variance of the surge velocity, above), so it marks the phase of the
+  current wave. It does not separate the sources and says little about the slow-drift state.
+
+*Surge displacement at the peak: two scales, both valid (the author's point on the raw one).* Raw
+surge is the physical offset of the platform, and the fairlead tension responds to the total
+offset, mean included. Raw medians therefore compare both between the sources of a case and
+across cases: "how far the platform goes at an extreme". Within a case, all sources share the
+case's μ and σ, so normalising does not change their comparison. Normalising by the long-run mean
+and std of the case, (x − μ)/σ, answers a different question: how unusual the offset is for its
+own sea state. The long-run means and stds differ between cases: μ = 0.92, 1.12, 0.64, 0.78, 0.90,
+0.46, 0.58 m and σ = 1.23, 1.45, 0.96, 1.11, 1.27, 1.08, 1.24 m (LAE … LEH; `resp_stats`, the mean
+over runs 1–20). At the peak, μ is 15–25 % of the median surge, most at Tₚ = 8 s.
+
+Median surge at the peak, raw [m]:
+
+| Case | Tₚ [s] | long | cwe_iso | refogws_p1 | dhg | long − iso | iso − P1 |
+|---|---|---|---|---|---|---|---|
+| LAE | 8 | 3.82 | 3.59 | 3.33 | 3.65 | 0.22 | 0.26 |
+| LAF | 8 | 4.70 | 4.48 | 4.03 | 4.09 | 0.22 | 0.45 |
+| LCF | 10 | 2.58 | 2.46 | 2.08 | 2.53 | 0.12 | 0.38 |
+| LCG | 10 | 3.31 | 3.03 | 2.55 | 3.30 | 0.28 | 0.48 |
+| LCH | 10 | 3.85 | 3.73 | 3.09 | 3.75 | 0.12 | 0.64 |
+| LEG | 12 | 2.59 | 2.55 | 2.24 | 2.39 | 0.03 | 0.31 |
+| LEH | 12 | 3.27 | 3.33 | 2.96 | 3.14 | −0.06 | 0.37 |
+
+The same medians as (x − μ)/σ, with the long run at the start of the isolated runs:
+
+| Case | long | cwe_iso | refogws_p1 | dhg | long, start |
+|---|---|---|---|---|---|
+| LAE | 2.35 | 2.17 | 1.96 | 2.22 | −0.30 |
+| LAF | 2.47 | 2.32 | 2.01 | 2.05 | 0.00 |
+| LCF | 2.02 | 1.90 | 1.50 | 1.97 | −0.21 |
+| LCG | 2.29 | 2.03 | 1.60 | 2.27 | −0.35 |
+| LCH | 2.32 | 2.23 | 1.72 | 2.24 | −0.27 |
+| LEG | 1.97 | 1.94 | 1.65 | 1.79 | −0.11 |
+| LEH | 2.17 | 2.21 | 1.91 | 2.06 | −0.21 |
+
+- *Across cases (raw), the offset at the extreme follows Tₚ before Hₛ.* LAF (Hₛ 6 m, Tₚ 8 s)
+  reaches 4.7 m, more than LCH or LEH (Hₛ 8 m). LCF and LEG are the lowest. This fits slow surge
+  carrying more of the extreme at short Tₚ (§3.6). Normalised, the long-run peaks fall in a narrow
+  band, 2.0–2.5 σ.
+- *Between sources the order is the same in every case: long ≥ cwe_iso > refogws_p1.* The start at
+  rest costs 0.1–0.3 m at Tₚ = 8–10 s and nothing at 12 s. The reconstruction costs more,
+  0.26–0.64 m, most at 10 s, as in the split of the tension above. The DHGs lie near cwe_iso,
+  except at LAF and LEG.
+- *The long run at the start.* In the median it stands at or slightly below its mean (−0.35 to
+  0 σ) at the instant the isolated runs start.
+- *Caveat for the from-rest sets on the normalised scale.* They start at surge 0, not at μ.
+  Subtracting the long-run μ from them treats them as if they had the full offset. The error is
+  smaller than μ suggests: their shortfall at the peak (≤ 0.3 m) is well below μ (0.46–1.12 m).
+  Either most of the offset builds up during the run, or the long run is not fully at its mean
+  either. The sets compare with each other on either scale, as they all start from rest.
+- The velocities are not normalised: σ of the surge velocity is not stored and would have to come
+  from the long-run outputs.
+
+**Addition *(2026-12-19; question by the author, numbers by Claude)*: the isolation penalty is a
+surge deficit at the peak, and the raw state at the start does not predict it.** Event by event
+(946 events, the four NULL starts left out; inline, the 1st-order `cwe_iso_lin_resp.F_max` against
+`resp_extremes`, the per-case medians of F_iso/F_long reproduce the table above).
+
+*(a) F_iso/F_long against the long-run state at the start of the isolated runs.* Spearman ρ per
+case, with surge as (x − μ)/σ and surge velocity over its std at the start: |ρ| ≤ 0.25 for every
+variable (surge, surge velocity, heave, pitch, pitch rate, t_to_peak) and case. Most are not
+significant; the largest are at LEH (surge velocity +0.22, pitch rate −0.25, surge +0.17). A
+pooled linear fit on all six (F_iso/F_long over its case median) gives R² = 0.02. Binned on the
+start surge, the pooled medians stay within 0.98–1.02 of the case median, and 0.998 against 1.002
+for start velocities upwave and downwave.
+
+*(b) F_iso/F_long against the difference at each run's own peak, cwe_iso − long.* Spearman ρ of
+the surge difference: 0.84–0.97 per case (pooled 0.88), and 0.95–0.98 over the events whose
+isolated run peaks on the same wave (start-to-peak times within 2 s: 63 % LAF to 94 % LEH). The
+median surge difference: −0.38 (LAE), −0.29 (LAF), −0.16 to −0.18 (Tₚ = 10 s), +0.03 to +0.04 m
+(Tₚ = 12 s). The pitch difference explains nothing (|ρ| ≤ 0.17).
+
+*Reading.*
+
+- The missing history acts on the fairlead tension through the surge offset at the peak. When
+  both runs peak on the same wave, the tension ratio and the surge difference rank almost the same.
+- The raw state at the start does not carry that information, for three reasons:
+  - The start lies 75–200 s before the peak, about one slow-surge period or more. The effect of a
+    start state on the peak then depends on the slow-surge phase over that interval, and a plain
+    correlation averages it out.
+  - The raw values are mostly wave-frequency motion (87–99 % of the velocity variance, above).
+  - Part of the penalty is the mean-drift build-up that every from-rest run lacks. That is a common
+    bias and cannot correlate with the differences between events.
+
+*Idea (the author, 2026-12-19; not decided): chain the DHGs into one elevation record*, with rest
+or a small auxiliary group between them, so each DHG meets a FOWT already in motion. It addresses
+the isolation penalty, ≈ 3–5 % of the median at Tₚ = 8 s, where the DHGs are weakest (§5.15 LAF).
+By (b), it helps only if it restores the *slow* surge state (offset and phase) that the long run
+has when the group arrives:
+
+- Rest between DHGs lets the mean offset decay, since the drift force needs waves. A low-energy
+  filler keeps it.
+- A DHG is an extreme group, so the state it leaves is larger than the long run's typical one
+  (median near μ at the start). The gap must be long against the slow-surge decay, or the DHGs stop
+  being independent samples.
+- The state can also oppose the group: 36 % of the isolated CWEs respond at least as strongly as in
+  the long run.
+- An initial mean offset in OpenFAST would fix the bias but not the scatter.
+- The target for any such design: the distribution of the start state, low-passed, of the long runs.
+
+*Open.* The next test: low-pass the long-run surge, take its displacement and velocity at the start,
+propagate them to the peak as a free slow-surge oscillation, and compare with the surge difference
+of (b). It needs the long-run time series (≈ 3 min per case to read, as `StateSnapshots`) and the
+slow-surge period and damping of the platform. Whether ElastoDyn takes initial platform velocities
+is not checked.
 
 ### 5.15 The first DHG set (LEH): the median reaches the CWEs, the upper tail comes from overlapping groups *(2026-12-16; analysis, open; observations and ideas by the author, checks by Claude)*
 

@@ -258,8 +258,10 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   is ≈ 2.3 % (3–5 % at Tₚ = 8 s, < 1 % at 12 s) and the reconstruction ≈ 4.7 % (most at 10 s); the
   DHGs carry the same isolation penalty against the long runs. `StateSnapshots.jl` (2026-12-19)
   stores the state of the FOWT at the start and the peak of each run of a set and of each CWE in
-  its long run (`state_snapshots` of `HyperGroupsResp_<case>.db`), run on the 7 cases; not yet
-  analysed. Next (plan item I): `paired_recon` with cwe_iso, the snapshot analysis.
+  its long run (`state_snapshots` of `HyperGroupsResp_<case>.db`), run on the 7 cases. First
+  readings (§5.16, last additions): the isolation penalty is a surge deficit at the peak, not
+  predicted by the raw state at the start; the idea of chaining the DHGs is logged, not decided.
+  Next (plan item I): `paired_recon` with cwe_iso, the low-passed slow-surge state.
   The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,
