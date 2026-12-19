@@ -1155,6 +1155,82 @@ extreme, from one push after rest instead of an oscillation already under way. T
 excess stays with the group overlap of §5.15; restoring the slow surge must be done together
 with fixing that overlap.
 
+**Proposal *(2026-12-19; idea by the author, not decided; comments by Claude)*: string the DHGs
+into one continuous elevation, a "DHG sea".** *The idea (the author).* Instead of 200 separate
+DHGs, each from rest, join them end to end into a record as long as a long run (8192 s) and run
+OpenFAST on it. The one change to the generator: the duration is no longer a fixed record (256 s)
+but set by the DHG itself. Its start and end are where the envelope of the first and last GEE (in
+time) falls below a threshold, e.g. A = 10⁻⁴, or a quantile of the Gaussian, 0.001 for the first
+and 0.99999 for the last. The durations then vary, with a mean expected near that of the case's
+CWEs (≈ 128 s for the rough numbers; it is actually less): ≈ 64 DHGs per 8192 s; run 2 such
+records. What it brings: (1) the FOWT's state when each DHG arrives is random and comes from the
+DHGs before it (slow surge under way, not one push from rest), the problem of the check above;
+(2) the bound components that OpenFAST adds act over a whole record; (3) the number of DHGs and
+the simulated time compare directly with the CWEs and the duration of the case's long runs, which
+shows the time saving. *Next point (the author).* From the GPD of the DHG responses, the
+probability that n DHGs exceed a tension y, e.g. the n needed to exceed y with 95 % certainty, so
+that focused simulations, iterative design and experiments can run an even smaller subset.
+
+*Comments (Claude).*
+
+- *The state no longer needs to be imposed.* It answers the proposal above (x₀ and a calm lead
+  before each DHG) without choosing a distribution for the state, and the selection effect
+  (ρ = −0.24, check (a)) can come out of the responses. The first DHG of each record still
+  starts from rest: drop the first ≈ 1–2 T₀ˢ or start the record with a JONSWAP spin-up of the
+  case.
+- *But the state is that of a DHG sea, not of the case's sea.* In the long run a CWE is rare and
+  sits in an ordinary sea; here every ≈ 100 s holds a hyper-group with E̅ > 1. The mean drift and
+  the slow-surge amplitude will likely exceed the long run's (surge build-up time
+  1/(ζω₀) ≈ 800 s ≈ 6–8 DHGs, so the energy of the DHGs accumulates). This could overshoot the
+  CWEs' A at the extreme (1.50 m 20 s before the peak; DHGs from rest 1.12 m) and inflate the tail
+  on top of the group overlap (§5.15). Check: x̄, A and v at the same leads as the table above,
+  against the CWEs. If it overshoots, put stretches of the case's JONSWAP between the DHGs (a
+  gap drawn from the CWEs' spacing in the long runs), which also makes the count per 8192 s
+  that of the case.
+- *Alternative to the JONSWAP gap (the author, 2026-12-19): an auxiliary bridge GEE at the end of
+  each DHG,* leading into the next. Its amplitude should be small, from the A̅ | t̅ᶜ_d model.
+  *Comments (Claude).* It stays within the generator's own models (A̅, T̅_d and the interval
+  through s), and it smooths the junctions as well. Three points to check:
+  (1) *Whether A̅ | t̅ᶜ_d gives a small amplitude there.* The bridge sits after the last GEE,
+  further from the dominant group than most of the data, and §5.5 holds the parameters at the
+  edge of the fitted range. So it gets the edge value, which does not keep falling with distance.
+  Read off the model what A̅ the bridge's t̅ᶜ_d gives against the case's JONSWAP scale.
+  *Answered (the author, 2026-12-19): it is not small, median A̅ ≈ 0.45 Hₛ.* For comparison
+  (Claude, assuming A̅ is the envelope amplitude in units of Hₛ): the envelope of a Gaussian sea is
+  Rayleigh with σ = Hₛ/4, so its median is ≈ 0.29 Hₛ and its mean ≈ 0.31 Hₛ. A bridge from the model
+  would be ≈ 1.5 times the sea's typical envelope, ≈ 2.3 times its energy (∝ A²). It would add
+  surge forcing rather than dilute it, the opposite of what the bridge is for. If a bridge is kept,
+  take its A̅ from the sea, not from the CWE model: e.g. a draw from the Rayleigh envelope of the
+  case's JONSWAP, or a low quantile of A̅ | t̅ᶜ_d. Otherwise the JONSWAP gap remains.
+  (2) *Whether one GEE dilutes enough.* It adds roughly one group's time, ≈ 10–15 % of a DHG,
+  while the surge integrates the energy over ≈ 800 s. If the overshoot is large, one bridge may
+  not be enough: judge it by A and v at the extreme, as above. Several bridges, or a bridge
+  followed by a gap, are the fallbacks.
+  (3) *What the bridge contains.* Between CWEs the long-run sea is irregular, not Gaussian groups:
+  the bridge reproduces the envelope's scale, not that content. It does not count as part of a
+  DHG, so the response windows exclude it, and it is not screened (E̅ > 1 applies to the DHG
+  only).
+- *Joins.* The record is a sum, so the Gaussian tails of neighbouring DHGs overlap a little at
+  the 10⁻³ quantile: harmless, but either fix the junctions (abut at the thresholds) or draw a gap.
+  The screen that rejects a DHG whose GEE envelope the record cuts no longer applies; the
+  threshold replaces it. A shorter mean duration than 128 s means more DHGs per record (≈ 90
+  at the CWEs' median cluster of 0.9 T₀ˢ ≈ 92 s).
+- *Attributing the responses.* One peak per DHG, in a window from its start to the next one's.
+  A late peak (slow surge, LAF §5.15) can fall into the next DHG's window, so the window needs a
+  rule, e.g. the dominant GEE ± a lag. The response of one DHG spills into the next; that is
+  the point, but it makes the comparison with the isolated DHGs not one to one.
+- *The responses are no longer independent.* Neighbours share the slow surge (correlation over
+  ≈ 800 s). The GPD and the n-of-y calculation assume independent draws: check the serial
+  correlation of the peaks and decluster, or count an effective sample size.
+- *The probability calculation.* With p_y = P(F > y) per DHG from the fit (rate above the
+  threshold u times the GPD exceedance): P(at least one of n exceeds y) = 1 − (1 − p_y)ⁿ, so
+  n = ln(1 − 0.95)/ln(1 − p_y). "95 % certainty" has two meanings to keep apart: a 95 % probability
+  of exceedance given the fit, or a 95 % confidence bound on n from the uncertainty of the GPD
+  parameters (bootstrap or profile likelihood; ξ dominates it in the tail). For the paper, give
+  both, and n against y next to the long-run time needed for the same exceedance.
+- *Test first.* One record on LEH and one on LAF (the two ends of the slow-surge share): A at the
+  extreme against the CWEs', the 99th percentile against the isolated DHG sets and the long runs.
+
 ### 5.15 The first DHG set (LEH): the median reaches the CWEs, the upper tail comes from overlapping groups *(2026-12-16; analysis, open; observations and ideas by the author, checks by Claude)*
 
 **What was run.** `DHGenerator` on the direct model (§5.12), LEH, 200 DHGs of 256 s, no energy
