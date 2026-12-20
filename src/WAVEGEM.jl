@@ -23,15 +23,15 @@ welch_nseg::Int = nextpow(2, 10*fₛ*Tₑ)
 const ρ, g::Float64 = 1025.0, 9.81  # Sea water density [kg/m³], Accel. of gravity [m/s²]
 γ₀::Float64 = 3.3                   # Nominal JONSWAP peakedness of the calibration cases
 ## For path definition
-whichFOWT::Int8 = 1   # 1: OC4 semi-sub, 2: Mikes, 3: NREL OC4 semi-sub, 4: IEA Semi-sub
+whichFOWT::Int8 = 3   # 1: OC4 semi-sub, 2: Mikes, 3: NREL OC4 semi-sub, 4: IEA Semi-sub
 phi_id::Int8 = 0      # Phase shift for decomposition: 0, 1, 2 , 3 == rand(), +π/2, +π, +3π/2
 prb_id::Int8 = 4      # ID No of probe from OW3D simulations
 pdir::String = "SE"   # Parent directory in library folder ("SE", "WM", "rand_seas" etc.)
 
 # Flags
 flong = true    # Long simulation? Set true or false
-fcoff = true    # Fixed cut-off frequency fcut = 1/Tₑ + 1/2? False means fcut = 5/Tₚ
-fgamma = false  # γ from the DNV formula (always for d = 200 m)? False means γ₀
+fcoff = false    # Fixed cut-off frequency fcut = 1/Tₑ + 1/2? False means fcut = 5/Tₚ
+fgamma = true  # γ from the DNV formula (always for d = 200 m)? False means γ₀
 
 #############################################################################################
 ## --------------------------------- FOWT models -----------------------------------------##
