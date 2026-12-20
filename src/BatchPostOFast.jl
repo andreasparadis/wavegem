@@ -44,9 +44,19 @@ default(
 # Settings (FOWT, depth, library paths, fₛ, Tₑ, γ, fcut, CET, …) come from WAVEGEM.jl, and
 # what depends on the case from WAVEGEM.case(Hₛ, Tₚ). Only the choices of this script are here.
 # The old `fgamma = true` (DNV γ and fcut = 5/Tₚ) is WAVEGEM's fgamma = true with fcoff = false.
-NoRuns = 20                 # Runs per case
-cases = WAVEGEM.cases       # Calibration cases
+# The settings of WAVEGEM.jl (FOWT, fcoff, fgamma) must be those each case was decomposed with:
+# checked against the provenance of Decomp_<case>.db (tstart, fcut, γ), so the calibration
+# settings stop on a validation case and the validation settings on a calibration case.
+cases = WAVEGEM.cases       # Calibration cases (FOWT 1, d100m; fcoff = true, fgamma = false)
 # cases = ([5.0 8.0],)
+# Validation cases (fcoff = false, fgamma = true), by the depth of the FOWT:
+# cases = ([6.0 12.0], [10.0 14.0], [12.0 16.0])               # d100m: LEF, LGJ, LIL (FOWT 1)
+# cases = ([6.0 10.0], [6.0 12.0], [10.0 14.0], [12.0 16.0])   # d200m: LCF, LEF, LGJ, LIL (FOWTs 3, 4)
+runs = nothing              # Run ids, e.g. 1:5 (nothing: every run of Decomp_<case>.db)
+
+# OpenFAST channels read from outD_, by their dataHdr names (ofpipe drops a missing channel,
+# which would shift the columns after it)
+const OF_CHANNELS = ("PtfmSurge", "PtfmHeave", "PtfmPitch", "Wave1Elev", "Wave1Elv1", "FAIRTEN1", "FAIRTEN2")
 
 const whichFOWT = WAVEGEM.whichFOWT
 const fₛ, Tₑ, g = WAVEGEM.fₛ, WAVEGEM.Tₑ, WAVEGEM.g
@@ -77,6 +87,22 @@ for i ∈ 1:Nc
     isfile(dec_db_path) || error("No decomposition database $(dec_db_path): run BatchDecomposition.jl first")
     dec_db = SQLite.DB(dec_db_path)
 
+    # Runs of the case and the settings they were decomposed with: the record start, cut-off
+    # and γ of WAVEGEM.jl must match them (γ stored to 3 decimals)
+    prov = read_decomp_provenance(dec_db)
+    nrow(prov) > 0 || error("$(dec_db_path) holds no decomposed run")
+    for r ∈ eachrow(prov)
+        (r.tstart == cs.tstart && isapprox(r.fcut, fcut; rtol = 1e-9) && abs(r.gamma - γ) < 1e-3) ||
+            error("$(case_id) run $(r.run_id) was decomposed with tstart = $(r.tstart) s, fcut = $(r.fcut) Hz, ",
+                  "γ = $(r.gamma); the settings of WAVEGEM.jl give $(cs.tstart) s, $(fcut) Hz, γ = $(round(γ, digits = 3)) ",
+                  "(fcoff = $(WAVEGEM.fcoff), fgamma = $(WAVEGEM.fgamma), FOWT $(whichFOWT))")
+    end
+    run_ids = runs === nothing ? prov.run_id : collect(runs)
+    absent = setdiff(run_ids, prov.run_id)
+    isempty(absent) || error("$(case_id): run(s) $(absent) not in $(dec_db_path)")
+    NoRuns = length(run_ids)
+    println("$(case_id) ($(cs.dstr), $(WAVEGEM.FOWT_mdl)): runs $(run_ids)")
+
     # OFastResp database: created if needed; one with the pre-2026-12-11 schema stops the
     # script here rather than at the end of the case
     init_ofastresp_db(ofast_db_path)
@@ -95,7 +121,7 @@ for i ∈ 1:Nc
     AllCasePlots = Array{Any}(undef,0)
     CasePlotNames = Array{Any}(undef,0)
     
-    for run_id ∈ 1:NoRuns
+    for run_id ∈ run_ids
         # Paths
         GlobPaths = WAVEGEM.case(Hₛ, Tₚ; run_id).paths
         postOFpath = GlobPaths[12]   # <run>/0/postOFAST/<FOWT>: outD_, dataHdr (written by ofpipe full)
@@ -117,8 +143,12 @@ for i ∈ 1:Nc
         add_respstats(ofast_db_path, case_id, run_id, (channels, resp_channel_stats(cont)))
 
         #############################################################################################
-        # Assign Variables
-        t, Surge, Heave, Pitch, Wave1Elev, Wave1Elev1, FAIRTEN1, FAIRTEN2 = [cont[:,i] for i = 1:8]
+        # Assign Variables (columns by channel name; column 1 is time)
+        icol = [something(findfirst(==(c), channels), 0) + 1 for c ∈ OF_CHANNELS]
+        all(>(1), icol) ||
+            error("Run $(run_id): channel(s) $(OF_CHANNELS[icol .== 1]) not in $(joinpath(postOFpath, "dataHdr"))")
+        t = cont[:, 1]
+        Surge, Heave, Pitch, Wave1Elev, Wave1Elev1, FAIRTEN1, FAIRTEN2 = [cont[:, i] for i ∈ icol]
 
         Nₜ = length(t)
         dt = t[2]-t[1]
@@ -296,26 +326,25 @@ for i ∈ 1:Nc
     
     #############################################################################################
     # Identify and record the extreme response events' instances and values
-    ⦳ = zeros(Float64, NoRuns)
     Nₚ⁹⁹ᵗʰ::Int64 = 0   # Number of peaks above 99th threshold
     Nᶜʷᵉ::Int64 = 0     # Number of CWEs
-    Nₜ = length(t) 
+    Nₜ = length(t)
 
     db_temp = SQLite.DB(ofast_db_path)
-    for run_id ∈ 1:NoRuns
+    for (k, run_id) ∈ enumerate(run_ids)   # k: position of the run in the concatenated records
         iᶠ = Array{Int64}(undef,0)
         Aᶠ = Array{Float64}(undef,0)
         tᶠ = Array{Float64}(undef,0)
-        
+
         ### Find peaks over threshold
-        RespVar = CaseRespVar[Int((run_id-1)*Nₜ+1):Int(run_id*Nₜ)]
+        RespVar = CaseRespVar[Int((k-1)*Nₜ+1):Int(k*Nₜ)]
         Aᵢ, tᵢ, i⁺, _ = peaks_max_ext(RespVar, t, X₉₉, 0, true)
         Nₚ⁹⁹ᵗʰ_run = length(Aᵢ)        # Number of peaks above threshold
         Nₚ⁹⁹ᵗʰ += Nₚ⁹⁹ᵗʰ_run
 
         if Nₚ⁹⁹ᵗʰ_run > 0
             # Identify corresponding wave events
-            Wave1Elev1 = CaseWave1Elev1[Int((run_id-1)*Nₜ+1):Int(run_id*Nₜ)]
+            Wave1Elev1 = CaseWave1Elev1[Int((k-1)*Nₜ+1):Int(k*Nₜ)]
             u, θ, ωᴴ,_, ω̄,_,_,_,Nᵤₚ,_ = instant_freq(Wave1Elev1,t) 
 
             ## Starting point of corresponding event

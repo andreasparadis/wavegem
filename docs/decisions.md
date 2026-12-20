@@ -14,6 +14,25 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Data handling and edge cases
 
+- **`BatchPostOFast` takes the runs of a case from the `provenance` of `Decomp_<case>.db`, stops
+  when the settings of `WAVEGEM.jl` do not reproduce that decomposition, and reads the OpenFAST
+  channels by name.** The runs are every `run_id` of `provenance` (new reader
+  `read_decomp_provenance`; optional `runs` subset), instead of `NoRuns = 20`: the validation
+  cases have 5 runs (LEF d200m 10). For each run, `tstart`, `fcut` and γ (stored to 3 decimals)
+  must equal those of `WAVEGEM.case` with the current `whichFOWT`, `fcoff`, `fgamma`, or the
+  script stops and names both. The columns of `outD_` are found from the `dataHdr` names
+  (`OF_CHANNELS`) rather than taken as columns 2–8. — The validation chain needs `BatchPostOFast`
+  on cases with fewer runs; the author keeps the validation scripts and switches the flags of
+  `WAVEGEM.jl` by hand (`plan.md` 4f), so the check against the decomposition makes a wrong flag
+  stop the script instead of writing an `OFastResp_<case>.db` with another cut-off and γ than its
+  `Full.Elev`. `ofpipe` drops a missing channel from `outD_`, which would shift the columns after
+  it. The validation case lists stay commented in the script. Checked: the 14 `Decomp_*.db` on
+  disk (7 calibration cases with FOWT 1; LEF, LGJ, LIL d100m with FOWT 1; LCF, LEF, LGJ, LIL d200m
+  with FOWT 3): each passes with its own settings and stops with the other ones; the channel
+  lookup on the LAE run 1 `dataHdr` gives columns 2–8 and names a dropped channel;
+  `test_database.jl` (the reader). Not yet run on OpenFAST outputs of the validation cases
+  (running). *(2026-12-20; `BatchPostOFast.jl`, `SQLiteQuery.jl`)*
+
 - **The OW3D domain length follows the depth: `WAVEGEM.Ldom = domain_lengths[d]`, 2000 m at
   d100m and 2500 m at d200m** (the `RUN_INFO` of the runs). — `Ldom` was 2000 m for every FOWT,
   while the d200m sea states (FOWTs 3, 4) were simulated in a 2500 m domain, so the decomposition

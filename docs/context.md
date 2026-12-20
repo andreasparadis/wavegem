@@ -262,6 +262,11 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   readings (§5.16, last additions): the isolation penalty is a surge deficit at the peak, not
   predicted by the raw state at the start; the idea of chaining the DHGs is logged, not decided.
   Next (plan item I): `paired_recon` with cwe_iso, the low-passed slow-surge state.
+  2026-12-20: the validation chain (`plan.md` R3, "The validation chain", steps 1–5) while
+  `ofpipe full` runs on the validation pairs; step 1 done (`BatchPostOFast` takes the runs from
+  `Decomp_<case>.db` and stops when the flags of `WAVEGEM.jl` do not match its provenance). The
+  validation scripts stay dedicated; run groups `<case>/<depth>/validation/` proposed, open
+  (`plan.md` 4f).
   The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,

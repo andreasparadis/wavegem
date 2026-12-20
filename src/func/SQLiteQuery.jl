@@ -424,6 +424,17 @@ function read_decomp_spectra(db::SQLite.DB, run_id::Integer)
     return f, amp, phi
 end
 
+"""
+    read_decomp_provenance(db)
+
+The runs of a `Decomp_<case>.db` (open connection `db`) and the settings they were decomposed
+with: a `DataFrame` of `run_id`, `tstart`, `tend`, `fcut`, `gamma` from `provenance`, ordered
+by `run_id` (empty if no run is stored).
+"""
+function read_decomp_provenance(db::SQLite.DB)
+    return DBInterface.execute(db, "SELECT run_id, tstart, tend, fcut, gamma FROM provenance ORDER BY run_id") |> DataFrame
+end
+
 #############################################################################################
 # CleanDsets_* databases (per case) and CleanDsets.db (pooled)
 # The kept rows of one table, columns of CLEAN_COLS, in key order

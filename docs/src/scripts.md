@@ -165,7 +165,8 @@ with `correct` = 0, 1, 2, …
 ## OpenFAST post-processing
 
 ### `BatchPostOFast.jl`
-- **Purpose:** Loops cases and their 20 runs. Fits the reference JONSWAP (Hm0, γ) to the
+- **Purpose:** Loops cases and their runs (every run of `Decomp_<case>.db`: 20 for the
+  calibration cases, 5 or 10 for the validation cases). Fits the reference JONSWAP (Hm0, γ) to the
   `Wave1Elev` and `Wave1Elev1` spectra and stores sea-state descriptors (Goda Qp, bandwidth ν,
   …). Fits the distribution of the response peaks of the chosen `CET` (fairlead tension,
   pitch or heave; `func/cet.jl`), finds peaks above the 99th-percentile threshold of the
@@ -176,7 +177,8 @@ with `correct` = 0, 1, 2, …
   first (rms about the mean, stored as `resp_mean`), for fairlead tension it is kept.
 - **Inputs:** `WAVEGEM.jl` (`whichFOWT`, `fₛ`, `Tₑ`, `g`, `CET`, `FOWT`, `Fᵢʳᵉᶠ`, `cases`)
   and `WAVEGEM.case(Hₛ, Tₚ)` per case (γ, fcut, case names, summary folder, run paths); its
-  own `NoRuns` and an optional `cases` subset. The SeaState band comes from Tₑ and fcut
+  own `cases` (the calibration cases, or the commented validation lists by depth) and an
+  optional `runs` subset. The SeaState band comes from Tₑ and fcut
   (`seastate_band`). Reads
   `<run>/0/postOFAST/<FOWT>/{outD_, dataHdr}` (written by `ofpipe full`) and the run's `nln`
   and `lin` from `<case>/<d>/0/Decomp_<case>.db`.
@@ -190,7 +192,11 @@ with `correct` = 0, 1, 2, …
   or whose `Wave1Elev1` does not match the stored linear elevation as SeaState processes it
   (`echo_check`: zero padding to OpenFAST's FFT length, band-pass, mean removed; to 2e-3 m over
   the whole record). On the LAE run 1 pilot the match is 6.7e-5 m. Stops at the start of a
-  case if its `OFastResp` database has the schema from before 2026-12-11 (delete it).
+  case if its `OFastResp` database has the schema from before 2026-12-11 (delete it), or if
+  the settings of `WAVEGEM.jl` (`whichFOWT`, `fcoff`, `fgamma`) give another tstart, fcut or γ
+  than the `provenance` of `Decomp_<case>.db` (so the calibration settings stop on a validation
+  case and the validation settings on a calibration case). The channels are read from `outD_`
+  by their `dataHdr` names; a missing one stops the run.
 
 ### `PostOpenFast.jl`
 - **Purpose:** Module for one run. Statistics of every OpenFAST response channel, an

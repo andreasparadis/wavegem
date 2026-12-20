@@ -404,7 +404,14 @@ mktempdir() do dir
         @test_throws DimensionMismatch add_decomp_run!(db, 5, t, comps, pars, f, amp[:, 1:4], phi, prov)
         @test_throws ErrorException add_decomp_run!(db, 5, t, comps, pars, f, amp, phi, (tstart = 0.0,))
         @test nrows(p, "provenance") == 1
+
+        # The runs and their settings, in run order (BatchPostOFast)
+        add_decomp_run!(db, 1, t, comps, pars, f, amp, phi, merge(prov, (tstart = 334.0,)))
+        rp = read_decomp_provenance(db)
+        @test rp.run_id == [1, 3] && rp.tstart == [334.0, 340.0] && rp.tend == [8191.75, 8191.75]
+        @test rp.fcut == [0.53125, 0.53125] && rp.gamma == [3.3, 3.3]
         close(db)
+        @test nrow(read_decomp_provenance(SQLite.DB(fresh(dir, init_decomp_db)))) == 0
     end
 
     @testset "CleanDsets: per case and pooled" begin

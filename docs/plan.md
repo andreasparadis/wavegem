@@ -66,14 +66,32 @@ files) and FOWTs 3, 4 at d200m used decompositions made with the same `decomp_3r
 
     Still to convert: PostOFast, Events. (`DHGenerator` stays a script, author's decision
     2026-12-16.)
-    - [ ] `PostDHGsValidation` onto `SetsSummary` (its case data are still hard-coded;
-      `issues.md`).
-    - Before the validation chain runs: `BatchPostOFast` on the validation cases (empirical
-      threshold), and their DHG outputs in `<FOWT>/HyperGroupsResponse/MaxFair/DHGs/`,
-      `DHGs_E99/` as `outD_DHG<n>` (rerun with `ofpipe dhg --set …`, which writes there; old
-      `outD_HG<n>` files and `HG_<n>.Elev` inputs, e.g. `ExtElev/{LEF,LGJ,LIL}`, must be
-      renamed or regenerated). `PostOFastValidation`, `PostDHGsValidation` have not been run
-      since their switch to `WAVEGEM.jl` (2026-12-11).
+    - [ ] **The validation chain** *(order agreed 2026-12-20; the validation scripts stay
+      dedicated, the flags of `WAVEGEM.jl` set by hand, run groups later: 4f)*. Validation pairs:
+      FOWT 1 on LEF, LGJ, LIL (d100m); FOWTs 3, 4 on LCF, LEF, LGJ, LIL (d200m); decompositions done
+      2026-12-18 (LCF d200m `Full.Elev` rewritten 2026-12-20); `ofpipe full` running (2026-12-20).
+      FOWT 1 on the 7 calibration cases stays out of the validation runs (overlap, `issues.md`).
+      1. [x] `BatchPostOFast` ready for the validation cases (2026-12-20, `decisions.md`): runs from
+         `Decomp_<case>.db`, settings checked against its provenance, channels by name. Next: run it
+         on the validation pairs when their OpenFAST runs end (empirical threshold).
+      2. [ ] DHG sets of the validation pairs. `DHGenerator`'s custom case (`fcase = false`,
+         `DHGen_IO.CustomCase`) is typed by hand (Hₛ, Tₚ, γ, T₀ₛ, T₀ₚ, d, `Nw`; the current values
+         an old LIL d100m entry with the 20-run median Hₛ), and `fowt_dir`/`ofpipe_wt` are fixed
+         to FOWT 1 (`library/DHGs/1_OC4Semi`, `OC4Semi`). A counterpart of `CalibrationData`
+         reading the reference sea state, cut-off and `Nw` of each validation pair from its
+         `OFastResp_<case>.db` and the FOWT from `WAVEGEM.jl`; `DHGenerator` reads the case from
+         it, with FOWT-aware folders. Then `ofpipe dhg --set …` into
+         `<FOWT>/HyperGroupsResponse/MaxFair/DHGs/`, `DHGs_E99/` (old `outD_HG<n>`, `HG_<n>.Elev`,
+         e.g. `ExtElev/{LEF,LGJ,LIL}`, to be renamed or regenerated).
+      3. [ ] `PostOFastValidation`: a guard that skips FOWT 1 on the calibration cases (`case_no`
+         1–7 of `cases_d100m`) unless allowed; the DHG metrics (`fcorr`, `DHG_<case>.db`) as the
+         calibration script; to decide (the author): a long-run reference fitted on the peaks of
+         `OFastResp` (the validation cases have no CWEs). Not run since 2026-12-11.
+      4. [ ] `PostSetsValidation.jl` on `SetsSummary` (as `PostSetsCalibration` without the
+         reconstructions and the generator check); `PostDHGsValidation` and its hard-coded case
+         data retired (`issues.md`).
+      5. [ ] `test/test_ergees.jl:26` reads the live frontend (`issues.md`): fixed settings in the
+         test.
     - Pre-existing in `PostOFastCalibration`: `cases[whichFOWT]` and `actual[whichFOWT]` index
       the depth groups (d100m, d200m) and `case_F₉₉ₜₕ[whichFOWT]` the tuple (OC4, OC4_OG, IEA),
       so only FOWT 1 picks the right entries.
@@ -265,6 +283,34 @@ commit. Update `.gitignore` (tracked databases move: git shows them as renames),
 **4e. Verify** with `test/runtests.jl` and by rerunning one case end to end against the
 baseline.
 
+**4f. Run groups below the depth folder** *(proposed 2026-12-20 by the author; to think over,
+not started)*. A group is a folder at `<case>/<depth>/<group>/` with its own run folders and
+`0/` summary folder; the calibration folders stay where they are (no path breaks).
+
+- `validation/`: the validation runs and summary (`validation/<run>/`, `validation/0/<FOWT>/`).
+  It removes the overlap of FOWT 1 on the calibration cases (`issues.md`). Until then: care with
+  the flags of `WAVEGEM.jl` and which scripts run; the validation chain keeps its own scripts.
+- What would learn the group: `case_setup`/`directories.jl` (a `group` setting in the run paths
+  and `summ_dir`; the validation scripts merge `group = "validation"` with their `fcoff`,
+  `fgamma`), `BatchDecomposition`, `BatchPostOFast`, `DHGenerator` (`library/DHGs/<FOWT>/
+  [<group>/]<set>/`), `ofpipe` (`jobs.py`: full, dhg, cwe, newwave; `ExtElev/<case>/<depth>/
+  <group>/<run>/`). `TotStats/<FOWT>/PostOFastValidation/` unchanged.
+- Order: code and `ofpipe` first; then move the validation-only sea states (LEF, LGJ, LIL at
+  d100m, all d200m) whole, after their running OpenFAST jobs end (`ofpipe full` writes to
+  `<case>/<depth>/<run>/0/postOFAST/<WT>/`), with a dry-run `mv` list; tracked databases show as
+  renames.
+- Open questions (the author's):
+  1. Shared sea states (the 7 calibration cases at d100m, FOWT 1 calibration, FOWT 2 and FOWT 1
+     validation): the OW3D output is shared by every FOWT. Does `validation/` hold only
+     `0/<FOWT>/` and read runs 1–20 from the level above, or also its own
+     `<run>/Decomposition/` (`Decomp_<case>.db`, `Full.Elev`) when the validation settings
+     (`tstart` from fcut 5/Tₚ, DNV γ) differ from the calibration ones (340 s, γ₀)?
+  2. FOWT 2 on the calibration cases: the calibration decomposition (the current `Full.Elev`) or
+     the validation settings?
+- Later, same pattern: the extra run folders of some calibration cases (e.g. `100`, `101`, …) in a
+  group of their own (e.g. `other/`) *(pinned by the author, not to be done now)*; hold-out runs
+  (e.g. `heldout/`).
+
 ## Phase 5: functions, database-driven DHG model, grouped `src/`
 
 Later refactors, after phase 4. To be detailed when started. (Item 1 moved to phase 3, step R;
@@ -293,4 +339,5 @@ item 2 done 2026-12-15: `DHGModel.db`. Both archived.)
 - Whether `P1_Dirty` is still needed.
 - Whether validation of FOWT 1 on the calibration cases (e.g. NCDHGs, ReFoGWs runs) counts as
   calibration or validation output.
+- The run groups of 4f (`<case>/<depth>/validation/`): its two open questions.
 - Target layout details in 4a.
