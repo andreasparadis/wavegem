@@ -737,15 +737,22 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 ## Repository and workflow
 
 - **Run groups (`plan.md` 4f): the OW3D output stays at the depth level for every group; a group
-  holds everything from the decomposition on. `validation/` has its own decomposition with the
-  validation settings, also on the sea states shared with the calibration chain, and FOWT 2 is a
-  validation FOWT.** Layout: `<case>/<depth>/<run>/<phi_id>/postOW3D/` (unchanged, read by every
-  group under the same run ids); `<case>/<depth>/validation/<run>/Decomposition/` (`Full.Elev`),
+  holds everything from the decomposition's outputs on. `validation/` has its own decomposition
+  with the validation settings, also on the sea states shared with the calibration chain, and
+  FOWT 2 is a validation FOWT.** Layout: at the depth level, unchanged and read by every group
+  under the same run ids, the OW3D output: `<case>/<depth>/<run>/<phi_id>/postOW3D/`, the other
+  OW3D files of `<run>/<phi_id>/` (`eta_t`, `phi`, `u`, `Potential`) and the decomposition's
+  inputs `<run>/Decomposition/eta0`–`eta3` (written by `ReadKinematics.m`). In the group:
+  `<case>/<depth>/validation/<run>/Decomposition/Figures/`,
   `validation/<run>/<phi_id>/postOFAST/<WT>/`, `validation/0/Decomp_<case>.db` and
-  `validation/0/<FOWT>/`. The calibration folders stay where they are. The validation-only sea
-  states (LEF, LGJ, LIL at d100m, all d200m) move into `validation/` except their `postOW3D/`.
-  FOWT 2 on the 7 calibration sea states uses the validation decomposition, in
-  `validation/0/2_Mikes/`. — The decomposition (`Full.Elev`, `Decomp_<case>.db`) depends on
+  `validation/0/<FOWT>/`; on the ofpipe side `ExtElev/<case>/<depth>/validation/<run>/Full.Elev`
+  (`Full.Elev` is not in the library) and the group's other ExtElev inputs. The calibration
+  folders stay where they are. The validation-only sea states (LEF, LGJ, LIL at d100m, all
+  d200m) move into `validation/` except their OW3D output. FOWT 2 on the 7 calibration sea
+  states uses the validation decomposition, in `validation/0/2_Mikes/`. The code: `paths` and
+  `case_setup` (`summ_dir`) take a `group`, through which nearly every script gets its paths;
+  `BatchDecomposition` and `Events` build some paths themselves; `ofpipe` gets `--group` (the
+  survey in `plan.md` 4f). — The decomposition (`Full.Elev`, `Decomp_<case>.db`) depends on
   `tstart`, fcut and γ, which belong to the role, not to the FOWT: calibration 340 s, 17/32 Hz,
   γ₀; validation `tstart` from 5/Tₚ, fcut 5/Tₚ, DNV γ. Reading the calibration `Full.Elev` for
   validation on the shared sea states would give those pairs other settings than the rest, need
@@ -760,7 +767,9 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   goes to `validation/0/1_OC4Semi/` and no longer overwrites the calibration chain's outputs
   (`issues.md`); being the OW3D runs the model was fitted on, it checks the settings, not
   out-of-sample. Not implemented (`plan.md` 4f: code and `ofpipe` first, then the move).
-  *(2026-12-21; author's decision on the two questions of 2026-12-20)*
+  *(2026-12-21; author's decision on the two questions of 2026-12-20; the paths of the
+  decomposition corrected the same day: its inputs `eta0`–`eta3` are OW3D output in
+  `Decomposition/`, and `Full.Elev` lives in `ExtElev/`, not in the library)*
 
 - **`StateSnapshots.jl` stores the state of the FOWT at the start and the peak of each run in a
   new table `state_snapshots` of `HyperGroupsResp_<case>.db`, in a script of its own.** Columns:

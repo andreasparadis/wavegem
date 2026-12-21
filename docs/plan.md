@@ -318,29 +318,61 @@ its two questions decided 2026-12-21, `decisions.md`; not started)*. A group is 
 `<case>/<depth>/<group>/` with its own run folders and `0/` summary folder; the calibration
 folders stay where they are (no path breaks).
 
-- One rule for the paths: the OW3D output (`<run>/<phi_id>/postOW3D/`) is the sea state and stays
-  at the depth level for every group; a group holds what depends on its settings, from the
-  decomposition on (`<group>/<run>/Decomposition/`, `<group>/<run>/<phi_id>/postOFAST/<WT>/`,
-  `<group>/0/Decomp_<case>.db`, `<group>/0/<FOWT>/`), under the run ids of the OW3D runs it reads.
+- One rule for the paths: the OW3D output is the sea state and stays at the depth level for
+  every group: `<run>/<phi_id>/postOW3D/`, the other OW3D files of `<run>/<phi_id>/` (`eta_t`,
+  `phi`, `u`, `Potential`) and the decomposition's inputs `<run>/Decomposition/eta0`–`eta3`
+  (written there by `ReadKinematics.m`). A group holds what depends on its settings, from the
+  decomposition's outputs on, under the run ids of the OW3D runs it reads: in the library
+  `<group>/<run>/Decomposition/Figures/`, `<group>/<run>/<phi_id>/postOFAST/<WT>/`,
+  `<group>/0/Decomp_<case>.db`, `<group>/0/<FOWT>/`; on the ofpipe side
+  `ExtElev/<case>/<depth>/<group>/<run>/Full.Elev` (`Full.Elev` is not in the library) and the
+  group's other ExtElev inputs.
 - `validation/`: the validation runs and summary (`validation/<run>/`, `validation/0/<FOWT>/`),
   every validation pair with the validation settings (`tstart` from 5/Tₚ, DNV γ). It removes the
   overlap of FOWT 1 on the calibration cases (`issues.md`). Until then: care with
   the flags of `WAVEGEM.jl` and which scripts run; the validation chain keeps its own scripts.
-- What would learn the group: `case_setup`/`directories.jl` (a `group` setting in the run paths
-  and `summ_dir`, the `postOW3D` path without it; the validation scripts merge `group = "validation"` with their `fcoff`,
-  `fgamma`), `BatchDecomposition`, `BatchPostOFast`, `DHGenerator` (`library/DHGs/<FOWT>/
-  [<group>/]<set>/`), `ofpipe` (`jobs.py`: full, dhg, cwe, newwave; `ExtElev/<case>/<depth>/
-  <group>/<run>/`). `TotStats/<FOWT>/PostOFastValidation/` unchanged.
+- What learns the group (survey of 2026-12-21; nearly every script takes its paths from `paths`
+  and `cs.summ_dir`, so the work is in those two and in `ofpipe`):
+  - `paths` (`func/directories.jl`) takes `group`: from the depth level `postOW3Dpath`, the OW3D
+    folders and the input folder of the decomposition (`eta0`–`eta3`); from the group
+    `postOFpath`, the decomposition's `Figures` and the run-0 folder (`rundir` of run 0).
+    `case_setup` takes `group` from the settings, passes it to `paths` and builds
+    `summ_dir = <case>/<dstr>/<group>/0`; the validation scripts merge `group = "validation"`
+    with their `fcoff`, `fgamma`.
+  - `BatchDecomposition`: `decompose_run` reads `eta0`–`eta3` from the depth level and writes
+    `Figures` to the group; the ExtElev `Full.Elev` path it builds itself gains the group;
+    `Decomp_<case>.db` follows `summ_dir`.
+  - `Events`: its summary folder comes from a direct `paths(…, 0, …)[4]` call, which gets the
+    group.
+  - `BatchReEvent`: its `.Elev` path `ExtElev/<case>/<dstr>/<run>/<WT>/…` gains the group only if
+    reconstructions are ever run for validation.
+  - No change (through `summ_dir`/`postOFpath`): `BatchPostOFast` (its provenance check then
+    reads `validation/0/Decomp_<case>.db`), `BatchERGEEs`, `ValidationData`,
+    `PostOFastValidation`, `StateSnapshots`; `TotStats/<FOWT>/…` unchanged.
+  - `DHGen_IO`/`DHGenerator` (`library/DHGs/<FOWT>/<set>/`, `ExtElev/<case>/d<d>m/<wt>/<set>/`):
+    keyed by FOWT and case, which no validation pair shares with a calibration pair; the group
+    (`[<group>/]`) only if FOWT 1 is validated on the calibration sea states.
+  - `PostOFastValidation`: the guard of validation step 3 (skip FOWT 1 on the calibration cases)
+    becomes a check that `group == "validation"`, since nothing can be overwritten.
+  - `ofpipe` (`jobs.py`; full, dhg, cwe, ReFoGW, other): a `--group` option for its three
+    hand-built roots, the ExtElev inputs, the library outputs (`<run>/0/postOFAST/<WT>/`,
+    `hgresp_dir`) and the raw OpenFAST outputs `out/<WTdir>/<case>/<run>/` (which have no depth
+    level and collide only for a FOWT run on one case in both roles: FOWT 1 on the calibration
+    cases).
 - Order: code and `ofpipe` first; then move the validation-only sea states (LEF, LGJ, LIL at
-  d100m, all d200m) into `validation/`, everything but `postOW3D/` (the rule above), after their
-  running OpenFAST jobs end (`ofpipe full` writes to
-  `<case>/<depth>/<run>/0/postOFAST/<WT>/`), with a dry-run `mv` list; tracked databases show as
-  renames.
-- Decided (the author, 2026-12-21; the two questions of 2026-12-20):
+  d100m, all d200m) into `validation/` after their running OpenFAST jobs end (`ofpipe full`
+  writes to `<case>/<depth>/<run>/0/postOFAST/<WT>/`), with a dry-run `mv` list; tracked
+  databases show as renames. Moved: `<run>/0/postOFAST/`, `<run>/Decomposition/Figures/`, `0/`
+  (`Decomp_<case>.db`, the FOWT folders), and on the ofpipe side the `Full.Elev` and DHG
+  inputs. Stay: `<run>/0/postOW3D/` and the other OW3D files of `<run>/0/`,
+  `<run>/Decomposition/eta0`–`eta3`.
+- Decided (the author, 2026-12-21; the two questions of 2026-12-20; the paths corrected the same
+  day):
   1. Shared sea states (the 7 calibration cases at d100m): `validation/` has its own
-     decomposition with the validation settings (`validation/<run>/Decomposition/` with
-     `Full.Elev`, `validation/0/Decomp_<case>.db`) and reads the OW3D output from the level
-     above, rather than reading the calibration `Full.Elev` (340 s, fcut 17/32 Hz, γ₀).
+     decomposition with the validation settings (`ExtElev/<case>/<depth>/validation/<run>/
+     Full.Elev`, `validation/<run>/Decomposition/Figures/`, `validation/0/Decomp_<case>.db`),
+     made from the OW3D output at the depth level (`Decomposition/eta0`–`eta3`), rather than
+     reading the calibration `Full.Elev` (340 s, fcut 17/32 Hz, γ₀).
   2. FOWT 2 is a validation FOWT: on the calibration sea states it uses the validation
      decomposition of 1, in `validation/0/2_Mikes/`, as FOWTs 1, 3 and 4. (Were it ever made a
      second calibration FOWT, it would move to the calibration settings at the depth level.)
