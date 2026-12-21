@@ -35,7 +35,9 @@ whichFOWT, FOWT_mdl = WAVEGEM.whichFOWT, WAVEGEM.FOWT_mdl
 frec, fplot = WAVEGEM.Evflags
 Wave = WAVEGEM.Wave
 
-Nruns = 20    # Number of runs per case
+# Run ids, e.g. 1:5; nothing: every run of Decomp_<case>.db that has OpenFAST responses in
+# OFastResp_<case>.db (the calibration cases 1–20, the validation pairs 1–5)
+runs = nothing
 
 #############################################################################################
 # Paths/Make directories
@@ -51,6 +53,37 @@ CWE_dir = joinpath(summ_dir, FOWT_mdl, "CWEs")
 Max_dir = joinpath(CWE_dir,case_str)
 make_dirs(2, CWE_dir, Max_dir)
 
+ofast_db_path = joinpath(summ_dir,FOWT_mdl,"OFastResp_$(case_label).db")  # OFastResp db path (BatchPostOFast.jl)
+isfile(ofast_db_path) || error("No response database $(ofast_db_path): run BatchPostOFast.jl first")
+# Decomposition of the runs (BatchDecomposition.jl), on the OpenFAST time axis (t = 0 at the
+# first sample of Full.Elev, as the times of resp_extremes)
+dec_db_path = joinpath(summ_dir, "Decomp_$(case_label).db")
+isfile(dec_db_path) || error("No decomposition database $(dec_db_path): run BatchDecomposition.jl first")
+dec_db = SQLite.DB(dec_db_path)
+
+# The settings of WAVEGEM.jl (fcoff, fgamma, FOWT) must be those the case was decomposed with:
+# fcut normalises the CWEs (JP) and γ is the case's (func/case_setup.jl)
+prov = read_decomp_provenance(dec_db)
+WAVEGEM.check_decomp_provenance(prov, SingleRun.cs, WAVEGEM.SETTINGS)
+
+# The runs: those of the decomposition (its provenance) with OpenFAST responses (resp_stats).
+# Checked before the CWEs database is touched. A decomposed run without responses (e.g. LEF d200m
+# runs 6–10) is skipped with a message; asked for explicitly, it stops the script.
+dec_runs = prov.run_id
+resp_runs = read_resp_runs(ofast_db_path)
+run_ids = runs === nothing ? collect(dec_runs) : collect(runs)
+not_dec = setdiff(run_ids, dec_runs)
+isempty(not_dec) || error("Runs $(not_dec) are not in $(dec_db_path) (decomposed: $(dec_runs))")
+no_resp = setdiff(run_ids, resp_runs)
+if !isempty(no_resp)
+    runs === nothing || error("Runs $(no_resp) have no OpenFAST responses in $(ofast_db_path) (runs: $(resp_runs))")
+    println("Decomposed runs without OpenFAST responses, skipped: $(no_resp)")
+    run_ids = setdiff(run_ids, no_resp)
+end
+Nruns = length(run_ids)
+isempty(run_ids) && error("No run to process in $(case_id)")
+println("$(case_id) ($(SingleRun.cs.dstr), $(FOWT_mdl)$(isempty(SingleRun.cs.group) ? "" : ", group " * SingleRun.cs.group)): runs $(run_ids)")
+
 # Initialise the CWEs database
 cwe_db_path = joinpath(CWE_dir, "CWEs_$(case_label).db")
 init_cwes_db(cwe_db_path)
@@ -59,7 +92,6 @@ cwe_db = SQLite.DB(cwe_db_path)
 
 #############################################################################################
 # Read critical response event instances and identify the corresponding CWE
-ofast_db_path = joinpath(summ_dir,FOWT_mdl,"OFastResp_$(case_label).db")  # OFastResp db path
 
 # Reference JONSWAP: fitted to the Wave1Elev1 (1st order) spectrum in BatchPostOFast.jl.
 # Used to normalise both the nonlinear and the linear CWE elevations, as the run threshold
@@ -72,14 +104,8 @@ skipped_ev = Tuple{Int,Int}[]   # (run_id, evID) of events skipped for not conta
 stmt_th = lin_elev_stmt(cwe_db, "time_histories")   # events with at least one complete wave
 stmt_skip = lin_elev_stmt(cwe_db, "skipped")        # events with < 2 zero down-crossings
 
-# Decomposition of the runs (BatchDecomposition.jl), on the OpenFAST time axis (t = 0 at the
-# first sample of Full.Elev, as the times of resp_extremes)
-dec_db_path = joinpath(summ_dir, "Decomp_$(case_label).db")
-isfile(dec_db_path) || error("No decomposition database $(dec_db_path): run BatchDecomposition.jl first")
-dec_db = SQLite.DB(dec_db_path)
-
-for run_id ∈ 1:Nruns
-    println("Run $(run_id) of $(Nruns)")
+for (k, run_id) ∈ enumerate(run_ids)
+    println("Run $(run_id) ($(k) of $(Nruns))")
 
     # 3rd order decomposition of the run's surface elevation
     dec = read_decomp_elev(dec_db, run_id; cols = ("time", "nln", "lin", "minus_2nd", "plus_2nd", "third"))

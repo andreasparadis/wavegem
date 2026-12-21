@@ -58,6 +58,28 @@ function case_setup(Hₛ, Tₚ, S; run_id = 0)
 end
 
 """
+    check_decomp_provenance(prov, cs, S)
+
+Stop unless every run of a decomposition was made with the settings of the case `cs`
+(`case_setup(Hₛ, Tₚ, S)`): `prov` is the `provenance` of `Decomp_<case>.db`
+(`read_decomp_provenance`; columns `run_id`, `tstart`, `fcut`, `gamma`), and each run must have
+`tstart` equal to `cs.tstart`, `fcut` equal to `cs.fcut` (relative 1e-9) and γ within 1e-3 of
+`cs.γ` (stored to 3 decimals). A wrong `fcoff`, `fgamma` or FOWT in the settings then stops a
+script instead of giving it another cut-off and γ than the `Full.Elev` it reads. The error names
+the run, both sets of values and the flags of `S`. Also stops on an empty `prov`.
+"""
+function check_decomp_provenance(prov, cs, S)
+    isempty(prov.run_id) && error("$(cs.case_id): the decomposition holds no run")
+    for (run_id, tstart, fcut, gamma) ∈ zip(prov.run_id, prov.tstart, prov.fcut, prov.gamma)
+        (tstart == cs.tstart && isapprox(fcut, cs.fcut; rtol = 1e-9) && abs(gamma - cs.γ) < 1e-3) ||
+            error("$(cs.case_id) run $(run_id) was decomposed with tstart = $(tstart) s, fcut = $(fcut) Hz, ",
+                  "γ = $(gamma); the settings give $(cs.tstart) s, $(cs.fcut) Hz, γ = $(round(cs.γ, digits = 3)) ",
+                  "(fcoff = $(S.fcoff), fgamma = $(S.fgamma), FOWT $(S.whichFOWT))")
+    end
+    return nothing
+end
+
+"""
 Known run groups (`docs/plan.md` 4f): `""` (the folders at the depth level: the calibration
 chain) and `"validation"`.
 """

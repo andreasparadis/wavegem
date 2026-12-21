@@ -90,6 +90,26 @@ end
         @test_throws ErrorException case_setup(6.0, 12.0, merge(S, (group = "heldout",)))
     end
 
+    @testset "check_decomp_provenance" begin
+        S = (g = g, ρ = 1025.0, Ldom = Ldom, d = 100.0, fₛ = 2^3, Tₑ = 32.0, γ₀ = 3.3, flong = true,
+             fcoff = true, fgamma = false, whichFOWT = Int8(1), phi_id = Int8(0), prb_id = Int8(4),
+             pdir = "SE")
+        cc = case_setup(7.0, 12.0, S)                                   # calibration settings
+        cv = case_setup(7.0, 12.0, merge(S, (fcoff = false, fgamma = true)))
+        # provenance as BatchDecomposition stores it: γ to 3 decimals
+        prov(c; n = 3) = (run_id = collect(1:n), tstart = fill(c.tstart, n), fcut = fill(c.fcut, n),
+                          gamma = fill(round(c.γ, digits = 3), n))
+        @test check_decomp_provenance(prov(cc), cc, S) === nothing
+        @test check_decomp_provenance(prov(cv), cv, S) === nothing
+        @test_throws ErrorException check_decomp_provenance(prov(cc), cv, S)   # wrong flags either way
+        @test_throws ErrorException check_decomp_provenance(prov(cv), cc, S)
+        p = prov(cc); p.gamma[2] += 0.01                                # one run off: stops
+        @test_throws ErrorException check_decomp_provenance(p, cc, S)
+        @test_throws ErrorException check_decomp_provenance(prov(cc; n = 0), cc, S)
+        e = try check_decomp_provenance(prov(cv), cc, S) catch err; sprint(showerror, err) end
+        @test occursin("run 1", e) && occursin("fcoff = true", e)       # names the run and the flags
+    end
+
     @testset "JONSWAP spectrum" begin
         Hₛ, Tₚ, N = 5.0, 8.0, 2^12
         for γ in (1.0, 3.3, 6.0)

@@ -115,7 +115,9 @@ files) and FOWTs 3, 4 at d200m used decompositions made with the same `decomp_3r
          the DHG metrics (`fcorr`, `DHG_<case>.db`) as the
          calibration script. Long-run reference (decided 2026-12-21, `methodology.md` §5.3 last
          addition): `Events` run first on the 11 validation pairs (the CWE metrics are wanted
-         too); `PostOFastValidation` fits the GPD over F̅ⁱ₉₉ₜₕ to `resp_extremes`/Fᵢʳᵉᶠ − 1 of
+         too; since 2026-12-21 it takes the runs from `Decomp_<case>.db`, those with responses,
+         `decisions.md`: ready, with `group = "validation"` and the pair's FOWT and case in
+         `WAVEGEM.jl`/`SingleRun.jl`); `PostOFastValidation` fits the GPD over F̅ⁱ₉₉ₜₕ to `resp_extremes`/Fᵢʳᵉᶠ − 1 of
          `OFastResp_<case>.db`, without the events of `skipped` of `CWEs_<case>.db` (the
          calibration sample). Not run since 2026-12-11.
       4. [ ] `PostSetsValidation.jl` on `SetsSummary` (as `PostSetsCalibration` without the

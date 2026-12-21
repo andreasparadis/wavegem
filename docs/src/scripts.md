@@ -137,13 +137,16 @@ with `correct` = 0, 1, 2, …
 - **Depends on:** `WAVEGEM.jl`, `SingleRun.jl`; `func/{signal_processing, jonswap, peak_detect, directories, wave_theory, event_proc, decomposition}.jl`.
 
 ### `Events.jl`
-- **Purpose:** Module that loops `run_id ∈ 1:20` for one case. Reads each run's decomposition,
+- **Purpose:** Module that loops over the runs of one case (`runs`: by default every run of
+  `Decomp_<case>.db` with OpenFAST responses, since 2026-12-21). Reads each run's decomposition,
   takes the times of the response extremes (fairlead tension, pitch or heave, chosen by `CET`) and
   cuts out the CWE around each with the 1st-order frequency band 0 < ωᴴ < 2ω̄. Computes wave
   heights, SIWEH groupiness, wave runs, JONSWAP-normalised energy and steepness, and `dt_crest`.
-- **Inputs:** `WAVEGEM.jl` (`CET`, `Evflags`, …); the case from `SingleRun.jl` (its
-  `run_id` is not used); `<case>/<d>/0/Decomp_<case>.db` (written by
-  `BatchDecomposition.jl`; time from 0, as OpenFAST's); `OFastResp_<case>.db` tables `resp_extremes` (rows of the `CET`'s label) and
+- **Inputs:** `WAVEGEM.jl` (`CET`, `Evflags`, `group`, …); the case from `SingleRun.jl` (its
+  `run_id` is not used); its own `runs` (`nothing`, or a subset such as `1:5`);
+  `<case>/<d>/[<group>/]0/Decomp_<case>.db` (written by `BatchDecomposition.jl`; time from 0, as
+  OpenFAST's; its `provenance` gives the runs); `OFastResp_<case>.db` tables `resp_stats` (the
+  runs with responses, `read_resp_runs`), `resp_extremes` (rows of the `CET`'s label) and
   `inp_sea_state` (row `Wave1Elev1`).
 - **Outputs:** `<…>/<FOWT>/CWEs/CWEs_<case>.db` (`time_histories`, `skipped`, `params_nln`,
   `params_lin`, all keyed by `(CET, run_id, local_id)`, `CET` the label of `func/cet.jl`);
@@ -152,8 +155,13 @@ with `correct` = 0, 1, 2, …
   frequency band, `t_lb` to `t_ub`, duration `dT_ev`) padded by one up- and one
   down-crossing on each side.
 - **Depends on:** `WAVEGEM.jl`, `SingleRun.jl`; `func/{signal_processing, jonswap, peak_detect, directories, wave_theory, event_proc, text_process, SQLiteQueries, cet}.jl`.
-- **Notes:** Events with fewer than two zero down-crossings, or whose window is cut by the
-  start or end of the record, go to the `skipped` table. ωᴴ and ω̄ come from the stored
+- **Notes:** Stops unless the settings of `WAVEGEM.jl` (`fcoff`, `fgamma`, FOWT) reproduce the
+  decomposition (`check_decomp_provenance`, as `BatchPostOFast`). The runs are checked before
+  `CWEs_<case>.db` is opened: a decomposed run without
+  responses (LEF d200m runs 6–10) is skipped with a message, and a `runs` subset naming a run
+  that is not decomposed or has no responses stops the script. Events with fewer than two zero
+  down-crossings, or whose window is cut by the start or end of the record, go to the `skipped`
+  table. ωᴴ and ω̄ come from the stored
   linear elevation; fₚ (plot axis only) from the largest bin of the stored nonlinear spectrum,
   as `decomp_3rd` takes it.
 

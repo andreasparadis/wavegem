@@ -119,6 +119,13 @@ mktempdir() do dir
         add_respstats(p, "LAE", 3, (["Surge", "FAIRTEN2"], S))
         @test read_fairten2_rms(p) == [4.0, 7.0, S[2, 4]]
 
+        # The runs with responses (Events.jl): every run of resp_stats, once, sorted, with or
+        # without extremes (runs 1 and 2 have none in resp_extremes; 6 and 7 are not in resp_stats)
+        add_respstats(p, "LAE", 10, (["FAIRTEN2"], [1.0 2 3 4 5 6 7]))
+        @test read_resp_runs(p) == [1, 2, 3, 10]
+        pe = joinpath(dir, "no_runs.db"); init_ofastresp_db(pe)
+        @test read_resp_runs(pe) == Int[]
+
         # init_ofastresp_db closes its connection (was left open until 2026-12-13)
         @test init_ofastresp_db(joinpath(dir, "open.db")) === nothing
         tables = query(p, "SELECT name FROM sqlite_master WHERE type = 'table'").name

@@ -274,6 +274,25 @@ function read_extremes(db_path::AbstractString, CET::AbstractString, run::Intege
 end
 
 """
+    read_resp_runs(db_path)
+
+Read the run ids that have OpenFAST responses in an OFastResp database: the distinct `run_id`
+of `resp_stats`, which `BatchPostOFast.jl` writes for every run it processes, with or without
+extremes (`resp_extremes` has no rows for a run without events).
+
+Returns a sorted `Vector{Int}`.
+"""
+function read_resp_runs(db_path::AbstractString)
+    db = SQLite.DB(db_path)
+    try
+        df = DBInterface.execute(db, "SELECT DISTINCT run_id FROM resp_stats ORDER BY run_id") |> DataFrame
+        return Int.(df.run_id)
+    finally
+        SQLite.close(db)
+    end
+end
+
+"""
     read_fairten2_rms(db_path)
 
 Read the RMS of the fairlead tension `FAIRTEN2` of every run from `resp_stats` of an

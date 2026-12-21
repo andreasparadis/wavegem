@@ -14,6 +14,32 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Data handling and edge cases
 
+- **`Events` takes the runs of a case from the decomposition: every run of the `provenance` of
+  `Decomp_<case>.db` that has OpenFAST responses (`resp_stats` of `OFastResp_<case>.db`, new
+  reader `read_resp_runs`), or a `runs` subset; no longer `Nruns = 20`.** A decomposed run without
+  responses is skipped with a message; a subset naming a run that is not decomposed or has no
+  responses stops the script. The check comes before `CWEs_<case>.db` is opened, so a wrong
+  `runs` leaves it untouched. — The validation pairs have 5 runs (LEF d200m 10 decomposed, 1–5
+  run in OpenFAST), so `1:20` failed on them (`Events` runs on the validation pairs first,
+  `plan.md` validation step 3). The runs with responses come from `resp_stats`, not
+  `resp_extremes`, because a run can have no extremes: it is then processed with no events, as
+  before. Same pattern as `BatchPostOFast` (entry below), which also reads the provenance.
+  Checked: the selection lines of the script on the library databases (LAE: 1–20; LEF d200m FOWT 3:
+  1–5, runs 6–10 named as skipped; LIL d100m FOWT 1: 1–5; `runs = 2:4` kept; `4:7` and `9:12`
+  stop, naming the runs); `test_database.jl` (the reader: runs with and without extremes,
+  sorted, once each; an empty database). `Events` itself not run. Addition (the same day, the
+  author's request): `Events` also stops when the settings of `WAVEGEM.jl` (`fcoff`, `fgamma`,
+  FOWT) do not reproduce the decomposition, as `BatchPostOFast`: its `fcut` normalises the CWEs
+  (`JP`). The check is now one function, `check_decomp_provenance(prov, cs, S)`
+  (`func/case_setup.jl`; tstart equal, fcut to 1e-9, γ to 1e-3, the error naming the run, both
+  values and the flags), called by both scripts; `BatchPostOFast` lost its inline copy, same
+  behaviour. Checked: tests in `test_wave_theory.jl` (both settings pass on their own provenance
+  and stop on the other's, one run off stops, an empty provenance stops, the message names the
+  run and flags); on the 14 `Decomp_*.db` of the library each passes with its own settings, the
+  calibration cases stop with the validation flags, and the validation pairs are not found with
+  the calibration ones (`group = ""`). *(2026-12-21; `Events.jl`, `BatchPostOFast.jl`,
+  `case_setup.jl`, `SQLiteQuery.jl`, `test_database.jl`, `test_wave_theory.jl`)*
+
 - **`ofpipe` sets the first-order SeaState cut-offs per case: `WvLowCOff` = 2π/Tₑ, `WvHiCOff` =
   2π·fcut, with fcut = 5/Tₚ by default (as γ is DNV by default) or fixed with `--fcut`; the
   calibration scripts pass `--fcut 0.53125` (1/Tₑ + 1/2). `echo_check` warns instead of

@@ -90,13 +90,7 @@ for i ∈ 1:Nc
     # Runs of the case and the settings they were decomposed with: the record start, cut-off
     # and γ of WAVEGEM.jl must match them (γ stored to 3 decimals)
     prov = read_decomp_provenance(dec_db)
-    nrow(prov) > 0 || error("$(dec_db_path) holds no decomposed run")
-    for r ∈ eachrow(prov)
-        (r.tstart == cs.tstart && isapprox(r.fcut, fcut; rtol = 1e-9) && abs(r.gamma - γ) < 1e-3) ||
-            error("$(case_id) run $(r.run_id) was decomposed with tstart = $(r.tstart) s, fcut = $(r.fcut) Hz, ",
-                  "γ = $(r.gamma); the settings of WAVEGEM.jl give $(cs.tstart) s, $(fcut) Hz, γ = $(round(γ, digits = 3)) ",
-                  "(fcoff = $(WAVEGEM.fcoff), fgamma = $(WAVEGEM.fgamma), FOWT $(whichFOWT))")
-    end
+    WAVEGEM.check_decomp_provenance(prov, cs, WAVEGEM.SETTINGS)   # func/case_setup.jl
     run_ids = runs === nothing ? prov.run_id : collect(runs)
     absent = setdiff(run_ids, prov.run_id)
     isempty(absent) || error("$(case_id): run(s) $(absent) not in $(dec_db_path)")
