@@ -100,8 +100,8 @@ files) and FOWTs 3, 4 at d200m used decompositions made with the same `decomp_3r
          reading the reference sea state, cut-off and `Nw` of each validation pair from its
          `OFastResp_<case>.db` and the FOWT from `WAVEGEM.jl`; `DHGenerator` reads the case from
          it, with FOWT-aware folders. Then `ofpipe dhg --set …` into
-         `<FOWT>/HyperGroupsResponse/MaxFair/DHGs/`, `DHGs_E99/` (old `outD_HG<n>`, `HG_<n>.Elev`,
-         e.g. `ExtElev/{LEF,LGJ,LIL}`, to be renamed or regenerated).
+         `<FOWT>/HyperGroupsResponse/MaxFair/DHGs/`, `DHGs_E99/` (the old `outD_HG<n>`, `HG_<n>.Elev`
+         are regenerated, the old ones deleted: below).
          - [x] Code (2026-12-21, `decisions.md`): `ValidationData.jl` writes
            `TotStats/<FOWT>/ValidationData/ValidationData.db` (schema of `CalibrationData.db`);
            `DHGen_IO.data_role` (`:calibration`, `:validation`, `:custom` from a hand-filled
@@ -109,7 +109,11 @@ files) and FOWTs 3, 4 at d200m used decompositions made with the same `decomp_3r
            `ValidationData.db` written for FOWTs 1, 3, 4; dry runs on FOWT 3 LEF and LEG.
          - [ ] The DHG sets (author): per pair, `data_role = :validation`, `fowt`, `case_id`,
            `group = "validation"` in `WAVEGEM.jl`, then `ofpipe dhg <case> --wt <n> --set DHGs
-           --group validation` (4f, moved 2026-12-21); the old `HG_<n>` files.
+           --group validation` (4f, moved 2026-12-21).
+         - [x] The old `HG_<n>` files and DHG databases deleted (2026-12-21, the author): in
+           `library/DHGs/` the FOWT 3 and 4 sets and the Python `DHGenerator/` (copies on the
+           archive disk), and `library/HyperGroups/` (no copy); the validation `ExtElev` `HG_<n>`
+           files are only in `archive_validation/`. `library/DHGs/1_OC4Semi/` is kept.
       3. [ ] `PostOFastValidation`: ~~a guard that skips FOWT 1 on the calibration cases~~ (done
          by the run group, 2026-12-21: it reads `validation/`, where FOWT 1 has no runs on them);
          the DHG metrics (`fcorr`, `DHG_<case>.db`) as the

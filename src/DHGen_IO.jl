@@ -72,7 +72,7 @@ interval_model = :s
 #                     init_calibdata_db(joinpath(mkpath("library/SE/TotStats/<FOWT>/CustomData"), "CustomData.db"))'
 # Until 2026-12-15 the calibration cases were hard-coded here, and until 2026-12-21 any other
 # case was a hand-typed tuple (CustomCase, fcase = false).
-data_role = :calibration
+data_role = :validation
 ## The FOWT, as its folder name (WAVEGEM.FOWTs): the database's `fowt` must match it. It names the
 ## folders of the case data, of the DHGs (fowt_dir) and ofpipe's FOWT (ofpipe_wt).
 fowt = "1_OC4Semi"
