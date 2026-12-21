@@ -1161,6 +1161,37 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   redone alone, and ofpipe's skip check ("outD exists") looks where the post-processing reads.
   *(2026-12-15; `ofpipe/jobs.py`, `config.py`, `cli.py`, README; `HyperGroupsResponse.jl`,
   `func/hgresp_io.jl`, `func/directories.jl`)*
+- **`NewWave.Elev` is an OpenFAST input like the others: it is written to
+  `~/OpenFAST_Simulations/ExtElev/<case>/<d>/[<group>/]<ext_name>/NewWave.Elev`
+  (`extelev_fowt_dir(cs, fowt)`, `func/directories.jl`), next to the FOWT's DHG input folders.**
+  Its output `outD_NewWave` stays in `HyperGroupsResponse/<crit>/`. `case_newwave` takes
+  `elev_dir` and still compares the mtime of `outD_NewWave` with that of the `.Elev` file. The
+  file is per FOWT, because FOWTs 3 and 4 share the d200m case folders and each NewWave is
+  built from its FOWT's long-run reference (`OFastResp_<case>.db`). — The `.Elev` file was
+  written next to its output in the library, while every other OpenFAST input is in `ExtElev`.
+  Old copies of 2026-08-12 in `ExtElev/<case>/d100m/NewWave.Elev` (seven calibration cases, a
+  previous profile) were still there and could be run by mistake. They were deleted, and the 10
+  current files (the seven calibration cases and the three FOWT 1 validation pairs) were moved
+  with their mtimes. A read-only check confirmed that the code reproduces all 10 profiles and that
+  the calibration `outD_NewWave` are newer than their inputs, so nothing has to be run again.
+  *(2026-12-21; the author's request; `func/hgresp_io.jl`, `PostOFastCalibration.jl`,
+  `PostOFastValidation.jl`, `test_wave_theory.jl`, ofpipe README)*
+- **The validation chain ends in `PostSetsValidation.jl` on `SetsSummary`, and
+  `PostDHGsValidation.jl` is retired** (to `sandbox/retired_src/`). The new script is
+  `PostSetsCalibration` without the reconstructions or the generator check. It takes one FOWT at a
+  time with its own settings, and takes the long-run median from the GPD's CWE sample
+  (`long_cwe_peaks`) because the chain has no `CleanDatasets`. Outputs that span FOWTs go to
+  `TotStats/AllFOWTs/<script>/`, a folder next to the per-FOWT ones (`totstats_dir` with
+  `"AllFOWTs"`); the first is `fowts_figure`, the sets over FOWTs 1, 3, 4 against Tₚ/T₀ₕ. The
+  validation chain does not fit the power-law coefficients over the pairs (a against
+  W·F̅ⁱ₉₉ₜₕ, b against ϵₛₛ: `power_law_fits` and the `power_law` figure; `set_figures(S)` without
+  fits). Three or four pairs of nearly the same steepness (ϵₛₛ 0.026–0.031 for FOWT 1) do not
+  determine them: the quadratic of b went exactly through FOWT 1's three points with meaningless
+  coefficients. The per-pair a, b stay (the author). —
+  `PostDHGsValidation` carried hard-coded case data of the old runs (`issues.md`) and read the
+  DHG databases from the pre-2026-12-16 folder. The calibration chain had moved onto
+  `SetsSummary` on 2026-12-15. *(2026-12-21; the author's request; `PostSetsValidation.jl`,
+  `SetsSummary.jl`, `test_sets_summary.jl`)*
 - **Settings, case and single run are separated: `WAVEGEM.jl` holds settings that do not
   depend on the case; `WAVEGEM.case(Hₛ, Tₚ; run_id)` (`func/case_setup.jl`) computes what
   does; `SingleRun.jl` holds the case, run and event of the single-run scripts.** Batch

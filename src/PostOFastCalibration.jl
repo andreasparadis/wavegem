@@ -37,7 +37,8 @@
 #                                 (fcorr: the table resp_correlations)
 # Outputs:
 #   HyperGroupsResponse/HyperGroupsResp_<case>.db  table pair per set, newwave
-#   HyperGroupsResponse/MaxFair/NewWave.Elev       input of the NewWave run
+#   ~/OpenFAST_Simulations/ExtElev/<case>/d100m/<FOWT ext_name>/NewWave.Elev   input of the NewWave run
+#                                 (extelev_fowt_dir; in HyperGroupsResponse/MaxFair/ until 2026-12-21)
 #   HyperGroupsResponse/MaxFair/<set folder>/figures/   quick-look figures (fsave)
 #   library/SE/TotStats/<FOWT>/PostOFastCalibration/P<fgee>/<Set>_post.db
 # Settings from WAVEGEM.jl (FOWT, reference tension, fₛ, Tₑ, CET) and WAVEGEM.case (fcut, paths).
@@ -82,7 +83,8 @@ for (case_no, case) ∈ enumerate(cases)
     mkpath(resp_dir)
     init_hypergroupsresp_db(db_path)
 
-    nw = fnewwave ? case_newwave(db_path, resp_dir, case_id, JP, ref; Fref, fₛ = WAVEGEM.fₛ, resp_col) :
+    nw = fnewwave ? case_newwave(db_path, resp_dir, case_id, JP, ref; elev_dir = WAVEGEM.extelev_fowt_dir(cs, fowt),
+                                 Fref, fₛ = WAVEGEM.fₛ, resp_col) :
                     (r = read_newwave(db_path, case_id); r === nothing ? nothing : r[1, :])
 
     # Long-run GPD of the case (StatsERGEEs; the reference since 2026-12-18, methodology.md §5.3),

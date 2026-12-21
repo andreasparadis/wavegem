@@ -205,6 +205,19 @@ extelev_run_dir(cs, run_id) =
     joinpath(cs.paths[end], "ExtElev", group_runstr("", cs.case_id, cs.dstr, cs.group, run_id))
 
 """
+    extelev_fowt_dir(cs, fowt)
+
+Folder of the case-level OpenFAST inputs of FOWT `fowt` (e.g. `"1_OC4Semi"`) for the case `cs` on
+the ofpipe side: `~/OpenFAST_Simulations/ExtElev/<case_id>/<dstr>/[<group>/]<ext_name>`, with
+`ext_name` the FOWT name without its number (ofpipe's `Turbine.ext_name`, `DHGen_IO.ofpipe_wt`).
+It holds `NewWave.Elev` (`case_newwave`, since 2026-12-21) and the DHG sets' sub-folders
+(`DHGenerator`). Per FOWT because FOWTs that share a depth share the case folder while each
+NewWave comes from its FOWT's long-run reference. Not created.
+"""
+extelev_fowt_dir(cs, fowt::AbstractString) =
+    joinpath(dirname(extelev_run_dir(cs, 0)), replace(fowt, r"^\d+_" => ""))
+
+"""
     stage_dir(cs, fowt, stage; fgee = nothing)
 
 Folder of the per-case outputs of a stage: `<case>/<d>/0/<FOWT>/<stage>`, or

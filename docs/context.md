@@ -48,7 +48,7 @@ over the cases, the sets side by side, the reconstructions event by event, the g
 for the DHG sets). OW3D and OpenFAST run outside Julia before and between these. `PostOFastCalibration` and `PostOFastValidation` are batch scripts on one core,
 `HyperGroupsResponse.jl` (responses normalised by the equivalent JONSWAP of the case). DHG post-processing has a **calibration chain** (`PostOFastCalibration` →
 `PostSetsCalibration`, FOWT 1 on the calibration cases) and a **validation chain**
-(`PostOFastValidation` → `PostDHGsValidation`, other FOWTs, depths and sea states).
+(`PostOFastValidation` → `PostSetsValidation`, other FOWTs, depths and sea states).
 `PostOpenFast` (V01, per run) is no longer read by the route (2026-12-12); retiring it waits for
 the baseline check. Stages are being turned into functions that the batch scripts call (plan,
 phase 5; `ERGEEs`, `ReEvent`, `CleanDatasets`, `HyperGroupsResponse`, `StatsERGEEs` and `SetsSummary` are done): pass data and settings as

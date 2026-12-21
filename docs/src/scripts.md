@@ -33,7 +33,7 @@ The main database route is `BatchDecomposition` → OpenFAST (`ofpipe full`) →
 DHG post-processing then follows two chains: the **calibration chain**
 (`PostOFastCalibration` → `TotStats/<FOWT>/PostOFastCalibration/` → `PostSetsCalibration`) for FOWT 1 on the seven
 calibration cases, and the **validation chain** (`PostOFastValidation` → `TotStats/<FOWT>/PostOFastValidation/` →
-`PostDHGsValidation`) for other FOWTs, depths and sea states.
+`PostSetsValidation`) for other FOWTs, depths and sea states.
 
 1. Set the settings in `WAVEGEM.jl` and the case and run in `SingleRun.jl`, then run
    `SeaState.jl` per run and phase shift
@@ -85,8 +85,8 @@ calibration cases, and the **validation chain** (`PostOFastValidation` → `TotS
 15. `PostOFastCalibration.jl` (calibration chain) or `PostOFastValidation.jl` (validation
     chain) (`dhg_*`, `dhg_e99_*` tables, `<Set>_post.db`).
 16. `PostSetsCalibration.jl` (calibration chain: every set, the sets side by side, the
-    reconstructions event by event, the generator check) or `PostDHGsValidation.jl`
-    (validation figures). `PostSetsCalibration` can run as soon as one set has its
+    reconstructions event by event, the generator check) or `PostSetsValidation.jl`
+    (validation chain: every DHG set over each FOWT's validation pairs). `PostSetsCalibration` can run as soon as one set has its
     `<Set>_post.db`, e.g. the reconstructions after step 11.
 
 Outside the main chain: the experimental-data scripts, and the OW3D
@@ -602,7 +602,8 @@ with `correct` = 0, 1, 2, …
     Δμ, ΔQ₂, ΔF_NW, efficiency EL₀ and ELₜ, power law), `power_law_fits` (a against
     W·F̅ⁱ₉₉ₜₕ, b against ϵₛₛ) and their figures;
   - `cwe_table` and `cwe_figure`: the critical-event rates of the long runs;
-  - `compare_figure`: the sets side by side;
+  - `compare_figure`: the sets side by side; `fowts_figure`: one set over several FOWTs
+    against Tₚ/T₀ₕ (`PostSetsValidation`);
   - for the reconstructions: `paired_recon`, `paired_summary` and `paired_figures` (F_P1
     against F_all and F_cwe, event by event, with the time of each peak);
   - for the DHGs: `generator_check` (joint PDFs of the generated GEE parameters against the
@@ -622,18 +623,29 @@ with `correct` = 0, 1, 2, …
   `compare_sets`, `paired_F`, `paired_ratios`, `paired_dt`), `figures/generator/<Set>/`; the
   tables `<Set>_summary.csv`, `paired_recon.csv`, `paired_summary.csv`. GR `.svg`.
 
-### `PostDHGsValidation.jl`
-- **Purpose:** Validation figures for the DHGs (conditioned vs non-conditioned): exceedance,
-  efficiency, power-law coefficients and CWE statistics, against the arrival rates of the long
-  simulations, for several FOWTs and depths (formerly `PostDHGsSimple.jl`). Reads
-  `TotStats/<FOWT>/PostOFastValidation`. To move onto `SetsSummary` (plan, R3).
-- **Inputs:** `WAVEGEM.jl` (ρ, g, `fₛ`, `Tₑ`, `whichFOWT` and its depth, `T₀ₚ`, `Fᵢʳᵉᶠ`) and
-  `WAVEGEM.case_setup` with the validation settings (`fcoff = false`, `fgamma = true`) for
-  fcut, names and paths; its own case tables (hard-coded case data, `issues.md`) and flags.
-  It reads `dhg_lin_resp` (`dhg_e99_lin_resp` for the screened DHGs, `conditioned = true`)
-  and the `newwave` row from `<FOWT>/HyperGroupsResponse/HyperGroupsResp_<case>.db`, and
-  `DHGs_post.db` (`DHGs_E99_post.db` when screened); "conditioned" means the a-priori energy
-  screening.
+### `PostSetsValidation.jl`
+- **Purpose:** Summary of the responses to the DHG sets over the validation pairs of each FOWT
+  (`WAVEGEM.validation_pairs`), on `SetsSummary` (2026-12-21; replaces `PostDHGsValidation.jl`).
+  For each FOWT: the critical-event rates of the long runs, then for every set the per-pair
+  table (`set_table`), box plots with the NewWave, and the set figures with the per-pair a, b of
+  F̅ᵢ = aE̅₁ᵇ, then the sets side by side. It does not fit a and b over the pairs (`power_law_fits`, the
+  `power_law` figure; the author's decision, 2026-12-21). It has no reconstructions and no generator
+  check. The median of the long runs is that of the CWE peaks of the long-run GPD
+  (`long_cwe_peaks`, `func/hgresp_io.jl`), because the validation chain has no `CleanDatasets`.
+  It skips a set without its `<Set>_post.db` and warns about pairs that are not in it yet.
+  With two FOWTs or more, it then draws each set over the FOWTs (`SetsSummary.fowts_figure`):
+  Q₂ (set and long runs), ΔQ₂, ΔF_NW, Δσ, Δξ, EL₀, b and r(F̅ᵢ, E̅) (set and CWEs, from
+  `resp_correlations`) against Tₚ/T₀ₕ, the distance from heave resonance (`methodology.md` §5.17).
+- **Inputs:** `WAVEGEM.jl` (`FOWTs`, `FOWT_periods`, `FOWT_depths`, `domain_lengths`, `Fᵢʳᵉᶠ`,
+  `validation_pairs`, CET, `stats_path`) and `WAVEGEM.case_setup` with the validation settings
+  (`fcoff = false`, `fgamma = true`, `group = "validation"`, set by the script); its own `fowts`,
+  `sets`, `fsave`, `fdisp`. It reads `TotStats/<FOWT>/PostOFastValidation/<Set>_post.db`, and
+  per pair `ext_resp_stats` and `resp_extremes` of `OFastResp_<case>.db`, `skipped` of
+  `CWEs_<case>.db`, and `<set>_lin_resp` and `newwave` of `HyperGroupsResp_<case>.db`.
+- **Outputs:** `TotStats/<FOWT>/PostSetsValidation/`: `figures/<Set>/` (`box_set1`, `box_set2`,
+  `Dmed_ess`, `efficiency`, `pl_coeffs`), `figures/` (`CWE_stats`, `compare_sets`),
+  `<Set>_summary.csv` (with `Tp_T0h`, `r_set`, `r_cwe`); `TotStats/AllFOWTs/PostSetsValidation/`:
+  `figures/FOWTs_<Set>.svg`, `FOWTs_<Set>_summary.csv`. GR `.svg`.
 
 ### `custom_plots.jl`
 - **Purpose:** Plots the energy-based pre-screening efficiency of the DHGs per FOWT from
@@ -715,3 +727,6 @@ history (commit `209edc5` and earlier). Their relative `include` lines no longer
   `Organiser.jl` (copied `eta_nln`/`eta_lin` into `All_SEs/`), `Comparisons.jl` (placeholder).
 - `PostDHGsCalibration.jl` (2026-12-15; in git up to the commit before it was retired):
   superseded by `PostSetsCalibration.jl` with `SetsSummary.jl`.
+- `PostDHGsValidation.jl` (2026-12-21; in git up to the commit before it was retired):
+  superseded by `PostSetsValidation.jl` with `SetsSummary.jl`. It had hard-coded case data of
+  the old runs and read `DHG_<case>.db` from the pre-2026-12-16 folder.

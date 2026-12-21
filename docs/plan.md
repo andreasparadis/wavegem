@@ -131,10 +131,25 @@ files) and FOWTs 3, 4 at d200m used decompositions made with the same `decomp_3r
            (`case_no` the index among the FOWT's pairs); `sets = ("dhg",)`. Dry run on a scratch
            copy of FOWT 1 LEF.
          - [ ] Run on the pairs as their DHG sets finish (the author); the NewWave runs of the
-           pairs (no `outD_NewWave` yet: `NewWave.Elev` is written, its response missing).
+           pairs (no `outD_NewWave` yet). `NewWave.Elev` is in
+           `ExtElev/<case>/<d>/validation/<ext_name>/` since 2026-12-21 (`decisions.md`). It has
+           been written for FOWT 1; for FOWTs 3 and 4 it is written by `PostOFastValidation` with
+           `fnewwave` only.
       4. [ ] `PostSetsValidation.jl` on `SetsSummary` (as `PostSetsCalibration` without the
          reconstructions and the generator check); `PostDHGsValidation` and its hard-coded case
          data retired (`issues.md`).
+         - [x] Code (2026-12-21, `docs/src/scripts.md`): one FOWT at a time over its pairs, the long-run
+           median from `long_cwe_peaks` (no `CleanDatasets`), the set figures with the per-pair a, b
+           and no fits of them over the pairs (the author, 2026-12-21: `power_law_fits` left
+           out). Dry run (`fsave = false`) on FOWT 1. FOWTs 3 and 4 wait for their
+           `DHGs_post.db`. The NewWave responses of all 11 pairs are stored (2026-12-21).
+         - [x] `PostDHGsValidation.jl` retired to `sandbox/retired_src/` (2026-12-21; the
+           `issues.md` entry about its hard-coded case data removed).
+         - [x] The FOWTs side by side (2026-12-21, the author's request): `SetsSummary.fowts_figure`, every
+           quantity and r(F̅ᵢ, E̅) against Tₚ/T₀ₕ (§5.17, heave resonance), into
+           `TotStats/AllFOWTs/PostSetsValidation/`; drawn with two FOWTs or more (tested on a
+           synthetic second FOWT).
+         - [ ] Run it with `fsave` once FOWTs 3 and 4 have their `DHGs_post.db` (the author).
       5. [x] `test/test_ergees.jl` builds its case from fixed calibration settings (`case_setup`
          with `SETTINGS` merged with FOWT 1, d100m, `fcoff = true`, γ₀), no longer from the flags of
          `WAVEGEM.jl` (2026-12-21; the `issues.md` entry removed).

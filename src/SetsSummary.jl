@@ -2,7 +2,7 @@ module SetsSummary
 # Summary of the responses to the sets of input wave trains over the cases: the
 # reconstructions of the CWEs (ReFoGWs, ReFoGWs_P1) and the Design Hyper-Groups (DHGs, with or
 # without the a-priori energy screening). Used by PostSetsCalibration.jl (which replaces
-# PostDHGsCalibration.jl, 2026-12-15); written so that PostDHGsValidation.jl can use it too.
+# PostDHGsCalibration.jl, 2026-12-15); used by PostSetsValidation.jl too (2026-12-21).
 # Load once with `include("SetsSummary.jl")`; the module reads no globals, files or
 # databases: the batch script reads the post databases of PostOFastCalibration.jl, the
 # response databases, the long-run statistics and the clean datasets, and passes them in.
@@ -12,7 +12,8 @@ module SetsSummary
 #    median against the long runs', its GPD over the threshold against theirs (since 2026-12-18;
 #    the GEV locations until then), efficiency, power-law coefficients), for every set.
 # 2. `cwe_figure`: the critical-event rates of the long runs, once (they do not depend on the set).
-# 3. `compare_figure`: the sets side by side.
+# 3. `compare_figure`: the sets side by side; `fowts_figure`: one set over several FOWTs on the
+#    same sea states (the validation chain), against Tₚ/T₀ₕ.
 # 4. `paired_recon`, `paired_summary`, `paired_figures`: the reconstructions only, the response
 #    to ReFoGWs_P1 against that to ReFoGWs and to the CWE, event by event.
 # 5. `generator_check`: the DHGs only, the parameters of the generated GEEs against the clean
@@ -36,7 +37,7 @@ default(titlefontsize = 11, guidefontsize = 11, tickfontsize = 10, legendfontsiz
         fontfamily = "Computer Modern")
 
 export SETS, set_table, power_law_fits, cwe_table, box_figures, set_figures, cwe_figure,
-       compare_figure, paired_recon, paired_summary, paired_figures, generator_check
+       compare_figure, fowts_figure, paired_recon, paired_summary, paired_figures, generator_check
 
 #############################################################################################
 # Sets
@@ -164,14 +165,15 @@ function box_figures(lin::AbstractVector{<:AbstractDataFrame}, S::AbstractDataFr
 end
 
 """
-    set_figures(S, fits)
+    set_figures(S, fits = nothing)
 
 Figures of one set over the cases (`S` from `set_table`, `fits` from `power_law_fits`):
 `Dmed_ess` (Δσ, ΔQ₂, ΔF_NW against ϵₛₛ, and Δξ), `efficiency` (the same per case, and EL₀, ELₜ),
-`pl_coeffs` (a, b per case) and `power_law` (a against W·F̅ⁱ₉₉ₜₕ, b against ϵₛₛ, with the fits).
-Returns a vector of `name => figure`.
+`pl_coeffs` (a, b per case) and `power_law` (a against W·F̅ⁱ₉₉ₜₕ, b against ϵₛₛ, with the fits;
+left out with `fits = nothing`, as in the validation chain since 2026-12-21). Returns a vector of
+`name => figure`.
 """
-function set_figures(S::AbstractDataFrame, fits::NamedTuple)
+function set_figures(S::AbstractDataFrame, fits::Union{NamedTuple,Nothing} = nothing)
     figs = Pair{String,Any}[]
     line!(p, x, y; kw...) = (plot!(p, x, y; lw = 2, m = :circle, ms = 3, kw...); p)
     ds = ((:dsigma, L"\Delta \sigma"), (:dQ2, L"\Delta Q_2"), (:dNW, L"\Delta F_{NW}"))
@@ -199,6 +201,7 @@ function set_figures(S::AbstractDataFrame, fits::NamedTuple)
     line!(p, 1:nrow(S), S.a, lab = "a")
     line!(p, 1:nrow(S), S.b, lab = "b")
     push!(figs, "pl_coeffs" => p)
+    fits === nothing && return figs
 
     x = S.W .* S.Fthr
     xr = range(minimum(x), maximum(x), length = 100)
@@ -269,6 +272,45 @@ function compare_figure(Ss::AbstractVector{<:Pair})
     plot!(ps[1], 1:nrow(S1), nan(S1.Q2_long), lw = 2, ls = :dash, lc = :black, lab = "Long runs")
     plot!(ps[1], 1:nrow(S1), S1.Fthr, lw = 1.5, ls = :dot, lc = :gray, lab = L"\overline{F}^i_{99th}")
     return plot(ps..., plot(framestyle = :none), layout = (2, 4), size = (2000, 800), left_margin = 8mm, bottom_margin = 5mm)
+end
+
+"""
+    fowts_figure(Fs)
+
+One set over several FOWTs on the same sea states (the validation pairs; `Fs`: a vector of
+`label => S`, `S` from `set_table` with the columns `Tp_T0h` = Tₚ/T₀ₕ (the reference Tₚ of the
+long runs over the FOWT's heave natural period), `r_set` and `r_cwe` (Pearson r of F̅ᵢ with E̅
+for the set's trains and for the CWEs of the long runs, `missing` allowed) added; the FOWTs may
+have different pairs). Every panel is against Tₚ/T₀ₕ, with heave resonance at 1 (dashed): Q₂ of
+the set (solid) and of the long runs (dashed), ΔQ₂, ΔF_NW, Δσ, Δξ, EL₀, the power-law exponent b,
+and r(F̅ᵢ, E̅) of the set (solid) and of the CWEs (dashed). The case ids label the points of the
+first panel. For the question whether the extreme tension stops following the wave group near
+heave resonance (`methodology.md` §5.17).
+"""
+function fowts_figure(Fs::AbstractVector{<:Pair})
+    panels = [(:Q2, L"Q_2(\overline{F}^i)"), (:dQ2, L"\Delta Q_2~[\%]"), (:dNW, L"\Delta F_{NW}~[\%]"),
+              (:dsigma, L"\Delta \sigma~[\%]"), (:dxi, L"\Delta \xi"), (:EL0, L"EL_0~[\%]"), (:b, "b"),
+              (:r_set, L"r(\overline{F}^i, \overline{E})")]
+    ps = [plot(xlab = L"T_p / T_{0h}", ylab = l) for (_, l) ∈ panels]
+    n = length(Fs)
+    for (i, (lab, S)) ∈ enumerate(Fs)
+        c = get(cb, n == 1 ? 1.0 : (i - 1)/(n - 1))
+        o = sortperm(S.Tp_T0h)
+        x = S.Tp_T0h[o]
+        for (k, (col, _)) ∈ enumerate(panels)
+            plot!(ps[k], x, nan(S[o, col]), lw = 2, m = :circle, ms = 4, lc = c, mc = c, lab = lab)
+        end
+        plot!(ps[1], x, nan(S.Q2_long[o]), lw = 1.5, ls = :dash, m = :square, ms = 3, lc = c, mc = c, lab = false)
+        plot!(ps[8], x, nan(S.r_cwe[o]), lw = 1.5, ls = :dash, m = :square, ms = 3, lc = c, mc = c, lab = false)
+        annotate!(ps[1], [(x[j], S.Q2[o][j], text(" " * String(S.case_id[o][j]), 7, :left, :bottom, c)) for j ∈ eachindex(x)])
+    end
+    for p ∈ ps
+        vline!(p, [1.0], ls = :dash, lc = :gray, lab = false)
+    end
+    hline!(ps[5], [0.0], ls = :dot, lc = :gray, lab = false)
+    plot!(ps[1], title = "solid: set, dashed: long runs", titlefontsize = 9)
+    plot!(ps[8], title = "solid: set, dashed: CWEs", titlefontsize = 9)
+    return plot(ps..., layout = (2, 4), size = (2000, 800), left_margin = 8mm, bottom_margin = 6mm)
 end
 
 #############################################################################################

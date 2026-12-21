@@ -112,9 +112,15 @@ end
         names_of(f) = first.(f)
         @test names_of(box_figures(lin, S; nw)) == ["box_set1", "box_set2"]
         @test names_of(set_figures(S, power_law_fits(S))) == ["Dmed_ess", "efficiency", "pl_coeffs", "power_law"]
+        @test names_of(set_figures(S)) == ["Dmed_ess", "efficiency", "pl_coeffs"]   # no fits (validation chain)
         @test compare_figure(["A" => S, "B" => S]) !== nothing
         S2 = copy(S); S2.case_id = reverse(S2.case_id)
         @test_throws ArgumentError compare_figure(["A" => S, "B" => S2])
+        # The FOWTs side by side: different pairs allowed, missing correlations drawn as gaps
+        Sf = copy(S); Sf.Tp_T0h = Sf.Tp ./ 17.35; Sf.r_set = [0.6, 0.7, 0.4]; Sf.r_cwe = [0.4, missing, 0.2]
+        Sg = Sf[2:3, :]; Sg.Tp_T0h = Sg.Tp ./ 20.67
+        @test fowts_figure(["1" => Sf, "4" => Sg]) !== nothing
+        @test fowts_figure(["1" => Sf]) !== nothing
         k = DataFrame(case_id = repeat(ids, inner = 5), run_id = repeat(1:5, 3), local_id = ones(Int, 15))
         P = paired_recon(hcat(k, DataFrame(t_Fmax = rand(15), F_max = 1000 .+ 100rand(15))),
                          hcat(k, DataFrame(t_Fmax = rand(15), F_max = 1000 .+ 100rand(15))),

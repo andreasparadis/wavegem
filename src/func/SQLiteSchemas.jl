@@ -204,7 +204,7 @@ const NEWWAVE_COLS = ("Hs_ref", "Tp_ref", "gamma", "Nr", "Lr", "Tz", "Nwaves", "
 Create the tables of the per-case database of OpenFAST responses to input wave trains,
 `HyperGroupsResp_<case_label>.db` in `<case>/<d>/0/<FOWT>/HyperGroupsResponse/`
 (`hgresp_db_file`). Written by `PostOFastCalibration.jl` and `PostOFastValidation.jl`
-(through `HyperGroupsResponse.jl`); read by `PostSetsCalibration.jl`, `PostDHGsValidation.jl`
+(through `HyperGroupsResponse.jl`); read by `PostSetsCalibration.jl`, `PostSetsValidation.jl`
 and `BatchCleanDatasets.jl` (the event condition).
 
 One pair of tables per input set, for the nonlinear (`_nln_resp`, OpenFAST's `Wave1Elev`) and

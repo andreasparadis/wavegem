@@ -83,6 +83,9 @@ end
         # OpenFAST inputs on the ofpipe side
         @test endswith(extelev_run_dir(c0, 3), joinpath("ExtElev", "LEF", "d100m", "3"))
         @test endswith(extelev_run_dir(cv, 3), joinpath("ExtElev", "LEF", "d100m", "validation", "3"))
+        @test endswith(extelev_fowt_dir(c0, "1_OC4Semi"), joinpath("ExtElev", "LEF", "d100m", "OC4Semi"))
+        @test endswith(extelev_fowt_dir(cv, "4_IEA_UMaineSemi"),
+                       joinpath("ExtElev", "LEF", "d100m", "validation", "IEA_UMaineSemi"))
         @test group_runstr("SE", "LEF", "d100m", "", 0) == joinpath("SE", "LEF", "d100m", "0")
         # validation/ only with the validation settings; unknown groups stop
         @test_throws ErrorException case_setup(6.0, 12.0, merge(S, (group = "validation", fcoff = true)))

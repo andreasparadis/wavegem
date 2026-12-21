@@ -31,12 +31,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   unchecked. No effect now: `spec_pars_NW_norm` has no caller, and `spectrum` computes the
   moments and T₁, Tz without using them. Remove them or compute the moments from the spectrum.
   *(2026-12-14; narrowed 2026-12-16)*
-- **`src/PostDHGsValidation.jl:54-71`** · Hard-coded case data: the 20-run median Hₛ, Tₚ
-  (`actual`), the old thresholds `F₉₉ₜₕ` and the peak and CWE counts (`Nₚʳᵐˢ`, `Nₚ⁹⁹ᵗʰ`, `Nᶜʷᵉ`)
-  of the old runs. `long_stats` of the `<Set>_post.db` and `ext_resp_stats` of `OFastResp` hold
-  the current values. Fixed in the calibration chain by `PostSetsCalibration.jl` (2026-12-15).
-  It also reads `DHG_<case>.db` from `library/DHGs/<FOWT>/`, while `DHGenerator` writes each set
-  to its own folder `library/DHGs/<FOWT>/<set>/` since 2026-12-16. *(2026-12-14)*
 - **`src/func/signal_processing.jl:649` — `time_integration`** · Simpson's rule never sets
   `x[2]` or `x[end]` (they stay 0), so every even-index value is offset by the missing
   `x[2]`. Not called in `src/`; `trapez_integral` is correct. *(2026-12-10)*

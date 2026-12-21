@@ -40,8 +40,8 @@ include("func/hgresp_io.jl")
 
 #############################################################################################
 # INPUT
-fowts = (WAVEGEM.whichFOWT,)   # FOWTs with validation pairs (WAVEGEM.validation_pairs): 1, 3, 4
-case_sel = 3             # indices into the FOWT's validation pairs (nothing: all of them)
+fowts = (3, )   # FOWTs with validation pairs (WAVEGEM.validation_pairs): 1, 3, 4
+case_sel = 1             # indices into the FOWT's validation pairs (nothing: all of them)
 sets = ("dhg",)                # "dhg"; "dhg_e99" once a pair has a screened set
 fresp = true       # Process the OpenFAST outputs into HyperGroupsResp_<case>.db
 fstats = true      # Statistics of the sets, compared with the long-run GPD
@@ -80,8 +80,8 @@ for k ∈ fowts
         mkpath(resp_dir)
         init_hypergroupsresp_db(db_path)
 
-        nw = fnewwave ? case_newwave(db_path, resp_dir, case_id, JP, ref; Fref, fₛ = WAVEGEM.fₛ, resp_col) :
-                        (r = read_newwave(db_path, case_id); r === nothing ? nothing : r[1, :])
+        nw = fnewwave ? case_newwave(db_path, resp_dir, case_id, JP, ref; elev_dir = WAVEGEM.extelev_fowt_dir(cs, fowt),
+                                     Fref, fₛ = WAVEGEM.fₛ, resp_col) :
 
         # Long-run GPD over F̅ⁱ₉₉ₜₕ of the CWE peaks (the sample of the calibration chain) and the
         # CWE reference of the correlations (no ERGEEs: without Gmax, s_min)

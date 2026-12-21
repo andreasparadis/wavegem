@@ -5,23 +5,24 @@
 # after func/SQLiteQueries.jl, and with DataFrames, DelimitedFiles, Plots and Statistics loaded.
 
 """
-    case_newwave(db_path, resp_dir, case_id, JP, ref; Fref, fₛ, resp_col = 8)
+    case_newwave(db_path, resp_dir, case_id, JP, ref; elev_dir, Fref, fₛ, resp_col = 8)
 
 The NewWave of a case (`HyperGroupsResponse.newwave`, from `ref = read_long_ref(…)`): writes
-`<resp_dir>/NewWave.Elev` (the input of its OpenFAST run, as before: time shifted to start at
-0, elevation), reads the response from `<resp_dir>/outD_NewWave` if that run is newer than the
-`.Elev` file, and writes the row of `newwave` in `db_path`. The `.Elev` file is rewritten only
+`<elev_dir>/NewWave.Elev` (the input of its OpenFAST run: time shifted to start at 0, elevation;
+`elev_dir` the FOWT's ExtElev folder, `extelev_fowt_dir`, since 2026-12-21: was `resp_dir`),
+reads the response from `<resp_dir>/outD_NewWave` if that run is newer than the `.Elev` file,
+and writes the row of `newwave` in `db_path`. The `.Elev` file is rewritten only
 when its profile changes (it changed on 2026-12-14 with the JONSWAP reference and Nwaves from
 the long runs): an older `outD_NewWave` is then not used (response stored as NULL) until
 OpenFAST is run again. Returns the row as `read_newwave` gives it.
 """
-function case_newwave(db_path, resp_dir, case_id, JP, ref; Fref, fₛ, resp_col = 8)
+function case_newwave(db_path, resp_dir, case_id, JP, ref; elev_dir, Fref, fₛ, resp_col = 8)
     nw = newwave(JP; Nr = ref.Nr, Lr = ref.Lr, fₛ = fₛ)
     elev = [nw.t .+ nw.t[end] nw.η]
-    elev_path = joinpath(resp_dir, "NewWave.Elev")
+    elev_path = joinpath(elev_dir, "NewWave.Elev")
     if !isfile(elev_path) || (E = readdlm(elev_path); size(E) != size(elev) || maximum(abs.(E .- elev)) > 1e-9)
-        isfile(elev_path) && @warn "$(case_id): NewWave.Elev rewritten (new NewWave); run OpenFAST on it again"
-        mkpath(resp_dir)
+        isfile(elev_path) && @warn "$(case_id): $(elev_path) rewritten (new NewWave); run OpenFAST on it again"
+        mkpath(elev_dir)
         writedlm(elev_path, elev, '\t')
     end
     out = joinpath(resp_dir, "outD_NewWave")
