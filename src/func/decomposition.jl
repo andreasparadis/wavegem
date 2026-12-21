@@ -245,11 +245,16 @@ end
 Checks that OpenFAST read the linear elevation `lin` (the `Full.Elev` record, as stored in
 `Decomp_<case>.db`) sample by sample from t = 0: its first-order elevation output `w1e1`
 (`Wave1Elev1`) must equal `seastate_elev(lin, dt; wlo, whi)` to within `tol` [m] over the whole
-record. Stops with an error if the lengths differ or the largest difference exceeds `tol`, and
-otherwise returns that difference.
+record. Stops with an error if the lengths differ; warns if the largest difference exceeds
+`tol`. Returns that difference.
 
 The OpenFAST output is single precision, so a correct run agrees to a few 1e-4 m. A record
-shifted by one sample differs by about ω·a·dt, a few tenths of a metre for these seas.
+shifted by one sample differs by about ω·a·dt, a few tenths of a metre for these seas. So
+does a run whose SeaState cut-offs (WvLowCOff, WvHiCOff) are not `wlo`, `whi`: until
+2026-12-21 ofpipe left them at the template's values (FOWT 1: 2π/Tₑ and 2π·(1/Tₑ + 1/2),
+the calibration band; FOWTs 3, 4: 0.1963 and π rad/s), so the validation runs made before then
+(fcut = 5/Tₚ) warn although OpenFAST read the record correctly. A warning instead of an
+error since then (the author's decision, 2026-12-21): check the run by hand.
 """
 function echo_check(w1e1::AbstractVector{<:Real}, lin::AbstractVector{<:Real}, dt::Real;
                     wlo::Real, whi::Real, tol::Real = 2e-3)
@@ -257,7 +262,9 @@ function echo_check(w1e1::AbstractVector{<:Real}, lin::AbstractVector{<:Real}, d
         error("Echo check: Wave1Elev1 has $(length(w1e1)) samples, the linear elevation $(length(lin))")
     ref = seastate_elev(lin, dt; wlo = wlo, whi = whi)
     err, i = findmax(abs.(w1e1 .- ref))
-    err ≤ tol || error("Echo check: Wave1Elev1 differs from the processed linear elevation by " *
-                       "$(round(err, sigdigits = 3)) m at t = $((i - 1) * dt) s (tolerance $tol m)")
+    err ≤ tol || @warn("Echo check: Wave1Elev1 differs from the processed linear elevation by " *
+                       "$(round(err, sigdigits = 3)) m at t = $((i - 1) * dt) s (tolerance $tol m): " *
+                       "a shifted record, or SeaState cut-offs other than $(round(wlo, digits = 5))–" *
+                       "$(round(whi, digits = 5)) rad/s (runs before 2026-12-21)")
     return err
 end

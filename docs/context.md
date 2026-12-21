@@ -266,7 +266,11 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   `ofpipe full` runs on the validation pairs; step 1 done (`BatchPostOFast` takes the runs from
   `Decomp_<case>.db` and stops when the flags of `WAVEGEM.jl` do not match its provenance). The
   validation scripts stay dedicated; run groups `<case>/<depth>/validation/` proposed, open
-  (`plan.md` 4f).
+  (`plan.md` 4f). 2026-12-21: the OpenFAST runs (1–5) of every validation pair done, with the
+  template's SeaState cut-offs instead of 5/Tₚ (negligible, kept; `echo_check` now warns;
+  `ofpipe` sets `WvLowCOff`/`WvHiCOff` from now on, fcut = 5/Tₚ or `--fcut`; `decisions.md`);
+  `BatchPostOFast` run on FOWT 3 (d200m) and FOWT 1 (d100m), FOWT 4 left; step 5
+  (`test_ergees.jl` on fixed settings) done. Next: FOWT 4, then step 2 (DHG sets).
   The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,

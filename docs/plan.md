@@ -69,11 +69,27 @@ files) and FOWTs 3, 4 at d200m used decompositions made with the same `decomp_3r
     - [ ] **The validation chain** *(order agreed 2026-12-20; the validation scripts stay
       dedicated, the flags of `WAVEGEM.jl` set by hand, run groups later: 4f)*. Validation pairs:
       FOWT 1 on LEF, LGJ, LIL (d100m); FOWTs 3, 4 on LCF, LEF, LGJ, LIL (d200m); decompositions done
-      2026-12-18 (LCF d200m `Full.Elev` rewritten 2026-12-20); `ofpipe full` running (2026-12-20).
+      2026-12-18 (LCF d200m `Full.Elev` rewritten 2026-12-20); `ofpipe full` runs 1–5 of every
+      pair done (2026-12-21; LEF d200m has 10 decomposed runs, 1–5 run).
       FOWT 1 on the 7 calibration cases stays out of the validation runs (overlap, `issues.md`).
       1. [x] `BatchPostOFast` ready for the validation cases (2026-12-20, `decisions.md`): runs from
-         `Decomp_<case>.db`, settings checked against its provenance, channels by name. Next: run it
-         on the validation pairs when their OpenFAST runs end (empirical threshold).
+         `Decomp_<case>.db`, settings checked against its provenance, channels by name. 2026-12-21:
+         the echo check warns on these runs (template SeaState cut-offs, not 5/Tₚ; runs kept, the
+         check now a warning, `ofpipe --fcut` from now on: `decisions.md`). Run (2026-12-21,
+         runs 1–5, MaxFair, empirical threshold) on FOWT 3 (d200m) and FOWT 1 (d100m);
+         `OFastResp_<case>.db`:
+
+         | FOWT | case | threshold [kN] | Np_thr | Np_99th | Ncwe | r_cwe [1/s] |
+         |---|---|---|---|---|---|---|
+         | 3 | LCF | 1419.0 | 5565 | 56 | 39 | 0.00102 |
+         | 3 | LEF | 1437.4 | 5310 | 54 | 45 | 0.00117 |
+         | 3 | LGJ | 2157.0 | 3725 | 38 | 27 | 0.00069 |
+         | 3 | LIL | 2599.8 | 3170 | 32 | 31 | 0.00079 |
+         | 1 | LEF | 991.7 | 4855 | 49 | 42 | 0.00108 |
+         | 1 | LGJ | 1777.9 | 3460 | 35 | 30 | 0.00076 |
+         | 1 | LIL | 2311.4 | 3000 | 30 | 30 | 0.00076 |
+
+         Left: FOWT 4 on the 4 d200m cases (`whichFOWT = 4`; its OpenFAST outputs are there).
       2. [ ] DHG sets of the validation pairs. `DHGenerator`'s custom case (`fcase = false`,
          `DHGen_IO.CustomCase`) is typed by hand (Hₛ, Tₚ, γ, T₀ₛ, T₀ₚ, d, `Nw`; the current values
          an old LIL d100m entry with the 20-run median Hₛ), and `fowt_dir`/`ofpipe_wt` are fixed
@@ -90,8 +106,9 @@ files) and FOWTs 3, 4 at d200m used decompositions made with the same `decomp_3r
       4. [ ] `PostSetsValidation.jl` on `SetsSummary` (as `PostSetsCalibration` without the
          reconstructions and the generator check); `PostDHGsValidation` and its hard-coded case
          data retired (`issues.md`).
-      5. [ ] `test/test_ergees.jl:26` reads the live frontend (`issues.md`): fixed settings in the
-         test.
+      5. [x] `test/test_ergees.jl` builds its case from fixed calibration settings (`case_setup`
+         with `SETTINGS` merged with FOWT 1, d100m, `fcoff = true`, γ₀), no longer from the flags of
+         `WAVEGEM.jl` (2026-12-21; the `issues.md` entry removed).
     - Pre-existing in `PostOFastCalibration`: `cases[whichFOWT]` and `actual[whichFOWT]` index
       the depth groups (d100m, d200m) and `case_F₉₉ₜₕ[whichFOWT]` the tuple (OC4, OC4_OG, IEA),
       so only FOWT 1 picks the right entries.

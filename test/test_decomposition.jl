@@ -139,11 +139,12 @@ quiet(f) = redirect_stdout(f, devnull)    # decomp_3rd prints the peak bin and p
         z = seastate_elev(randn(MersenneTwister(3), 1002), dt; wlo = 0.19635, whi = 3.33794)
         @test length(z) == 1002      # (the mean is removed over the padded length, not over these samples)
 
-        # echo_check: a correct echo passes, a one-sample shift and a length mismatch stop
+        # echo_check: a correct echo passes, a one-sample shift warns, a length mismatch stops
         lin = 1.2 .* cos.(40ω₀ .* t) .+ 0.7 .* cos.(55ω₀ .* t .+ 1.0)
         w1e1 = seastate_elev(lin, dt; wlo = 0.19635, whi = 3.33794) .+ 1e-4
-        @test echo_check(w1e1, lin, dt; wlo = 0.19635, whi = 3.33794) ≈ 1e-4 atol = 1e-12
-        @test_throws ErrorException echo_check(w1e1, circshift(lin, 1), dt; wlo = 0.19635, whi = 3.33794)
+        @test (@test_logs echo_check(w1e1, lin, dt; wlo = 0.19635, whi = 3.33794)) ≈ 1e-4 atol = 1e-12
+        @test (@test_logs (:warn, r"^Echo check") echo_check(w1e1, circshift(lin, 1), dt;
+                                                               wlo = 0.19635, whi = 3.33794)) > 2e-3
         @test_throws ErrorException echo_check(w1e1[1:end-1], lin, dt; wlo = 0.19635, whi = 3.33794)
     end
 

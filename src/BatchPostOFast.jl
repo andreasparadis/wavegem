@@ -47,12 +47,12 @@ default(
 # The settings of WAVEGEM.jl (FOWT, fcoff, fgamma) must be those each case was decomposed with:
 # checked against the provenance of Decomp_<case>.db (tstart, fcut, γ), so the calibration
 # settings stop on a validation case and the validation settings on a calibration case.
-cases = WAVEGEM.cases       # Calibration cases (FOWT 1, d100m; fcoff = true, fgamma = false)
+# cases = WAVEGEM.cases       # Calibration cases (FOWT 1, d100m; fcoff = true, fgamma = false)
 # cases = ([5.0 8.0],)
 # Validation cases (fcoff = false, fgamma = true), by the depth of the FOWT:
 # cases = ([6.0 12.0], [10.0 14.0], [12.0 16.0])               # d100m: LEF, LGJ, LIL (FOWT 1)
-# cases = ([6.0 10.0], [6.0 12.0], [10.0 14.0], [12.0 16.0])   # d200m: LCF, LEF, LGJ, LIL (FOWTs 3, 4)
-runs = nothing              # Run ids, e.g. 1:5 (nothing: every run of Decomp_<case>.db)
+cases = ([6.0 10.0], [6.0 12.0], [10.0 14.0], [12.0 16.0])   # d200m: LCF, LEF, LGJ, LIL (FOWTs 3, 4)
+runs = 1:5              # Run ids, e.g. 1:5 (nothing: every run of Decomp_<case>.db)
 
 # OpenFAST channels read from outD_, by their dataHdr names (ofpipe drops a missing channel,
 # which would shift the columns after it)
@@ -158,8 +158,10 @@ for i ∈ 1:Nc
         isapprox(dec.time[2] - dec.time[1], dt; atol = 1e-9) ||
             error("Run $(run_id): time step $(dt) s in outD_, $(dec.time[2] - dec.time[1]) s in $(dec_db_path)")
         ## OpenFAST must have read the stored linear elevation (Full.Elev) sample by sample from t = 0
+        ## (a difference above the tolerance only warns: the runs before 2026-12-21 had the
+        ## template's SeaState cut-offs, see echo_check)
         echo = echo_check(Wave1Elev1, dec.lin, dt; wlo = WvLowCOff, whi = WvHiCOff)
-        println("Run $(run_id): Wave1Elev1 matches the stored linear elevation (max |Δ| = $(round(echo, sigdigits = 2)) m)")
+        println("Run $(run_id): Wave1Elev1 against the stored linear elevation, max |Δ| = $(round(echo, sigdigits = 2)) m")
         ## OW3D nonlinear elevation, for the comparative spectra (same samples as outD_)
         push!(CaseSurfElev, dec.nln)
 

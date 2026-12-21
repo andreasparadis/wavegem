@@ -14,6 +14,30 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Data handling and edge cases
 
+- **`ofpipe` sets the first-order SeaState cut-offs per case: `WvLowCOff` = 2π/Tₑ, `WvHiCOff` =
+  2π·fcut, with fcut = 5/Tₚ by default (as γ is DNV by default) or fixed with `--fcut`; the
+  calibration scripts pass `--fcut 0.53125` (1/Tₑ + 1/2). `echo_check` warns instead of
+  stopping when Wave1Elev1 differs from the processed linear elevation.** Until now `ofpipe` left
+  `WvLowCOff`/`WvHiCOff` at the template's values: FOWT 1 2π/Tₑ and 2π·0.53125 rad/s (the
+  calibration band, so the calibration runs matched), FOWTs 3 and 4 0.1963 and π rad/s. The
+  validation runs of 2026-12-20/21 (fcut = 5/Tₚ) therefore passed the band from 5/Tₚ up to the
+  template's limit, and `BatchPostOFast` stopped on LEF d200m (FOWT 3, run 1: 0.211 m at
+  t = 7857.25 s). Checked: against the template's band the same run agrees to 8.9e-5 m (FOWTs 3
+  and 4), so OpenFAST read `Full.Elev` sample by sample; the extra band (0.417–0.5 Hz) holds
+  4σ ≈ 0.023 m against 5.77 m up to fcut (≈ 0 % of the energy). The author keeps those runs
+  (LCF d200m, fcut = π rad/s, matches anyway); reading the limits back from the SeaState file
+  was judged risky, so the check warns and is read by hand. `ofpipe` (not under git) was backed
+  up before the change; its plan shows the first-order band and fcut; `fcut` ≤ 1/Tₑ is refused;
+  the cut-offs are written to 8 decimals. Checked: dry runs (default and `--fcut 0.53125`), the
+  values written into a copy of the FOWT 3 template, `test_decomposition.jl`. The LIL FOWT 1
+  validation run in progress started before the change and keeps the template's band, like the
+  rest of that campaign. Checked on every run used (runs 1–5 of FOWT 3 on LCF, LEF, LGJ, LIL
+  d200m and FOWT 1 on LEF, LGJ, LIL d100m): against the template's band the largest difference
+  is 0.9–2.1e-4 m, against 5/Tₚ 0.21–0.97 m (LCF 9e-5 m); the band above 5/Tₚ holds 4σ =
+  0.015–0.075 m against 5.8–11.9 m up to 5/Tₚ, < 0.01 % of the energy in every case.
+  *(2026-12-21; `ofpipe` `config.py`, `registry.py`, `runner.py`,
+  `cli.py`, `gui.py`, `README.md`; `*_calibration.fish`; `decomposition.jl`, `BatchPostOFast.jl`)*
+
 - **`BatchPostOFast` takes the runs of a case from the `provenance` of `Decomp_<case>.db`, stops
   when the settings of `WAVEGEM.jl` do not reproduce that decomposition, and reads the OpenFAST
   channels by name.** The runs are every `run_id` of `provenance` (new reader

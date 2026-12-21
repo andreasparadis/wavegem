@@ -19,9 +19,12 @@ import .WAVEGEM
     grp(A, tc, T) = A .* exp.(-((t .- tc) ./ T).^2) .* cos.(ω .* (t .- tc))
     η = grp(3.0, -20.0, 25.0) .+ grp(1.5, 50.0, 18.0)
 
-    # Settings as in WAVEGEM.jl (fcoff = true): fcut = 17/32 Hz, Tᵢ = 1/fcut, Tₑ = 32 s,
-    # built as the pipeline does (WAVEGEM.case, ergees_inp)
-    cs = WAVEGEM.case(4.0, 10.0)
+    # The calibration settings (FOWT 1, d100m, fcoff = true, γ₀), fixed here rather than read
+    # from the flags of WAVEGEM.jl, which are switched by hand between the chains:
+    # fcut = 17/32 Hz, Tᵢ = 1/fcut, Tₑ = 32 s, built as the pipeline does (case_setup, ergees_inp)
+    S = merge(WAVEGEM.SETTINGS, (fcoff = true, fgamma = false, whichFOWT = Int8(1), d = 100.0,
+                                 Ldom = WAVEGEM.domain_lengths[100.0]))
+    cs = WAVEGEM.case_setup(4.0, 10.0, S)
     fcut = cs.fcut
     @test fcut == 17/32
     inp = WAVEGEM.ergees_inp(cs)
