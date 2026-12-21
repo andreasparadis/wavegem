@@ -23,7 +23,7 @@ welch_nseg::Int = nextpow(2, 10*fₛ*Tₑ)
 const ρ, g::Float64 = 1025.0, 9.81  # Sea water density [kg/m³], Accel. of gravity [m/s²]
 γ₀::Float64 = 3.3                   # Nominal JONSWAP peakedness of the calibration cases
 ## For path definition
-whichFOWT::Int8 = 4   # 1: OC4 semi-sub, 2: Mikes, 3: NREL OC4 semi-sub, 4: IEA Semi-sub
+whichFOWT::Int8 = 1   # 1: OC4 semi-sub, 2: Mikes, 3: NREL OC4 semi-sub, 4: IEA Semi-sub
 phi_id::Int8 = 0      # Phase shift for decomposition: 0, 1, 2 , 3 == rand(), +π/2, +π, +3π/2
 prb_id::Int8 = 4      # ID No of probe from OW3D simulations
 pdir::String = "SE"   # Parent directory in library folder ("SE", "WM", "rand_seas" etc.)
@@ -35,7 +35,7 @@ fgamma = true  # γ from the DNV formula (always for d = 200 m)? False means γ�
 # Run group (docs/plan.md 4f): "" = the folders at the depth level (calibration chain),
 # "validation" = <case>/<d>/validation/ (needs fcoff = false, fgamma = true). The OW3D output
 # is read from the depth level in every group.
-group = ""
+group = "validation"
 
 #############################################################################################
 ## --------------------------------- FOWT models -----------------------------------------##
@@ -59,6 +59,12 @@ FOWT_mdl = FOWTs[whichFOWT]
 ## ----------------------------------- Cases ----------------------------------------------##
 # Calibration cases (Hₛ [m], Tₚ [s]) of FOWT 1 at d = 100 m
 cases = ([5.0 8.0], [6.0 8.0], [6.0 10.0], [7.0 10.0], [8.0 10.0], [7.0 12.0], [8.0 12.0])
+# Validation pairs (Hₛ [m], Tₚ [s]) of each FOWT (plan.md R3, the validation chain), in the run
+# group "validation" (ValidationData.jl, PostOFastValidation.jl). FOWT 1 on the 7 calibration
+# cases is not a validation pair (it overlaps the calibration set); FOWT 2 has none.
+validation_pairs = Dict(1 => ([6.0 12.0], [10.0 14.0], [12.0 16.0]),                # d100m: LEF, LGJ, LIL
+                        3 => ([6.0 10.0], [6.0 12.0], [10.0 14.0], [12.0 16.0]),    # d200m: LCF, LEF, LGJ, LIL
+                        4 => ([6.0 10.0], [6.0 12.0], [10.0 14.0], [12.0 16.0]))    # d200m: LCF, LEF, LGJ, LIL
 
 #############################################################################################
 # Settings passed to case_setup, and the case-dependent quantities of a case/run
@@ -99,7 +105,7 @@ CET::Int8 = 1  # Crit. event type = 1: MaxFair (fairlead tension), 2: MaxPitch, 
 
 ##--------------------------------------- Events ------------------------------------------##
 # Module flags: true or false
-Evflags = (true, true)    # 1: Record?, 2: Plot?
+Evflags = (false, false)    # 1: Record?, 2: Plot?
 ## ----------------------------------------------------------------------------------------##
 
 ##------------------------------------ PostOpenFast ---------------------------------------##

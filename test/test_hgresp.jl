@@ -1,6 +1,6 @@
 # Post-processing of the OpenFAST responses to input wave trains: src/HyperGroupsResponse.jl
 # (set_files, set_keys, train_response, set_stats, newwave, long_gev, gee_metrics, wave_metrics,
-# metric_correlations) and case_set_responses, set_gees, cwe_metrics, write_correlations of
+# metric_correlations) and case_set_responses, set_gees, cwe_metrics, long_cwe_peaks, write_correlations of
 # src/func/hgresp_io.jl, on synthetic OpenFAST outputs and databases.
 module TestHGResp
 
@@ -170,6 +170,21 @@ const Fref = 611.389
         @test k == [(1, 2), (4, 1)] && Fi ≈ [1.6, 1.2]                          # skipped event (5, 5) left out
         @test M.Hmax_nrm ≈ [2.0, 12/7] && M.H13_nrm ≈ [1.0, 1.0] && M.E_nrm ≈ [1.8, 1.2] && M.Smax ≈ [0.45, 0.45]
         @test M.Gmax[2] ≈ 0.8 && M.GF_siweh == [0.4, 0.4]
+        k0, Fi0, M0 = cwe_metrics(cdb, nothing, odb; CET = "MaxFair", Fref = 500.0)   # no ERGEEs (validation)
+        @test k0 == k && Fi0 ≈ Fi && names(M0) == ["E_nrm", "Smax", "Hmax_nrm", "H13_nrm", "GF_siweh"]
+        @test M0.E_nrm == M.E_nrm
+
+        # Long-run peaks of the validation pairs: resp_extremes without the skipped events
+        kp, Fp = long_cwe_peaks(odb, cdb; CET = "MaxFair", Fref = 500.0)   # none skipped yet
+        @test kp == [(1, 2), (4, 1), (5, 5)] && Fp ≈ [1.6, 1.2, 1.0]
+        db = SQLite.DB(cdb)
+        st = lin_elev_stmt(db, "skipped")
+        add_lin_elev!(st, "MaxFair", 5, 5, 0.0, 1.0, [0.0, 1.0], zeros(2), zeros(2), zeros(2), zeros(2), zeros(2))
+        add_lin_elev!(st, "MaxPitch", 1, 2, 0.0, 1.0, [0.0, 1.0], zeros(2), zeros(2), zeros(2), zeros(2), zeros(2))
+        close(db)
+        kp, Fp = long_cwe_peaks(odb, cdb; CET = "MaxFair", Fref = 500.0)
+        @test kp == [(1, 2), (4, 1)] && Fp ≈ [1.6, 1.2]                         # (5, 5) skipped; MaxPitch not read
+        @test_throws ErrorException long_cwe_peaks(joinpath(d, "none.db"), cdb; CET = "MaxFair", Fref = 500.0)
 
         # Written to resp_correlations
         post = joinpath(d, "DHGs_post.db")

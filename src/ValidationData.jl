@@ -4,29 +4,29 @@
 # case as it reads a calibration case (DHGen_IO.data_role = :validation; decisions.md,
 # 2026-12-21). Until then a validation case was typed by hand into DHGen_IO.CustomCase.
 #
-# Reads, per validation pair of the FOWT of WAVEGEM.jl (`validation_pairs` below):
-#   <case>/d<depth>m/0/<FOWT>/OFastResp_<case>.db   the reference sea state (Hm0, Tp, γ of the
-#                                                   JONSWAP fitted to Wave1Elev1; its spectral
-#                                                   energy E_JS = Hm0²/16), the threshold
-#                                                   of the CET and the long runs (read_long_ref);
-#                                                   the ids of the long runs (resp_stats)
-#   <case>/d<depth>m/0/Decomp_<case>.db             the cut-off and γ the runs were decomposed with
-#                                                   (provenance), and the zero down-crossing waves
-#                                                   of the linear elevation of the long runs only
-#                                                   (read_wave_count; a case may have more
-#                                                   decomposed runs than OpenFAST runs, e.g. LEF
-#                                                   d200m 10 against 5), with Hm0 their Rayleigh
-#                                                   most probable maximum Hrem = Hm0·√(ln Nw/2)
-# and the FOWT of WAVEGEM.jl (depth, natural periods, Fᵢʳᵉᶠ).
-# The cut-off is that of the decomposition (provenance), not of the flags of WAVEGEM.jl, so the
-# script runs with any fcoff, fgamma. No energy thresholds: the validation pairs have no
-# reconstructions, and their DHG sets are not post-processed yet (to add with PostOFastValidation,
-# plan.md R3, validation chain, step 3).
+# Reads, per validation pair of the FOWT of WAVEGEM.jl (`WAVEGEM.validation_pairs`):
+#   <case>/d<depth>m/validation/0/<FOWT>/OFastResp_<case>.db
+#                                   the reference sea state (Hm0, Tp, γ of the JONSWAP fitted to
+#                                   Wave1Elev1; its spectral energy E_JS = Hm0²/16), the threshold
+#                                   of the CET and the long runs (read_long_ref); the ids of the
+#                                   long runs (resp_stats)
+#   <case>/d<depth>m/validation/0/Decomp_<case>.db
+#                                   the cut-off and γ the runs were decomposed with (provenance),
+#                                   and the zero down-crossing waves of the linear elevation of the
+#                                   long runs only (read_wave_count; a case may have more decomposed
+#                                   runs than OpenFAST runs, e.g. LEF d200m 10 against 5), with Hm0
+#                                   their Rayleigh most probable maximum Hrem = Hm0·√(ln Nw/2)
+# (the run group "validation", docs/plan.md 4f) and the FOWT of WAVEGEM.jl (depth, natural
+# periods, Fᵢʳᵉᶠ). The paths come from WAVEGEM.case, so WAVEGEM.jl must have group =
+# "validation", which needs the validation flags (fcoff = false, fgamma = true). The cut-off and
+# γ written are still those of the decomposition (provenance), not of the flags.
+# No energy thresholds: the validation pairs have no reconstructions, and their DHG sets are not
+# post-processed yet (to add with PostOFastValidation, plan.md R3, validation chain, step 3).
 # Writes (deleted and rewritten on every run):
 #   library/SE/TotStats/<FOWT>/ValidationData/ValidationData.db   (init_calibdata_db)
 #
 # Run from the repository root after BatchPostOFast on the validation pairs of the FOWT, with
-# whichFOWT of WAVEGEM.jl set to it:
+# whichFOWT of WAVEGEM.jl set to it and group = "validation":
 #   julia --project=. -e 'include("src/ValidationData.jl")'
 
 using SQLite, DataFrames
@@ -37,11 +37,8 @@ include("func/cet.jl")
 
 #############################################################################################
 # INPUT
-# The validation pairs (Hₛ [m], Tₚ [s]) of each FOWT (plan.md R3, the validation chain). FOWT 1 on
-# the 7 calibration cases is not a validation pair (it overlaps the calibration set).
-validation_pairs = Dict(1 => ([6.0 12.0], [10.0 14.0], [12.0 16.0]),                # d100m: LEF, LGJ, LIL
-                        3 => ([6.0 10.0], [6.0 12.0], [10.0 14.0], [12.0 16.0]),    # d200m: LCF, LEF, LGJ, LIL
-                        4 => ([6.0 10.0], [6.0 12.0], [10.0 14.0], [12.0 16.0]))    # d200m: LCF, LEF, LGJ, LIL
+# The validation pairs (Hₛ [m], Tₚ [s]) of each FOWT: WAVEGEM.validation_pairs
+validation_pairs = WAVEGEM.validation_pairs
 # The number of long runs the bound Hrem refers to: Nw, counted over the Nr long runs of the pair
 # (5), is scaled by Nr_ref/Nr, so that Hrem = Hm0·√(ln Nw/2) is that of the 20 runs of the
 # calibration cases (≈ 2.2 Hm0; with 5 runs ≈ 2.0 Hm0, below the largest wave of LIL d200m). The

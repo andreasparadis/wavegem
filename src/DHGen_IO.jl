@@ -75,11 +75,11 @@ interval_model = :s
 data_role = :validation
 ## The FOWT, as its folder name (WAVEGEM.FOWTs): the database's `fowt` must match it. It names the
 ## folders of the case data, of the DHGs (fowt_dir) and ofpipe's FOWT (ofpipe_wt).
-fowt = "1_OC4Semi"
+fowt = "4_IEA_UMaineSemi"
 ## The case in the database: the code of js_case (calibration: LAE, LAF, LCF, LCG, LCH, LEG, LEH;
 ## validation: LEF, LGJ, LIL with FOWT 1, LCF, LEF, LGJ, LIL with FOWTs 3 and 4), or the case_id
 ## of a custom case. It is also the case folder of ofpipe's ExtElev/ (fofpipe).
-case_id = "LEG"
+case_id = "LIL"
 
 ## Other parameters
 const ρ, g::Float64 = 1025.0, 9.81  # Sea water density [kg/m³], Accel. of gravity [m/s²]

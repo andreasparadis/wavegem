@@ -165,9 +165,10 @@ end
 The reference of the correlations: all CWEs of the case with their peak response. The wave
 parameters of the 1st-order elevation from `params_lin` of `CWEs_<case>.db`, the peaks from
 `resp_extremes` of `OFastResp_<case>.db` (joined by `run_id` and `local_id` = `cwe_id`; skipped
-events have no `params_lin` row), the GEEs of pass 1 from `ERGEEs_<case>.db`. Returns
-`(keys, Fi, M)`: the `(run_id, local_id)` of each CWE, F̅ᵢ = peak/`Fref` − 1 and its
-`wave_metrics`.
+events have no `params_lin` row), the GEEs of pass 1 from `ERGEEs_<case>.db`. With
+`ergees_db = nothing` (the validation pairs, which have no ERGEEs) the metrics are those of the
+elevation only, without the `Gmax` and `s_min` columns. Returns `(keys, Fi, M)`: the
+`(run_id, local_id)` of each CWE, F̅ᵢ = peak/`Fref` − 1 and its `wave_metrics`.
 """
 function cwe_metrics(cwes_db, ergees_db, ofastresp_db; CET::AbstractString, Fref::Real)
     p, _ = query_table(cwes_db, "params_lin"; cols = ["run_id", "local_id", "Hmax", "H13", "GF_siweh",
@@ -177,9 +178,35 @@ function cwe_metrics(cwes_db, ergees_db, ofastresp_db; CET::AbstractString, Fref
     df = sort(innerjoin(p, rename(r, :cwe_id => :local_id); on = [:run_id, :local_id]), [:run_id, :local_id])
     df.Hmax_nrm = df.Hmax ./ df.Hs_ref
     df.H13_nrm = df.H13 ./ df.Hs_ref
-    G = ergees_gees(ergees_db; passes = (1,))
-    M = wave_metrics(df; gees = [get(G, (k.run_id, k.local_id), nothing) for k ∈ eachrow(df)])
+    if ergees_db === nothing
+        M = wave_metrics(df)
+    else
+        G = ergees_gees(ergees_db; passes = (1,))
+        M = wave_metrics(df; gees = [get(G, (k.run_id, k.local_id), nothing) for k ∈ eachrow(df)])
+    end
     return collect(zip(df.run_id, df.local_id)), df.value ./ Fref .- 1, M
+end
+
+"""
+    long_cwe_peaks(ofastresp_db, cwes_db; CET, Fref)
+
+The CWE peaks of the long runs as the calibration chain samples them, for the validation pairs,
+which have no `CleanDsets_<case>.db` (methodology.md §5.3, addition of 2026-12-21): the peaks of
+`resp_extremes` of `OFastResp_<case>.db` (`CET`), without the events `Events` skipped as
+incomplete (table `skipped` of `CWEs_<case>.db`, `local_id` = `cwe_id`). On the calibration cases
+this is `Fmoor` of `CleanDsets_<case>.db`. Returns `(keys, Fi)`: the `(run_id, cwe_id)` of each
+peak, in key order, and F̅ᵢ = peak/`Fref` − 1. Stops if a database is missing.
+"""
+function long_cwe_peaks(ofastresp_db, cwes_db; CET::AbstractString, Fref::Real)
+    for f ∈ (ofastresp_db, cwes_db)
+        isfile(f) || error("long_cwe_peaks: $f not found")
+    end
+    r, _ = query_table(ofastresp_db, "resp_extremes"; cols = ["run_id", "cwe_id", "value"],
+                       cond = "CET = ?", params = (CET,), order = "run_id, cwe_id")
+    s, _ = query_table(cwes_db, "skipped"; cols = ["run_id", "local_id"], cond = "CET = ?", params = (CET,))
+    skip = Set(zip(Int.(s.run_id), Int.(s.local_id)))
+    keep = [(Int(a), Int(b)) ∉ skip for (a, b) ∈ zip(r.run_id, r.cwe_id)]
+    return collect(zip(Int.(r.run_id[keep]), Int.(r.cwe_id[keep]))), Float64.(r.value[keep]) ./ Fref .- 1
 end
 
 """

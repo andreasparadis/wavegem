@@ -10,7 +10,7 @@ import ..WAVEGEM
 #############################################################################################
 # Selection
 ## Significant wave height [m], Peak period [s] of the JONSWAP case
-Hₛ, Tₚ = 8.0, 12.0
+Hₛ, Tₚ = 12.0, 16.0
 run_id::Int8 = 1      # Run identifier in each case (1,2,3..)
 evID::Int8 = 1        # Which event? (Sorted by descending amplitude)
 

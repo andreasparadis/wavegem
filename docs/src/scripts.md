@@ -495,7 +495,8 @@ with `correct` = 0, 1, 2, …
   `WAVEGEM.jl` (`validation_pairs`: FOWT 1 on LEF, LGJ, LIL; FOWTs 3 and 4 on LCF, LEF, LGJ, LIL):
   `TotStats/<FOWT>/ValidationData/ValidationData.db`, same schema (`init_calibdata_db`), read by
   `DHGenerator.jl` with `data_role = :validation`. The cut-off is that of the `provenance` of
-  `Decomp_<case>.db` (any `fcoff`, `fgamma` will do), the waves are counted over the runs of
+  `Decomp_<case>.db`, not of the flags (which must still be the validation ones: the paths come
+  from `WAVEGEM.case` with `group = "validation"`), the waves are counted over the runs of
   `OFastResp_<case>.db` only (`read_wave_count(…; runs)`), then scaled to `Nr_ref` = 20 runs
   before Hrem is computed (as the calibration cases; `methodology.md` §5.13). No energy
   thresholds yet.
@@ -577,15 +578,21 @@ with `correct` = 0, 1, 2, …
 
 ### `PostOFastValidation.jl`
 - **Purpose:** Validation chain (formerly `PostOpenFastDHGs.jl`; a module until 2026-12-14,
-  now a batch script on `HyperGroupsResponse.jl`). The same steps for the DHG sets only
-  (`dhg`, `dhg_e99`), for each FOWT of `fowts` (own Fᵢʳᵉᶠ, depth, response channel) and its
-  validation cases (10 at d100m, 4 at d200m; fcut = 5/Tₚ, `fcoff = false`); no long-run GEV.
-- **Inputs:** as `PostOFastCalibration.jl` without the StatsERGEEs and CleanDsets databases;
-  `OFastResp_<case>.db` of the 5 validation runs (`BatchPostOFast` with the empirical
-  threshold). The OpenFAST outputs are read from `<FOWT>/HyperGroupsResponse/MaxFair/DHGs/`,
-  `DHGs_E99/` (were in `V02/postOFAST/MaxFair/`).
+  now a batch script on `HyperGroupsResponse.jl`). The same steps for the DHG sets only (`dhg`;
+  `dhg_e99` once a pair has a screened set). It runs for each FOWT of `fowts` (own Fᵢʳᵉᶠ, depth,
+  response channel) and its validation pairs (`WAVEGEM.validation_pairs`; run group
+  `validation`, fcut = 5/Tₚ, DNV γ, set by the script). The long-run GPD over F̅ⁱ₉₉ₜₕ is fitted
+  here, to the CWE peaks of `resp_extremes` without the events `Events` skipped
+  (`long_cwe_peaks`; `methodology.md` §5.3). `fcorr` writes the correlations: the DHG set's with
+  the GEEs of its `DHG_<case>.db`, and the CWE reference without Gₘₐₓ and s_min (no ERGEEs).
+- **Inputs:** per pair in `<case>/<depth>/validation/0/<FOWT>/`: `OFastResp_<case>.db` of the
+  validation runs (`BatchPostOFast` with the empirical threshold), `CWEs/CWEs_<case>.db`
+  (`Events`), and the OpenFAST outputs in `HyperGroupsResponse/MaxFair/DHGs/` (`DHGs_E99/`).
+  Also `library/DHGs/<FOWT>/<set>/DHG_<case>.db` (`fcorr`).
 - **Outputs:** `HyperGroupsResp_<case>.db` (`dhg_*`, `dhg_e99_*`, `newwave`); `TotStats/<FOWT>/
-  PostOFastValidation/DHGs_post.db`, `DHGs_E99_post.db`; figures.
+  PostOFastValidation/DHGs_post.db`, `DHGs_E99_post.db` (with `GPD_long_Fi_norm`,
+  `resp_correlations`; `case_no` = the index among the FOWT's pairs); figures, including
+  `cmpr_gpd_*`.
 
 ### `SetsSummary.jl` and `PostSetsCalibration.jl`
 - **Purpose:** Summary of the responses to the sets of input wave trains over the calibration

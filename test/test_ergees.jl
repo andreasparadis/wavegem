@@ -23,7 +23,7 @@ import .WAVEGEM
     # from the flags of WAVEGEM.jl, which are switched by hand between the chains:
     # fcut = 17/32 Hz, Tᵢ = 1/fcut, Tₑ = 32 s, built as the pipeline does (case_setup, ergees_inp)
     S = merge(WAVEGEM.SETTINGS, (fcoff = true, fgamma = false, whichFOWT = Int8(1), d = 100.0,
-                                 Ldom = WAVEGEM.domain_lengths[100.0]))
+                                 Ldom = WAVEGEM.domain_lengths[100.0], group = ""))
     cs = WAVEGEM.case_setup(4.0, 10.0, S)
     fcut = cs.fcut
     @test fcut == 17/32

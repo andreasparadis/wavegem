@@ -14,6 +14,31 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Data handling and edge cases
 
+- **`PostOFastValidation` fits the long-run GPD itself and writes the correlations; the
+  validation pairs are `WAVEGEM.validation_pairs`.** The long-run sample comes from the new
+  `long_cwe_peaks(ofastresp_db, cwes_db; CET, Fref)` (`func/hgresp_io.jl`): the peaks of
+  `resp_extremes` without the events in `skipped` of `CWEs_<case>.db`. It is fitted with
+  `gpd_summary(Fi, F̅ⁱ₉₉ₜₕ)` and written as `GPD_long_Fi_norm`, so the `cmpr_gpd` figures are
+  drawn as in calibration. With `fcorr`, the DHG set's metrics use the GEEs of
+  `library/DHGs/<FOWT>/<set>/DHG_<case>.db`. The CWE reference uses
+  `cwe_metrics(cwes_db, nothing, …)`: with no ERGEEs database it has no `Gmax` and `s_min`
+  columns. The case list is the FOWT's validation pairs. They moved from `ValidationData.jl` to
+  `WAVEGEM.jl` (`validation_pairs`), next to the calibration `cases`, and both scripts read them
+  there. The d100m list loses the 7 calibration cases, so `case_no` of the `<Set>_post.db` rows
+  is the index among the FOWT's pairs (LEF = 1 for FOWT 1, LCF = 1 for FOWTs 3 and 4). `sets =
+  ("dhg",)` by default, since the pairs have no `DHGs_E99`. `Ldom` follows the FOWT's depth in
+  the settings of each FOWT. — The validation pairs have no `CleanDatasets` or `StatsERGEEs`
+  (`methodology.md` §5.3, addition of 2026-12-21). They have no ERGEEs either; the author chose
+  (2026-12-21) a CWE reference without the GEE metrics over running `BatchERGEEs` on the pairs,
+  which can still be added later without changing the code. Checked: `long_cwe_peaks` gives
+  `Fmoor` of `CleanDsets_<case>.db` on LCF (166 peaks, mean 0.6901) and LEH (136, 1.283), sorted
+  values equal. `test_hgresp.jl` covers `long_cwe_peaks` (none skipped, one skipped, another
+  CET's skip ignored, a missing database stops) and `cwe_metrics` without ERGEEs. A dry run on a
+  scratch copy of FOWT 1 LEF: 200 DHG responses; long-run GPD of 42 peaks over 0.622, ξ −0.189,
+  σ 0.124; DHGs over F̅ⁱ₉₉ₜₕ 133 of 200, ξ −0.064, σ 0.200; `resp_correlations` with 7 set and 5
+  CWE metrics; `cmpr_gpd_*` figures. *(2026-12-21; `PostOFastValidation.jl`, `hgresp_io.jl`,
+  `WAVEGEM.jl`, `ValidationData.jl`, `test_hgresp.jl`)*
+
 - **`Events` takes the runs of a case from the decomposition: every run of the `provenance` of
   `Decomp_<case>.db` that has OpenFAST responses (`resp_stats` of `OFastResp_<case>.db`, new
   reader `read_resp_runs`), or a `runs` subset; no longer `Nruns = 20`.** A decomposed run without

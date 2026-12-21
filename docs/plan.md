@@ -124,6 +124,14 @@ files) and FOWTs 3, 4 at d200m used decompositions made with the same `decomp_3r
          `WAVEGEM.jl`/`SingleRun.jl`); `PostOFastValidation` fits the GPD over F̅ⁱ₉₉ₜₕ to `resp_extremes`/Fᵢʳᵉᶠ − 1 of
          `OFastResp_<case>.db`, without the events of `skipped` of `CWEs_<case>.db` (the
          calibration sample). Not run since 2026-12-11.
+         - [x] `Events` on the 11 pairs (the author, 2026-12-21).
+         - [x] Code (2026-12-21, `decisions.md`): `long_cwe_peaks` + `gpd_summary` (`GPD_long_Fi_norm`,
+           `cmpr_gpd` figures); `fcorr` with the DHGs' GEEs and the CWE reference without ERGEEs
+           (Gₘₐₓ, s_min left out, the author's choice); the cases from `WAVEGEM.validation_pairs`
+           (`case_no` the index among the FOWT's pairs); `sets = ("dhg",)`. Dry run on a scratch
+           copy of FOWT 1 LEF.
+         - [ ] Run on the pairs as their DHG sets finish (the author); the NewWave runs of the
+           pairs (no `outD_NewWave` yet: `NewWave.Elev` is written, its response missing).
       4. [ ] `PostSetsValidation.jl` on `SetsSummary` (as `PostSetsCalibration` without the
          reconstructions and the generator check); `PostDHGsValidation` and its hard-coded case
          data retired (`issues.md`).

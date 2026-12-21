@@ -288,7 +288,11 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   (`ValidationData.db`, FOWTs 1, 3, 4 written) and `DHGen_IO.data_role`/`fowt`/`case_id` (a custom
   case is now a row of a hand-filled `CustomData.db`); next the DHG sets of the pairs. Decided (the author,
   2026-12-21, `methodology.md` §5.3): `Events` runs on the validation pairs, and
-  `PostOFastValidation` fits the long-run GPD on their CWE peaks.
+  `PostOFastValidation` fits the long-run GPD on their CWE peaks. 2026-12-21: the DHG sets of the
+  pairs generated and running in OpenFAST (FOWT 1 LEF done), `Events` run on the 11 pairs, old
+  `HG_<n>` files and DHG databases deleted; `PostOFastValidation` tidied (`long_cwe_peaks`, the
+  correlations with a CWE reference without ERGEEs, `WAVEGEM.validation_pairs`), dry run on
+  FOWT 1 LEF; next its runs on the pairs (`plan.md` R3 step 3).
   The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,

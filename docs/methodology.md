@@ -3813,7 +3813,8 @@ likelihood, `GPD_fit` in `func/stat_process.jl`). How it is wired in:
 The library databases written before this change hold no GPD tables until `BatchStatsERGEEs`
 and `PostOFastCalibration` (fstats) are rerun.
 
-**Addition *(2026-12-21; author's decision, not yet implemented)*: the validation pairs get the
+**Addition *(2026-12-21; author's decision; implemented the same day, `long_cwe_peaks`,
+decisions.md)*: the validation pairs get the
 same long-run reference, fitted in `PostOFastValidation`.** The validation pairs (FOWT 1 on LEF,
 LGJ, LIL at d100m; FOWTs 3 and 4 on LCF, LEF, LGJ, LIL at d200m) had no CWEs, so there was no
 long-run reference to compare their DHG sets with. `Events` is now run on them as well. The CWE
