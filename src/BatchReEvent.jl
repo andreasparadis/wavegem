@@ -51,7 +51,6 @@ for case ∈ cases
     case_id, case_label, dstr = cs.case_id, cs.case_label, cs.dstr
     CWE_dir = joinpath(cs.summ_dir, WAVEGEM.FOWT_mdl, "CWEs")
     CET_dir = joinpath(CWE_dir, case_str)
-    OFASTpath = cs.paths[end]
 
     # Events, their elevation and band (CWEs DB), GEEs (ERGEEs DB of the CET)
     cwe_db = SQLite.DB(joinpath(CWE_dir, "CWEs_$(case_label).db"))
@@ -93,7 +92,8 @@ for case ∈ cases
                     write_fronts(joinpath(out_dir, "ReFoGWs_P1_FR.fronts"), res.fr, res.mag₁ₚ, res.ϕ₁ₚ)
 
                     # OpenFAST elevation input files, time from 0
-                    OFElev = joinpath(OFASTpath, "ExtElev", "$(case_id)", dstr, "$(run_id)", FOWT_elev,
+                    # (ExtElev/<case>/<d>/[<group>/]<run>/<WT>/…, docs/plan.md 4f)
+                    OFElev = joinpath(WAVEGEM.extelev_run_dir(cs, run_id), FOWT_elev,
                                       case_str, "EV$(local_id)")
                     mkpath(OFElev)
                     tₒ = res.t .- res.t[1]

@@ -128,20 +128,34 @@ function case_paths(label::AbstractString)
     return parent, child, joinpath(child,"ExtElev"), joinpath(parent,"DHG_"*label*sfx*".db")
 end
 
-## ofpipe (fofpipe): it reads the DHGs from <ofpipe_root>/<case code>/d<depth>m/<ofpipe_wt>/<set>/DHG_<n>.Elev
-## (`ofpipe dhg <case code> --wt N --dhg-type <set> --set <set>`, <set> = DHGs or DHGs_E99, set_folder).
-## Outside the repository: set for the machine.
+## ofpipe (fofpipe): it reads the DHGs from
+## <ofpipe_root>/<case code>/d<depth>m/[<group>/]<ofpipe_wt>/<set>/DHG_<n>.Elev
+## (`ofpipe dhg <case code> --wt N --set <set> [--group <group>]`, <set> = DHGs or DHGs_E99,
+## set_folder; the group from data_role, ofpipe_group). Outside the repository: set for the machine.
 ofpipe_root = joinpath(homedir(), "OpenFAST_Simulations", "ExtElev")
 ofpipe_wt = replace(fowt, r"^\d+_" => "")   # ofpipe's name of the FOWT in ExtElev/ (Turbine.ext_name of
                                             # ofpipe/config.py): the folder name without its number
 
 """
+    ofpipe_group()
+
+The run group of the case's OpenFAST runs (`docs/plan.md` 4f; ofpipe's `--group`): `"validation"`
+for `data_role = :validation`, `""` (the depth level) for `:calibration` and `:custom`.
+"""
+ofpipe_group() = data_role === :validation ? "validation" : ""
+
+"""
     ofpipe_dir(code, d)
 
 The folder ofpipe reads the DHGs of the case `code` (e.g. `LEG`) in depth `d` [m] from, in the
-set of the run (`set_folder`; ofpipe's `--dhg-type`).
+run group of `data_role` (`ofpipe_group`) and the set of the run (`set_folder`; ofpipe's `--set`):
+`ExtElev/<code>/d<d>m/[<group>/]<ofpipe_wt>/<set>/`.
 """
-ofpipe_dir(code::AbstractString, d::Real) = joinpath(ofpipe_root, code, "d$(Int(d))m", ofpipe_wt, set_folder())
+function ofpipe_dir(code::AbstractString, d::Real)
+    grp = ofpipe_group()
+    base = joinpath(ofpipe_root, code, "d$(Int(d))m")
+    return isempty(grp) ? joinpath(base, ofpipe_wt, set_folder()) : joinpath(base, grp, ofpipe_wt, set_folder())
+end
 
 #############################################################################################
 # DHG Stochastic Framework: the DHG parameter model

@@ -1,11 +1,14 @@
 # BatchDecomposition.jl
 # Third-order decomposition of every run of the selected cases (docs/plan.md, phase 3, item 0).
 # For each run, from the four π/2 phase-shifted OceanWave3D elevations in
-# library/SE/<case>/<d>/<run>/Decomposition/eta0–eta3, writes:
-#   - library/SE/<case>/<d>/0/Decomp_Hs<H>_Tp<T>.db: elevation and components, component
-#     parameters, spectra and provenance (init_decomp_db);
-#   - ~/OpenFAST_Simulations/ExtElev/<case>/<d>/<run>/Full.Elev: the OpenFAST input, time and
-#     linear component (OpenFAST reads the samples in row order, from t = 0).
+# library/SE/<case>/<d>/<run>/Decomposition/eta0–eta3 (OW3D output, at the depth level for
+# every run group), writes into the run group of WAVEGEM.jl (`group`, docs/plan.md 4f; "" =
+# the depth level):
+#   - library/SE/<case>/<d>/[<group>/]0/Decomp_Hs<H>_Tp<T>.db: elevation and components,
+#     component parameters, spectra and provenance (init_decomp_db);
+#   - ~/OpenFAST_Simulations/ExtElev/<case>/<d>/[<group>/]<run>/Full.Elev: the OpenFAST input,
+#     time and linear component (OpenFAST reads the samples in row order, from t = 0);
+#   - library/SE/<case>/<d>/[<group>/]<run>/Decomposition/Figures/ (fplot).
 # Run from the repository root:  julia --project=. src/BatchDecomposition.jl
 # Commit before running: the provenance table records the commit, and flags uncommitted
 # changes in src/.
@@ -53,11 +56,11 @@ for case ∈ cases
     cs = WAVEGEM.case(Hₛ, Tₚ)    # γ, fcut, Tᵢ, tstart, tend, case names and paths
     γ, fcut, Tᵢ, tstart, tend = cs.γ, cs.fcut, cs.Tᵢ, cs.tstart, cs.tend
     case_id, case_label, dstr = cs.case_id, cs.case_label, cs.dstr   # dstr: e.g. d100m
-    OFASTpath = cs.paths[end]
     db_path = joinpath(cs.summ_dir, "Decomp_$(case_label).db")
-    elev_path(r) = joinpath(OFASTpath, "ExtElev", case_id, dstr, string(r), "Full.Elev")
+    elev_path(r) = joinpath(WAVEGEM.extelev_run_dir(cs, r), "Full.Elev")
 
-    println("\n$case_id ($case_label): runs $(runs), t = $tstart … $tend s, fcut = $fcut Hz, γ = $γ")
+    grp = isempty(cs.group) ? "" : ", group $(cs.group)"
+    println("\n$case_id ($case_label$grp): runs $(runs), t = $tstart … $tend s, fcut = $fcut Hz, γ = $γ")
 
     # Stop before any work if an OpenFAST input would be overwritten
     existing = filter(r -> isfile(elev_path(r)), collect(runs))
@@ -70,7 +73,8 @@ for case ∈ cases
     db = SQLite.DB(db_path)
     try
         for r ∈ runs
-            Decpath = WAVEGEM.case(Hₛ, Tₚ; run_id = r).paths[9]
+            run_paths = WAVEGEM.case(Hₛ, Tₚ; run_id = r).paths
+            Decpath, DecFigs = run_paths[9], run_paths[11]   # inputs: depth level; figures: group
             dec = decompose_run(Decpath, sigf, tstart, tend)
 
             comps = [dec.A̅00 dec.sig_comps]                          # nln, lin, 2nd−, 2nd+, 3rd
@@ -95,7 +99,7 @@ for case ∈ cases
             writedlm(elev_path(r), [dec.tOG dec.Val_LNR], '\t')
 
             if fplot
-                figdir = joinpath(Decpath, "Figures")
+                figdir = DecFigs
                 mkpath(figdir)
                 plt = plot(xlab = L"f~[Hz]", ylab = L"S(f)~[m^2 s]", yscale = :log10,
                            xlim = (0, fcut), ylim = (1e-6, 1e2), minorgrid = true,

@@ -106,6 +106,13 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   sub-folder of their output folder (`fig_dir`), per case and in `TotStats`.
   The pipeline uses runs 1–20. See `library/README.md` (layout, case names, OW3D files,
   acronyms).
+- Run groups (`plan.md` 4f, since 2026-12-21): the validation pairs (LEF, LGJ, LIL d100m with
+  FOWT 1; LCF, LEF, LGJ, LIL d200m with FOWTs 3, 4) are in `<case>/<depth>/validation/` (own
+  `<run>/` and `0/` folders; `ExtElev/…/validation/`, `out/<FOWT>/<case>/validation/`), while
+  their OW3D output (`postOW3D/`, `Decomposition/eta0`–`eta3`) stays at the depth level. Scripts
+  find them with `group = "validation"` in `WAVEGEM.jl` (with `fcoff = false`, `fgamma = true`;
+  `PostOFastValidation` sets it itself), `ofpipe` with `--group validation`, `DHGenerator` with
+  `data_role = :validation`. With `group = ""` the d200m cases have no `0/` folder any more.
 - Case codes come from `js_case` (`src/func/directories.jl`): `L` (long run), a letter for Tₚ
   (A = 8 s … I = 16 s) and one for Hₛ (A = 1 m … L = 12 m), e.g. `LEG` = Tₚ 12 s, Hₛ 7 m.
   γ is not in the name. Calibration cases: LAE, LAF, LCF, LCG, LCH, LEG, LEH.
@@ -267,8 +274,11 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   `ofpipe full` runs on the validation pairs; step 1 done (`BatchPostOFast` takes the runs from
   `Decomp_<case>.db` and stops when the flags of `WAVEGEM.jl` do not match its provenance). The
   validation scripts stay dedicated; run groups `<case>/<depth>/validation/` (`plan.md` 4f)
-  decided 2026-12-21, not implemented: the OW3D output stays at the depth level, a group holds
-  everything from the decomposition on, `validation/` has its own decomposition with the
+  decided 2026-12-21, code done and the validation-only sea states moved the same day
+  (`WAVEGEM.group`, `paths(…; group)`, `extelev_run_dir`, `ofpipe --group validation`,
+  `MoveRunGroups.jl`; set `group = "validation"` for the validation pairs): the OW3D output (with the decomposition's inputs
+  `Decomposition/eta0`–`eta3`) stays at the depth level, a group holds everything from the
+  decomposition's outputs on (`Full.Elev` in `ExtElev/<case>/<depth>/<group>/<run>/`), `validation/` has its own decomposition with the
   validation settings also on the shared calibration sea states, FOWT 2 is a validation FOWT
   (`decisions.md`). 2026-12-21: the OpenFAST runs (1–5) of every validation pair done, with the
   template's SeaState cut-offs instead of 5/Tₚ (negligible, kept; `echo_check` now warns;

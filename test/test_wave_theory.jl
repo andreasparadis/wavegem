@@ -56,6 +56,40 @@ end
         @test redirect_stdout(devnull) do; case_setup(5.5, 8.0, S) end.case_label == "JS_550m_800s"
     end
 
+    @testset "run groups (plan.md 4f)" begin
+        S = (g = g, ρ = 1025.0, Ldom = Ldom, d = 100.0, fₛ = 2^3, Tₑ = 32.0, γ₀ = 3.3, flong = true,
+             fcoff = false, fgamma = true, whichFOWT = Int8(1), phi_id = Int8(0), prb_id = Int8(4),
+             pdir = "SE")
+        # No group field and group "" are the same: the folders at the depth level
+        for r ∈ (0, 3)
+            c0, ce = case_setup(6.0, 12.0, S; run_id = r), case_setup(6.0, 12.0, merge(S, (group = "",)); run_id = r)
+            @test c0.paths == ce.paths && c0.summ_dir == ce.summ_dir && c0.group == ""
+        end
+        c0 = case_setup(6.0, 12.0, S; run_id = 3)
+        cv = case_setup(6.0, 12.0, merge(S, (group = "validation",)); run_id = 3)
+        @test cv.group == "validation" && cv.case_label == c0.case_label && cv.fcut == c0.fcut
+        # The sea state (OW3D output, the decomposition's inputs) stays at the depth level ...
+        for i ∈ (1, 2, 3, 5, 6, 7, 8, 9, 13, 14)   # runstr … OW3Dphipath, Decpath, postOW3Dpath, OFASTpath
+            @test cv.paths[i] == c0.paths[i]
+        end
+        @test endswith(cv.paths[9], joinpath("LEF", "d100m", "3", "Decomposition"))
+        # ... what depends on the settings goes to the group
+        lev = joinpath("LEF", "d100m", "validation", "3")
+        @test endswith(cv.paths[4], lev)                                           # rundir
+        @test endswith(cv.paths[11], joinpath(lev, "Decomposition", "Figures"))    # DecFigs
+        @test endswith(cv.paths[12], joinpath(lev, "0", "postOFAST", "1_OC4Semi")) # postOFpath
+        @test endswith(cv.summ_dir, joinpath("SE", "LEF", "d100m", "validation", "0"))
+        @test case_setup(6.0, 12.0, merge(S, (group = "validation",))).paths[4] == cv.summ_dir
+        # OpenFAST inputs on the ofpipe side
+        @test endswith(extelev_run_dir(c0, 3), joinpath("ExtElev", "LEF", "d100m", "3"))
+        @test endswith(extelev_run_dir(cv, 3), joinpath("ExtElev", "LEF", "d100m", "validation", "3"))
+        @test group_runstr("SE", "LEF", "d100m", "", 0) == joinpath("SE", "LEF", "d100m", "0")
+        # validation/ only with the validation settings; unknown groups stop
+        @test_throws ErrorException case_setup(6.0, 12.0, merge(S, (group = "validation", fcoff = true)))
+        @test_throws ErrorException case_setup(6.0, 12.0, merge(S, (group = "validation", fgamma = false)))
+        @test_throws ErrorException case_setup(6.0, 12.0, merge(S, (group = "heldout",)))
+    end
+
     @testset "JONSWAP spectrum" begin
         Hₛ, Tₚ, N = 5.0, 8.0, 2^12
         for γ in (1.0, 3.3, 6.0)

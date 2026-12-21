@@ -108,9 +108,11 @@ files) and FOWTs 3, 4 at d200m used decompositions made with the same `decomp_3r
            `CustomData.db`), `fowt`, `case_id`; folders and `ofpipe_wt` from `fowt`.
            `ValidationData.db` written for FOWTs 1, 3, 4; dry runs on FOWT 3 LEF and LEG.
          - [ ] The DHG sets (author): per pair, `data_role = :validation`, `fowt`, `case_id`,
-           then `ofpipe dhg <case> --wt <n> --dhg-type DHGs --set DHGs`; the old `HG_<n>` files.
-      3. [ ] `PostOFastValidation`: a guard that skips FOWT 1 on the calibration cases (`case_no`
-         1–7 of `cases_d100m`) unless allowed; the DHG metrics (`fcorr`, `DHG_<case>.db`) as the
+           `group = "validation"` in `WAVEGEM.jl`, then `ofpipe dhg <case> --wt <n> --set DHGs
+           --group validation` (4f, moved 2026-12-21); the old `HG_<n>` files.
+      3. [ ] `PostOFastValidation`: ~~a guard that skips FOWT 1 on the calibration cases~~ (done
+         by the run group, 2026-12-21: it reads `validation/`, where FOWT 1 has no runs on them);
+         the DHG metrics (`fcorr`, `DHG_<case>.db`) as the
          calibration script. Long-run reference (decided 2026-12-21, `methodology.md` §5.3 last
          addition): `Events` run first on the 11 validation pairs (the CWE metrics are wanted
          too); `PostOFastValidation` fits the GPD over F̅ⁱ₉₉ₜₕ to `resp_extremes`/Fᵢʳᵉᶠ − 1 of
@@ -314,7 +316,12 @@ commit. Update `.gitignore` (tracked databases move: git shows them as renames),
 baseline.
 
 **4f. Run groups below the depth folder** *(proposed 2026-12-20 by the author; the layout and
-its two questions decided 2026-12-21, `decisions.md`; not started)*. A group is a folder at
+its two questions decided 2026-12-21, `decisions.md`; code and `ofpipe --group` done 2026-12-21
+(`decisions.md`); the validation-only sea states moved into `validation/` the same day
+(`MoveRunGroups.jl`, 189 moves, manifest `library/run_groups/manifest_20261221_145038.tsv`;
+the 11 validation pairs checked to resolve with `group = "validation"`); open: the ofpipe GUI,
+and FOWT 2 / FOWT 1 validation on the calibration sea states when wanted (`BatchDecomposition`
+with `group = "validation"` first))*. A group is a folder at
 `<case>/<depth>/<group>/` with its own run folders and `0/` summary folder; the calibration
 folders stay where they are (no path breaks).
 
@@ -359,13 +366,17 @@ folders stay where they are (no path breaks).
     `hgresp_dir`) and the raw OpenFAST outputs `out/<WTdir>/<case>/<run>/` (which have no depth
     level and collide only for a FOWT run on one case in both roles: FOWT 1 on the calibration
     cases).
-- Order: code and `ofpipe` first; then move the validation-only sea states (LEF, LGJ, LIL at
+- Order (done 2026-12-21): code and `ofpipe` first; then move the validation-only sea states (LEF, LGJ, LIL at
   d100m, all d200m) into `validation/` after their running OpenFAST jobs end (`ofpipe full`
   writes to `<case>/<depth>/<run>/0/postOFAST/<WT>/`), with a dry-run `mv` list; tracked
-  databases show as renames. Moved: `<run>/0/postOFAST/`, `<run>/Decomposition/Figures/`, `0/`
+  databases show as renames. Moved (`MoveRunGroups.jl`: 7 summary folders, 40 `postOFAST/`, 40
+  `Decomposition/Figures/`, the old per-run `CWEs/` of LEF d200m runs 1–5, 42 ExtElev folders, 55
+  `out/` run folders; LIL d200m run 100 left at the depth level): `<run>/0/postOFAST/`, `<run>/Decomposition/Figures/`, `0/`
   (`Decomp_<case>.db`, the FOWT folders), and on the ofpipe side the `Full.Elev` and DHG
-  inputs. Stay: `<run>/0/postOW3D/` and the other OW3D files of `<run>/0/`,
-  `<run>/Decomposition/eta0`–`eta3`.
+  inputs and the raw outputs `out/<WTdir>/<case>/<run>/` (→ `out/<WTdir>/<case>/validation/<run>/`).
+  Stay: `<run>/0/postOW3D/` and the other OW3D files of `<run>/0/`,
+  `<run>/Decomposition/eta0`–`eta3`. Then set `group = "validation"` in `WAVEGEM.jl` for the
+  validation pairs.
 - Decided (the author, 2026-12-21; the two questions of 2026-12-20; the paths corrected the same
   day):
   1. Shared sea states (the 7 calibration cases at d100m): `validation/` has its own

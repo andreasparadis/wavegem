@@ -20,6 +20,7 @@ library/
 │   │       │   │   └── postOFAST/<FOWT>/      OpenFAST output and post-processing
 │   │       │   └── Decomposition/   eta0–eta3, eta_nln, eta_lin, sim_pars, Full.Elev,
 │   │       │                        Figures/, events/
+│   │       ├── validation/          run group of the validation pairs (below)
 │   │       └── 0/                   run "0" = summary folder of the case
 │   │           └── <FOWT>/          OFastResp_<label>.db, CWEs/, one folder per stage:
 │   │                                CleanDatasets/P<fgee>/, StatsERGEEs/P<fgee>/,
@@ -36,6 +37,18 @@ library/
 └── DHGs/<FOWT>/                     generated Design Hyper-Groups (DHG_<case>.db)
 ```
 
+- **Run groups** (since 2026-12-21, `docs/plan.md` 4f, `docs/decisions.md` "Run groups"): a
+  group is a folder `<case>/d<depth>m/<group>/` with its own `<run>/` folders and `0/` summary
+  folder, laid out as above, for runs made with other settings than the calibration chain.
+  The OW3D output stays at the depth level for every group (`<run>/<phi_id>/` with `postOW3D/`,
+  `eta_t`, `phi`, `u`, `Potential`; `RUN_INFO`; `<run>/Decomposition/eta0`–`eta3`). In the
+  group: `<group>/0/` (`Decomp_<label>.db`, `<FOWT>/`), `<group>/<run>/<phi_id>/postOFAST/<FOWT>/`,
+  `<group>/<run>/Decomposition/Figures/`; outside the library `ExtElev/<case>/d<depth>m/<group>/`
+  and `out/<FOWT>/<case>/<group>/`. The group is `group` of `src/WAVEGEM.jl` (`""` = the depth
+  level) and ofpipe's `--group`. One group so far, `validation/`: the validation-only sea states
+  (LEF, LGJ, LIL at d100m with FOWT 1; LCF, LEF, LGJ, LIL at d200m with FOWTs 3 and 4), moved
+  by `src/MoveRunGroups.jl` (manifest in `library/run_groups/`). The calibration sea states stay
+  at the depth level, and LIL d200m run 100 too.
 - `<label>` is `Hs<Hₛ>_Tp<Tₚ>`, e.g. `OFastResp_Hs5_Tp8.db`.
 - `<FOWT>`: `1_OC4Semi`, `2_Mikes`, `3_OC4Semi_OG`, `4_IEA_UMaineSemi` (`whichFOWT` = 1–4; FOWTs 3
   and 4 use 200 m depth).

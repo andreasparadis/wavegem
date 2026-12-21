@@ -32,6 +32,10 @@ pdir::String = "SE"   # Parent directory in library folder ("SE", "WM", "rand_se
 flong = true    # Long simulation? Set true or false
 fcoff = false    # Fixed cut-off frequency fcut = 1/Tₑ + 1/2? False means fcut = 5/Tₚ
 fgamma = true  # γ from the DNV formula (always for d = 200 m)? False means γ₀
+# Run group (docs/plan.md 4f): "" = the folders at the depth level (calibration chain),
+# "validation" = <case>/<d>/validation/ (needs fcoff = false, fgamma = true). The OW3D output
+# is read from the depth level in every group.
+group = ""
 
 #############################################################################################
 ## --------------------------------- FOWT models -----------------------------------------##
@@ -60,7 +64,7 @@ cases = ([5.0 8.0], [6.0 8.0], [6.0 10.0], [7.0 10.0], [8.0 10.0], [7.0 12.0], [
 # Settings passed to case_setup, and the case-dependent quantities of a case/run
 SETTINGS = (g = g, ρ = ρ, Ldom = Ldom, d = d, fₛ = fₛ, Tₑ = Tₑ, γ₀ = γ₀, flong = flong,
             fcoff = fcoff, fgamma = fgamma, whichFOWT = whichFOWT, phi_id = phi_id,
-            prb_id = prb_id, pdir = pdir)
+            prb_id = prb_id, pdir = pdir, group = group)
 
 """
     case(Hₛ, Tₚ; run_id = 0)

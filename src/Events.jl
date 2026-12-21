@@ -44,9 +44,10 @@ cet = cet_info(CET)     # Critical event type (func/cet.jl)
 case_str = cet.label    # CWEs/<label>/ folder; CET key of resp_extremes
 println("CET: $(cet.name)")
 
-# Parent directories for CWEs and FOWT model
-SummPaths = paths(pdir, 0, phi_id, prb_id, flong, whichFOWT, Hₛᴶ, Tₚᴶ, Ldom)  # Paths to summary directory
-CWE_dir = joinpath(SummPaths[4], FOWT_mdl, "CWEs")
+# Parent directories for CWEs and FOWT model: the case summary folder of the run group of
+# WAVEGEM.jl (<case>/<d>/[<group>/]0, docs/plan.md 4f)
+summ_dir = SingleRun.cs.summ_dir
+CWE_dir = joinpath(summ_dir, FOWT_mdl, "CWEs")
 Max_dir = joinpath(CWE_dir,case_str)
 make_dirs(2, CWE_dir, Max_dir)
 
@@ -58,7 +59,7 @@ cwe_db = SQLite.DB(cwe_db_path)
 
 #############################################################################################
 # Read critical response event instances and identify the corresponding CWE
-ofast_db_path = joinpath(SummPaths[4],FOWT_mdl,"OFastResp_$(case_label).db")  # OFastResp db path
+ofast_db_path = joinpath(summ_dir,FOWT_mdl,"OFastResp_$(case_label).db")  # OFastResp db path
 
 # Reference JONSWAP: fitted to the Wave1Elev1 (1st order) spectrum in BatchPostOFast.jl.
 # Used to normalise both the nonlinear and the linear CWE elevations, as the run threshold
@@ -73,7 +74,7 @@ stmt_skip = lin_elev_stmt(cwe_db, "skipped")        # events with < 2 zero down-
 
 # Decomposition of the runs (BatchDecomposition.jl), on the OpenFAST time axis (t = 0 at the
 # first sample of Full.Elev, as the times of resp_extremes)
-dec_db_path = joinpath(SummPaths[4], "Decomp_$(case_label).db")
+dec_db_path = joinpath(summ_dir, "Decomp_$(case_label).db")
 isfile(dec_db_path) || error("No decomposition database $(dec_db_path): run BatchDecomposition.jl first")
 dec_db = SQLite.DB(dec_db_path)
 

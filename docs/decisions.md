@@ -766,10 +766,42 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   the depth level). Consequence: FOWT 1 on the calibration sea states, if run for validation,
   goes to `validation/0/1_OC4Semi/` and no longer overwrites the calibration chain's outputs
   (`issues.md`); being the OW3D runs the model was fitted on, it checks the settings, not
-  out-of-sample. Not implemented (`plan.md` 4f: code and `ofpipe` first, then the move).
-  *(2026-12-21; author's decision on the two questions of 2026-12-20; the paths of the
-  decomposition corrected the same day: its inputs `eta0`–`eta3` are OW3D output in
-  `Decomposition/`, and `Full.Elev` lives in `ExtElev/`, not in the library)*
+  out-of-sample. Code done and the data moved the same day (`plan.md` 4f; `MoveRunGroups.jl`, 189
+  moves, everything a rename on one file system, manifest `library/run_groups/
+  manifest_20261221_145038.tsv`; LIL d200m run 100 left at the depth level, pinned for a group of
+  its own; the old per-run `CWEs/` of LEF d200m runs 1–5 moved with the runs; all 11 validation
+  pairs checked to find their `Decomp`/`OFastResp` databases, `outD_`, `Full.Elev` and OW3D
+  inputs with `group = "validation"`). This also removes the overlap of FOWT 1 on the calibration
+  cases (`issues.md`, entry removed): `PostOFastValidation` writes `HyperGroupsResp_<case>.db` and
+  `NewWave.Elev` under `validation/0/`. The code: `WAVEGEM.group`
+  (`""` by default, set by hand like `fcoff`, `fgamma`) goes into `SETTINGS`; `case_setup` reads
+  it (`""` when absent), stops on an unknown group (`RUN_GROUPS`) and on `"validation"` without
+  `fcoff = false`, `fgamma = true`, builds `summ_dir` in the group and returns `group`; `paths(…;
+  group)` keeps the 14 fields in their order, with `runstr`, `casedir`, `phipath`, the OW3D
+  folders, `Decpath` (the inputs) and `postOW3Dpath` at the depth level and `rundir`, `DecFigs`,
+  `DecEvs`, `postOFpath` in the group (new `group_runstr`); `extelev_run_dir(cs, run_id)` is the
+  ExtElev run folder. `BatchDecomposition` writes `Full.Elev` there and its figures to `DecFigs`;
+  `Events` takes `SingleRun.cs.summ_dir` instead of its own `paths` call; `BatchReEvent` writes
+  its `.Elev` files through `extelev_run_dir`; `PostOFastValidation` merges `group = "validation"`
+  (FOWT 1 on a calibration sea state then finds no `OFastResp` and is skipped, which replaces the
+  planned guard of validation step 3); `DHGen_IO.ofpipe_dir` adds the group of `data_role`
+  (`ofpipe_group`: `:validation` → `validation`). `ofpipe` (not under git, backed up to
+  `~/OpenFAST_Simulations/ofpipe_backup_2026-12-21_groups`): `--group validation` for every
+  command but decay/whitenoise (`RUN_GROUPS` of `config.py`, a `group` keyword in every builder of
+  `jobs.py`, shown in the plan and the title; README). Not changed: `library/DHGs/<FOWT>/<set>/`
+  (no validation pair shares FOWT and case with a calibration pair) and the ofpipe GUI, which
+  browses `ExtElev/` with its own paths and does not know the groups. Checked: with `group = ""`
+  the 14 paths and `summ_dir` equal those of the committed code on 32 combinations (FOWTs 1 and 3,
+  two cases, runs 0 and 3, both settings), and the ofpipe job paths equal those of the backup on
+  real inputs (7 builders, 222 jobs); with `"validation"` the fields and the ExtElev, out and
+  library paths fall on the side decided above, and `DHGen_IO.ofpipe_dir` matches ofpipe's DHG
+  input folder for each role; new tests in `test_wave_theory.jl` ("run groups"); full suite 1133
+  pass, 5 broken (known). *(2026-12-21; author's decision on the two questions of 2026-12-20; the
+  paths of the decomposition corrected the same day: its inputs `eta0`–`eta3` are OW3D output in
+  `Decomposition/`, and `Full.Elev` lives in `ExtElev/`, not in the library; `directories.jl`,
+  `case_setup.jl`, `WAVEGEM.jl`, `BatchDecomposition.jl`, `Events.jl`, `BatchReEvent.jl`,
+  `PostOFastValidation.jl`, `DHGen_IO.jl`, `test_wave_theory.jl`; `ofpipe` `config.py`, `jobs.py`,
+  `cli.py`, README)*
 
 - **`StateSnapshots.jl` stores the state of the FOWT at the start and the peak of each run in a
   new table `state_snapshots` of `HyperGroupsResp_<case>.db`, in a script of its own.** Columns:

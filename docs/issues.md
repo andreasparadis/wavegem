@@ -263,14 +263,6 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   `postOW3D/<probe>/` files and `Decomposition/eta0`–`eta3` lives outside the repository, so it
   is not versioned. *(2026-12-10)*
 
-- **FOWT 1 cases at d100m are both calibration and validation cases** · `PostOFastCalibration`
-  and `PostOFastValidation` (FOWT 1, validation cases 1–7) write to the same
-  `HyperGroupsResp_<case>.db` (`dhg_*`, `dhg_e99_*`, `newwave`) and `NewWave.Elev`, with different
-  settings (fcut 17/32 Hz against 5/Tₚ): the last run wins, and a changed
-  `NewWave.Elev` makes the other chain's `outD_NewWave` stale. The same overlap existed before
-  (both wrote `dhg_*` there). Either keep FOWT 1 out of the validation runs or give the
-  validation chain its own folder. *(2026-12-14)*
-
 ## Simulation artifacts (input data)
 
 - **OceanWave3D runs (`src/func/text_process.jl:324` — `write_ow3d_inp`) — standing long wave

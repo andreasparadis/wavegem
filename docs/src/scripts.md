@@ -3,7 +3,9 @@
 Every top-level script in `src/`, grouped by stage. Scripts are run with
 `include("src/<Script>.jl")` from the repository root (see [Running the code](running.md)).
 Paths use the pattern `library/SE/<case>/<d>/<run>/…`, where `<d>` is the depth folder
-(`d100m`, `d200m`) and `<FOWT>` the model folder (e.g. `1_OC4Semi`).
+(`d100m`, `d200m`) and `<FOWT>` the model folder (e.g. `1_OC4Semi`). The validation pairs are in
+the run group `<case>/<d>/validation/` (since 2026-12-21; `group = "validation"` in `WAVEGEM.jl`,
+the OW3D output read from the depth level; `library/README.md`).
 
 !!! note "One version of each script"
     Since 2026-12-10 each stage has one definitive script; the older text-file (V01) versions
@@ -111,13 +113,15 @@ with `correct` = 0, 1, 2, …
   record, both kept) and applies the 3rd-order phase-shift decomposition (`decompose_run` →
   `decomp_3rd`) into 1st-, 2nd⁻-, 2nd⁺- and 3rd-order parts.
 - **Inputs:** `WAVEGEM.jl` (depth through `whichFOWT`, `fₛ`, `Tₑ`, `fcoff`, `fgamma`, `γ₀`,
-  `cases`) and `WAVEGEM.case(Hₛ, Tₚ)` per case (γ, fcut, Tᵢ, tstart, tend, case names,
+  `group`, `cases`) and `WAVEGEM.case(Hₛ, Tₚ)` per case (γ, fcut, Tᵢ, tstart, tend, case names,
   paths); its own `runs`, `fforce`, `fplot` and an optional `cases` subset;
-  `<run>/Decomposition/eta0..eta3`.
-- **Outputs:** `<case>/<d>/0/Decomp_<case>.db` (`elev_decomp`, `comp_pars`, `spectra`,
-  `provenance`, see Database tables); the OpenFAST wave input
-  `~/OpenFAST_Simulations/ExtElev/<case>/<d>/<run>/Full.Elev` (time and `lin` of
-  `elev_decomp`). Stops before any work if a `Full.Elev` exists, unless `fforce`.
+  `<run>/Decomposition/eta0..eta3` (OW3D output, at the depth level for every run group).
+- **Outputs**, in the run group `group` (`""`: the depth level; `"validation"`:
+  `<case>/<d>/validation/`, `plan.md` 4f): `<case>/<d>/[<group>/]0/Decomp_<case>.db`
+  (`elev_decomp`, `comp_pars`, `spectra`, `provenance`, see Database tables); the OpenFAST wave
+  input `~/OpenFAST_Simulations/ExtElev/<case>/<d>/[<group>/]<run>/Full.Elev` (time and `lin`
+  of `elev_decomp`); `<case>/<d>/[<group>/]<run>/Decomposition/Figures/` (`fplot`). Stops
+  before any work if a `Full.Elev` exists, unless `fforce`.
 - **Depends on:** `func/{signal_processing, jonswap, directories, calc_globals, wave_theory, event_proc, decomposition, SQLiteQueries}.jl`, `WAVEGEM.jl`.
 - **Notes:** Records the git commit in `provenance` and warns if `src/` has uncommitted
   changes: commit before running. `Decomp_*.db` files are not tracked in git.
@@ -654,13 +658,32 @@ with `correct` = 0, 1, 2, …
   settings and the `Wave` struct. `WAVEGEM.case(Hₛ, Tₚ; run_id)` (`func/case_setup.jl`)
   gives the case-dependent quantities (γ: DNV formula with `fgamma` or for d = 200 m; fcut,
   Tᵢ, tₑ, tstart, tend, names, paths); `ergees_inp(cs)` the ERGEEs settings of a case.
-  See [Running the code](running.md).
+  `group` is the run group of the paths (`""`: the depth level, the calibration chain;
+  `"validation"`: `<case>/<d>/validation/`, only with `fcoff = false`, `fgamma = true`), set by
+  hand like the flags. See [Running the code](running.md).
 
 ### `SingleRun.jl`
 - **Purpose:** Frontend of the single-run scripts: the selected case (Hₛ, Tₚ), `run_id` and
   `evID`, and what depends on them (`cs = WAVEGEM.case(…)`, `GlobInp0`, `GlobInp1`,
   `GlobPaths`, `tstart`, `tend`, `SeaStateInp`, `ERGEEsInp`; `DHGModelInp` until 2026-12-15). Batch scripts
   do not use it.
+
+### `MoveRunGroups.jl`
+- **Purpose:** One-off migration (`plan.md` 4f): moves the validation-only sea states into the
+  run group `validation/`. In `library/SE/<case>/<d>/`: `0/` → `validation/0/`, and per run
+  `<phi>/postOFAST/`, the `Decomposition/` items other than `eta0`–`eta3` and any other item but
+  the phase folders and `RUN_INFO` → `validation/<run>/…`; everything under
+  `~/OpenFAST_Simulations/ExtElev/<case>/<d>/` and, for the FOWTs of the depth only (`out/` has
+  no depth level), under `out/<FOWT>/<case>/` → `…/validation/`. Run folders in `exclude_runs`
+  stay (LIL d200m run 100).
+- **Usage:** `julia --project=. src/MoveRunGroups.jl` (dry run, lists every move), `… run`
+  (asks for "yes"), `… reverse <manifest>`. Checks before anything moves that no destination
+  exists, every source does, nothing is listed twice and all is on one file system (renames,
+  nothing copied).
+- **Outputs:** the moved paths; a manifest `library/run_groups/manifest_<date-time>.tsv`
+  (`source<TAB>destination`, appended after each move).
+- **Notes:** Run on 2026-12-21: 189 moves (manifest `manifest_20261221_145038.tsv`). Same pattern
+  as `ArchiveOutputs.jl`.
 
 ## Retired scripts
 

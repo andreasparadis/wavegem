@@ -46,7 +46,10 @@ for k ∈ fowts
     fowt = WAVEGEM.FOWTs[k]
     Fref = WAVEGEM.Fᵢʳᵉᶠ[k]
     isnan(Fref) && (@warn "FOWT $(fowt) has no reference tension: skipped"; continue)
-    S = merge(WAVEGEM.SETTINGS, (fcoff = false, fgamma = true, whichFOWT = k, d = WAVEGEM.FOWT_depths[k]))
+    # The validation run group (docs/plan.md 4f): <case>/<d>/validation/0/<FOWT>/, so FOWT 1 on
+    # a calibration sea state reads only its own validation runs (none: skipped below)
+    S = merge(WAVEGEM.SETTINGS, (fcoff = false, fgamma = true, whichFOWT = k, d = WAVEGEM.FOWT_depths[k],
+                                 group = "validation"))
     resp_col = k == 4 ? 7 : 8                 # FAIRTEN2 (FAIRTEN1 for FOWT 4)
     cases = S.d == 100 ? cases_d100m : cases_d200m
     post_dir = WAVEGEM.totstats_dir(WAVEGEM.stats_path, fowt, "PostOFastValidation")

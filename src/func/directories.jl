@@ -1,19 +1,25 @@
-function paths(pdir, run_id, phi_id, prb_id, flong, whichFOWT, Hₛ, Tₚ, Ldom)
+function paths(pdir, run_id, phi_id, prb_id, flong, whichFOWT, Hₛ, Tₚ, Ldom; group = "")
     # Definition of necessary paths and formulation of requested directories and file paths
     # Inputs:
     #   pdir::String = Parent directory in library folder ("SE", "WM", "rand_seas" etc.)
-    #   run_id::Int = Run identifier in each case 
-    #   phi_id::Int = Phase shift for decomposition: 0, 1, 2 , 3 == rand(), -π/2, -π, -3π/2 
+    #   run_id::Int = Run identifier in each case
+    #   phi_id::Int = Phase shift for decomposition: 0, 1, 2 , 3 == rand(), -π/2, -π, -3π/2
     #   prb_id::Int = ID No of probe from OW3D simulations (see var. probes below)
     #   flong::Boolean = Flag for long OW3D simulations
+    #   group::String = Run group (docs/plan.md 4f): "" for the folders at the depth level
+    #                   (calibration), e.g. "validation" for <case>/<d>/validation/
 
     # Outputs:
     #   phipath::String = Path to phase shifted realization for specified run under selected case
     #   Dpath::String = Path to Decomposition folder
     #   DecFigs::String = Path to Decomposition figures
     #   DecEvs::String = Path to events processed from Decomposition
-    #   postOFpath::String = Path OpenFast postprocessing folder 
+    #   postOFpath::String = Path OpenFast postprocessing folder
     #   postOW3Dpath::String = Path to OW3D postprocessing folder
+    # The sea state (OW3D output) is at the depth level for every group: runstr, casedir,
+    # phipath, the OW3D folders, postOW3Dpath and Decpath (the decomposition's inputs
+    # eta0–eta3). What depends on the settings is in the group: rundir (for run 0 the case
+    # summary folder), DecFigs, DecEvs and postOFpath. With group = "" both are the same.
     #############################################################################################
     ## Definition of absolute parent directory paths containg necessary data
     HOME::String = homedir()    # Path to home directory
@@ -42,16 +48,17 @@ function paths(pdir, run_id, phi_id, prb_id, flong, whichFOWT, Hₛ, Tₚ, Ldom)
     OW3Dprb = probes[prb_id]
 
     runstr::String = joinpath("$(pdir)","$(case_id)",dstr,"$(run_id)")
+    grpstr::String = group_runstr(pdir, case_id, dstr, group, run_id)   # == runstr for group ""
     casedir::String = joinpath(libpath,"$(pdir)","$(case_id)")
-    rundir::String = joinpath(libpath, runstr)
+    rundir::String = joinpath(libpath, grpstr)
     phipath::String = joinpath(libpath, runstr,"$(phi_id)")
     OW3Dcdir::String = joinpath(OW3Dpath,"$(pdir)","$(case_id)")
     OW3Drdir::String = joinpath(OW3Dpath, runstr)
     OW3Dphipath::String = joinpath(OW3Dpath, runstr, "$(phi_id)")
     Decpath::String = joinpath(libpath,runstr,"Decomposition")
-    DecFigs::String = joinpath(Decpath,"Figures")
-    DecEvs::String = joinpath(Decpath,"events")
-    postOFpath::String = joinpath(phipath,"postOFAST",FOWTs[whichFOWT])
+    DecFigs::String = joinpath(libpath,grpstr,"Decomposition","Figures")
+    DecEvs::String = joinpath(libpath,grpstr,"Decomposition","events")
+    postOFpath::String = joinpath(libpath,grpstr,"$(phi_id)","postOFAST",FOWTs[whichFOWT])
     postOW3Dpath::String = joinpath(phipath,"postOW3D","$(OW3Dprb)")
 
     # println("Paths:")
@@ -173,6 +180,29 @@ function js_case(Hₛ, Tₚ, γ, flag)
         return "JS_$(hs_str)m_$(tp_str)s"
     end
 end
+
+"""
+    group_runstr(pdir, case_id, dstr, group, run_id)
+
+Library path of a run folder of a run group, relative to `library/`:
+`<pdir>/<case_id>/<dstr>/<group>/<run_id>`, or `<pdir>/<case_id>/<dstr>/<run_id>` for
+`group = ""` (the folders at the depth level: the calibration chain and the OW3D output of
+every group). Run 0 is the group's case summary folder (`docs/plan.md` 4f).
+"""
+group_runstr(pdir, case_id, dstr, group::AbstractString, run_id) =
+    isempty(group) ? joinpath("$(pdir)", "$(case_id)", dstr, "$(run_id)") :
+                     joinpath("$(pdir)", "$(case_id)", dstr, group, "$(run_id)")
+
+"""
+    extelev_run_dir(cs, run_id)
+
+Folder of the OpenFAST inputs of run `run_id` of the case `cs` (from `WAVEGEM.case`) on the
+ofpipe side: `~/OpenFAST_Simulations/ExtElev/<case_id>/<dstr>/[<group>/]<run_id>`, which holds
+`Full.Elev` (`BatchDecomposition.jl`) and the per-event `.Elev` files (`BatchReEvent.jl`).
+The group is `cs.group`. Not created.
+"""
+extelev_run_dir(cs, run_id) =
+    joinpath(cs.paths[end], "ExtElev", group_runstr("", cs.case_id, cs.dstr, cs.group, run_id))
 
 """
     stage_dir(cs, fowt, stage; fgee = nothing)
