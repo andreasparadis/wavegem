@@ -313,30 +313,41 @@ commit. Update `.gitignore` (tracked databases move: git shows them as renames),
 **4e. Verify** with `test/runtests.jl` and by rerunning one case end to end against the
 baseline.
 
-**4f. Run groups below the depth folder** *(proposed 2026-12-20 by the author; to think over,
-not started)*. A group is a folder at `<case>/<depth>/<group>/` with its own run folders and
-`0/` summary folder; the calibration folders stay where they are (no path breaks).
+**4f. Run groups below the depth folder** *(proposed 2026-12-20 by the author; the layout and
+its two questions decided 2026-12-21, `decisions.md`; not started)*. A group is a folder at
+`<case>/<depth>/<group>/` with its own run folders and `0/` summary folder; the calibration
+folders stay where they are (no path breaks).
 
-- `validation/`: the validation runs and summary (`validation/<run>/`, `validation/0/<FOWT>/`).
-  It removes the overlap of FOWT 1 on the calibration cases (`issues.md`). Until then: care with
+- One rule for the paths: the OW3D output (`<run>/<phi_id>/postOW3D/`) is the sea state and stays
+  at the depth level for every group; a group holds what depends on its settings, from the
+  decomposition on (`<group>/<run>/Decomposition/`, `<group>/<run>/<phi_id>/postOFAST/<WT>/`,
+  `<group>/0/Decomp_<case>.db`, `<group>/0/<FOWT>/`), under the run ids of the OW3D runs it reads.
+- `validation/`: the validation runs and summary (`validation/<run>/`, `validation/0/<FOWT>/`),
+  every validation pair with the validation settings (`tstart` from 5/Tₚ, DNV γ). It removes the
+  overlap of FOWT 1 on the calibration cases (`issues.md`). Until then: care with
   the flags of `WAVEGEM.jl` and which scripts run; the validation chain keeps its own scripts.
 - What would learn the group: `case_setup`/`directories.jl` (a `group` setting in the run paths
-  and `summ_dir`; the validation scripts merge `group = "validation"` with their `fcoff`,
+  and `summ_dir`, the `postOW3D` path without it; the validation scripts merge `group = "validation"` with their `fcoff`,
   `fgamma`), `BatchDecomposition`, `BatchPostOFast`, `DHGenerator` (`library/DHGs/<FOWT>/
   [<group>/]<set>/`), `ofpipe` (`jobs.py`: full, dhg, cwe, newwave; `ExtElev/<case>/<depth>/
   <group>/<run>/`). `TotStats/<FOWT>/PostOFastValidation/` unchanged.
 - Order: code and `ofpipe` first; then move the validation-only sea states (LEF, LGJ, LIL at
-  d100m, all d200m) whole, after their running OpenFAST jobs end (`ofpipe full` writes to
+  d100m, all d200m) into `validation/`, everything but `postOW3D/` (the rule above), after their
+  running OpenFAST jobs end (`ofpipe full` writes to
   `<case>/<depth>/<run>/0/postOFAST/<WT>/`), with a dry-run `mv` list; tracked databases show as
   renames.
-- Open questions (the author's):
-  1. Shared sea states (the 7 calibration cases at d100m, FOWT 1 calibration, FOWT 2 and FOWT 1
-     validation): the OW3D output is shared by every FOWT. Does `validation/` hold only
-     `0/<FOWT>/` and read runs 1–20 from the level above, or also its own
-     `<run>/Decomposition/` (`Decomp_<case>.db`, `Full.Elev`) when the validation settings
-     (`tstart` from fcut 5/Tₚ, DNV γ) differ from the calibration ones (340 s, γ₀)?
-  2. FOWT 2 on the calibration cases: the calibration decomposition (the current `Full.Elev`) or
-     the validation settings?
+- Decided (the author, 2026-12-21; the two questions of 2026-12-20):
+  1. Shared sea states (the 7 calibration cases at d100m): `validation/` has its own
+     decomposition with the validation settings (`validation/<run>/Decomposition/` with
+     `Full.Elev`, `validation/0/Decomp_<case>.db`) and reads the OW3D output from the level
+     above, rather than reading the calibration `Full.Elev` (340 s, fcut 17/32 Hz, γ₀).
+  2. FOWT 2 is a validation FOWT: on the calibration sea states it uses the validation
+     decomposition of 1, in `validation/0/2_Mikes/`, as FOWTs 1, 3 and 4. (Were it ever made a
+     second calibration FOWT, it would move to the calibration settings at the depth level.)
+- Follows from 1: FOWT 1 on the calibration sea states, if run for validation, goes to
+  `validation/0/1_OC4Semi/` with the validation settings and overwrites nothing of the
+  calibration chain. It uses the OW3D runs the model was fitted on, so it checks the settings,
+  not out-of-sample; a true hold-out needs new runs (`heldout/`, below).
 - Later, same pattern: the extra run folders of some calibration cases (e.g. `100`, `101`, …) in a
   group of their own (e.g. `other/`) *(pinned by the author, not to be done now)*; hold-out runs
   (e.g. `heldout/`).
@@ -368,6 +379,7 @@ item 2 done 2026-12-15: `DHGModel.db`. Both archived.)
 - Keep or delete the V01 data in `library/archive/` (it is local only).
 - Whether `P1_Dirty` is still needed.
 - Whether validation of FOWT 1 on the calibration cases (e.g. NCDHGs, ReFoGWs runs) counts as
-  calibration or validation output.
-- The run groups of 4f (`<case>/<depth>/validation/`): its two open questions.
+  calibration or validation output. (With 4f, decided 2026-12-21, such runs would go to
+  `validation/` with the validation settings; whether to run them at all, being in-sample, is
+  open.)
 - Target layout details in 4a.

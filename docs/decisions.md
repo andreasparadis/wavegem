@@ -736,6 +736,32 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Repository and workflow
 
+- **Run groups (`plan.md` 4f): the OW3D output stays at the depth level for every group; a group
+  holds everything from the decomposition on. `validation/` has its own decomposition with the
+  validation settings, also on the sea states shared with the calibration chain, and FOWT 2 is a
+  validation FOWT.** Layout: `<case>/<depth>/<run>/<phi_id>/postOW3D/` (unchanged, read by every
+  group under the same run ids); `<case>/<depth>/validation/<run>/Decomposition/` (`Full.Elev`),
+  `validation/<run>/<phi_id>/postOFAST/<WT>/`, `validation/0/Decomp_<case>.db` and
+  `validation/0/<FOWT>/`. The calibration folders stay where they are. The validation-only sea
+  states (LEF, LGJ, LIL at d100m, all d200m) move into `validation/` except their `postOW3D/`.
+  FOWT 2 on the 7 calibration sea states uses the validation decomposition, in
+  `validation/0/2_Mikes/`. — The decomposition (`Full.Elev`, `Decomp_<case>.db`) depends on
+  `tstart`, fcut and γ, which belong to the role, not to the FOWT: calibration 340 s, 17/32 Hz,
+  γ₀; validation `tstart` from 5/Tₚ, fcut 5/Tₚ, DNV γ. Reading the calibration `Full.Elev` for
+  validation on the shared sea states would give those pairs other settings than the rest, need
+  other flags in the provenance check of `BatchPostOFast`, and make the pairs not comparable;
+  the cost of the own decomposition is one `Full.Elev` per run, and a new FOWT needs its OpenFAST
+  runs either way. The OW3D output is the sea state itself, shared by every role, so one rule
+  ("the sea state from the depth level, the rest from the group") replaces a lookup in two
+  places. FOWT 2 because the DHG model is fitted on FOWT 1 only; the calibration decomposition
+  would only save its rewrite, and would make FOWT 2 the one validation FOWT with other settings
+  (were FOWT 2 ever made a second calibration FOWT, it would go to the calibration settings at
+  the depth level). Consequence: FOWT 1 on the calibration sea states, if run for validation,
+  goes to `validation/0/1_OC4Semi/` and no longer overwrites the calibration chain's outputs
+  (`issues.md`); being the OW3D runs the model was fitted on, it checks the settings, not
+  out-of-sample. Not implemented (`plan.md` 4f: code and `ofpipe` first, then the move).
+  *(2026-12-21; author's decision on the two questions of 2026-12-20)*
+
 - **`StateSnapshots.jl` stores the state of the FOWT at the start and the peak of each run in a
   new table `state_snapshots` of `HyperGroupsResp_<case>.db`, in a script of its own.** Columns:
   `source` (`long` or a set of `HGRESP_SETS`; not `set`, an SQL keyword), `run_id`, `local_id`,

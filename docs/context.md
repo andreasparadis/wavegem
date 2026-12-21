@@ -266,8 +266,11 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   2026-12-20: the validation chain (`plan.md` R3, "The validation chain", steps 1–5) while
   `ofpipe full` runs on the validation pairs; step 1 done (`BatchPostOFast` takes the runs from
   `Decomp_<case>.db` and stops when the flags of `WAVEGEM.jl` do not match its provenance). The
-  validation scripts stay dedicated; run groups `<case>/<depth>/validation/` proposed, open
-  (`plan.md` 4f). 2026-12-21: the OpenFAST runs (1–5) of every validation pair done, with the
+  validation scripts stay dedicated; run groups `<case>/<depth>/validation/` (`plan.md` 4f)
+  decided 2026-12-21, not implemented: the OW3D output stays at the depth level, a group holds
+  everything from the decomposition on, `validation/` has its own decomposition with the
+  validation settings also on the shared calibration sea states, FOWT 2 is a validation FOWT
+  (`decisions.md`). 2026-12-21: the OpenFAST runs (1–5) of every validation pair done, with the
   template's SeaState cut-offs instead of 5/Tₚ (negligible, kept; `echo_check` now warns;
   `ofpipe` sets `WvLowCOff`/`WvHiCOff` from now on, fcut = 5/Tₚ or `--fcut`; `decisions.md`);
   `BatchPostOFast` run on FOWTs 3 and 4 (d200m) and FOWT 1 (d100m); step 5
