@@ -990,6 +990,84 @@ selection.
 
 ## 5. DHG model
 
+### 5.17 Validation, FOWT 1: the DHGs reach the long-run tail on LEF and LGJ, not on LIL, where the extreme tension stops following the wave group *(2026-12-21; analysis, open; observation by the author, numbers and hypotheses by Claude)*
+
+**Observation.** `PostOFastValidation` on the three FOWT 1 pairs (d100m, 200 DHGs each, `DHGs`
+set; `TotStats/1_OC4Semi/PostOFastValidation/DHGs_post.db`). The author judges the results much
+better than those of the previous generator, except for LIL, which shows, as before, the limit of
+applicability of the current DHG framework.
+
+| | LEF (Tₚ 11.9 s) | LGJ (Tₚ 14.2 s) | LIL (Tₚ 16.5 s) |
+|---|---|---|---|
+| DHGs with F̅ᵢ ≥ F̅ⁱ₉₉ₜₕ | 133 of 200 | 117 | 50 |
+| GPD Q₂, DHGs / long runs | 0.758 / 0.703 | 2.344 / 2.206 | 3.111 / 3.280 |
+| GPD Q₉₉, DHGs / long runs | 1.42 / 1.00 | 3.77 / 3.85 | 6.17 / 4.72 |
+| GPD ξ, DHGs / long runs | −0.06 / −0.19 | −0.25 / −0.01 | +0.20 / −0.32 |
+| Power-law exponent b (F̅ᵢ = aE̅₁ᵇ) | 0.78 | 0.83 | 0.37 |
+| False negatives (E̅₁ < E̅₉₉ₜₕ, F̅ᵢ ≥ F̅ⁱ₉₉ₜₕ) | 22 | 27 | 45 of 50 |
+| Pearson r(F̅ᵢ, E̅), DHGs / CWEs | 0.65 / 0.45 | 0.76 / 0.65 | 0.38 / 0.23 |
+
+LGJ matches the long-run tail best. LEF exceeds it at the top, the overshoot of the calibration
+cases (§5.15), on the fewest CWEs (42). On LIL the energy of the train no longer sets the
+response: the power law flattens, few DHGs pass the threshold, and the ones that do reach above
+the long runs (positive ξ). The CWEs of the long runs show the same thing: every wave metric
+correlates weakly with their peak (E 0.23, Hₘₐₓ 0.19, Sₘₐₓ −0.20). So the limit is not only the
+generator's. At this sea state the extreme tension of the long runs is not mainly set by the
+local wave group, which the framework assumes.
+
+**Open: why LIL (hypotheses, none checked).**
+
+1. *Heave resonance.* Tₚ = 16.5 s is almost FOWT 1's heave natural period (T₀ₕ = 17.35 s; pitch
+   26.3 s). A resonant response builds over several waves and carries a memory of them, not of
+   one group, which fits the weak correlations of both the CWEs and the DHGs. LGJ (14.2 s) is
+   further off. FOWTs 3 and 4 separate it: FOWT 3 has nearly the same T₀ₕ (17.37 s); FOWT 4
+   (T₀ₕ = 20.67 s) puts LIL below resonance. Checks: the heave and pitch spectra of the LIL long
+   runs at Tₚ; heave at the CWE peaks against the other pairs (`state_snapshots`, §5.16).
+2. *Extrapolation of the DHG model.* It is fitted on Tₚ 8–12 s and Hₛ 5–8 m; LIL is Tₚ 16.5 s,
+   Hₛ 12 m. LGJ is outside the range too and works, so extrapolation alone does not explain it,
+   but it may add to it.
+3. *Isolation.* The penalty of starting from rest (§5.16, the slow-surge state at the peak)
+   should grow with the sea state and is largest on LIL.
+
+To be taken up with the results of FOWTs 3 and 4 (the author).
+
+**Addition *(2026-12-21; check by Claude, the author's request)*: the DHGs correlate better than
+the CWEs mostly because the CWEs are truncated on the response.** Every CWE is a peak over
+F̅ⁱ₉₉ₜₕ, while the DHGs span the whole response range (25–67 % above it). Truncating a sample on
+the response weakens its correlation without any change in the relation itself. Check
+(read-only, a scratch script on the stored responses): Pearson r of each metric with F̅ᵢ for all
+200 DHGs, for the DHGs with F̅ᵢ ≥ F̅ⁱ₉₉ₜₕ, and for 2000 random subsamples of the latter of the
+CWE count, against the CWEs (`cwe_metrics` without ERGEEs).
+
+| Pair | Metric | All DHGs | DHGs ≥ F̅ⁱ₉₉ₜₕ | Subsample median (5–95 %) | CWEs |
+|---|---|---|---|---|---|
+| LEF (133 above, 42 CWEs) | E̅ | 0.65 | 0.40 | 0.41 (0.19…0.60) | 0.45 |
+| | Hₘₐₓ | 0.70 | 0.48 | 0.50 (0.26…0.69) | 0.41 |
+| | Sₘₐₓ | 0.26 | 0.18 | 0.18 (−0.01…0.39) | 0.36 |
+| LGJ (117 above, 30 CWEs) | E̅ | 0.76 | 0.61 | 0.61 (0.33…0.79) | 0.65 |
+| | Hₘₐₓ | 0.65 | 0.45 | 0.46 (0.22…0.64) | 0.58 |
+| | Sₘₐₓ | 0.36 | 0.31 | 0.31 (0.06…0.56) | 0.08 |
+| LIL (50 above, 30 CWEs) | E̅ | 0.38 | 0.33 | 0.34 (0.11…0.52) | 0.23 |
+| | Hₘₐₓ | 0.35 | 0.34 | 0.35 (0.13…0.49) | 0.18 |
+| | Sₘₐₓ | 0.37 | 0.25 | 0.26 (−0.07…0.50) | −0.20 |
+
+H₁/₃ follows E̅. Gₘₐₓ falls from 0.67 to 0.47 (LEF) and from 0.68 to 0.56 (LGJ) when truncated,
+with no CWE value to compare (no ERGEEs).
+
+*Reading.*
+
+1. Once truncated, the DHG correlations of E̅, H₁/₃ and Hₘₐₓ fall to the CWE level. The CWE
+   value lies inside the 5–95 % range of the subsamples on all three pairs. On these pairs the
+   range restriction explains most of the gap, and no isolation penalty on these metrics is
+   measurable.
+2. Sₘₐₓ is the exception, and it is mixed. On LGJ and LIL the CWEs sit at or below the low end of
+   the range (0.08, −0.20): in a CWE the steepest local wave is a short irregular wave the
+   mooring barely feels (§5.16, cause 2). On LEF they sit above it.
+3. On LIL truncation changes little (E̅ 0.38 → 0.33): the DHG response is already weakly coupled
+   to the train. The low correlations of LIL are real, not sampling.
+4. With 30–42 CWEs the 5–95 % range is about ±0.2 wide, so gaps of 0.1–0.15 are not resolved. A
+   small isolation effect may still be hidden in it.
+
 ### 5.16 The wave metrics correlate better with the response of isolated trains than with the CWE response in the long runs; the FOWT's slow-surge state explains part of the gap *(2026-12-19; analysis, open; question by the author, check by Claude)*
 
 **Observation.** `resp_correlations` (`PostOFastCalibration/P1`, FOWT 1, MaxFair): Pearson r of
@@ -1007,6 +1085,15 @@ The rise is already there in the reconstructions of the same events (same n), so
 taking the train out of the long run, not from the generator. ReFoGWs → DHGs, `E_nrm` rises
 further (0.46 → 0.64): more likely the wider spread of the DHG set (200 generated trains, the
 screens) than physics, since a wider range of the metric raises r by itself.
+
+*Note (2026-12-21, from §5.17):* the comparison above is biased by truncation on the response.
+The CWEs are selected as peaks over F̅ⁱ₉₉ₜₕ of the long runs, so their F̅ᵢ is cut at the threshold.
+The ReFoGW and DHG responses are not cut; they spread below it (F_P1/F_long median 0.92). A
+sample truncated on the response correlates less with any metric. On the FOWT 1 validation pairs,
+cutting the DHGs at F̅ⁱ₉₉ₜₕ brings their correlations down to the CWEs' (§5.17, addition). So part
+of the CWE → ReFoGW rise read here as isolation and reconstruction is this range restriction. A
+fair test on the same events would cut the ReFoGW responses at F̅ⁱ₉₉ₜₕ too, or correct r for range
+restriction. Not done yet.
 
 **Candidate origins.** (1) *Isolation:* in a long run a CWE meets the FOWT already moving
 (slow-drift surge built up over minutes, T₀ˢ ≈ 102 s, and the rest of the sea), which no
