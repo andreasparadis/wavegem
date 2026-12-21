@@ -144,6 +144,33 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Database
 
+- **`DHGenerator` reads every case from a database of the schema of `CalibrationData.db`, chosen
+  by `DHGen_IO.data_role`: `:calibration` (`CalibrationData.db`), `:validation` (the new
+  `ValidationData.db`, `ValidationData.jl`) or `:custom` (`CustomData.db`, filled by hand, e.g. with
+  DB Browser for SQLite), under `TotStats/<FOWT>/<role data>/`. `DHGen_IO.fowt` names the FOWT;
+  the DHG folders (`library/DHGs/<fowt>/`) and ofpipe's FOWT (`ofpipe_wt`, the folder name without
+  its number) follow from it. `fcase`, `calib_case`, `calib_db` and the hand-typed `CustomCase`
+  are gone (`case_id` and `data_db()` instead).** In `init_calibdata_db` only what the generator
+  uses stays `NOT NULL` (`fowt`, `depth`, `T0s`, `T0p`; `case_id`, `case_label`, `Hs`, `Tp`,
+  `gamma`, `fcut`, `Nw`), and `read_calibration_data` (and its copy in `DHGFunctions.jl`) returns
+  `nothing` for a NULL column; the generator computes Hrem from `Nw` when it is NULL.
+  `read_wave_count` takes `runs`. — The validation pairs need their DHG sets (`plan.md` R3, the
+  validation chain, step 2), and the custom case was typed by hand, its folders fixed to FOWT 1.
+  One schema gives the generator one input path and keeps it self-contained; a custom case is a
+  row of a tracked database instead of code (author's idea), and the long-run columns mean
+  nothing for it. `ValidationData.jl` takes the cut-off from the `provenance` of `Decomp_<case>.db`,
+  not from the flags of `WAVEGEM.jl`, and counts the waves of the runs in `OFastResp_<case>.db`
+  only (LEF d200m: 5 of 10 decomposed runs). The DHG model stays FOWT 1's. No energy thresholds for
+  the validation pairs yet (no reconstructions; their DHG sets are not post-processed). Checked:
+  `test_dhgen.jl` (a custom row with only the required columns, `read_wave_count` with `runs`),
+  the schema snapshot; `ValidationData.db` written for FOWTs 1, 3, 4 (thresholds as in
+  `OFastResp`); dry runs (`wout = false`) on FOWT 3 LEF (validation: folders
+  `library/DHGs/3_OC4Semi_OG/DHGs/`, ofpipe `ExtElev/LEF/d200m/OC4Semi_OG/DHGs/`) and the
+  default LEG (calibration, unchanged); `:custom` with no file stops and names it. The wave count
+  is scaled to `Nr_ref` = 20 runs before Hrem is computed (`methodology.md` §5.13, addition of
+  2026-12-21); `ValidationData.db` was rewritten with it. *(2026-12-21; `DHGen_IO.jl`, `DHGenerator.jl`, `DHGFunctions.jl`, `ValidationData.jl`,
+  `SQLiteSchemas.jl`, `SQLiteQuery.jl`, `test_dhgen.jl`)*
+
 - **The per-case writers of `<Set>_post.db` replace a case by `case_id`, not by the key
   `(case_no, case_id)`.** `add_GEV_pars`, `add_GPD_pars`, `add_E1_power_law`, `add_breaking` and
   `add_long_stats` go through the new `replace_case_row` (`SQLitePopulate.jl`), which deletes

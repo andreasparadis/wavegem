@@ -25,38 +25,32 @@ cb = darkrainbow
 #############################################################################################   
 # Import global variables from input file (DHGen_IO)
 Nᴰᴴᴳ, Tₑ, fₛ = DHGen_IO.MainPars
-fcase, wout, fplot, fsane, mpv, fscreen, fofpipe = DHGen_IO.Flags
+wout, fplot, fsane, mpv, fscreen, fofpipe = DHGen_IO.Flags
 ρ, g = DHGen_IO.ρ, DHGen_IO.g
 Sₘₐₓˡⁱᵐ = DHGen_IO.Sₘₐₓˡⁱᵐ
 resolve_pairs = DHGen_IO.resolve_pairs   # GEEs tested for resolution in gee_place: :all, :central
 interval_model = DHGen_IO.interval_model # The interval of gee_place: :s (s·(T̅_d,i + T̅_d,i+1)) or :dtcd
 interval_model ∈ (:s, :dtcd) || error("interval_model = :$interval_model: :s or :dtcd")
 
-# The case: a calibration case from CalibrationData.db (reference sea state of the long runs,
-# cut-off, energy threshold, FOWT), or the custom case of DHGen_IO
-if fcase
-    C = read_calibration_data(DHGen_IO.calib_db, DHGen_IO.calib_case; source = DHGen_IO.e99_source)
-    Hₛ, Tₚ, γ, fᶜᵘᵗ, d = C.Hs, C.Tp, C.gamma, C.fcut, C.depth
-    T₀ₛ, T₀ₚ = C.T0s, C.T0p
-    E̅₉₉ₜₕ = C.E1_norm_99th          # nothing if the database has no power law of e99_source
-    case_label = C.case_label
-    case_code = C.case_id
-    Hrem, Nw = C.Hrem, C.Nw
-    C.Te == Tₑ || @warn "Tₑ = $Tₑ s, while the case was simulated with Tₑ = $(C.Te) s"
-    println("Calibration case $(C.case_id) ($case_label): Hₛ = $Hₛ m, Tₚ = $Tₚ s, γ = $γ, fᶜᵘᵗ = $fᶜᵘᵗ Hz")
-else
-    CC = DHGen_IO.CustomCase
-    Hₛ, Tₚ, γ, fᶜᵘᵗ, d = CC.Hₛ, CC.Tₚ, CC.γ, CC.fᶜᵘᵗ, CC.d
-    T₀ₛ, T₀ₚ = CC.T₀ₛ, CC.T₀ₚ
-    E̅₉₉ₜₕ = CC.E̅₉₉ₜₕ
-    case_label = CC.label
-    case_code = CC.code
-    Nw = CC.Nw
-    Hrem = Hₛ * sqrt(log(Nw)/2)
-    println("Custom case: Hₛ = $Hₛ m, Tₚ = $Tₚ s, γ = $γ, fᶜᵘᵗ = $fᶜᵘᵗ Hz")
-end
+# The case (DHGen_IO.data_role): a calibration case (CalibrationData.db), a validation pair
+# (ValidationData.db) or a custom case (CustomData.db, by hand), all of the schema of
+# init_calibdata_db: the reference sea state of the long runs, cut-off, wave count, energy
+# thresholds and the FOWT
+data_db = DHGen_IO.data_db()
+C = read_calibration_data(data_db, DHGen_IO.case_id; source = DHGen_IO.e99_source)
+C.fowt == DHGen_IO.fowt || error("$data_db is of the FOWT $(C.fowt), while DHGen_IO.fowt = $(DHGen_IO.fowt)")
+Hₛ, Tₚ, γ, fᶜᵘᵗ, d = C.Hs, C.Tp, C.gamma, C.fcut, C.depth
+T₀ₛ, T₀ₚ = C.T0s, C.T0p
+E̅₉₉ₜₕ = C.E1_norm_99th          # nothing if the database has no power law of e99_source
+case_label = C.case_label
+case_code = C.case_id
+Nw = C.Nw
+Hrem = something(C.Hrem, Hₛ * sqrt(log(Nw)/2))   # NULL in a custom case: from Nw
+isnothing(C.Te) || C.Te == Tₑ || @warn "Tₑ = $Tₑ s, while the case was simulated with Tₑ = $(C.Te) s"
+println("$(titlecase(String(DHGen_IO.data_role))) case $(C.case_id) ($case_label, $(C.fowt), d = $d m): ",
+        "Hₛ = $Hₛ m, Tₚ = $Tₚ s, γ = $γ, fᶜᵘᵗ = $fᶜᵘᵗ Hz")
 if fscreen
-    isnothing(E̅₉₉ₜₕ) && error("No energy threshold of '$(DHGen_IO.e99_source)' for $(DHGen_IO.calib_case) in $(DHGen_IO.calib_db)")
+    isnothing(E̅₉₉ₜₕ) && error("No energy threshold of '$(DHGen_IO.e99_source)' for $(DHGen_IO.case_id) in $data_db")
     println("Energy screening: E̅ ≥ E̅₉₉ₜₕ = $E̅₉₉ₜₕ")
 else
     E̅₉₉ₜₕ = 0.0

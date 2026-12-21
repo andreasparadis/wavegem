@@ -129,6 +129,25 @@ end
     end
 end
 
+@testset "CustomData.db: only the columns the generator uses (NULL → nothing)" begin
+    mktempdir() do dir
+        p = joinpath(dir, "CustomData.db")
+        W.init_calibdata_db(p)
+        db = W.SQLite.DB(p)    # as typed by hand: only the NOT NULL columns
+        W.DBInterface.execute(db, "INSERT INTO fowt (fowt, depth, T0s, T0p) VALUES ('3_OC4Semi_OG', 200.0, 112.191, 26.127)")
+        W.DBInterface.execute(db, """INSERT INTO cases (case_id, case_label, Hs, Tp, gamma, fcut, Nw)
+                                     VALUES ('CC1', 'CC_Hs9_Tp13', 9.0, 13.0, 2.1, 0.38, 12000)""")
+        @test_throws W.SQLite.SQLiteException W.DBInterface.execute(db,   # Nw is required
+            "INSERT INTO cases (case_id, case_label, Hs, Tp, gamma, fcut) VALUES ('CC2', 'x', 9.0, 13.0, 2.1, 0.38)")
+        close(db)
+        c = Gen.read_calibration_data(p, "CC1")
+        @test (c.Hs, c.Tp, c.gamma, c.fcut, c.Nw, c.case_label) == (9.0, 13.0, 2.1, 0.38, 12000, "CC_Hs9_Tp13")
+        @test (c.fowt, c.depth, c.T0s, c.T0p) == ("3_OC4Semi_OG", 200.0, 112.191, 26.127)
+        @test all(isnothing, (c.Hrem, c.Te, c.Fthr, c.Fi_norm_99th, c.Nr, c.Lr, c.E_JS, c.Hs_nom, c.T0h, c.Fi_ref, c.CET,
+                              c.E1_norm_99th))
+    end
+end
+
 @testset "Wave count of Decomp_<case>.db (read_wave_count)" begin
     mktempdir() do dir
         p = joinpath(dir, "Decomp_Hs7_Tp12.db")
@@ -144,6 +163,9 @@ end
         wc = W.read_wave_count(p)
         @test (wc.Nw, wc.Hmax, wc.nruns) == (760 + 781 + 774, 14.6, 3)
         @test W.read_wave_count(p; component = "nln").Nw == 760 + 781 + 774 - 3
+        wc = W.read_wave_count(p; runs = [1, 3])   # only the runs run in OpenFAST
+        @test (wc.Nw, wc.Hmax, wc.nruns) == (760 + 774, 13.1, 2)
+        @test_throws ErrorException W.read_wave_count(p; runs = [1, 4])
         @test_throws ErrorException W.read_wave_count(p; component = "third")   # no waves
         @test_throws ArgumentError W.read_wave_count(joinpath(dir, "none.db"))
     end

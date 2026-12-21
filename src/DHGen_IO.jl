@@ -16,8 +16,7 @@ MainPars = (Nᴰᴴᴳ, Tₑ, fₛ)
 
 #############################################################################################
 # Flags (Choose accordingly)
-fcase = true    # A calibration case (from CalibrationData.db)? If false, the custom case below
-wout = true     # Write output (database + .Elev)?
+wout = true    # Write output (database + .Elev)?
 fplot = false   # Display & Save plots (.png & .svg)?
 fsane = false   # Perform sanity checks?
 mpv = false     # Use most probable value curves? (default: false -> random sampling)
@@ -26,7 +25,7 @@ fscreen = false # A-priori energy screening (the DHGs_E99 set): keep a DHG only 
 fofpipe = true  # With wout, also write the .Elev files where ofpipe reads them (ofpipe_dir)?
 
 # Input tuple 2: Flags
-Flags = (fcase, wout, fplot, fsane, mpv, fscreen, fofpipe)
+Flags = (wout, fplot, fsane, mpv, fscreen, fofpipe)
 
 #############################################################################################
 # Screening of a generated DHG. Its parameters are normalised by the equivalent JONSWAP of the
@@ -37,12 +36,13 @@ Flags = (fcase, wout, fplot, fsane, mpv, fscreen, fofpipe)
 Sₘₐₓˡⁱᵐ = 0.5       # Largest maximum local envelope steepness Sₘₐₓ = κu [-] (absolute); a rule
                     # of thumb against breaking, not a guarantee (methodology.md §5.13, §5.15)
 ## and if its largest zero down-crossing wave Hmax ≤ Hrem = Hₛ·√(ln Nw/2), the Rayleigh most
-## probable maximum of the Nw waves of the long runs of the case (Hrem of CalibrationData.db; for
-## the custom case from its Nw). In finite-bandwidth seas the Rayleigh overestimates the largest
+## probable maximum of the Nw waves of the long runs of the case (Hrem of the case data; computed
+## from Nw when Hrem is NULL, as it may be in a custom case). In finite-bandwidth seas the Rayleigh overestimates the largest
 ## wave, so Hrem bounds the DHGs with a margin (methodology.md §5.13).
-## The energy threshold E̅₉₉ₜₕ (fscreen) of a calibration case is that of the power law
-## F̅ᵢ = aE̅₁ᵇ of this set of input wave trains in CalibrationData.db ("refogws_p1", "refogws",
-## "dhg"; the 1st-pass reconstructions until the DHG set exists)
+## The energy threshold E̅₉₉ₜₕ (fscreen) of the case is that of the power law F̅ᵢ = aE̅₁ᵇ of this
+## set of input wave trains in energy_thresholds of the case data ("refogws_p1", "refogws", "dhg";
+## the 1st-pass reconstructions until the DHG set exists; the validation pairs have none until
+## their DHG sets are post-processed)
 e99_source = "refogws_p1"
 
 ## The GEEs are placed outward from the central one, each redrawn until the pair with the GEE
@@ -58,27 +58,28 @@ resolve_pairs = :all
 interval_model = :s
 
 #############################################################################################
-# Calibration case (fcase = true): the code of the case (js_case: LAE, LAF, LCF, LCG, LCH, LEG,
-# LEH). Its reference sea state (Hm0, Tp, γ of the JONSWAP fitted to the linear elevation of the
-# long runs), cut-off, energy threshold and the FOWT are read from CalibrationData.db
-# (CalibrationData.jl); until 2026-12-15 they were hard-coded here (20-run medians, γ = 3.3).
-calib_case = "LEG"
-
-#############################################################################################
-# Custom case (fcase = false): a sea state or FOWT outside the calibration data
-Hₛⱼ, Tₚⱼ = 12.0, 16.0           # Nominal (for the label)
-CustomCase = (
-    label = "CC_Hs$(Int(div(Hₛⱼ,1)))_Tp$(Int(div(Tₚⱼ,1)))",   # Label of the folders
-    Hₛ = 12.075, Tₚ = 16.0,                  # Reference sea state [m], [s]
-    γ = exp(5.75-1.15*16.0/sqrt(12.075)),    # JONSWAP peakedness parameter
-    fᶜᵘᵗ = 5/Tₚⱼ,                            # [Hz] Cut-off frequency
-    d = 100.0,                               # water depth [m]
-    T₀ₛ = 102.388, T₀ₚ = 26.253,             # FOWT eigenperiods (surge, pitch) [s]
-    E̅₉₉ₜₕ = 0.0,                             # Energy threshold (fscreen; ≤ 1: none beyond E̅ > 1)
-    Nw = 12_000,                             # Waves the bound Hrem = Hₛ√(ln Nw/2) refers to, e.g. the
-                                             # duration of interest over the mean zero-crossing period
-                                             # (20 × 7724 s / Tz, Tz ≈ 0.785Tₚ: ≈ 12,300 waves)
-    code = "LIL")                            # Case code of ofpipe's ExtElev/ (fofpipe)
+# The case. Its reference sea state (Hm0, Tp, γ of the JONSWAP fitted to the linear elevation of
+# the long runs), cut-off, wave count, energy thresholds and the FOWT are read from a database of
+# the schema of init_calibdata_db (data_db), chosen by `data_role`:
+#   :calibration  CalibrationData.db (CalibrationData.jl): the calibration cases of FOWT 1
+#   :validation   ValidationData.db (ValidationData.jl): the validation pairs of the FOWT
+#   :custom       CustomData.db, filled by hand (e.g. DB Browser for SQLite): any sea state or FOWT.
+#                 Only what the generator uses must be given (init_calibdata_db): in `fowt`
+#                 fowt, depth, T0s, T0p; in `cases` case_id, case_label, Hs, Tp, gamma, fcut, Nw
+#                 (the waves the bound Hrem refers to, e.g. the duration of interest over the mean
+#                 zero-crossing period, Tz ≈ 0.785Tₚ). Create the empty file with
+#                   julia --project=. -e 'using SQLite, DataFrames; include("src/func/SQLiteQueries.jl");
+#                     init_calibdata_db(joinpath(mkpath("library/SE/TotStats/<FOWT>/CustomData"), "CustomData.db"))'
+# Until 2026-12-15 the calibration cases were hard-coded here, and until 2026-12-21 any other
+# case was a hand-typed tuple (CustomCase, fcase = false).
+data_role = :calibration
+## The FOWT, as its folder name (WAVEGEM.FOWTs): the database's `fowt` must match it. It names the
+## folders of the case data, of the DHGs (fowt_dir) and ofpipe's FOWT (ofpipe_wt).
+fowt = "1_OC4Semi"
+## The case in the database: the code of js_case (calibration: LAE, LAF, LCF, LCG, LCH, LEG, LEH;
+## validation: LEF, LGJ, LIL with FOWT 1, LCF, LEF, LGJ, LIL with FOWTs 3 and 4), or the case_id
+## of a custom case. It is also the case folder of ofpipe's ExtElev/ (fofpipe).
+case_id = "LEG"
 
 ## Other parameters
 const ρ, g::Float64 = 1025.0, 9.81  # Sea water density [kg/m³], Accel. of gravity [m/s²]
@@ -86,7 +87,22 @@ const ρ, g::Float64 = 1025.0, 9.81  # Sea water density [kg/m³], Accel. of gra
 #############################################################################################
 ## Paths (Change accordingly if needed)
 libpath = joinpath(pwd(),"library") # pwd() gives the location of the script
-fowt_dir = joinpath(libpath,"DHGs","1_OC4Semi")    # The DHGs of the FOWT, one folder per set
+fowt_dir = joinpath(libpath,"DHGs",fowt)    # The DHGs of the FOWT, one folder per set
+
+"""
+    data_db()
+
+The database of the case data of `data_role` for the FOWT `fowt` (schema of `init_calibdata_db`):
+`library/SE/TotStats/<fowt>/CalibrationData/P1/CalibrationData.db`, `…/ValidationData/ValidationData.db`
+or `…/CustomData/CustomData.db`.
+"""
+function data_db()
+    root = joinpath(libpath, "SE", "TotStats", fowt)
+    data_role === :calibration && return joinpath(root, "CalibrationData", "P1", "CalibrationData.db")
+    data_role === :validation && return joinpath(root, "ValidationData", "ValidationData.db")
+    data_role === :custom && return joinpath(root, "CustomData", "CustomData.db")
+    error("data_role = :$data_role: :calibration, :validation or :custom")
+end
 
 """
     set_folder()
@@ -116,7 +132,8 @@ end
 ## (`ofpipe dhg <case code> --wt N --dhg-type <set> --set <set>`, <set> = DHGs or DHGs_E99, set_folder).
 ## Outside the repository: set for the machine.
 ofpipe_root = joinpath(homedir(), "OpenFAST_Simulations", "ExtElev")
-ofpipe_wt = "OC4Semi"     # ofpipe's name of the FOWT in ExtElev/ (Turbine.ext_name of ofpipe/config.py)
+ofpipe_wt = replace(fowt, r"^\d+_" => "")   # ofpipe's name of the FOWT in ExtElev/ (Turbine.ext_name of
+                                            # ofpipe/config.py): the folder name without its number
 
 """
     ofpipe_dir(code, d)
@@ -126,12 +143,10 @@ set of the run (`set_folder`; ofpipe's `--dhg-type`).
 """
 ofpipe_dir(code::AbstractString, d::Real) = joinpath(ofpipe_root, code, "d$(Int(d))m", ofpipe_wt, set_folder())
 
-## The calibration data (CalibrationData.jl; FOWT 1, pass 1)
-calib_db = joinpath(libpath, "SE", "TotStats", "1_OC4Semi", "CalibrationData", "P1", "CalibrationData.db")
-
 #############################################################################################
 # DHG Stochastic Framework: the DHG parameter model
-## The model database, written by FitDHGModel.jl (FOWT 1, 1st-pass GEEs): the
+## The model database, written by FitDHGModel.jl (FOWT 1, 1st-pass GEEs, whatever the FOWT and
+## case the DHGs are generated for): the
 ## conditional models A̅ | t̅ᶜ_d, T̅_d | A̅, Ωₙ | T̅_d (or Ωₙ | (T̅_d, t̅ᶜ_d)), the marginals of t̅ᶜ_d,
 ## Δt̅ᶜ_d, s (interval_model = :s) and the location of the dominant GEE (tcd_dom) and the most probable values (read_dhg_model). `model_variant`: the folder of the
 ## variant (`direct` or `binned`, methodology.md §5.12). Until 2026-12-15 their coefficients,

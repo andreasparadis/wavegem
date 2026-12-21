@@ -426,8 +426,11 @@ with `correct` = 0, 1, 2, …
   = :s`, since 2026-12-17; `:dtcd`, the marginal of Δt̅ᶜ_d), each pair resolved (`resolve_pairs =
   :all`; `:central`, the central GEE only); a DHG with a GEE envelope (±2T̅_d) cut by the record is
   rejected. It prints the candidates and those failing each condition.
-- **Inputs:** `DHGen_IO.jl`; for a calibration case (`fcase`, `calib_case`) `CalibrationData.db`
-  (reference sea state, cut-off, FOWT, Hrem, the E̅₉₉ₜₕ of the set `e99_source`); `DHGModel.db` of `FitDHGModel.jl`, the variant `model_variant` (`read_dhg_model`: the
+- **Inputs:** `DHGen_IO.jl`; the case `case_id` of the FOWT `fowt` from the database of
+  `data_role` (`data_db()`, schema of `init_calibdata_db`): `CalibrationData.db`,
+  `ValidationData.db` or a hand-filled `CustomData.db` (reference sea state, cut-off, FOWT, Nw and
+  Hrem, the E̅₉₉ₜₕ of the set `e99_source`; since 2026-12-21, before a hand-typed `CustomCase`
+  for anything but a calibration case); `DHGModel.db` of `FitDHGModel.jl`, the variant `model_variant` (`read_dhg_model`: the
   conditional models, the marginals of t̅ᶜ_d, Δt̅ᶜ_d and s, the location of the dominant GEE
   `tcd_dom`, drawn truncated to the realisation (`methodology.md` §5.14), the most probable values, the crest lag
   tₗ, the phase model: ϕₙ sampled about c − 2πΩ±u with von Mises scatter of concentration
@@ -438,7 +441,7 @@ with `correct` = 0, 1, 2, …
   the share inside it, 80 % expected; figure `phase_phin`).
 - **Outputs:** One folder per set (`DHGen_IO.set_folder`: `DHGs`, or `DHGs_E99` with `fscreen`;
   since 2026-12-16, before both in one). With `wout`:
-  `library/DHGs/1_OC4Semi/<set>/<case>/ExtElev/DHG_<n>.Elev` and `<set>/DHG_<case>.db`
+  `library/DHGs/<fowt>/<set>/<case>/ExtElev/DHG_<n>.Elev` and `<set>/DHG_<case>.db`
   (`time_histories`, `gees`, `stats`), added to the DHGs already there; with `fofpipe` also a copy
   of each `.Elev` file where ofpipe reads it, `<ofpipe_root>/<case code>/d<depth>m/<ofpipe_wt>/<set>/`
   (`~/OpenFAST_Simulations/ExtElev/LEG/d100m/OC4Semi/DHGs/`, `ofpipe dhg LEG --wt 1 --dhg-type DHGs
@@ -447,14 +450,17 @@ with `correct` = 0, 1, 2, …
   database is created).
 - **Notes:** The current generator. `mpv` uses most probable values instead of random sampling.
   With `DHGen_IO.jl` and `DHGFunctions.jl` a self-contained group: it includes nothing from
-  `src/func` or `WAVEGEM.jl`, and runs with `DHGModel.db` and `CalibrationData.db` alone.
+  `src/func` or `WAVEGEM.jl`, and runs with `DHGModel.db` and the case database alone.
 
 ### `DHGen_IO.jl`
-- **Purpose:** Inputs of `DHGenerator.jl`: number of DHGs, flags, the calibration case
-  (`calib_case`) or the custom case (`CustomCase`, with `Nw`, the waves its bound Hrem refers
-  to), the screening (`Sₘₐₓˡⁱᵐ`, `e99_source`), the placement (`resolve_pairs`, `interval_model`), the set and paths (`set_folder`, `case_paths`,
-  `ofpipe_dir`), the paths of the calibration and model databases (`calib_db`,
-  `model_db`).
+- **Purpose:** Inputs of `DHGenerator.jl`: number of DHGs, flags, the case (`data_role`
+  `:calibration`, `:validation` or `:custom`, `fowt`, `case_id`; the commands to create an empty
+  `CustomData.db`), the screening (`Sₘₐₓˡⁱᵐ`, `e99_source`), the placement (`resolve_pairs`,
+  `interval_model`), the set and paths (`set_folder`, `case_paths`, `ofpipe_dir`, `ofpipe_wt`
+  from `fowt`), the paths of the case and model databases (`data_db()`, `model_db`).
+- **Notes (2026-12-21):** `fcase`, `calib_case`, `calib_db` and the hand-typed `CustomCase`
+  were replaced by `data_role`, `fowt`, `case_id` and `data_db()`; the folders were fixed to
+  FOWT 1 until then.
 - **Notes:** Until 2026-12-15 it also held the model coefficients, fitted ranges, MPVs and
   marginals, copied by hand from the log of `DHGModel.jl` (now in `DHGModel.db`), and the
   calibration-case tables (20-run medians of Hₛ, Tₚ, γ = 3.3, old thresholds, NewWave-scale
@@ -471,6 +477,18 @@ with `correct` = 0, 1, 2, …
 - **Inputs:** `WAVEGEM.jl`; `OFastResp_<case>.db` and `Decomp_<case>.db` of each calibration case;
   `TotStats/<FOWT>/PostOFastCalibration/P<fgee>/<Set>_post.db` (`E1_power_law`).
 - **Outputs:** `CalibrationData.db`, deleted and rewritten on every run.
+
+### `ValidationData.jl`
+- **Purpose:** The counterpart of `CalibrationData.jl` for the validation pairs of the FOWT of
+  `WAVEGEM.jl` (`validation_pairs`: FOWT 1 on LEF, LGJ, LIL; FOWTs 3 and 4 on LCF, LEF, LGJ, LIL):
+  `TotStats/<FOWT>/ValidationData/ValidationData.db`, same schema (`init_calibdata_db`), read by
+  `DHGenerator.jl` with `data_role = :validation`. The cut-off is that of the `provenance` of
+  `Decomp_<case>.db` (any `fcoff`, `fgamma` will do), the waves are counted over the runs of
+  `OFastResp_<case>.db` only (`read_wave_count(…; runs)`), then scaled to `Nr_ref` = 20 runs
+  before Hrem is computed (as the calibration cases; `methodology.md` §5.13). No energy
+  thresholds yet.
+- **Inputs:** `WAVEGEM.jl` (`whichFOWT`); `OFastResp_<case>.db` and `Decomp_<case>.db` of each pair.
+- **Outputs:** `ValidationData.db`, deleted and rewritten on every run. *(2026-12-21)*
 
 ### `DHGFunctions.jl`
 - **Purpose:** Every function of the DHG generator. Its own: the placement of the GEEs one at a

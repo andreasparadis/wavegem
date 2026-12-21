@@ -76,7 +76,7 @@ files) and FOWTs 3, 4 at d200m used decompositions made with the same `decomp_3r
          `Decomp_<case>.db`, settings checked against its provenance, channels by name. 2026-12-21:
          the echo check warns on these runs (template SeaState cut-offs, not 5/Tₚ; runs kept, the
          check now a warning, `ofpipe --fcut` from now on: `decisions.md`). Run (2026-12-21,
-         runs 1–5, MaxFair, empirical threshold) on FOWT 3 (d200m) and FOWT 1 (d100m);
+         runs 1–5, MaxFair, empirical threshold) on FOWTs 3 and 4 (d200m) and FOWT 1 (d100m);
          `OFastResp_<case>.db`:
 
          | FOWT | case | threshold [kN] | Np_thr | Np_99th | Ncwe | r_cwe [1/s] |
@@ -85,11 +85,14 @@ files) and FOWTs 3, 4 at d200m used decompositions made with the same `decomp_3r
          | 3 | LEF | 1437.4 | 5310 | 54 | 45 | 0.00117 |
          | 3 | LGJ | 2157.0 | 3725 | 38 | 27 | 0.00069 |
          | 3 | LIL | 2599.8 | 3170 | 32 | 31 | 0.00079 |
+         | 4 | LCF | 2722.0 | 6708 | 67 | 30 | 0.00080 |
+         | 4 | LEF | 2665.8 | 7226 | 76 | 43 | 0.00113 |
+         | 4 | LGJ | 2885.1 | 6297 | 63 | 37 | 0.00097 |
+         | 4 | LIL | 3041.2 | 5966 | 60 | 46 | 0.00120 |
          | 1 | LEF | 991.7 | 4855 | 49 | 42 | 0.00108 |
          | 1 | LGJ | 1777.9 | 3460 | 35 | 30 | 0.00076 |
          | 1 | LIL | 2311.4 | 3000 | 30 | 30 | 0.00076 |
 
-         Left: FOWT 4 on the 4 d200m cases (`whichFOWT = 4`; its OpenFAST outputs are there).
       2. [ ] DHG sets of the validation pairs. `DHGenerator`'s custom case (`fcase = false`,
          `DHGen_IO.CustomCase`) is typed by hand (Hₛ, Tₚ, γ, T₀ₛ, T₀ₚ, d, `Nw`; the current values
          an old LIL d100m entry with the 20-run median Hₛ), and `fowt_dir`/`ofpipe_wt` are fixed
@@ -99,10 +102,20 @@ files) and FOWTs 3, 4 at d200m used decompositions made with the same `decomp_3r
          it, with FOWT-aware folders. Then `ofpipe dhg --set …` into
          `<FOWT>/HyperGroupsResponse/MaxFair/DHGs/`, `DHGs_E99/` (old `outD_HG<n>`, `HG_<n>.Elev`,
          e.g. `ExtElev/{LEF,LGJ,LIL}`, to be renamed or regenerated).
+         - [x] Code (2026-12-21, `decisions.md`): `ValidationData.jl` writes
+           `TotStats/<FOWT>/ValidationData/ValidationData.db` (schema of `CalibrationData.db`);
+           `DHGen_IO.data_role` (`:calibration`, `:validation`, `:custom` from a hand-filled
+           `CustomData.db`), `fowt`, `case_id`; folders and `ofpipe_wt` from `fowt`.
+           `ValidationData.db` written for FOWTs 1, 3, 4; dry runs on FOWT 3 LEF and LEG.
+         - [ ] The DHG sets (author): per pair, `data_role = :validation`, `fowt`, `case_id`,
+           then `ofpipe dhg <case> --wt <n> --dhg-type DHGs --set DHGs`; the old `HG_<n>` files.
       3. [ ] `PostOFastValidation`: a guard that skips FOWT 1 on the calibration cases (`case_no`
          1–7 of `cases_d100m`) unless allowed; the DHG metrics (`fcorr`, `DHG_<case>.db`) as the
-         calibration script; to decide (the author): a long-run reference fitted on the peaks of
-         `OFastResp` (the validation cases have no CWEs). Not run since 2026-12-11.
+         calibration script. Long-run reference (decided 2026-12-21, `methodology.md` §5.3 last
+         addition): `Events` run first on the 11 validation pairs (the CWE metrics are wanted
+         too); `PostOFastValidation` fits the GPD over F̅ⁱ₉₉ₜₕ to `resp_extremes`/Fᵢʳᵉᶠ − 1 of
+         `OFastResp_<case>.db`, without the events of `skipped` of `CWEs_<case>.db` (the
+         calibration sample). Not run since 2026-12-11.
       4. [ ] `PostSetsValidation.jl` on `SetsSummary` (as `PostSetsCalibration` without the
          reconstructions and the generator check); `PostDHGsValidation` and its hard-coded case
          data retired (`issues.md`).

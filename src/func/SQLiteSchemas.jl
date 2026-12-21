@@ -1342,6 +1342,14 @@ alone (it was hard-coded in `DHGen_IO.jl` until 2026-12-15).
   `refogws_p1`, `dhg`) per case, from `E1_power_law` of its `<Set>_post.db`, and the energy
   threshold `E1_norm_99th` = (Fi_norm_99th/a)^(1/b) on the JONSWAP scale (E̅₁ = H₁/₃²/Hₛᴿ²).
 
+The same schema holds the validation pairs of a FOWT, `TotStats/<FOWT>/ValidationData/
+ValidationData.db` (`ValidationData.jl`), and the custom cases typed in by hand (e.g. with DB
+Browser for SQLite), `TotStats/<FOWT>/CustomData/CustomData.db`; `DHGenerator.jl` reads any of
+them (`DHGen_IO.data_role`, 2026-12-21). Only what the generator uses is `NOT NULL`: `fowt`,
+`depth`, `T0s`, `T0p` of `fowt` and `case_id`, `case_label`, `Hs`, `Tp`, `gamma`, `fcut`, `Nw` of
+`cases`. The other columns describe the long runs of a case and may be NULL in a custom case
+(`Hrem` NULL: the generator computes it from `Hs` and `Nw`).
+
 Creates the file if needed. Tables are created with `CREATE TABLE IF NOT EXISTS`, so existing
 tables and their rows are kept, and a changed schema is not applied to an existing file:
 delete it and regenerate. Closes the connection and returns `nothing`.
@@ -1354,32 +1362,32 @@ function init_calibdata_db(db_path::String)
         fowt TEXT PRIMARY KEY,
         depth REAL NOT NULL,
         T0s REAL NOT NULL,
-        T0h REAL NOT NULL,
+        T0h REAL,
         T0p REAL NOT NULL,
-        Fi_ref REAL NOT NULL,
-        CET TEXT NOT NULL
+        Fi_ref REAL,
+        CET TEXT
     )
     """)
 
     SQLite.DBInterface.execute(db, """
     CREATE TABLE IF NOT EXISTS cases (
         case_id TEXT PRIMARY KEY,
-        case_no INTEGER NOT NULL,
+        case_no INTEGER,
         case_label TEXT NOT NULL,
-        Hs_nom REAL NOT NULL,
-        Tp_nom REAL NOT NULL,
+        Hs_nom REAL,
+        Tp_nom REAL,
         Hs REAL NOT NULL,
         Tp REAL NOT NULL,
         gamma REAL NOT NULL,
-        E_JS REAL NOT NULL,
+        E_JS REAL,
         fcut REAL NOT NULL,
-        Te REAL NOT NULL,
-        Fthr REAL NOT NULL,
-        Fi_norm_99th REAL NOT NULL,
-        Nr INTEGER NOT NULL,
-        Lr REAL NOT NULL,
+        Te REAL,
+        Fthr REAL,
+        Fi_norm_99th REAL,
+        Nr INTEGER,
+        Lr REAL,
         Nw INTEGER NOT NULL,
-        Hrem REAL NOT NULL
+        Hrem REAL
     )
     """)
 

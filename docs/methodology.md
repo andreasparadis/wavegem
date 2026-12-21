@@ -3019,6 +3019,17 @@ case N_w is given (`CustomCase.Nw`). No further margin.
 - *Open.* The share of DHGs removed changes with the number of GEEs per DHG and the resolution
   test (§5.15, ideas 6–7), which should remove most of the cause.
 
+**Addition *(2026-12-21; author's decision, implemented the same day)*: the Hrem of a validation
+pair refers to 20 long runs, as in the calibration cases.** The validation pairs have 5 long runs
+(3081–4489 waves), so Hrem = Hm0·√(ln Nw/2) with their own wave count is ≈ 2.0 Hm0 (2.004–2.051),
+against ≈ 2.2 Hm0 for the 20 runs of the calibration cases. On LIL d200m it fell below the largest
+wave of the 5 runs (23.49 m against 24.71 m). `ValidationData.jl` therefore scales the count by
+`Nr_ref`/Nr = 20/5 before Hrem is computed, so the bound means the same thing as in calibration.
+The stored `Nw` is the scaled count, and `Nr` stays 5, the runs simulated. Result (Hrem [m],
+Hrem/Hm0): FOWT 1 LEF 12.854 (2.205), LGJ 21.059 (2.183), LIL 25.790 (2.170); d200m (FOWTs 3 and 4)
+LCF 12.752 (2.213), LEF 12.868 (2.203), LGJ 21.481 (2.182), LIL 25.432 (2.170). Every Hrem is now
+above the largest wave of its long runs (LIL d200m 25.43 against 24.71 m).
+
 ### 5.12 Two variants of the DHG model: `binned` and `direct`, the direct one with Ωₙ conditioned on t̅ᶜ_d as well *(2026-12-15; author's decision; `direct` the default, `binned` kept to revert to)*
 
 **Decision.** `FitDHGModel` fits the model in one of two variants (`variant`; each written to
@@ -3801,6 +3812,21 @@ likelihood, `GPD_fit` in `func/stat_process.jl`). How it is wired in:
 
 The library databases written before this change hold no GPD tables until `BatchStatsERGEEs`
 and `PostOFastCalibration` (fstats) are rerun.
+
+**Addition *(2026-12-21; author's decision, not yet implemented)*: the validation pairs get the
+same long-run reference, fitted in `PostOFastValidation`.** The validation pairs (FOWT 1 on LEF,
+LGJ, LIL at d100m; FOWTs 3 and 4 on LCF, LEF, LGJ, LIL at d200m) had no CWEs, so there was no
+long-run reference to compare their DHG sets with. `Events` is now run on them as well. The CWE
+wave metrics are wanted anyway. The GPD over F̅ⁱ₉₉ₜₕ is fitted by `PostOFastValidation` itself.
+The validation chain has no `CleanDatasets` or `StatsERGEEs`, so the fit is not read from
+`ERGEEsStats_<case>.db` as it is in calibration. The sample is the calibration one: the CWE peaks
+of `resp_extremes` (`OFastResp_<case>.db`), normalised by Fᵢʳᵉᶠ of the FOWT. The events that
+`Events` skips as incomplete (table `skipped` of `CWEs_<case>.db`, §3.4) are excluded, with
+`skipped.local_id` matched to `resp_extremes.cwe_id`. Checked on the 7 calibration cases
+(2026-12-21): this reproduces `Fmoor` of `CleanDsets_<case>.db` exactly, in count and mean
+(e.g. LCF 171 peaks, 5 skipped, 166 kept, mean F̅ⁱ 0.6901). Without the exclusion the sample would
+have 0–5 more peaks per case than the calibration one (0–3 %). The fit is the same: threshold fixed at
+F̅ⁱ₉₉ₜₕ, σ and ξ by maximum likelihood (`GPD_fit`).
 
 **Open.** The Tz of the NewWave (issues.md: m₂ ≈ 0.043ωₚ²m₀ gives Tz ≈ 4.8Tₚ, the spectrum 0.785Tₚ),
 which sets Nwaves and the NewWave height. The window of F_max (§5.2) and the samples skipped

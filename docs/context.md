@@ -40,8 +40,9 @@ the conditional models of the GEE parameters, `func/cond_model.jl`, in the varia
 (and `tcd_dom`, the location of the dominant group),
 most probable values and the checks of the models; no sampling, which is `DHGenerator`'s) →
 `CalibrationData` (writes `CalibrationData/P<fgee>/CalibrationData.db`: the reference sea state,
-cut-off and thresholds of the calibration cases, the FOWT) → `DHGenerator` (reads `DHGModel.db`
-and `CalibrationData.db`; with `DHGen_IO` and `DHGFunctions` a self-contained group that
+cut-off and thresholds of the calibration cases, the FOWT; `ValidationData` the same for the
+validation pairs of a FOWT, `ValidationData/ValidationData.db`) → `DHGenerator` (reads `DHGModel.db`
+and the case database of `DHGen_IO.data_role`; with `DHGen_IO` and `DHGFunctions` a self-contained group that
 includes nothing from `src/func` or `WAVEGEM.jl`) → `PostOFastCalibration` → `PostSetsCalibration` (`SetsSummary.jl`: every set
 over the cases, the sets side by side, the reconstructions event by event, the generator check
 for the DHG sets). OW3D and OpenFAST run outside Julia before and between these. `PostOFastCalibration` and `PostOFastValidation` are batch scripts on one core,
@@ -269,8 +270,12 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   (`plan.md` 4f). 2026-12-21: the OpenFAST runs (1–5) of every validation pair done, with the
   template's SeaState cut-offs instead of 5/Tₚ (negligible, kept; `echo_check` now warns;
   `ofpipe` sets `WvLowCOff`/`WvHiCOff` from now on, fcut = 5/Tₚ or `--fcut`; `decisions.md`);
-  `BatchPostOFast` run on FOWT 3 (d200m) and FOWT 1 (d100m), FOWT 4 left; step 5
-  (`test_ergees.jl` on fixed settings) done. Next: FOWT 4, then step 2 (DHG sets).
+  `BatchPostOFast` run on FOWTs 3 and 4 (d200m) and FOWT 1 (d100m); step 5
+  (`test_ergees.jl` on fixed settings) done. Step 2, code done (2026-12-21): `ValidationData.jl`
+  (`ValidationData.db`, FOWTs 1, 3, 4 written) and `DHGen_IO.data_role`/`fowt`/`case_id` (a custom
+  case is now a row of a hand-filled `CustomData.db`); next the DHG sets of the pairs. Decided (the author,
+  2026-12-21, `methodology.md` §5.3): `Events` runs on the validation pairs, and
+  `PostOFastValidation` fits the long-run GPD on their CWE peaks.
   The margin (0) and the ERGEEs low-pass
   stay as they are (`methodology.md` §5.2, §5.4). Step R (settings frontend and stage
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,

@@ -961,22 +961,22 @@ missing
 ## init_calibdata_db
 CREATE TABLE cases (
     case_id TEXT PRIMARY KEY,
-    case_no INTEGER NOT NULL,
+    case_no INTEGER,
     case_label TEXT NOT NULL,
-    Hs_nom REAL NOT NULL,
-    Tp_nom REAL NOT NULL,
+    Hs_nom REAL,
+    Tp_nom REAL,
     Hs REAL NOT NULL,
     Tp REAL NOT NULL,
     gamma REAL NOT NULL,
-    E_JS REAL NOT NULL,
+    E_JS REAL,
     fcut REAL NOT NULL,
-    Te REAL NOT NULL,
-    Fthr REAL NOT NULL,
-    Fi_norm_99th REAL NOT NULL,
-    Nr INTEGER NOT NULL,
-    Lr REAL NOT NULL,
+    Te REAL,
+    Fthr REAL,
+    Fi_norm_99th REAL,
+    Nr INTEGER,
+    Lr REAL,
     Nw INTEGER NOT NULL,
-    Hrem REAL NOT NULL
+    Hrem REAL
 )
 CREATE TABLE energy_thresholds (
     source TEXT NOT NULL,
@@ -991,10 +991,10 @@ CREATE TABLE fowt (
     fowt TEXT PRIMARY KEY,
     depth REAL NOT NULL,
     T0s REAL NOT NULL,
-    T0h REAL NOT NULL,
+    T0h REAL,
     T0p REAL NOT NULL,
-    Fi_ref REAL NOT NULL,
-    CET TEXT NOT NULL
+    Fi_ref REAL,
+    CET TEXT
 )
 missing
 missing
