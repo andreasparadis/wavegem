@@ -476,9 +476,11 @@ author changes them) and `changes.md` section K. Choices settled 2026-12-24 in
 - Logged in `issues.md` (2026-12-24): `BatchPostOFast.jl` removes duplicate CWEs with ω̄ of
   OpenFAST's `Wave1Elev1` while `Events.jl` uses η₁ of the decomposition; r₀ counts the peaks of
   the transient that Lᵣ leaves out.
+- Fig. 2 settled (the author, 2026-12-24): full `\columnwidth`; `EV_15_2` stays, the caption
+  explains that ω_𝓗/ω̄ peaks at 1.9986 near t = −42 s, just inside the limit 2. Rebuilt on
+  `9d67eb1`, unchanged.
 - Open with the author: ξ of case 6 is 0.187 in every database (`GPD_Distros`,
-  `GPD_long_Fi_norm`) while `figures.md`/MR §8 quote 0.190 (Fig. 4 uses 0.187); Fig. 2 at
-  `\columnwidth` (the paper has 0.75); Fig. 7 colours by time (the 2nd-pass GEEs near their
+  `GPD_long_Fi_norm`) while `figures.md`/MR §8 quote 0.190 (Fig. 4 uses 0.187); Fig. 7 colours by time (the 2nd-pass GEEs near their
   1st-pass neighbours' colours); whether the Fig. 8 u′ edge effect may stay inside the shaded
   band; whether the one-line summaries of Fig. 4 stay in the figure.
 - Not in this pass, specification first: the new figures (GEV vs GPD of the Hyper-Group
