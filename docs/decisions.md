@@ -827,6 +827,24 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
     Tₚ groups tinted red, gold, blue. Exceptions: thresholds are red on the green boxes (Figs 5, 9),
     green in Figs 4 and N3; Fig. 4 is gold (data) and red (fit).
 
+- **Plot colours, for any new figure: `ColorSchemes.darkrainbow` plus blacks, taken in the author's
+  usual order by the number of curves.** Two: red, gold; three: red, gold, green; four: red, gold,
+  green, blue; more: orange as well. Names and RGB: blue (2) 65, 88, 142; teal (3) 67, 108, 98;
+  green (4) 74, 122, 69; moss (5) 106, 142, 62; olive (6) 159, 172, 67; yellow (7) 207, 195, 77;
+  gold (8) 224, 186, 83; orange (9) 207, 132, 77; red (10) 186, 61, 59 (1 is almost 2, 11 equals 10).
+  Shades of black complement them: a reference or marker, guide lines, shading, pooled values. The
+  order is a start, adapted to how the curves overlap; within a paper a quantity keeps its colour
+  where possible (the roles in Part II: the entry above). — Checked 2026-12-24 (colour distance ΔE,
+  the worse of deuteranopia and protanopia; contrast on white):
+  - red–green (14) and green–orange (8) are hard to separate for colour-blind readers, and red and
+    green have the same lightness in greyscale; orange–red (12) and gold–orange (9) are weak too. Tell such
+    pairs apart also by line style, marker or position. Blue–gold (60) and red–blue (29) are safe.
+  - gold is pale on white (contrast 1.9; about 3 is the usual minimum for lines): good for fills and for
+    lines on top of a darker one; darken it by 25 % for thin lines and dots.
+  - teal is too close to blue for lines; as a fill it works.
+  - overlapping curves: the reference solid and thicker behind, the comparison thinner, dotted or
+    dashed, on top (Fig. 8 of Part II). *(2026-12-24)*
+
 - **Run groups (`plan.md` 4f): the OW3D output stays at the depth level for every group; a group
   holds everything from the decomposition's outputs on. `validation/` has its own decomposition
   with the validation settings, also on the sea states shared with the calibration chain, and
