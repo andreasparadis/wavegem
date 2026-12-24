@@ -446,6 +446,37 @@ item 2 done 2026-12-15: `DHGModel.db`. Both archived.)
     copy. Needs first: moving the global settings now in `WAVEGEM.jl` to a separate
     settings file or to arguments (phase 3, item 0, steps R1–R2, done).
 
+## Paper figures, Part II (`src/PaperFigsPartII.jl`)
+
+Specification: the paper repo's `Part_II/claude_context/figures.md` (decisions final unless the
+author changes them) and `changes.md` section K. Choices settled 2026-12-24 in
+`decisions.md` (Repository and workflow). Each figure is shown to the author before the next.
+
+- [x] Checks against the code (2026-12-24, reported to the author): ERGEEs/ReEvent use η₁;
+  the `recon` metrics of `CleanDatasets/P1` are the first-pass reconstruction's (`ReFoGWs_P1`,
+  `NMSE_u_1p`); ΔT̅ₑᵥ = ΔTₑᵥ/(ϵ_ss T₀ˢ) and N̅ = N/(ΔTₑᵥ/T₀ˢ) as Eq. 39, T₀ˢ = 102.388 s, ϵ_ss from
+  Hm0 and Tₚ of `Wave1Elev1` (0.03067 for LEG; the `eps_ss` column of `inp_sea_state` uses Hs,
+  0.03061), N the 1st-pass count; ω̄ stored as `om_inst` of `lin` in `comp_pars`
+  (`Decomp_<case>.db`); ϕ̃ wrapped to [−π, π) (12 of 950 with |ϕ̃| > 2.6); `EV_15_2`: t_lb set by
+  2ω̄, t_ub by 0, peak tensions in situ 1187.7, isolated 1172.5, two-pass 1138.0, first-pass
+  1123.6 kN.
+- [x] Fig. 2 `fig02_DTev`, Fig. 7 `fig07_GEEs_FWGs`, Fig. 8 `fig08_recon_demo` (event
+  `EV_15_2`, case 6) and Fig. 4 `fig04_tail_model` (case 6) staged 2026-12-24; shown to the
+  author (no changes asked yet).
+- [ ] Fig. 5 (left: F̅ⁱ₉₉ₜₕ against the fitted ϵ_ss, numbered markers, dashed lines within the Tₚ
+  groups; right: the F̅ⁱ boxplot of the 950 CWE peaks per case with the threshold of each case) and
+  Fig. 6 (1 × 3: r₀, C_cwe, r_cwe per hour against cases 1–7, from the 961 CWEs of
+  `ext_resp_stats`; Tₚ groups shaded).
+- [ ] The boxplots (Fig. 9, A.11, A.12, the new A.x Ω | ϕ̃, A.13): pairs, cases 1–7 plus "All",
+  all 950 events and their 1st-pass GEEs before conditioning; A.13 two-pass and first-pass
+  side by side from `ERGEEs`/`ReEvent` directly.
+- Open with the author: ξ of case 6 is 0.187 in every database (`GPD_Distros`,
+  `GPD_long_Fi_norm`) while `figures.md`/MR §8 quote 0.190 (Fig. 4 uses 0.187); whether to log in
+  `issues.md` that `BatchPostOFast.jl` (L344–350) deduplicates CWEs with ω̄ of OpenFAST's
+  `Wave1Elev1` while `Events.jl` uses ω̄ of the decomposition's η₁; Fig. 2 at `\columnwidth`
+  (the paper has 0.75); Fig. 7 colours by time (the 2nd-pass GEEs near their 1st-pass neighbours'
+  colours).
+
 ## Open decisions (yours)
 
 - Keep or delete the V01 data in `library/archive/` (it is local only).

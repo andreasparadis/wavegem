@@ -298,3 +298,6 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   functions): R1 and R2 are done (2026-12-11); R3: `ERGEEs`, `ReEvent`, `CleanDatasets`,
   `PostOFastCalibration`/`PostOFastValidation` (`HyperGroupsResponse`) done (2026-12-14),
   `StatsERGEEs` (`BatchStatsERGEEs`) and `SetsSummary` (`PostSetsCalibration`) done (2026-12-15).
+- Paper figures, Part II (since 2026-12-24): `src/PaperFigsPartII.jl`, staged in
+  `library/paper_figures/Part_II/`; Figs 2, 7, 8, 4 done, next Figs 5, 6 and the boxplots
+  (`plan.md`, "Paper figures, Part II"; `decisions.md`, Repository and workflow).

@@ -787,6 +787,30 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
 
 ## Repository and workflow
 
+- **Paper figures (Part II) come from one dedicated script, `src/PaperFigsPartII.jl`, that only
+  reads the library and writes only to the staging folder `library/paper_figures/Part_II/<fig>/`
+  (git-ignored): `<fig>.tex` (PGFPlotsX, `\input`-able), `<fig>.pdf` and `source.txt` (inputs,
+  case/event, WAVEGEM commit, for the paper's `changelog.txt`).** — The pipeline scripts
+  (`Events`, `ReEvent`, `AggregateCleanDBs`) plot quick-look GR figures into their own output
+  folders; changing them for the paper would touch pipeline outputs and mix two styles. The
+  figure specification is the paper repo's `Part_II/claude_context/figures.md`; the paper repo is
+  never written from here. Settled with the author 2026-12-24:
+  - The `.pdf` is compiled with lualatex in a standalone wrapper with the paper's preamble
+    (11pt, T1, pgfplots `compat=newest`, the paper's `figures/pgf_setup.tex`, copied once into the
+    staging folder); full-width figures are 360 pt (`\columnwidth` of elsarticle preprint 11pt).
+    Each `\definecolor` line in the `.tex` ends with `%`: a bare newline adds a space before the
+    tikzpicture and widens the figure (found 2026-12-24: 6–16 pt).
+  - The figures recompute what the pipeline did with its own functions (`instant_freq`,
+    `cwe_bounds`, `ReEvent`'s FWG builders and filters, `parse_fxw`, `peaks_max_ext`,
+    `resp_reference`) and **stop if the result differs from what the databases store** (the band
+    of the event, the stored reconstructions, NMSE_u of `cwe_pars`, the peak statistics of
+    `thres_peaks_dist`, the GPD of `GPD_Distros`), so a figure cannot drift from the data.
+  - Fig. 4a's peaks over rms (from the 20 `outD_` records, about 1 min) are cached as
+    `peaks_over_rms_<case>.csv` in the figure's folder and checked against `OFastResp` on every
+    build; `REREAD_RECORDS = true` reads the records again.
+  - The new figures (GEV vs GPD of the Hyper-Group distributions; II-53, II-30, II-27) are not
+    in this pass; their specification comes first. *(2026-12-24)*
+
 - **Run groups (`plan.md` 4f): the OW3D output stays at the depth level for every group; a group
   holds everything from the decomposition's outputs on. `validation/` has its own decomposition
   with the validation settings, also on the sea states shared with the calibration chain, and

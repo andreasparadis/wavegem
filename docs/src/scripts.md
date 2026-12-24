@@ -651,6 +651,32 @@ with `correct` = 0, 1, 2, …
 - **Purpose:** Plots the energy-based pre-screening efficiency of the DHGs per FOWT from
   hard-coded counts.
 
+## Paper figures
+
+### `PaperFigsPartII.jl`
+- **Purpose:** The figures of the Part II paper (WaveGEn), as specified in the paper repo's
+  `Part_II/claude_context/figures.md`. One function per figure (`fig02_DTev`, `fig07_GEEs_FWGs`,
+  `fig08_recon_demo`, `fig04_tail_model`, …), selected with `RUN` at the top. Data: FOWT 1, d100m, the calibration cases (paper cases 1–7 = LAE …
+  LEH), CET MaxFair; example event of Figs 2, 7, 8 `EVENT` (case 6, `EV_15_2`).
+- **Usage:** `include("src/PaperFigsPartII.jl")` from the repo root. Settings are constants at
+  the top (paths, `CASES`, `EVENT`, the column width, the colours `COLOURS`); it does not use
+  `WAVEGEM.jl`, so the `group` setting there does not affect it.
+- **Inputs:** read only: the per-case databases (`CWEs_<case>.db`, `OFastResp_<case>.db`,
+  `Decomp_<case>.db`, …, listed per figure in its `source.txt`) and the paper's
+  `figures/pgf_setup.tex` (copied once into the staging folder). Uses `instant_freq` and
+  `cwe_bounds` of `func/event_proc.jl`, as `Events.jl`.
+- **Outputs:** only the staging folder `library/paper_figures/Part_II/<fig>/` (git-ignored):
+  `<fig>.tex` (colour definitions and the tikzpicture, PGFPlotsX), `<fig>.pdf` (compiled with
+  `lualatex` in a standalone wrapper with the paper's preamble: 11pt, T1, pgfplots
+  `compat=newest`, `pgf_setup.tex`) and `source.txt` (inputs, case/event, WAVEGEM commit, for
+  the paper's `changelog.txt`). Never writes pipeline outputs or into the paper repo.
+- **Notes:** Full-width figures are 360 pt wide (`\columnwidth` of elsarticle preprint 11pt).
+  Each figure recomputes what it shows with the pipeline's own functions and stops if the result
+  differs from the stored one (Fig. 2: the band of the event; Figs 7, 8: the stored
+  reconstructions and NMSE_u; Fig. 4: the peak statistics of `thres_peaks_dist` and the GPD of
+  `GPD_Distros`). Fig. 4a reads the 20 `outD_` records once (about 1 min) and caches the peaks
+  over rms as `peaks_over_rms_<case>.csv` in its folder (`REREAD_RECORDS` reads them again).
+
 ## Experimental data
 
 ### `DecompCustom.jl`
