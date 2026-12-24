@@ -504,8 +504,8 @@ author changes them) and `changes.md` section K. Choices settled 2026-12-24 in
     weighted by duration), secondary axis ΔTₑᵥ/T₀ˢ; right, lead/duration of the peak, line at 0.5.
 - [x] N1–N4 rebuilt on `66aee07` (2026-12-24; content unchanged): all 15 figures of Part II are on
   clean commits. In N4 the values beyond the 1.5 IQR whiskers are not drawn (`decisions.md`).
-- [ ] Common colours of all 15 figures (the author, 2026-12-24; `decisions.md`), applied to the script: to be
-  rebuilt on the commit that holds them.
+- [x] Common colours of all 15 figures (the author, 2026-12-24; `decisions.md`); all rebuilt on the commit
+  that holds them, `526065a` (2026-12-24; plotted data unchanged).
 
 ## Open decisions (yours)
 
