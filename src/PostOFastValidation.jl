@@ -40,8 +40,8 @@ include("func/hgresp_io.jl")
 
 #############################################################################################
 # INPUT
-fowts = (3, )   # FOWTs with validation pairs (WAVEGEM.validation_pairs): 1, 3, 4
-case_sel = 1             # indices into the FOWT's validation pairs (nothing: all of them)
+fowts = (4, )   # FOWTs with validation pairs (WAVEGEM.validation_pairs): 1, 3, 4
+case_sel = 4             # indices into the FOWT's validation pairs (nothing: all of them)
 sets = ("dhg",)                # "dhg"; "dhg_e99" once a pair has a screened set
 fresp = true       # Process the OpenFAST outputs into HyperGroupsResp_<case>.db
 fstats = true      # Statistics of the sets, compared with the long-run GPD

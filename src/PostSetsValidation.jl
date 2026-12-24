@@ -48,7 +48,7 @@ include("func/hgresp_io.jl")   # long_cwe_peaks
 
 #############################################################################################
 # INPUT
-fowts = (1, )  # FOWTs with validation pairs (WAVEGEM.validation_pairs)
+fowts = (1, 3, 4 )  # FOWTs with validation pairs (WAVEGEM.validation_pairs)
 sets = ("dhg",)    # "dhg"; "dhg_e99" once the pairs have a screened set
 fsave = true       # Save the figures and tables
 fdisp = true      # Display the figures
