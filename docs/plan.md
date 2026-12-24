@@ -468,8 +468,8 @@ author changes them) and `changes.md` section K. Choices settled 2026-12-24 in
   `figA12_box_CWE_pars`, `figAx_box_carrier` (new: Ω | ϕ̃), `figA13_box_perf_metrics`. Each
   checked against the databases, nothing differed; values and checks in the `source.txt` of each.
   Fig. 6 shows the stored r_cwe (the author, 2026-12-24).
-- [ ] After the commit of the script: rebuild these seven, so that their `source.txt` gives a
-  commit that holds their code (made on `13a5723` with the script uncommitted).
+- [x] These seven rebuilt on the commit that holds their code, `522ec2e` (2026-12-24; content
+  unchanged).
 - [ ] The remarks for the paper (captions, text, corrections to `figures.md`/`changes.md`) are in
   `library/paper_figures/Part_II/handback_notes.md` (git-ignored, local only): to be carried into
   the paper repo from a session there, with the figures.
