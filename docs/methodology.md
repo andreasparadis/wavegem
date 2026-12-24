@@ -398,10 +398,31 @@ fractions of T₀ᵖ are to be checked on the new GEEs (`gee_pars`, Δtᶜ norma
 3973 bands the rule finds in the 20 runs, the 136 CWE bands have a median duration of 82 s
 (10–90th percentile 44–164 s); the others 25 s (6.5–80 s), or 39 s counting only those at
 least as long as the shortest CWE (16.8 s). Only 9 % of the other bands are as long as the
-median CWE. Extreme fairlead tension selects the longest coherent wave groups of the sea
-state, the strongest evidence so far that group length, not only wave height, matters to the
-extreme response. Whether this is surge resonance, or just more large waves in a longer
-group, is open: see §4.2 and the plan for the tests.
+median CWE. *(Reading corrected 2026-12-24, below.)* Whether the longer bands of the CWEs come
+from surge resonance, or just from more large waves in a longer group, is open: see §4.2 and the
+plan for the tests.
+
+*Correction (2026-12-24, all 7 cases; check by Claude, scratch script).* The comparison above
+counts every band once, but a tension peak at a random instant falls in a band with probability
+proportional to its duration, so CWE bands would be longer than the others even without any
+selection. The fair control is the band that holds a random instant (all bands weighted by their
+duration):
+
+| Case | Bands | CWE bands, median [s] | Other bands, median by count [s] | Band at a random instant, median [s] | CWEs longer than it |
+|---|---|---|---|---|---|
+| LAE | 3614 | 106.1 | 28.4 | 68.4 | 76 % |
+| LAF | 2979 | 156.8 | 33.4 | 85.1 | 78 % |
+| LCF | 4042 | 77.3 | 25.4 | 58.5 | 69 % |
+| LCG | 3682 | 92.9 | 27.8 | 64.9 | 68 % |
+| LCH | 3240 | 109.6 | 29.1 | 78.8 | 66 % |
+| LEG | 4240 | 77.9 | 23.4 | 56.8 | 73 % |
+| LEH | 3973 | 82.2 | 25.2 | 60.4 | 75 % |
+
+The extreme tension does select longer coherent group sequences, in every case, but by a factor of
+≈ 1.3–1.8 in the median, not 3–5 (66–78 % of the CWEs are longer than the control's median, 50 %
+without selection). It is supporting evidence, not proof, that group length matters: the
+control does not separate length from wave height, since large waves may themselves be more
+frequent in long bands.
 
 **Addition *(2026-12-19)*: what "coherence" means here (question by the author).** For a single
 signal there is no standard definition. In signal processing coherence is a two-signal measure

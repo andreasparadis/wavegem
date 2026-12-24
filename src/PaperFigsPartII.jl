@@ -27,7 +27,7 @@ import .ReEvent                    # (also peaks_max_ext, as BatchPostOFast.jl u
 
 #############################################################################################
 # Settings
-const RUN = (:figA13,)   # figures to make (keys of FIGS, at the end), e.g. (:fig02, :fig07, :fig08)
+const RUN = (:figN1,)   # figures to make (keys of FIGS, at the end), e.g. (:fig02, :fig07, :fig08)
 const REREAD_RECORDS = false   # Fig. 4a: read the OpenFAST records again instead of the cached peaks
 
 const ROOT = pwd()
@@ -820,6 +820,16 @@ function case_boxes!(ax, x)
     box!(ax, all_, 8; colour = "black!65", fill = "black!20")
     return vcat(B, [all_])
 end
+
+# Two boxes per case and for All: two-pass (left, orange) and first-pass (right, dark red), the
+# colours of the two reconstructions in Fig. 8; returns the statistics of each
+function recon_boxes!(ax, x_r, x_p1)
+    map(((x_r, -0.2, "pfrec"), (x_p1, 0.2, "pfrp1"))) do (x, δ, col)
+        B = box_stats.(vcat(x, [reduce(vcat, x)]))
+        foreach(k -> box!(ax, B[k], k + δ; hw = 0.16, colour = col, fill = "$(col)!25"), 1:8)
+        B
+    end
+end
 const BOX_TICKS = @pgf { xmin = 0.5, xmax = 8.5, xtick = "{1,2,...,8}", xticklabels = "{1,2,3,4,5,6,7,All}", xlabel = "Case" }
 
 #############################################################################################
@@ -1326,18 +1336,10 @@ function figA13_box_perf_metrics()
     sum(d -> length(d.u_r), D) == N_EVENTS || error("$(sum(d -> length(d.u_r), D)) events, not $(N_EVENTS)")
     w = 136.0; GAP = 48.0
     yU, yC = (0.0, 1.2), (0.75, 1.0)
-    function pair!(ax, f_r, f_p1)
-        map(((f_r, -0.2, "pfrec"), (f_p1, 0.2, "pfrp1"))) do (f, δ, col)
-            x = [getfield(d, f) for d ∈ D]
-            B = box_stats.(vcat(x, [reduce(vcat, x)]))
-            foreach(k -> box!(ax, B[k], k + δ; hw = 0.16, colour = col, fill = "$(col)!25"), 1:8)
-            B
-        end
-    end
     l = pair_axis("l", w, yU..., raw"$\mathrm{NMSE_u}$")
-    BU = pair!(l, :u_r, :u_p1)
+    BU = recon_boxes!(l, [d.u_r for d ∈ D], [d.u_p1 for d ∈ D])
     r = pair_axis("r", w, yC..., raw"$\mathrm{CS_t}$"; at = "l", gap = GAP)
-    BC = pair!(r, :cs_r, :cs_p1)
+    BC = recon_boxes!(r, [d.cs_r for d ∈ D], [d.cs_p1 for d ∈ D])
     (maximum(d -> maximum(d.u_p1), D) < yU[2] && minimum(d -> minimum(d.cs_p1), D) > yC[1]) || error("Fig. A.13: data outside the axes")
 
     name = "figA13_box_perf_metrics"
@@ -1357,11 +1359,85 @@ function figA13_box_perf_metrics()
 end
 
 #############################################################################################
+# New figures (specified with the author, 2026-12-24; plan.md, "Paper figures, Part II")
+const SETS_DIR = joinpath(LIB, "TotStats", FOWT_MDL, "PostSetsCalibration", "P1")
+
+"""
+    case_isolation(c)
+
+Peak tensions [kN] of every event of case `c`: `long`, the CWE in the long run (`resp_extremes`);
+`iso`, the exact CWE from rest; `r` and `p1`, the two-pass and first-pass reconstructions from
+rest (`F_max` of the `*_nln_resp` tables of `HyperGroupsResp_<case>.db`). Checked: `long`, `r`, `p1`
+against `paired_recon.csv`, event by event; `iso` against its median F̅ⁱ and its number of
+events over the threshold in `CWEs_iso_summary.csv`.
+"""
+function case_isolation(c)
+    code, label = CASES[c]
+    ofr = joinpath(fowt_dir(c), "OFastResp_$(label).db")
+    hgr = joinpath(fowt_dir(c), "HyperGroupsResponse", "HyperGroupsResp_$(label).db")
+    F(tab, name) = rename(sql(hgr, "SELECT run_id, local_id, F_max FROM $(tab)"), :F_max => name)
+    iso, r, p1 = F("cwe_iso_nln_resp", :iso), F("refogws_nln_resp", :r), F("refogws_p1_nln_resp", :p1)
+    long = sql(ofr, "SELECT run_id, cwe_id AS local_id, value AS long FROM resp_extremes WHERE CET = ?", (CET_LABEL,))
+    j = innerjoin(iso, r, p1, long, on = [:run_id, :local_id])
+
+    function csv(name)
+        m, h = readdlm(joinpath(SETS_DIR, name), ','; header = true)
+        d = DataFrame(m, vec(String.(h)))
+        return d[d.case_id .== code, :]
+    end
+    pr = csv("paired_recon.csv")
+    k = innerjoin(j, DataFrame(run_id = Int.(pr.run_id), local_id = Int.(pr.local_id), a = Float64.(pr.F_cwe), b = Float64.(pr.F_all), d = Float64.(pr.F_p1)),
+                  on = [:run_id, :local_id])
+    sm = only(eachrow(csv("CWEs_iso_summary.csv")))
+    F_ref = only(sql(ofr, "SELECT DISTINCT init_ref FROM thres_peaks_dist WHERE CET = ?", (CET_LABEL,)).init_ref)
+    thr = only(sql(ofr, "SELECT threshold FROM ext_resp_stats WHERE CET = ?", (CET_LABEL,)).threshold)
+    (nrow(j) == nrow(iso) == nrow(r) == nrow(p1) == nrow(k) == nrow(pr) == sm.N &&
+     maximum(abs.(k.long .- k.a)) < 1e-6 && maximum(abs.(k.r .- k.b)) < 1e-6 && maximum(abs.(k.p1 .- k.d)) < 1e-6 &&
+     isapprox(median(j.iso)/F_ref - 1, sm.Q2; atol = 1e-6) && count(>(thr), j.iso) == sm.gt_F99) ||
+        error("Case $(c) ($(code)): peak tensions differ from paired_recon.csv or CWEs_iso_summary.csv")
+    return (; long = Float64.(j.long), iso = Float64.(j.iso), r = Float64.(j.r), p1 = Float64.(j.p1),
+            inputs = [ofr, hgr, joinpath(SETS_DIR, "paired_recon.csv"), joinpath(SETS_DIR, "CWEs_iso_summary.csv")])
+end
+
+# N1 (II-53), the isolated-CWE benchmark: F_iso/F_long | F_r/F_iso and F_P1/F_iso, same y axis
+function figN1_isolation()
+    D = [case_isolation(c) for c ∈ 1:7]
+    sum(d -> length(d.iso), D) == N_EVENTS || error("$(sum(d -> length(d.iso), D)) events, not $(N_EVENTS)")
+    q_iso, q_r, q_p1 = [d.iso ./ d.long for d ∈ D], [d.r ./ d.iso for d ∈ D], [d.p1 ./ d.iso for d ∈ D]
+    lo, hi = extrema(reduce(vcat, vcat(q_iso, q_r, q_p1)))
+    y = (floor(10lo - 0.2)/10, ceil(10hi + 0.2)/10)
+    w = 136.0; GAP = 48.0
+    l = pair_axis("l", w, y..., raw"$F_\mathrm{iso}/F_\mathrm{long}$")
+    line_at_one!(l)
+    BI = case_boxes!(l, q_iso)
+    r = pair_axis("r", w, y..., raw"$F_r/F_\mathrm{iso}$, $F_\text{P1}/F_\mathrm{iso}$"; at = "l", gap = GAP)
+    line_at_one!(r)
+    BR = recon_boxes!(r, q_r, q_p1)
+
+    long, iso, p1, rr = (reduce(vcat, [getfield(d, f) for d ∈ D]) for f ∈ (:long, :iso, :p1, :r))
+    name = "figN1_isolation"
+    dir = joinpath(STAGE, name)
+    build(dir, name, TikzPicture(l, r))
+    write_source(dir, name; figure = "New figure N1 (II-53): the isolated-CWE benchmark", inputs = reduce(vcat, [d.inputs for d ∈ D]),
+        subject = "cases 1–7, FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), $(N_EVENTS) events before conditioning",
+        notes = vcat(["Ratios of peak tensions F [kN] of the same event: F_long in the long run; F_iso the exact 1st-order CWE from rest; F_r, F_P1 the two-pass and first-pass reconstructions from rest",
+                      "Left: the cost of the start at rest; right: the cost of the reconstruction, left box (orange) two-pass, right box (dark red) first-pass (colours of Fig. 8); dashed line at 1",
+                      "Box = quartiles and median, whiskers at 1.5 IQR, dots = outliers, All = pooled",
+                      "Checked: F_long, F_r, F_P1 against paired_recon.csv event by event; F_iso against the median and the count over the threshold of CWEs_iso_summary.csv",
+                      @sprintf("Pooled medians: F_iso/F_long %.3f, F_P1/F_iso %.3f, F_r/F_iso %.3f, F_P1/F_long %.3f, F_r/F_long %.3f; F_iso ≥ F_long in %.0f %% of the events",
+                               median(iso ./ long), median(p1 ./ iso), median(rr ./ iso), median(p1 ./ long), median(rr ./ long), 100mean(iso .≥ long)),
+                      "F_iso/F_long. Case: n, median, Q1, Q3, outliers"], box_note(BI),
+                     ["F_r/F_iso (two-pass)"], box_note(BR[1]), ["F_P1/F_iso (first-pass)"], box_note(BR[2])))
+    return (; D, BI, BR)
+end
+
+#############################################################################################
 const FIGS = Dict(:fig02 => fig02_DTev, :fig07 => fig07_GEEs_FWGs, :fig08 => fig08_recon_demo,
                   :fig04 => fig04_tail_model, :fig05 => fig05_tension_drivers,
                   :fig06 => fig06_arrival_rate, :fig09 => fig09_box_widths,
                   :figA11 => figA11_box_AOmn, :figA12 => figA12_box_CWE_pars,
-                  :figAx => figAx_box_carrier, :figA13 => figA13_box_perf_metrics)
+                  :figAx => figAx_box_carrier, :figA13 => figA13_box_perf_metrics,
+                  :figN1 => figN1_isolation)
 for f ∈ RUN
     FIGS[f]()
 end

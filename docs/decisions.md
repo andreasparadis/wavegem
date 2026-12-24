@@ -813,8 +813,8 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
     whose offsets of 2πk meant nothing. The cost, accepted by the author: where the magnitude nearly
     vanishes the count of 2π is undetermined, so above q ≈ 1.7 the CWE lies 2π below the
     reconstructions, and below q ≈ 0.55 the curves drift apart; explained in the paper.
-  - The new figures (GEV vs GPD of the Hyper-Group distributions; II-53, II-30, II-27) are not
-    in this pass; their specification comes first. *(2026-12-24)*
+  - The new figures (GEV vs GPD of the Hyper-Group distributions; II-53, II-30, II-27) were
+    specified after the others were settled (`plan.md`, "Paper figures, Part II"). *(2026-12-24)*
 
 - **Run groups (`plan.md` 4f): the OW3D output stays at the depth level for every group; a group
   holds everything from the decomposition's outputs on. `validation/` has its own decomposition
