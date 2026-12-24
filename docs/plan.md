@@ -507,6 +507,23 @@ author changes them) and `changes.md` section K. Choices settled 2026-12-24 in
 - [x] Common colours of all 15 figures (the author, 2026-12-24; `decisions.md`); all rebuilt on the commit
   that holds them, `526065a` (2026-12-24; plotted data unchanged).
 
+## Paper figures, Part I (`src/PaperFigsPartI.jl`)
+
+Specification: the paper repo's `Part_I/claude_context/figures.md` and `changes.md`. Choices in
+`decisions.md` (Repository and workflow).
+
+- [x] All 14 figures built, checked against the databases and accepted by the author one by one
+  (2026-12-24/25): `fig04_marg_dists`, `fig05_jpds_all`, `fig06_jpd_models`, `fig07_phin`,
+  `fig08_DHG_exam` (DHG 91, case 6), `fig09_multi_stat` (case 6), `fig10_exceedance`,
+  `fig14_jpmds_DHGs`, `fig16_DHG_eff`, `fig17_DHG_validation`, `fig20_dependence_metrics`, and the
+  new `Fbox`, `inputsA`, `inputsB`.
+- [x] Helpers shared with Part II moved to `src/func/paper_figs.jl`; the 15 figures of Part II
+  unchanged. Full tests before the commit: 1152 pass, 5 known broken.
+- [x] Both parts rebuilt on `c93fa59` (2026-12-25; content unchanged).
+- [ ] Hand-back: captions, points for the text and corrections to `figures.md`/`changes.md` are in
+  `library/paper_figures/Part_I/handback_notes.md` (git-ignored, local only): to be carried into
+  the paper repo from a session there, with the figures. Figs 5, 6, 14 as .pdf, not `\input`.
+
 ## Open decisions (yours)
 
 - Keep or delete the V01 data in `library/archive/` (it is local only).

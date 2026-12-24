@@ -304,3 +304,7 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   durations) done (2026-12-24), all on clean commits; all points settled; left: the hand-back to the paper repo
   (`handback_notes.md` in the staging folder)
   (`plan.md`, "Paper figures, Part II"; `decisions.md`, Repository and workflow).
+- Paper figures, Part I (since 2026-12-24): `src/PaperFigsPartI.jl`, staged in
+  `library/paper_figures/Part_I/`; all 14 figures done and accepted (2026-12-25). Both parts share
+  `src/func/paper_figs.jl` and are on the clean commit `c93fa59`; left: the hand-back to the paper
+  repo (`handback_notes.md` in the staging folder; `plan.md`, "Paper figures, Part I").

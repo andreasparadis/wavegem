@@ -827,6 +827,21 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
     Tₚ groups tinted red, gold, blue. Exceptions: thresholds are red on the green boxes (Figs 5, 9),
     green in Figs 4 and N3; Fig. 4 is gold (data) and red (fit).
 
+- **The Part I figures follow the same rules, from `src/PaperFigsPartI.jl` into
+  `library/paper_figures/Part_I/`; what both parts use is in `src/func/paper_figs.jl`** (cases,
+  paths, build, `source.txt`, boxplots, the CWE GPDs). — One copy, so the two papers cannot
+  drift apart in style or data. Settled with the author 2026-12-24/25:
+  - The input metrics (`inputsA`, `inputsB`) are on the 1st-order elevation for both the CWEs and the
+    DHGs, not on the nonlinear one as first specified.
+  - Fig. 8: the spectra are unwindowed and the JONSWAP is on the record length of the train, unlike
+    the quick-look `train_figure` (`issues.md`).
+  - Fig. 9 (left): the DHGs above u are drawn on top at 30 % opacity; darker where the two overlap.
+  - Colours: DHGs and the model red; in-situ CWEs and long runs blue; first pass and GEE data gold
+    (lines darkened); isolated CWEs blue, open markers, dashed; thresholds and limits black dashed;
+    2nd-order part teal. Fig. 10: hue by Tₚ (8 s red, 10 s gold, 12 s blue), shades within. Fig. 17:
+    FOWT 1 red circle, 3 teal square, 4 black triangle. Heatmaps white to dark blue (diverging:
+    blue–white–red), model lines on them red. *(2026-12-25)*
+
 - **Plot colours, for any new figure: `ColorSchemes.darkrainbow` plus blacks, taken in the author's
   usual order by the number of curves.** Two: red, gold; three: red, gold, green; four: red, gold,
   green, blue; more: orange as well. Names and RGB: blue (2) 65, 88, 142; teal (3) 67, 108, 98;
@@ -834,7 +849,7 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   gold (8) 224, 186, 83; orange (9) 207, 132, 77; red (10) 186, 61, 59 (1 is almost 2, 11 equals 10).
   Shades of black complement them: a reference or marker, guide lines, shading, pooled values. The
   order is a start, adapted to how the curves overlap; within a paper a quantity keeps its colour
-  where possible (the roles in Part II: the entry above). — Checked 2026-12-24 (colour distance ΔE,
+  where possible (the roles in Parts I and II: the entries above). — Checked 2026-12-24 (colour distance ΔE,
   the worse of deuteranopia and protanopia; contrast on white):
   - red–green (14) and green–orange (8) are hard to separate for colour-blind readers, and red and
     green have the same lightness in greyscale; orange–red (12) and gold–orange (9) are weak too. Tell such

@@ -653,6 +653,22 @@ with `correct` = 0, 1, 2, …
 
 ## Paper figures
 
+### `PaperFigsPartI.jl`
+- **Purpose:** The figures of the Part I paper (DHGs), as specified in the paper repo's
+  `Part_I/claude_context/figures.md`. One function per figure, selected with `RUN` at the top. Data:
+  FOWT 1, d100m, the calibration cases (paper cases 1–7), CET MaxFair; Fig. 17 also the validation
+  sea states and FOWTs 3 and 4.
+- **Usage:** `include("src/PaperFigsPartI.jl")` from the repo root. As in Part II, settings are
+  constants at the top and `WAVEGEM.jl` is not used. The environment variable
+  `WAVEGEM_PAPER_STAGE` sets another staging folder, to compare a rebuild with the staged figures
+  (both scripts).
+- **Inputs:** read only; listed per figure in its `source.txt`.
+- **Outputs:** only `library/paper_figures/Part_I/<fig>/` (git-ignored): `<fig>.tex`, `<fig>.pdf`,
+  `source.txt`, as Part II.
+- **Depends on:** `HyperGroupsResponse.jl`, `StatsERGEEs.jl`, `DHGModel.jl`;
+  `func/{paper_figs, SQLiteQueries}.jl`.
+- **Notes:** Each figure stops if what it recomputes differs from the stored values.
+
 ### `PaperFigsPartII.jl`
 - **Purpose:** The figures of the Part II paper (WaveGEn), as specified in the paper repo's
   `Part_II/claude_context/figures.md`. One function per figure (`fig02_DTev`, `fig07_GEEs_FWGs`,
@@ -676,6 +692,7 @@ with `correct` = 0, 1, 2, …
   reconstructions and NMSE_u; Fig. 4: the peak statistics of `thres_peaks_dist` and the GPD of
   `GPD_Distros`). Fig. 4a reads the 20 `outD_` records once (about 1 min) and caches the peaks
   over rms as `peaks_over_rms_<case>.csv` in its folder (`REREAD_RECORDS` reads them again).
+  Shares `func/paper_figs.jl` with `PaperFigsPartI.jl`.
 
 ## Experimental data
 

@@ -27,15 +27,26 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
 - **`src/BatchPostOFast.jl:343-350` — removal of duplicate CWEs** · Peaks of the same CWE are
   recognised by a common lower bound of the band, computed (`instant_freq`, `cwe_bounds`) from
   OpenFAST's `Wave1Elev1`, with its ω_𝓗 and ω̄; `Events.jl:118-134` computes the bounds of the
-  CWEs from η₁ of the decomposition. The two can group the peaks differently. Effect: N_cwe, C_cwe
-  and r_cwe of `ext_resp_stats` (961 CWEs on the 7 calibration cases) and the events in
-  `resp_extremes` could change with η₁ of the decomposition; not tested. *(2026-12-24)*
+  CWEs from η₁ of the decomposition. The two can group the peaks differently. Tested
+  2026-12-24 on all 140 records of the 7 calibration cases: η₁ gives the same 961 events, so no
+  effect there. The inconsistency remains for new cases. *(2026-12-24)*
 - **`src/BatchPostOFast.jl:370-372` — `Lᵣ`, `r₀`** · Lᵣ leaves out the 128 s transient
   (`nextpow(2,T₀ₛ)`), but the peaks counted in Nₚᵗʰʳ come from the whole record, the transient
   clipped to mean ± 3 std included (L167-169). Effect: r₀ is up to 1.7 % too high
   (7851.75/7723.75 s), the same bound for every case; r_cwe is affected only by CWEs peaking in
   the transient, if any (not checked). The Part II paper gives L_R = 7851.625 s, the rates use
   7723.75 s. Count the peaks after the transient, or use the whole length. *(2026-12-24)*
+- **`src/DHGFunctions.jl:532` — `spectral_parameters`; `src/HyperGroupsResponse.jl:553` —
+  `train_figure`** · The JONSWAP amplitudes use the frequency step of the zero-padded record, so the
+  curve is √2 too low against the train; `train_figure` draws the decomposition with a Hann window,
+  which about doubles the magnitudes. Effect: quick-look plots only; P̅ and C̅ₛ are not affected.
+  Fig. 8 of Part I is scaled correctly. *(2026-12-25)*
+- **`src/func/stat_process.jl:1078` — `joint_pdf_hmap` (and its copy in `DHGFunctions.jl`)** ·
+  `closed = :right` drops the smallest value of each variable; `range(…, length = N)` gives N − 1
+  cells, wider than the Freedman–Diaconis width; `contourf` draws the cell values at the lower edges,
+  half a cell off. Effect: the plots, and the cells in `DHGModel.most_probable`, whose ΔT̅ₑᵥ = 29.3
+  the generator uses (the fullest cell of its row holds only 11 events). How much ΔT̅ₑᵥ would
+  change is not tested. *(2026-12-25)*
 - **`src/func/wave_theory.jl:768` — `spec_pars_NW_norm`; `src/func/jonswap.jl:56` — `spectrum`
   (and its copy in `DHGFunctions.jl`)** · Still take m₂ ≈ 0.043ωₚ²m₀, which gives Tz ≈ 4.8Tₚ
   instead of ≈ 0.785Tₚ (fixed in `HyperGroupsResponse.newwave` on 2026-12-16, `methodology.md`
