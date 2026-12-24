@@ -808,6 +808,11 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
   - Fig. 4a's peaks over rms (from the 20 `outD_` records, about 1 min) are cached as
     `peaks_over_rms_<case>.csv` in the figure's folder and checked against `OFastResp` on every
     build; `REREAD_RECORDS = true` reads the records again.
+  - Fig. 8's phase spectra are unwrapped continuously over all bins and aligned (a multiple of 2π)
+    at the spectral peak, not masked and unwrapped piece by piece: masking left short fragments
+    whose offsets of 2πk meant nothing. The cost, accepted by the author: where the magnitude nearly
+    vanishes the count of 2π is undetermined, so above q ≈ 1.7 the CWE lies 2π below the
+    reconstructions, and below q ≈ 0.55 the curves drift apart; explained in the paper.
   - The new figures (GEV vs GPD of the Hyper-Group distributions; II-53, II-30, II-27) are not
     in this pass; their specification comes first. *(2026-12-24)*
 

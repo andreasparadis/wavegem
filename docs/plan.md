@@ -479,10 +479,14 @@ author changes them) and `changes.md` section K. Choices settled 2026-12-24 in
 - Fig. 2 settled (the author, 2026-12-24): full `\columnwidth`; `EV_15_2` stays, the caption
   explains that ω_𝓗/ω̄ peaks at 1.9986 near t = −42 s, just inside the limit 2. Rebuilt on
   `9d67eb1`, unchanged.
-- Open with the author: ξ of case 6 is 0.187 in every database (`GPD_Distros`,
-  `GPD_long_Fi_norm`) while `figures.md`/MR §8 quote 0.190 (Fig. 4 uses 0.187); Fig. 7 colours by time (the 2nd-pass GEEs near their
-  1st-pass neighbours' colours); whether the Fig. 8 u′ edge effect may stay inside the shaded
-  band; whether the one-line summaries of Fig. 4 stay in the figure.
+- Fig. 4 settled (the author, 2026-12-24): ξ of case 6 is 0.187, as stored (0.190 was the check
+  script's fit; the table of `methodology.md` §5.3 corrected); the one-line summaries moved from
+  the figure to the caption (`handback_notes.md`).
+- Fig. 7 settled (the author, 2026-12-24): colours stay in time order.
+- Fig. 8 settled (the author, 2026-12-24): u′ stays drawn over the whole window (the text explains
+  that the metrics are within the band); q axis to 3; phase unwrapped continuously and aligned
+  at the spectral peak (`decisions.md`); legends of the left panels made smaller.
+- [ ] After the commit of the script: rebuild Figs 4, 7, 8 for the commit in `source.txt`.
 - Not in this pass, specification first: the new figures (GEV vs GPD of the Hyper-Group
   distributions; II-53, II-30, II-27).
 

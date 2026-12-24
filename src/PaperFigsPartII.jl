@@ -62,7 +62,6 @@ const COLOURS = (
     rec   = (221, 132, 32),   # two-pass reconstruction η_r, G (Fig. 8)
     rp1   = (160, 40, 40),    # first-pass reconstruction η_r,P1, G_P1 (Fig. 8, dashed)
 )
-const PHASE_MASK = 0.05   # Fig. 8 phase spectra: bins below this fraction of the curve's peak magnitude masked
 const SHADE = "black!7"   # outside [t_lb, t_ub]
 const GEE_CMAP = ColorSchemes.darkrainbow   # one colour per GEE (in time order), none repeated
 const GEE_OPACITY = 0.85                    # GEEs of Fig. 7 top, slightly reduced
@@ -422,28 +421,13 @@ function window_spectrum(x, t; pad = 8)
     return f, a, angle.(H[1:K]) .- 2π .* f .* t[1]
 end
 
-# Unwrapped phase over the bins with a ≥ PHASE_MASK·max(a), NaN elsewhere. Each contiguous run of
-# kept bins is unwrapped on its own (across a masked gap the 2π count is undetermined) and
-# shifted by a multiple of 2π so that its median lies in [−π, π): the same rule for every curve.
-function masked_phase(a, ϕ)
-    keep = a .≥ PHASE_MASK * maximum(a)
-    φ = fill(NaN, length(a))
-    i = 1
-    while i ≤ length(a)
-        if keep[i]
-            j = i
-            while j < length(a) && keep[j+1]
-                j += 1
-            end
-            s = unwrap(ϕ[i:j])
-            s .-= 2π * round(median(s)/(2π))
-            φ[i:j] = s
-            i = j + 1
-        else
-            i += 1
-        end
-    end
-    return φ
+# Phase spectrum unwrapped over all bins, without masking, and shifted by a multiple of 2π so that it
+# lies in [−π, π) at the spectral peak: the same rule for every curve, so they are aligned
+# where they have their energy. Where the magnitude nearly vanishes the count of 2π is
+# undetermined: beyond such a minimum two curves can lie 2πk apart with the same phase.
+function peak_unwrapped(a, ϕ)
+    φ = unwrap(ϕ)
+    return φ .- 2π*round(φ[argmax(a)]/(2π))
 end
 
 # Peak tensions [kN] of the event: in situ (resp_extremes), isolated CWE, two-pass and
@@ -480,59 +464,69 @@ function fig08_recon_demo(; ev = EVENT)
     # Spectra over the window, against q = f·Tₚ
     sp = map(x -> window_spectrum(x, tw), sig)
     q = sp.cwe[1] .* Tₚ
-    φ = map(s -> masked_phase(s[2], s[3]), sp)
+    φ = map(s -> peak_unwrapped(s[2], s[3]), sp)
     a_all = vcat(sp.cwe[2], sp.r[2], sp.p1[2])
-    # q range: the bins where any curve reaches 10 % of the largest magnitude, padded by 0.2
-    ishow = findall(s -> s ≥ 0.10*maximum(a_all), max.(sp.cwe[2], sp.r[2], sp.p1[2]))
-    qlo, qhi = max(0.0, floor(q[ishow[1]]*10)/10 - 0.2), ceil(q[ishow[end]]*10)/10 + 0.2
+    # q range: from the first bin where any curve reaches 10 % of the largest magnitude, less 0.2, to
+    # q = 3 (the author, 2026-12-24)
+    i₀ = findfirst(s -> s ≥ 0.10*maximum(a_all), max.(sp.cwe[2], sp.r[2], sp.p1[2]))
+    qlo, qhi = max(0.0, floor(q[i₀]*10)/10 - 0.2), 3.0
 
     # Layout: left 60 %, right 40 % of the axes' width
     h = 100.0
     GAP = 46.0                      # [pt] right panels' y labels and ticks
-    WL = round(0.6*(COLW - 42 - GAP)); WR = COLW - 42 - GAP - WL
+    WL = round(0.6*(COLW - 47 - GAP)); WR = COLW - 47 - GAP - WL
     opts(w) = @pgf { width = "$(w)pt", height = "$(h)pt", scale_only_axis, axis_on_top, tick_label_style = { font = raw"\small" } }
+    # Legends of the narrow left panels: smaller font, short line samples
+    leg = @pgf { legend_columns = 3, "legend image code/.code" = raw"\draw[#1] (0cm,0cm)--(0.42cm,0cm);",
+                 legend_style = merge(LEGEND_STYLE, { font = raw"\footnotesize", at = "{(0.01,0.98)}", anchor = "north west",
+                                                     "/tikz/every even column/.append style" = "{column sep=2pt}" }) }
     ST = (cwe = "color=pfeta, thick", r = "color=pfrec, thick", p1 = "color=pfrp1, thick, dashed")
 
     yU = ceil(maximum(vcat(U.u′, G)) * 1.45; digits = 0)
-    tl = @pgf Axis(merge(opts(WL), { name = "tl", xmin = t0, xmax = t1, ymin = 0, ymax = yU,
-                    xticklabels = "\\empty", ylabel = raw"$u'$, $G$ [m]", clip = false,
-                    legend_pos = "north west", legend_columns = 3, legend_style = LEGEND_STYLE }))
+    tl = @pgf Axis(merge(opts(WL), leg, { name = "tl", xmin = t0, xmax = t1, ymin = 0, ymax = yU,
+                    xticklabels = "\\empty", ylabel = raw"$u'$, $G$ [m]", clip = false }))
     band_shade!(tl, E, 0, yU)
     push!(tl, "\\addplot[$(ST.cwe)] coordinates {$(join(("($(a),$(b))" for (a, b) ∈ zip(U.t, U.u′)), " "))};", LegendEntry(raw"$u'(t)$"),
               "\\addplot[$(ST.r)] coordinates {$(join(("($(a),$(b))" for (a, b) ∈ zip(tw, G)), " "))};", LegendEntry(raw"$G(t)$"),
               "\\addplot[$(ST.p1)] coordinates {$(join(("($(a),$(b))" for (a, b) ∈ zip(tw, G₁ₚ)), " "))};", LegendEntry(raw"$G_\text{P1}(t)$"))
     event_marks!(tl, E, 0, yU; labels = true)
 
-    yη = ceil(maximum(abs.(vcat(sig...))) * 1.45; digits = 0)
-    bl = @pgf Axis(merge(opts(WL), { at = "{(tl.south west)}", anchor = "north west", yshift = "-6pt",
-                    xmin = t0, xmax = t1, ymin = -yη, ymax = yη, xlabel = raw"$t$ [s]", ylabel = raw"$\eta$ [m]",
-                    legend_pos = "north west", legend_columns = 3, legend_style = LEGEND_STYLE }))
-    band_shade!(bl, E, -yη, yη)
+    # Room above the crests for the legend
+    ηmax = maximum(abs.(vcat(sig...)))
+    yη = (-ceil(1.3ηmax), ceil(2*1.8ηmax)/2)
+    bl = @pgf Axis(merge(opts(WL), leg, { at = "{(tl.south west)}", anchor = "north west", yshift = "-6pt",
+                    xmin = t0, xmax = t1, ymin = yη[1], ymax = yη[2], xlabel = raw"$t$ [s]", ylabel = raw"$\eta$ [m]" }))
+    band_shade!(bl, E, yη...)
     for (k, lab) ∈ zip((:cwe, :r, :p1), (raw"$\eta_1(t)$ -- CWE", raw"$\eta_r(t)$", raw"$\eta_{r,\text{P1}}(t)$"))
         push!(bl, "\\addplot[$(ST[k])] coordinates {$(join(("($(a),$(b))" for (a, b) ∈ zip(tw, sig[k])), " "))};", LegendEntry(lab))
     end
-    event_marks!(bl, E, -yη, yη)
+    event_marks!(bl, E, yη...)
 
     jq = findall(x -> qlo ≤ x ≤ qhi, q)
-    coords(y) = join(("($(q[j]),$(isnan(y[j]) ? "nan" : y[j]))" for j ∈ jq), " ")
+    coords(y) = join(("($(q[j]),$(y[j]))" for j ∈ jq), " ")
     ya = ceil(maximum(a_all) * 1.12; digits = 1)
     tr = @pgf Axis(merge(opts(WR), { name = "tr", at = "{(tl.north east)}", anchor = "north west", xshift = "$(GAP)pt",
                     xmin = qlo, xmax = qhi, ymin = 0, ymax = ya, xticklabels = "\\empty", ylabel = raw"$a$ [m]" }))
     for k ∈ (:cwe, :r, :p1)
         push!(tr, "\\addplot[$(ST[k])] coordinates {$(coords(sp[k][2]))};")
     end
-    # y range fitted to the phase shown (q in the axis range), ticks at multiples of π
-    φmax = maximum(abs.(filter(!isnan, vcat((φ[k][jq] for k ∈ (:cwe, :r, :p1))...))))
+    # y range fitted to the phase shown (q in the axis range), ticks at multiples of π (of 2π if more than 7)
+    φmax = maximum(maximum(abs, φ[k][jq]) for k ∈ (:cwe, :r, :p1))
     yφ = φmax + 0.4
     kπ = floor(Int, yφ/π)
+    ks = kπ > 3 ? (-2*(kπ÷2):2:kπ) : (-kπ:kπ)
     br = @pgf Axis(merge(opts(WR), { at = "{(tr.south west)}", anchor = "north west", yshift = "-6pt",
-                    xmin = qlo, xmax = qhi, ymin = -yφ, ymax = yφ, unbounded_coords = "jump",
-                    ytick = "{" * join((k*π for k ∈ -kπ:kπ), ",") * "}",
-                    yticklabels = "{" * join((k == 0 ? "0" : k == 1 ? raw"$\pi$" : k == -1 ? raw"$-\pi$" : "\$$(k)\\pi\$" for k ∈ -kπ:kπ), ",") * "}",
+                    xmin = qlo, xmax = qhi, ymin = -yφ, ymax = yφ,
+                    ytick = "{" * join((k*π for k ∈ ks), ",") * "}",
+                    yticklabels = "{" * join((k == 0 ? "0" : k == 1 ? raw"$\pi$" : k == -1 ? raw"$-\pi$" : "\$$(k)\\pi\$" for k ∈ ks), ",") * "}",
                     xlabel = raw"$q = \omega/\omega_p$", ylabel = raw"$\varphi$ [rad]" }))
     for k ∈ (:cwe, :r, :p1)
         push!(br, "\\addplot[$(ST[k])] coordinates {$(coords(φ[k]))};")
     end
+
+    # Phase difference to the CWE modulo 2π, weighted by the CWE's energy, over the q axis
+    wq = sp.cwe[2][jq].^2
+    Δφ(k) = sum(wq .* abs.(rem2pi.(φ[k][jq] .- φ.cwe[jq], RoundNearest)))/sum(wq)
 
     tp = TikzPicture(tl, bl, tr, br)
     name = "fig08_recon_demo"
@@ -556,9 +550,10 @@ function fig08_recon_demo(; ev = EVENT)
                           nrow(R.gees), count(p₁), count(.!p₁), U.fcut/2),
                  @sprintf("Spectra over the plotted window (%.2f … %.2f s), zero-padded ×8; q = f·Tₚ, Tₚ = %.3f s (Wave1Elev1); phase origin t = 0 at the tension peak",
                           t0, t1, Tₚ),
-                 @sprintf("Phase: bins below %.0f %% of each curve's peak magnitude masked; each contiguous run of bins unwrapped on its own and shifted by 2πk so its median lies in [−π, π)",
-                          100PHASE_MASK),
-                 @sprintf("q axis %.1f … %.1f: the bins where any curve reaches 10 %% of the largest magnitude, ± 0.2", qlo, qhi)])
+                 "Phase: unwrapped over all bins and shifted by 2πk so that it lies in [−π, π) at the spectral peak of each curve (author, 2026-12-24)",
+                 "  Where the magnitude nearly vanishes the count of 2π is undetermined: below q ≈ 0.55 (side lobes of the window) and above q ≈ 1.7 the curves lie apart by multiples of 2π without differing in phase as much",
+                 @sprintf("  Phase difference to the CWE modulo 2π, weighted by the CWE's energy, q on the axis: two-pass %.2f rad, first-pass %.2f rad", Δφ(:r), Δφ(:p1)),
+                 @sprintf("q axis %.1f … %.1f: from the first bin where any curve reaches 10 %% of the largest magnitude, less 0.2, to q = 3", qlo, qhi)])
     return (; E, R, U, sp, φ)
 end
 
@@ -679,7 +674,7 @@ function fig04_tail_model(; c = FIG4_CASE)
     B = cwe_gpd(c, A.F_ref)
     code, label = CASES[c]
 
-    W = 74.0; H = 74.0; GX = 43.0; GY = 64.0   # [pt] sub-panel axis size, horizontal and vertical gaps
+    W = 74.0; H = 74.0; GX = 43.0; GY = 46.0   # [pt] sub-panel axis size, horizontal and vertical gaps
     sub(w = W) = @pgf { width = "$(w)pt", height = "$(H)pt", scale_only_axis, axis_on_top,
                         tick_label_style = { font = raw"\footnotesize" }, label_style = { font = raw"\small" } }
     pts(x, y) = join(("($(a),$(b))" for (a, b) ∈ zip(x, y)), " ")
@@ -727,8 +722,6 @@ function fig04_tail_model(; c = FIG4_CASE)
     push!(a3, "\\addplot[$(FIT)] coordinates {$(pts(xr, ccdf.(A.weib, xr)))};")
     push!(a3, vline(A.y99, 1/(2n), 1, THR))
     push!(a3, "\\addplot[black!50, densely dotted, forget plot] coordinates {(0,0.01) ($(ya_max),0.01)};")
-    info_a = @sprintf("Peaks over rms: \$n = %d\$; empirical \$y_{99} = %.3f\$ (dashed); Weibull \$k = %.3f\$, \$\\lambda = %.3f\$, \$y_{99} = %.3f\$",
-                      n, A.y99, A.weib.α, A.weib.θ, quantile(A.weib, 0.99))
 
     # --- b) CWE peaks over u, GPD
     x = sort(B.x); m = length(x)
@@ -761,13 +754,9 @@ function fig04_tail_model(; c = FIG4_CASE)
     push!(b3, vline(B.u, 1e-3, 1, THR))
     push!(b3, vline(B.p99, 1e-3, 1, "color=pfenv, densely dotted, thick"))
     push!(b3, "\\addplot[black!50, densely dotted, forget plot] coordinates {($(B.u - 0.05),0.01) ($(xb_max),0.01)};")
-    info_b = @sprintf("CWE peaks: \$n = %d\$ over \$u = \\overline{F}^i_{99^{th}} = %.3f\$ (dashed); GPD \$\\sigma = %.3f\$, \$\\xi = %.3f\$, 99\\,\\%% quantile %.3f (dotted)",
-                      m, B.u, B.σ, B.ξ, B.p99)
 
-    # Row labels and the fit summary of each row on one line above it (picture nodes; the axes
-    # keep their clipping)
-    info(ax, s) = "\\node[anchor=south west, font=\\scriptsize, inner sep=1pt, text width=$(3W + 2GX)pt, align=flush left] at ([yshift=3pt]$(ax).north west) {$(s)};"
-    tp = TikzPicture(a1, a2, a3, b1, b2, b3, info("a1", info_a), info("b1", info_b),
+    # Row labels (the numbers of the fits are in the caption: author, 2026-12-24)
+    tp = TikzPicture(a1, a2, a3, b1, b2, b3,
                      "\\node[anchor=north east, font=\\small] at ([xshift=-30pt]a1.north west) {a)};",
                      "\\node[anchor=north east, font=\\small] at ([xshift=-30pt]b1.north west) {b)};")
     name = "fig04_tail_model"
@@ -780,7 +769,7 @@ function fig04_tail_model(; c = FIG4_CASE)
                  "   Checked against thres_peaks_dist / ext_resp_stats of OFastResp (n, F_rms, y99, k, λ). Peak sample cached as peaks_over_rms_$(code).csv",
                  @sprintf("b) %d CWE peaks, F̅ⁱ = F/Fᵢʳᵉᶠ − 1 (Fᵢʳᵉᶠ = %.3f kN); GPD over u = %.4f (stored, GPD_Distros): σ = %.4f, ξ = %.4f, 99 %% = %.4f, NMSE = %.4f",
                           m, A.F_ref, B.u, B.σ, B.ξ, B.p99, B.NMSE),
-                 "   Note: ξ here (stored, also in GPD_long_Fi_norm of the *_post.db) is 0.187; figures.md / MR §8 quote 0.190",
+                 "   ξ = 0.187 is the value to quote (author, 2026-12-24); the 0.190 of figures.md / MR §8 is from a preliminary fit",
                  "Plotting positions i/(n+1) (as dist_fit); a) points thinned below the top 2 % (every 25th) for the Q–Q and exceedance panels"])
     return (; A, B)
 end

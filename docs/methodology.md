@@ -3857,13 +3857,17 @@ different and fewer CWEs (LAE 46 to LEH 180) and fitted with a low NMSE. Pass 1,
 
 | Case | u = F̅ⁱ₉₉ₜₕ | n | GEV NMSE | GPD ξ | GPD 99 % | GPD NMSE |
 |---|---|---|---|---|---|---|
-| LAE | 0.659 | 113 | 0.072 | −0.183 | 1.151 | 0.009 |
-| LAF | 0.869 | 105 | 0.642 | −0.094 | 1.853 | 0.015 |
-| LCF | 0.569 | 166 | 0.107 | 0.075 | 1.185 | 0.036 |
-| LCG | 0.778 | 149 | 0.030 | −0.126 | 1.582 | 0.017 |
-| LCH | 1.019 | 146 | 0.171 | −0.056 | 2.015 | 0.008 |
-| LEG | 0.811 | 135 | 0.726 | 0.190 | 1.797 | 0.013 |
-| LEH | 1.043 | 136 | 0.146 | −0.121 | 1.993 | 0.010 |
+| LAE | 0.659 | 113 | 0.072 | −0.182 | 1.151 | 0.009 |
+| LAF | 0.869 | 105 | 0.642 | −0.092 | 1.855 | 0.015 |
+| LCF | 0.569 | 166 | 0.107 | 0.076 | 1.185 | 0.036 |
+| LCG | 0.778 | 149 | 0.030 | −0.125 | 1.582 | 0.017 |
+| LCH | 1.019 | 146 | 0.171 | −0.055 | 2.015 | 0.008 |
+| LEG | 0.811 | 135 | 0.726 | 0.187 | 1.793 | 0.013 |
+| LEH | 1.043 | 136 | 0.146 | −0.120 | 1.993 | 0.010 |
+
+*(ξ and the 99 % corrected 2026-12-24 to the values stored in `GPD_Distros`; the first version came
+from the check script's own fit and differed by up to 0.003 in ξ and 0.004 in the 99 %, LEG 0.190
+and 1.797.)*
 
 The GPD is fitted with the threshold fixed at u, and only σ and ξ are estimated (maximum
 likelihood, `GPD_fit` in `func/stat_process.jl`). How it is wired in:

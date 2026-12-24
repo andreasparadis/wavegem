@@ -300,6 +300,6 @@ Check `docs/src/scripts.md` before editing a script outside the chain.
   `StatsERGEEs` (`BatchStatsERGEEs`) and `SetsSummary` (`PostSetsCalibration`) done (2026-12-15).
 - Paper figures, Part II (since 2026-12-24): `src/PaperFigsPartII.jl`, staged in
   `library/paper_figures/Part_II/`; Figs 2, 4–9 and the appendix boxplots (A.11, A.12, A.x,
-  A.13) done (2026-12-24); left: the hand-back to the paper repo (`handback_notes.md` in the
-  staging folder) and the open points on Figs 4, 7, 8
+  A.13) done (2026-12-24); all points settled; left: the hand-back to the paper repo
+  (`handback_notes.md` in the staging folder)
   (`plan.md`, "Paper figures, Part II"; `decisions.md`, Repository and workflow).
