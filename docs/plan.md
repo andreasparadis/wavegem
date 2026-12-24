@@ -463,19 +463,26 @@ author changes them) and `changes.md` section K. Choices settled 2026-12-24 in
 - [x] Fig. 2 `fig02_DTev`, Fig. 7 `fig07_GEEs_FWGs`, Fig. 8 `fig08_recon_demo` (event
   `EV_15_2`, case 6) and Fig. 4 `fig04_tail_model` (case 6) staged 2026-12-24; shown to the
   author (no changes asked yet).
-- [ ] Fig. 5 (left: F̅ⁱ₉₉ₜₕ against the fitted ϵ_ss, numbered markers, dashed lines within the Tₚ
-  groups; right: the F̅ⁱ boxplot of the 950 CWE peaks per case with the threshold of each case) and
-  Fig. 6 (1 × 3: r₀, C_cwe, r_cwe per hour against cases 1–7, from the 961 CWEs of
-  `ext_resp_stats`; Tₚ groups shaded).
-- [ ] The boxplots (Fig. 9, A.11, A.12, the new A.x Ω | ϕ̃, A.13): pairs, cases 1–7 plus "All",
-  all 950 events and their 1st-pass GEEs before conditioning; A.13 two-pass and first-pass
-  side by side from `ERGEEs`/`ReEvent` directly.
+- [x] Figs 5 and 6 and the boxplots, staged and accepted by the author one by one (2026-12-24):
+  `fig05_tension_drivers`, `fig06_arrival_rate`, `fig09_box_widths`, `figA11_box_AOmn`,
+  `figA12_box_CWE_pars`, `figAx_box_carrier` (new: Ω | ϕ̃), `figA13_box_perf_metrics`. Each
+  checked against the databases, nothing differed; values and checks in the `source.txt` of each.
+  Fig. 6 shows the stored r_cwe (the author, 2026-12-24).
+- [ ] After the commit of the script: rebuild these seven, so that their `source.txt` gives a
+  commit that holds their code (made on `13a5723` with the script uncommitted).
+- [ ] The remarks for the paper (captions, text, corrections to `figures.md`/`changes.md`) are in
+  `library/paper_figures/Part_II/handback_notes.md` (git-ignored, local only): to be carried into
+  the paper repo from a session there, with the figures.
+- Logged in `issues.md` (2026-12-24): `BatchPostOFast.jl` removes duplicate CWEs with ω̄ of
+  OpenFAST's `Wave1Elev1` while `Events.jl` uses η₁ of the decomposition; r₀ counts the peaks of
+  the transient that Lᵣ leaves out.
 - Open with the author: ξ of case 6 is 0.187 in every database (`GPD_Distros`,
-  `GPD_long_Fi_norm`) while `figures.md`/MR §8 quote 0.190 (Fig. 4 uses 0.187); whether to log in
-  `issues.md` that `BatchPostOFast.jl` (L344–350) deduplicates CWEs with ω̄ of OpenFAST's
-  `Wave1Elev1` while `Events.jl` uses ω̄ of the decomposition's η₁; Fig. 2 at `\columnwidth`
-  (the paper has 0.75); Fig. 7 colours by time (the 2nd-pass GEEs near their 1st-pass neighbours'
-  colours).
+  `GPD_long_Fi_norm`) while `figures.md`/MR §8 quote 0.190 (Fig. 4 uses 0.187); Fig. 2 at
+  `\columnwidth` (the paper has 0.75); Fig. 7 colours by time (the 2nd-pass GEEs near their
+  1st-pass neighbours' colours); whether the Fig. 8 u′ edge effect may stay inside the shaded
+  band; whether the one-line summaries of Fig. 4 stay in the figure.
+- Not in this pass, specification first: the new figures (GEV vs GPD of the Hyper-Group
+  distributions; II-53, II-30, II-27).
 
 ## Open decisions (yours)
 

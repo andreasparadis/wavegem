@@ -24,6 +24,18 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   normalises the CWE and GEE parameters is Hm0 (`read_sea_state`); it is also rounded to 5
   digits. `ERGEEs.ergees_norm` computes ϵₛₛ from Hm0 itself, so the stored column is not
   the ϵₛₛ of ΔT̅ₑᵥ. Decide which Hₛ the column should use. *(2026-12-12)*
+- **`src/BatchPostOFast.jl:343-350` — removal of duplicate CWEs** · Peaks of the same CWE are
+  recognised by a common lower bound of the band, computed (`instant_freq`, `cwe_bounds`) from
+  OpenFAST's `Wave1Elev1`, with its ω_𝓗 and ω̄; `Events.jl:118-134` computes the bounds of the
+  CWEs from η₁ of the decomposition. The two can group the peaks differently. Effect: N_cwe, C_cwe
+  and r_cwe of `ext_resp_stats` (961 CWEs on the 7 calibration cases) and the events in
+  `resp_extremes` could change with η₁ of the decomposition; not tested. *(2026-12-24)*
+- **`src/BatchPostOFast.jl:370-372` — `Lᵣ`, `r₀`** · Lᵣ leaves out the 128 s transient
+  (`nextpow(2,T₀ₛ)`), but the peaks counted in Nₚᵗʰʳ come from the whole record, the transient
+  clipped to mean ± 3 std included (L167-169). Effect: r₀ is up to 1.7 % too high
+  (7851.75/7723.75 s), the same bound for every case; r_cwe is affected only by CWEs peaking in
+  the transient, if any (not checked). The Part II paper gives L_R = 7851.625 s, the rates use
+  7723.75 s. Count the peaks after the transient, or use the whole length. *(2026-12-24)*
 - **`src/func/wave_theory.jl:768` — `spec_pars_NW_norm`; `src/func/jonswap.jl:56` — `spectrum`
   (and its copy in `DHGFunctions.jl`)** · Still take m₂ ≈ 0.043ωₚ²m₀, which gives Tz ≈ 4.8Tₚ
   instead of ≈ 0.785Tₚ (fixed in `HyperGroupsResponse.newwave` on 2026-12-16, `methodology.md`

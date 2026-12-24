@@ -27,7 +27,7 @@ import .ReEvent                    # (also peaks_max_ext, as BatchPostOFast.jl u
 
 #############################################################################################
 # Settings
-const RUN = (:fig04,)   # figures to make, e.g. (:fig02, :fig07, :fig08, :fig04)
+const RUN = (:figA13,)   # figures to make (keys of FIGS, at the end), e.g. (:fig02, :fig07, :fig08)
 const REREAD_RECORDS = false   # Fig. 4a: read the OpenFAST records again instead of the cached peaks
 
 const ROOT = pwd()
@@ -786,8 +786,593 @@ function fig04_tail_model(; c = FIG4_CASE)
 end
 
 #############################################################################################
+# Per-case panels (Figs 5, 6 and the boxplots): cases 1–7 on the x axis, the groups of the same
+# nominal Tₚ shaded
+const TP_GROUPS = ((8, 1:2), (10, 3:5), (12, 6:7))   # nominal Tₚ [s] => cases
+const POOLED_DB = joinpath(LIB, "TotStats", FOWT_MDL, "AggregateCleanDBs", "P1", "CleanDsets.db")
+const N_EVENTS = 950   # events of the datasets (before conditioning), 7 cases
+
+# Light shading of the Tₚ groups: the first and the last, the middle one left white
+function group_shade!(ax, y0, y1)
+    for k ∈ (1, 3)
+        r = TP_GROUPS[k][2]
+        push!(ax, shade(first(r) - 0.5, last(r) + 0.5, y0, y1))
+    end
+end
+
+"""
+    box_stats(x)
+
+Median, quartiles, whiskers (the furthest data within 1.5 IQR of the quartiles) and outliers of `x`.
+"""
+function box_stats(x)
+    q1, q2, q3 = quantile(x, (0.25, 0.5, 0.75))
+    lo, hi = q1 - 1.5*(q3 - q1), q3 + 1.5*(q3 - q1)
+    in_ = filter(v -> lo ≤ v ≤ hi, x)
+    return (; q1, q2, q3, w1 = minimum(in_), w2 = maximum(in_), out = filter(v -> v < lo || v > hi, x), n = length(x))
+end
+
+# One box at x₀ of half-width hw (lines `colour`, box filled with `fill`), outliers as small dots
+function box!(ax, b, x₀; hw = 0.3, colour = "pfeta", fill = "pfeta!25")
+    seg(x1, y1, x2, y2, w) = "\\addplot[$(colour), $(w), forget plot] coordinates {($(x1),$(y1)) ($(x2),$(y2))};"
+    l, r = x₀ - hw, x₀ + hw
+    push!(ax, seg(x₀, b.w1, x₀, b.q1, "semithick"), seg(x₀, b.q3, x₀, b.w2, "semithick"),
+              seg(x₀ - hw/2, b.w1, x₀ + hw/2, b.w1, "semithick"), seg(x₀ - hw/2, b.w2, x₀ + hw/2, b.w2, "semithick"),
+              "\\addplot[draw=$(colour), fill=$(fill), semithick, forget plot] coordinates {($(l),$(b.q1)) ($(r),$(b.q1)) ($(r),$(b.q3)) ($(l),$(b.q3))} -- cycle;",
+              seg(l, b.q2, r, b.q2, "very thick"))
+    isempty(b.out) || push!(ax, "\\addplot[only marks, mark=*, mark size=0.6pt, $(colour), forget plot] coordinates {$(join(("($(x₀),$(v))" for v ∈ b.out), " "))};")
+end
+
+# Boxes of cases 1–7 (`x[c]`) and of their pooled values ("All", at 8, grey); returns the statistics
+function case_boxes!(ax, x)
+    B = [box_stats(x[c]) for c ∈ 1:7]
+    foreach(c -> box!(ax, B[c], c), 1:7)
+    all_ = box_stats(reduce(vcat, x))
+    box!(ax, all_, 8; colour = "black!65", fill = "black!20")
+    return vcat(B, [all_])
+end
+const BOX_TICKS = @pgf { xmin = 0.5, xmax = 8.5, xtick = "{1,2,...,8}", xticklabels = "{1,2,3,4,5,6,7,All}", xlabel = "Case" }
+
+#############################################################################################
+# Fig. 5 (fig:Ftot_GEV): left, the threshold F̅ⁱ₉₉ₜₕ against the fitted steepness ϵ_ss; right,
+# the F̅ⁱ of the CWE peaks per case with the threshold of each case
+"""
+    case_tensions(c)
+
+Threshold and CWE peaks of case `c` in F̅ⁱ = F/Fᵢʳᵉᶠ − 1: `u` from `ext_resp_stats` of
+`OFastResp_<case>.db`, ϵ_ss of the JONSWAP fitted to `Wave1Elev1` (`eps_ss` of `inp_sea_state`),
+and `x`, the peaks of the events of the pooled datasets (`Fmoor` of `CleanDsets.db`, every row).
+Checked: each peak against `resp_extremes` by run and event, `u` and the number of events
+against `GPD_Distros` of `ERGEEsStats_<case>.db`, the detected CWEs against `Ncwe`.
+"""
+function case_tensions(c)
+    code, label = CASES[c]
+    ofr_path = joinpath(fowt_dir(c), "OFastResp_$(label).db")
+    st_path = joinpath(fowt_dir(c), "StatsERGEEs", "P1", "ERGEEsStats_$(label).db")
+    function q(path, sql, pars = ())
+        db = SQLite.DB(path)
+        df = DBInterface.execute(db, sql, pars) |> DataFrame
+        close(db)
+        return df
+    end
+    e = only(eachrow(q(ofr_path, "SELECT threshold, Ncwe FROM ext_resp_stats WHERE CET = ?", (CET_LABEL,))))
+    F_ref = only(q(ofr_path, "SELECT DISTINCT init_ref FROM thres_peaks_dist WHERE CET = ?", (CET_LABEL,)).init_ref)
+    ϵ = only(q(ofr_path, "SELECT eps_ss FROM inp_sea_state WHERE source = 'Wave1Elev1'").eps_ss)
+    ext = q(ofr_path, "SELECT run_id, cwe_id AS local_id, value FROM resp_extremes WHERE CET = ?", (CET_LABEL,))
+    ds = q(POOLED_DB, "SELECT run_id, local_id, Fi_norm FROM Fmoor WHERE case_id = ?", (code,))
+    g = only(eachrow(q(st_path, "SELECT u, n FROM GPD_Distros WHERE variable = 'Fi_moor'")))
+
+    u = e.threshold/F_ref - 1
+    j = innerjoin(ds, ext, on = [:run_id, :local_id])
+    (nrow(j) == nrow(ds) == g.n && nrow(ext) == e.Ncwe && isapprox(u, g.u; atol = 1e-9) &&
+     maximum(abs.(j.Fi_norm .- (j.value ./ F_ref .- 1))) < 1e-9 && minimum(j.Fi_norm) ≥ u - 1e-9) ||
+        error("Case $(c) ($(code)): the CWE peaks or the threshold differ between CleanDsets, OFastResp and GPD_Distros")
+    return (; u, ϵ, x = Float64.(ds.Fi_norm), Ncwe = e.Ncwe, F_thr = e.threshold, F_ref, inputs = [ofr_path, st_path, POOLED_DB])
+end
+
+function fig05_tension_drivers()
+    D = [case_tensions(c) for c ∈ 1:7]
+    sum(d -> length(d.x), D) == N_EVENTS || error("$(sum(d -> length(d.x), D)) events in the datasets, not $(N_EVENTS)")
+    h = 135.0; GAP = 44.0                      # [pt] axis height; right panel's y label and ticks
+    w = (COLW - 47 - GAP)/2
+    opts = @pgf { width = "$(w)pt", height = "$(h)pt", scale_only_axis, axis_on_top, tick_label_style = { font = raw"\small" } }
+
+    # Left: ϵ_ss in %
+    l = @pgf Axis(merge(opts, { name = "l", xmin = 2.5, xmax = 5.5, ymin = 0.45, ymax = 1.15,
+                    xlabel = raw"$\epsilon_{ss}$ [\%]", ylabel = raw"$\overline{F}^i_{99^{th}}$" }))
+    for (_, r) ∈ TP_GROUPS
+        push!(l, "\\addplot[pfeta, dashed, thick, forget plot] coordinates {$(join(("($(100D[c].ϵ),$(D[c].u))" for c ∈ r), " "))};")
+    end
+    for c ∈ 1:7
+        push!(l, "\\node[circle, draw=pfeta, fill=white, thick, inner sep=1.2pt, font=\\scriptsize] at (axis cs:$(100D[c].ϵ),$(D[c].u)) {$(c)};")
+    end
+    for (Tp, r) ∈ TP_GROUPS   # the group's nominal Tₚ under its lowest case
+        c = first(r)
+        push!(l, "\\node[anchor=north, yshift=-6pt, inner sep=1pt, font=\\scriptsize] at (axis cs:$(100D[c].ϵ),$(D[c].u)) {\$T_p = $(Tp)\$ s};")
+    end
+
+    # Right: boxplots, the threshold of each case as a short line
+    y0, y1 = 0.4, 2.4
+    r = @pgf Axis(merge(opts, BOX_TICKS, { at = "{(l.south east)}", anchor = "south west", xshift = "$(GAP)pt",
+                    ymin = y0, ymax = y1, ylabel = raw"$\overline{F}^i$" }))
+    group_shade!(r, y0, y1)
+    B = case_boxes!(r, [d.x for d ∈ D])
+    for c ∈ 1:7
+        push!(r, "\\addplot[pfbound, very thick, forget plot] coordinates {($(c - 0.42),$(D[c].u)) ($(c + 0.42),$(D[c].u))};")
+    end
+
+    name = "fig05_tension_drivers"
+    dir = joinpath(STAGE, name)
+    build(dir, name, TikzPicture(l, r))
+    write_source(dir, name; figure = "Fig. 5 (fig:Ftot_GEV)", inputs = reduce(vcat, [d.inputs for d ∈ D]),
+        subject = "cases 1–7, FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), all 20 runs per case",
+        notes = vcat(["Left: F̅ⁱ₉₉ₜₕ = F₉₉ₜₕ/Fᵢʳᵉᶠ − 1 (Fᵢʳᵉᶠ = $(D[1].F_ref) kN) against ϵ_ss of the JONSWAP fitted to Wave1Elev1 (eps_ss of inp_sea_state); dashed lines join the cases of the same nominal Tₚ",
+                      "Right: F̅ⁱ of the $(N_EVENTS) events of the datasets, before conditioning; box = quartiles and median, whiskers at 1.5 IQR, dots = outliers, green line = threshold of the case, All = pooled",
+                      "Checked: peaks against resp_extremes (run, event), threshold and count against GPD_Distros; $(sum(d -> d.Ncwe, D)) CWEs detected, $(N_EVENTS) in the datasets",
+                      "Case: ϵ_ss, F₉₉ₜₕ [kN], F̅ⁱ₉₉ₜₕ | n, median, Q1, Q3, max of F̅ⁱ, outliers"],
+                     [@sprintf("  %d: %.5f, %.1f, %.3f | %d, %.3f, %.3f, %.3f, %.3f, %d", c, D[c].ϵ, D[c].F_thr, D[c].u,
+                               B[c].n, B[c].q2, B[c].q1, B[c].q3, maximum(D[c].x), length(B[c].out)) for c ∈ 1:7],
+                     [@sprintf("  All: %d, %.3f, %.3f, %.3f, %.3f, %d", B[8].n, B[8].q2, B[8].q1, B[8].q3,
+                               maximum(d -> maximum(d.x), D), length(B[8].out))]))
+    return (; D, B)
+end
+
+#############################################################################################
+# Fig. 6 (fig:arr_rate): the CWE arrival rate and its components per case, r₀ | C_cwe | r_cwe
+"""
+    case_rates(c)
+
+Arrival rates of case `c` as stored in `ext_resp_stats` of `OFastResp_<case>.db` (all detected
+CWEs, not only those of the datasets): r₀ and r_cwe per hour, C_cwe. Checked: the stored values
+follow from the stored counts with the formulas and rounding of `BatchPostOFast.jl`, and `Ncwe`
+is the number of rows of `resp_extremes`. `r_cnt` is r_cwe from the counts, N_cwe/(N_R·L_R), without
+the rounding of the stored one (5 decimals in 1/s).
+"""
+function case_rates(c)
+    code, label = CASES[c]
+    path = joinpath(fowt_dir(c), "OFastResp_$(label).db")
+    db = SQLite.DB(path)
+    e = only(eachrow(DBInterface.execute(db, "SELECT * FROM ext_resp_stats WHERE CET = ?", (CET_LABEL,)) |> DataFrame))
+    n = only((DBInterface.execute(db, "SELECT COUNT(*) AS n FROM resp_extremes WHERE CET = ?", (CET_LABEL,)) |> DataFrame).n)
+    close(db)
+    r₀ = round(e.Np_thr/(e.Nr*e.Lr); digits = 4)
+    P = round(e.Np_99th/e.Np_thr; digits = 4)
+    C = round(e.Ncwe/e.Np_99th; digits = 4)
+    r = round(r₀*C*P; digits = 5)
+    (n == e.Ncwe && r₀ ≈ e.r0 && P ≈ e.P99th && C ≈ e.Ccwe && r ≈ e.rcwe) ||
+        error("Case $(c) ($(code)): the stored rates do not follow from the counts of ext_resp_stats")
+    return (; r₀ = 3600e.r0, C = e.Ccwe, r = 3600e.rcwe, r_cnt = 3600e.Ncwe/(e.Nr*e.Lr),
+            Ncwe = e.Ncwe, Nr = e.Nr, Lr = e.Lr, input = path)
+end
+
+function fig06_arrival_rate()
+    D = [case_rates(c) for c ∈ 1:7]
+    h = 95.0; GAP = 41.0; w = (COLW - 41 - 2GAP)/3   # [pt] axis height, gaps (y label and ticks), axis width
+    panels = ((:r₀, raw"$r_0$ [1/h]", 380.0, 600.0, "{400,450,500,550,600}"),
+              (:C, raw"$C_{\textsc{cwe}}$", 0.4, 0.85, "{0.4,0.5,0.6,0.7,0.8}"),
+              (:r, raw"$r_{\textsc{cwe}}$ [1/h]", 2.0, 4.25, "{2,2.5,3,3.5,4}"))
+    axs = map(enumerate(panels)) do (k, (f, ylab, y0, y1, yt))
+        v = [getfield(d, f) for d ∈ D]
+        all(y0 .< v .< y1) || error("Fig. 6: $(f) outside its axis")
+        ax = @pgf Axis({ width = "$(w)pt", height = "$(h)pt", scale_only_axis, axis_on_top, name = "p$(k)",
+                         tick_label_style = { font = raw"\footnotesize" }, label_style = { font = raw"\small" },
+                         xmin = 0.5, xmax = 7.5, xtick = "{1,2,...,7}", xlabel = "Case",
+                         ymin = y0, ymax = y1, ytick = yt, ylabel = ylab })
+        k > 1 && (ax["at"] = "{(p$(k-1).south east)}"; ax["anchor"] = "south west"; ax["xshift"] = "$(GAP)pt")
+        group_shade!(ax, y0, y1)
+        for (_, r) ∈ TP_GROUPS   # joined within a Tₚ group only
+            push!(ax, "\\addplot[pfeta, thin, mark=*, mark size=1.6pt, forget plot] coordinates {$(join(("($(c),$(v[c]))" for c ∈ r), " "))};")
+        end
+        ax
+    end
+
+    name = "fig06_arrival_rate"
+    dir = joinpath(STAGE, name)
+    build(dir, name, TikzPicture(axs...))
+    write_source(dir, name; figure = "Fig. 6 (fig:arr_rate)", inputs = [d.input for d ∈ D],
+        subject = "cases 1–7, FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), all 20 runs per case",
+        notes = vcat(["Values stored in ext_resp_stats, rates × 3600; all $(sum(d -> d.Ncwe, D)) detected CWEs ($(N_EVENTS) in the datasets)",
+                      "Shaded: Tₚ groups (cases 1–2, 3–5, 6–7); lines join the cases of a group only",
+                      "Checked: the stored rates follow from the stored counts with BatchPostOFast.jl's formulas and rounding",
+                      "The stored r_cwe is rounded to 5 decimals in 1/s; last column: N_cwe/(N_R·L_R) without that rounding (N_R = $(D[1].Nr), L_R = $(D[1].Lr) s)",
+                      "Case: N_cwe, r₀ [1/h], C_cwe, r_cwe [1/h] | r_cwe from the counts [1/h]"],
+                     [@sprintf("  %d: %d, %.1f, %.4f, %.3f | %.3f", c, D[c].Ncwe, D[c].r₀, D[c].C, D[c].r, D[c].r_cnt) for c ∈ 1:7]))
+    return D
+end
+
+#############################################################################################
+# Boxplot pairs (Fig. 9 and the appendix)
+const T₀ᵖ = 26.253   # [s] pitch natural period of FOWT 1 (WAVEGEM.FOWT_periods); the divisor of T̅_d, Δt̅ᶜ_d
+
+# Rows of an SQL query as a DataFrame
+function sql(path, query, pars = ())
+    db = SQLite.DB(path)
+    df = DBInterface.execute(db, query, pars) |> DataFrame
+    close(db)
+    return df
+end
+
+const PAIR_H = 135.0   # [pt] axis height of the pairs
+"""
+    pair_axis(name, w, y0, y1, ylab; at = nothing, gap = 0)
+
+Axis `name` of a boxplot pair (cases 1–7 and All, Tₚ groups shaded), `w` [pt] wide; to the right
+of axis `at` by `gap` [pt] if given.
+"""
+function pair_axis(name, w, y0, y1, ylab; at = nothing, gap = 0)
+    ax = @pgf Axis(merge(BOX_TICKS, { name = name, width = "$(w)pt", height = "$(PAIR_H)pt", scale_only_axis, axis_on_top,
+                     tick_label_style = { font = raw"\footnotesize" }, label_style = { font = raw"\small" },
+                     ymin = y0, ymax = y1, ylabel = ylab }))
+    isnothing(at) || (ax["at"] = "{($(at).south east)}"; ax["anchor"] = "south west"; ax["xshift"] = "$(gap)pt")
+    group_shade!(ax, y0, y1)
+    return ax
+end
+
+# Secondary y axis of `ax` (named `name`) on its right: the same range times `k`
+function right_axis!(ax, name, w, y0, y1, k, ylab)
+    ax["ytick pos"] = "left"
+    return @pgf Axis({ at = "{($(name).south west)}", anchor = "south west", width = "$(w)pt", height = "$(PAIR_H)pt",
+                       scale_only_axis, xmin = 0.5, xmax = 8.5, ymin = k*y0, ymax = k*y1, axis_x_line = "none",
+                       "axis y line*" = "right", ylabel = ylab, "ylabel near ticks",
+                       tick_label_style = { font = raw"\footnotesize" }, label_style = { font = raw"\small" } })
+end
+
+box_note(B) = [@sprintf("  %s: %d, %.4g, %.4g, %.4g, %d", k == 8 ? "All" : string(k), B[k].n, B[k].q2, B[k].q1, B[k].q3, length(B[k].out)) for k ∈ 1:8]
+
+"""
+    case_gees(c)
+
+Widths T and intervals Δtᶜ [s] of the 1st-pass GEEs of every event of case `c`, before
+conditioning, from `gee_pars_dim` of `ERGEEs_<case>.db`, and the floor of the intervals
+MinPeakDist [s] (`dt_floor`·Tₚ of the conditioning). Checked against the pooled datasets, row
+by row: T/T₀ᵖ = `Td` of `GEE`, Δtᶜ/T₀ᵖ = `Dtcd` of `Dt`.
+"""
+function case_gees(c)
+    code, label = CASES[c]
+    erg = joinpath(fowt_dir(c), "CWEs", CET_LABEL, "ERGEEs_$(label).db")
+    ofr = joinpath(fowt_dir(c), "OFastResp_$(label).db")
+    d = sql(erg, "SELECT run_id, local_id, n, t_c, T FROM gee_pars_dim WHERE pass = 1 ORDER BY run_id, local_id, t_c")
+    Δ = reduce(vcat, [DataFrame(run_id = g.run_id[1], local_id = g.local_id[1], n = 1:nrow(g)-1, Dt = diff(g.t_c))
+                      for g ∈ groupby(d, [:run_id, :local_id])])
+    pg = innerjoin(d, sql(POOLED_DB, "SELECT run_id, local_id, n, Td FROM GEE WHERE case_id = ?", (code,)), on = [:run_id, :local_id, :n])
+    pd = innerjoin(Δ, sql(POOLED_DB, "SELECT run_id, local_id, n, Dtcd FROM Dt WHERE case_id = ?", (code,)), on = [:run_id, :local_id, :n])
+    count_(t) = only(sql(POOLED_DB, "SELECT COUNT(*) AS n FROM $(t) WHERE case_id = ?", (code,)).n)
+    (nrow(pg) == nrow(d) == count_("GEE") && nrow(pd) == nrow(Δ) == count_("Dt") &&
+     maximum(abs.(pg.T ./ T₀ᵖ .- pg.Td)) < 1e-9 && maximum(abs.(pd.Dt ./ T₀ᵖ .- pd.Dtcd)) < 1e-9) ||
+        error("Case $(c) ($(code)): the GEE widths or intervals differ between ERGEEs and CleanDsets")
+    _, Tₚ, _ = read_sea_state(ofr, "Wave1Elev1")
+    floor_ = only(sql(POOLED_DB, "SELECT dt_floor FROM conditioning WHERE case_id = ?", (code,)).dt_floor)*Tₚ
+    minimum(Δ.Dt) ≥ floor_ || error("Case $(c) ($(code)): an interval below MinPeakDist")
+    return (; T = d.T, Δt = Δ.Dt, floor_, Nev = nrow(unique(d[:, [:run_id, :local_id]])), inputs = [erg, ofr, POOLED_DB])
+end
+
+# Fig. 9 (fig:box_TTd): T [s] (right axis T̅_d) | Δtᶜ [s] (right axis Δt̅ᶜ_d), floor MinPeakDist
+function fig09_box_widths()
+    D = [case_gees(c) for c ∈ 1:7]
+    sum(d -> d.Nev, D) == N_EVENTS || error("$(sum(d -> d.Nev, D)) events, not $(N_EVENTS)")
+    fl = D[1].floor_
+    all(d -> isapprox(d.floor_, fl; rtol = 1e-6), D) || error("MinPeakDist differs between the cases")
+    w = 104.0; GAP = 76.0   # [pt] axis width; right axis of the left panel + left axis of the right one
+    yT, yΔ = (0.0, 35.0), (0.0, 55.0)
+
+    l = pair_axis("l", w, yT..., raw"$T$ [s]")
+    BT = case_boxes!(l, [d.T for d ∈ D])
+    lr = right_axis!(l, "l", w, yT..., 1/T₀ᵖ, raw"$\overline{T}_d$")
+    r = pair_axis("r", w, yΔ..., raw"$\Delta t^c$ [s]"; at = "l", gap = GAP)
+    BΔ = case_boxes!(r, [d.Δt for d ∈ D])
+    push!(r, "\\addplot[pfbound, dashed, thick, forget plot] coordinates {(0.5,$(fl)) (8.5,$(fl))};")
+    rr = right_axis!(r, "r", w, yΔ..., 1/T₀ᵖ, raw"$\overline{\Delta t}^c_d$")
+
+    name = "fig09_box_widths"
+    dir = joinpath(STAGE, name)
+    build(dir, name, TikzPicture(l, lr, r, rr))
+    write_source(dir, name; figure = "Fig. 9 (fig:box_TTd)", inputs = reduce(vcat, [d.inputs for d ∈ D]),
+        subject = "cases 1–7, FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), $(N_EVENTS) events before conditioning, 1st-pass GEEs",
+        notes = vcat(["Left T, right Δtᶜ between neighbouring GEEs of an event, in s; right axes divided by T₀ᵖ = $(T₀ᵖ) s",
+                      @sprintf("Dashed line: MinPeakDist = %.4f s = %.4f T₀ᵖ", fl, fl/T₀ᵖ),
+                      "Box = quartiles and median, whiskers at 1.5 IQR, dots = outliers, All = pooled",
+                      "Checked: T/T₀ᵖ and Δtᶜ/T₀ᵖ equal Td and Dtcd of CleanDsets.db, row by row",
+                      "T [s]. Case: n, median, Q1, Q3, outliers"], box_note(BT),
+                     ["Δtᶜ [s]. Case: n, median, Q1, Q3, outliers"], box_note(BΔ)))
+    return (; D, BT, BΔ)
+end
+
+"""
+    record_carrier(c)
+
+ω̄/ωₚ of the runs of case `c`: `om_inst` of η₁ (`lin`) in `comp_pars` of `Decomp_<case>.db` (the
+record mean of ω_𝓗, one per run, stored to 4 digits), ωₚ = 2π/Tₚ of the fitted JONSWAP
+(`Wave1Elev1`), which also normalises Ωₙ and Ω. For the case of `EVENT` the stored value of its
+run is checked against ω̄ recomputed from the record (`example_event`).
+"""
+function record_carrier(c)
+    label = CASES[c][2]
+    dec = joinpath(case_dir(c), "Decomp_$(label).db")
+    d = sql(dec, "SELECT run_id, om_inst FROM comp_pars WHERE component = 'lin' ORDER BY run_id")
+    nrow(d) == 20 || error("Case $(c): $(nrow(d)) runs in comp_pars, not 20")
+    if c == EVENT.case
+        ω̄ = example_event(EVENT).ω̄
+        isapprox(only(d.om_inst[d.run_id .== EVENT.run]), ω̄; atol = 1e-4) || error("om_inst of run $(EVENT.run) differs from the recomputed ω̄ = $(ω̄)")
+    end
+    _, Tₚ, _ = read_sea_state(joinpath(fowt_dir(c), "OFastResp_$(label).db"), "Wave1Elev1")
+    q = d.om_inst .* (Tₚ/2π)
+    return (; mean = mean(q), lo = minimum(q), hi = maximum(q), input = dec)
+end
+
+# Line at 1 (under the boxes) and, over them, the mean ω̄/ωₚ of each case as a marker
+line_at_one!(ax) = push!(ax, "\\addplot[black!60, densely dashed, forget plot] coordinates {(0.5,1) (8.5,1)};")
+carrier_marks!(ax, W) = push!(ax, "\\addplot[only marks, mark=diamond*, mark size=2.2pt, draw=black, fill=pfrec, forget plot] " *
+                                  "coordinates {$(join(("($(c),$(W[c].mean))" for c ∈ 1:7), " "))};")
+carrier_note(W) = vcat(["ω̄/ωₚ (diamonds: mean of the 20 runs; ω̄ = om_inst of η₁, comp_pars). Case: mean, min, max over the runs"],
+                       [@sprintf("  %d: %.3f, %.3f, %.3f", c, W[c].mean, W[c].lo, W[c].hi) for c ∈ 1:7])
+
+"""
+    case_gee_AΩ(c)
+
+A̅ and Ωₙ of the 1st-pass GEEs of every event of case `c`, from the pooled datasets (`GEE`, every
+row). Checked row by row against `gee_pars_dim` of `ERGEEs_<case>.db`: A/Hₛ and ωₙ/ωₚ with
+Hm0 and Tₚ of `Wave1Elev1`.
+"""
+function case_gee_AΩ(c)
+    code, label = CASES[c]
+    erg = joinpath(fowt_dir(c), "CWEs", CET_LABEL, "ERGEEs_$(label).db")
+    ofr = joinpath(fowt_dir(c), "OFastResp_$(label).db")
+    d = sql(erg, "SELECT run_id, local_id, n, A AS A_dim, omega_n FROM gee_pars_dim WHERE pass = 1")
+    p = sql(POOLED_DB, "SELECT run_id, local_id, n, A, Om_n FROM GEE WHERE case_id = ?", (code,))
+    j = innerjoin(p, d, on = [:run_id, :local_id, :n])
+    Hₛ, Tₚ, _ = read_sea_state(ofr, "Wave1Elev1")
+    (nrow(j) == nrow(p) == nrow(d) && maximum(abs.(j.A_dim ./ Hₛ .- j.A)) < 1e-9 &&
+     maximum(abs.(j.omega_n .* (Tₚ/2π) .- j.Om_n)) < 1e-9) ||
+        error("Case $(c) ($(code)): A̅ or Ωₙ differ between ERGEEs and CleanDsets")
+    return (; A = Float64.(p.A), Ω = Float64.(p.Om_n), Nev = nrow(unique(p[:, [:run_id, :local_id]])), inputs = [erg, ofr, POOLED_DB])
+end
+
+# Fig. A.11 (fig:box_AOmn): A̅ | Ωₙ, line at 1, ω̄/ωₚ of each case
+function figA11_box_AOmn()
+    D = [case_gee_AΩ(c) for c ∈ 1:7]
+    W = [record_carrier(c) for c ∈ 1:7]
+    sum(d -> d.Nev, D) == N_EVENTS || error("$(sum(d -> d.Nev, D)) events, not $(N_EVENTS)")
+    w = 138.0; GAP = 44.0
+    l = pair_axis("l", w, 0.0, 1.3, raw"$\overline{A}$")
+    BA = case_boxes!(l, [d.A for d ∈ D])
+    r = pair_axis("r", w, 0.0, 2.2, raw"$\Omega_n$"; at = "l", gap = GAP)
+    line_at_one!(r)
+    BΩ = case_boxes!(r, [d.Ω for d ∈ D])
+    carrier_marks!(r, W)
+
+    name = "figA11_box_AOmn"
+    dir = joinpath(STAGE, name)
+    build(dir, name, TikzPicture(l, r))
+    write_source(dir, name; figure = "Fig. A.11 (fig:box_AOmn)", inputs = vcat(reduce(vcat, [d.inputs for d ∈ D]), [x.input for x ∈ W]),
+        subject = "cases 1–7, FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), $(N_EVENTS) events before conditioning, 1st-pass GEEs",
+        notes = vcat(["Left A̅ = A/Hₛ, right Ωₙ = ωₙ/ωₚ (Hm0, Tₚ of Wave1Elev1); dashed line at 1",
+                      "Box = quartiles and median, whiskers at 1.5 IQR, dots = outliers, All = pooled (no carrier marker)",
+                      "Checked: A̅ and Ωₙ of CleanDsets.db equal A/Hₛ and ωₙ/ωₚ of gee_pars_dim, row by row; om_inst of run $(EVENT.run), case $(EVENT.case) against ω̄ recomputed"],
+                     carrier_note(W), ["A̅. Case: n, median, Q1, Q3, outliers"], box_note(BA),
+                     ["Ωₙ. Case: n, median, Q1, Q3, outliers"], box_note(BΩ)))
+    return (; D, W, BA, BΩ)
+end
+
+const T₀ˢ = 102.388   # [s] surge natural period of FOWT 1 (WAVEGEM.FOWT_periods); the divisor of ΔT̅ₑᵥ and N̅
+
+"""
+    case_events(c)
+
+ΔTₑᵥ/ϵ_ss [s] and N/ΔTₑᵥ [1/s] of every event of case `c`, before conditioning: ΔTₑᵥ = t_ub − t_lb
+(`time_histories` of `CWEs_<case>.db`), N the 1st-pass GEEs (`gee_pars_dim` of
+`ERGEEs_<case>.db`), ϵ_ss = 2πHₛ/(gTₚ²) with Hm0 and Tₚ of `Wave1Elev1`. Checked event by event
+against the pooled datasets (`CWE`), by the definitions of Eq. 39 of the paper: ΔTₑᵥ/(ϵ_ss·T₀ˢ) = `DTev`,
+N/(ΔTₑᵥ/T₀ˢ) = `N`.
+"""
+function case_events(c)
+    code, label = CASES[c]
+    cwe = joinpath(fowt_dir(c), "CWEs", "CWEs_$(label).db")
+    erg = joinpath(fowt_dir(c), "CWEs", CET_LABEL, "ERGEEs_$(label).db")
+    ofr = joinpath(fowt_dir(c), "OFastResp_$(label).db")
+    b = sql(cwe, "SELECT run_id, local_id, t_ub - t_lb AS dT FROM time_histories WHERE CET = ?", (CET_LABEL,))
+    n = sql(erg, "SELECT run_id, local_id, COUNT(*) AS Ng FROM gee_pars_dim WHERE pass = 1 GROUP BY run_id, local_id")
+    p = sql(POOLED_DB, "SELECT run_id, local_id, DTev, N FROM CWE WHERE case_id = ?", (code,))
+    j = innerjoin(p, b, n, on = [:run_id, :local_id])
+    Hₛ, Tₚ, _ = read_sea_state(ofr, "Wave1Elev1")
+    ϵ = 2π*Hₛ/(9.81*Tₚ^2)
+    ΔTϵ, Nr = j.dT ./ ϵ, j.Ng ./ j.dT
+    (nrow(j) == nrow(p) == nrow(b) == nrow(n) && maximum(abs.(ΔTϵ ./ T₀ˢ .- j.DTev)) < 1e-9 &&
+     maximum(abs.(Nr .* T₀ˢ .- j.N)) < 1e-9) ||
+        error("Case $(c) ($(code)): ΔT̅ₑᵥ or N̅ differ between CWEs/ERGEEs and CleanDsets")
+    return (; ΔTϵ, Nr, ϵ, dT = Float64.(j.dT), inputs = [cwe, erg, ofr, POOLED_DB])
+end
+
+# Fig. A.12 (fig:box_CWE_pars): ΔTₑᵥ/ϵ_ss [10³ s] (right axis ΔT̅ₑᵥ) | N/ΔTₑᵥ [1/s] (right axis N̅)
+function figA12_box_CWE_pars()
+    D = [case_events(c) for c ∈ 1:7]
+    sum(d -> length(d.dT), D) == N_EVENTS || error("$(sum(d -> length(d.dT), D)) events, not $(N_EVENTS)")
+    w = 100.0; GAP = 88.0
+    yT, yN = (0.0, 12.0), (0.0, 0.12)
+    (maximum(d -> maximum(d.ΔTϵ), D) < 1e3yT[2] && maximum(d -> maximum(d.Nr), D) < yN[2]) || error("Fig. A.12: data outside the axes")
+
+    l = pair_axis("l", w, yT..., raw"$\Delta T_{ev}/\epsilon_{ss}$ [$10^3$ s]")
+    BT = case_boxes!(l, [d.ΔTϵ ./ 1e3 for d ∈ D])
+    lr = right_axis!(l, "l", w, yT..., 1e3/T₀ˢ, raw"$\overline{\Delta T}_{ev}$")
+    r = pair_axis("r", w, yN..., raw"$N/\Delta T_{ev}$ [1/s]"; at = "l", gap = GAP)
+    BN = case_boxes!(r, [d.Nr for d ∈ D])
+    # Plain tick labels (no common factor above the axis)
+    r["ytick"] = "{0,0.04,0.08,0.12}"; r["scaled y ticks"] = "false"
+    r["yticklabel style"] = "{/pgf/number format/fixed}"
+    rr = right_axis!(r, "r", w, yN..., T₀ˢ, raw"$\overline{N}$")
+
+    name = "figA12_box_CWE_pars"
+    dir = joinpath(STAGE, name)
+    build(dir, name, TikzPicture(l, lr, r, rr))
+    write_source(dir, name; figure = "Fig. A.12 (fig:box_CWE_pars)", inputs = reduce(vcat, [d.inputs for d ∈ D]),
+        subject = "cases 1–7, FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), $(N_EVENTS) events before conditioning, 1st-pass GEEs",
+        notes = vcat(["Left ΔTₑᵥ/ϵ_ss, right axis divided by T₀ˢ = $(T₀ˢ) s; right N/ΔTₑᵥ (N = 1st-pass GEEs), right axis times T₀ˢ",
+                      "Box = quartiles and median, whiskers at 1.5 IQR, dots = outliers, All = pooled",
+                      "Checked: DTev and N of CleanDsets.db follow Eq. 39 (ΔT̅ₑᵥ = ΔTₑᵥ/(ϵ_ss·T₀ˢ), N̅ = N/(ΔTₑᵥ/T₀ˢ)) event by event, with ϵ_ss from Hm0 and Tₚ of Wave1Elev1 (II-67)",
+                      "Case: ϵ_ss (Hm0), median ΔTₑᵥ [s]"],
+                     [@sprintf("  %d: %.5f, %.1f", c, D[c].ϵ, median(D[c].dT)) for c ∈ 1:7],
+                     ["ΔTₑᵥ/ϵ_ss [10³ s]. Case: n, median, Q1, Q3, outliers"], box_note(BT),
+                     ["N/ΔTₑᵥ [1/s]. Case: n, median, Q1, Q3, outliers"], box_note(BN)))
+    return (; D, BT, BN)
+end
+
+"""
+    case_carriers(c)
+
+Ω = ω̃/ωₚ and ϕ̃ [rad] of every event of case `c`, before conditioning, from the pooled datasets
+(`CWE`). Checked event by event by repeating the fit of `ERGEEs.ergees_event`: the line ω̃t + ϕ̃
+through the unwrapped Hilbert angle of η₁ (stored window of `CWEs_<case>.db`, first to last
+up-crossing) over the band, ϕ̃ compared modulo 2π (stored in [−π, π), the carrier phase at t = 0,
+the response peak).
+"""
+function case_carriers(c)
+    code, label = CASES[c]
+    cwe = joinpath(fowt_dir(c), "CWEs", "CWEs_$(label).db")
+    ofr = joinpath(fowt_dir(c), "OFastResp_$(label).db")
+    p = sql(POOLED_DB, "SELECT run_id, local_id, Om, phi_tld FROM CWE WHERE case_id = ?", (code,))
+    _, Tₚ, _ = read_sea_state(ofr, "Wave1Elev1")
+    db = SQLite.DB(cwe)
+    lin = SQLite.Stmt(db, "SELECT time, lin AS elev FROM time_histories WHERE CET = ? AND run_id = ? AND local_id = ?")
+    band = SQLite.Stmt(db, "SELECT t_lb, t_ub FROM time_histories WHERE CET = ? AND run_id = ? AND local_id = ?")
+    for e ∈ eachrow(p)
+        t, η = read_lin_elev(lin, CET_LABEL, e.run_id, e.local_id)
+        t_lb, t_ub = read_cwe_band(band, CET_LABEL, e.run_id, e.local_id)
+        iD = findall(diff(sign.(η)) .== 2)
+        ta, ηa = t[iD[1]:iD[end]], η[iD[1]:iD[end]]
+        ib = findfirst(≥(t_lb), ta):findlast(≤(t_ub), ta)
+        tb, θ = ta[ib], unwrap(ReEvent.inst_freq_extra(ηa, ta)[2])[ib]
+        ω̃ = cov(tb, θ)/var(tb)
+        ϕ̃ = mean(θ) - ω̃*mean(tb)
+        (abs(ω̃*Tₚ/2π - e.Om) < 1e-6 && abs(rem2pi(ϕ̃ - e.phi_tld, RoundNearest)) < 1e-6 && -π ≤ e.phi_tld < π) ||
+            error("Case $(c) ($(code)), EV_$(e.run_id)_$(e.local_id): Ω, ϕ̃ = $(e.Om), $(e.phi_tld) stored, $(ω̃*Tₚ/2π), $(ϕ̃) recomputed")
+    end
+    close(db)
+    return (; Ω = Float64.(p.Om), ϕ = Float64.(p.phi_tld), inputs = [cwe, ofr, POOLED_DB])
+end
+
+# Fig. A.x (new): Ω, line at 1, ω̄/ωₚ of each case | ϕ̃
+function figAx_box_carrier()
+    D = [case_carriers(c) for c ∈ 1:7]
+    W = [record_carrier(c) for c ∈ 1:7]
+    sum(d -> length(d.Ω), D) == N_EVENTS || error("$(sum(d -> length(d.Ω), D)) events, not $(N_EVENTS)")
+    w = 134.0; GAP = 54.0
+    yΩ = (0.8, 1.45)
+    all(d -> yΩ[1] < minimum(d.Ω) && maximum(d.Ω) < yΩ[2], D) || error("Fig. A.x: Ω outside its axis")
+    l = pair_axis("l", w, yΩ..., raw"$\Omega$")
+    line_at_one!(l)
+    BΩ = case_boxes!(l, [d.Ω for d ∈ D])
+    carrier_marks!(l, W)
+    r = pair_axis("r", w, -3.4, 3.4, raw"$\tilde{\phi}$ [rad]"; at = "l", gap = GAP)
+    r["ytick"] = "{$(join((k*π/2 for k ∈ -2:2), ","))}"
+    r["yticklabels"] = raw"{$-\pi$,$-\pi/2$,$0$,$\pi/2$,$\pi$}"
+    Bϕ = case_boxes!(r, [d.ϕ for d ∈ D])
+
+    Ω, ϕ = reduce(vcat, [d.Ω for d ∈ D]), reduce(vcat, [d.ϕ for d ∈ D])
+    z = mean(cis.(ϕ))   # circular mean and resultant length: whether a boxplot on the line is valid
+    below = [count(<(W[c].mean), D[c].Ω)/length(D[c].Ω) for c ∈ 1:7]
+    name = "figAx_box_carrier"
+    dir = joinpath(STAGE, name)
+    build(dir, name, TikzPicture(l, r))
+    write_source(dir, name; figure = "Fig. A.x (new: Ω and ϕ̃)", inputs = vcat(reduce(vcat, [d.inputs for d ∈ D]), [x.input for x ∈ W]),
+        subject = "cases 1–7, FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), $(N_EVENTS) events before conditioning",
+        notes = vcat(["Left Ω = ω̃/ωₚ (Tₚ of Wave1Elev1), dashed line at 1; right ϕ̃, the carrier phase at t = 0 (response peak), in [−π, π)",
+                      "Box = quartiles and median, whiskers at 1.5 IQR, dots = outliers, All = pooled (no carrier marker)",
+                      "Checked: Ω and ϕ̃ of CleanDsets.db recomputed from η₁ for every event (line through the unwrapped Hilbert angle over the band)",
+                      @sprintf("ϕ̃ wrapped: circular mean %.3f rad, resultant length %.3f, |ϕ̃| > 2.6 in %d of %d events; linear mean %.3f, median %.3f",
+                               angle(z), abs(z), count(>(2.6), abs.(ϕ)), length(ϕ), mean(ϕ), median(ϕ)),
+                      @sprintf("Ω: standard deviation of ω̃/ω̄ (ω̄ the case mean) over all events %.3f, range %.3f … %.3f",
+                               std(reduce(vcat, [D[c].Ω ./ W[c].mean for c ∈ 1:7])), extrema(reduce(vcat, [D[c].Ω ./ W[c].mean for c ∈ 1:7]))...),
+                      "Share of events with Ω below ω̄/ωₚ, cases 1–7: " * join((@sprintf("%.2f", b) for b ∈ below), ", ")],
+                     carrier_note(W), ["Ω. Case: n, median, Q1, Q3, outliers"], box_note(BΩ),
+                     ["ϕ̃ [rad]. Case: n, median, Q1, Q3, outliers"], box_note(Bϕ)))
+    return (; D, W, BΩ, Bϕ)
+end
+
+"""
+    case_recon(c)
+
+NMSE_u and CS_t of the two-pass (`r`) and first-pass (`p1`) reconstructions of every event of
+case `c`, before conditioning: `NMSE_u`, `NMSE_u_1p` of `cwe_pars` (`ERGEEs_<case>.db`) and `t_CS`
+of `recon_stats` (`ReEvent_<case>.db`). Checked event by event by recomputing them: NMSE_u with
+`envelope_lp`, CS_t with `ReEvent.recon_stats` on the stored records over the band; and the
+first-pass values against `recon` of the pooled datasets. `n₂` counts the events with 2nd-pass GEEs.
+"""
+function case_recon(c)
+    code, label = CASES[c]
+    cwe = joinpath(fowt_dir(c), "CWEs", "CWEs_$(label).db")
+    erg = joinpath(fowt_dir(c), "CWEs", CET_LABEL, "ERGEEs_$(label).db")
+    rev = joinpath(fowt_dir(c), "CWEs", CET_LABEL, "ReEvent_$(label).db")
+    e = sql(erg, "SELECT run_id, local_id, NMSE_u, NMSE_u_1p, N_2p FROM cwe_pars ORDER BY run_id, local_id")
+    cs(k) = rename(sql(rev, "SELECT run_id, local_id, t_CS FROM recon_stats WHERE recon = ?", (k,)), :t_CS => Symbol("CS_", k))
+    j = innerjoin(e, cs("ReFoGWs"), cs("ReFoGWs_P1"),
+                  sql(POOLED_DB, "SELECT run_id, local_id, NMSE_u AS NMSE_ds, t_CS AS CS_ds FROM recon WHERE case_id = ?", (code,)),
+                  on = [:run_id, :local_id])
+    nrow(j) == nrow(e) && j.NMSE_ds == j.NMSE_u_1p && j.CS_ds == j.CS_ReFoGWs_P1 ||
+        error("Case $(c) ($(code)): the metrics differ between ERGEEs/ReEvent and CleanDsets")
+
+    db, edb, rdb = SQLite.DB(cwe), SQLite.DB(erg), SQLite.DB(rev)
+    lin = SQLite.Stmt(db, "SELECT time, lin AS elev FROM time_histories WHERE CET = ? AND run_id = ? AND local_id = ?")
+    band = SQLite.Stmt(db, "SELECT t_lb, t_ub FROM time_histories WHERE CET = ? AND run_id = ? AND local_id = ?")
+    gst = gees_dim_stmt(edb)
+    for x ∈ eachrow(j)
+        t, η = read_lin_elev(lin, CET_LABEL, x.run_id, x.local_id)
+        t_lb, t_ub = read_cwe_band(band, CET_LABEL, x.run_id, x.local_id)
+        # stops if NMSE_u or NMSE_u_1p is not reproduced
+        envelope_lp((; t, η, t_lb, t_ub, label), (gees = read_gees_dim(gst, x.run_id, x.local_id), inputs = [erg]),
+                    (case = c, run = x.run_id, id = x.local_id))
+        st = read_reevent_elev(rdb, x.run_id, x.local_id)
+        ib = findfirst(≥(t_lb), st.time):findlast(≤(t_ub), st.time)
+        CS(y) = ReEvent.recon_stats(st.event[ib], y[ib], st.time[ib]).t_CS
+        (isapprox(CS(st.ReFoGWs), x.CS_ReFoGWs; atol = 1e-6) && isapprox(CS(st.ReFoGWs_P1), x.CS_ReFoGWs_P1; atol = 1e-6)) ||
+            error("Case $(c) ($(code)), EV_$(x.run_id)_$(x.local_id): CS_t stored $(x.CS_ReFoGWs), $(x.CS_ReFoGWs_P1), recomputed $(CS(st.ReFoGWs)), $(CS(st.ReFoGWs_P1))")
+    end
+    foreach(close, (db, edb, rdb))
+    return (; u_r = Float64.(j.NMSE_u), u_p1 = Float64.(j.NMSE_u_1p), cs_r = Float64.(j.CS_ReFoGWs), cs_p1 = Float64.(j.CS_ReFoGWs_P1),
+            n₂ = count(>(0), j.N_2p), inputs = [cwe, erg, rev, POOLED_DB])
+end
+
+# Fig. A.13 (fig:box_perf_metrics): NMSE_u | CS_t, two-pass (left box) and first-pass (right box),
+# in the colours of the two reconstructions in Fig. 8
+function figA13_box_perf_metrics()
+    D = [case_recon(c) for c ∈ 1:7]
+    sum(d -> length(d.u_r), D) == N_EVENTS || error("$(sum(d -> length(d.u_r), D)) events, not $(N_EVENTS)")
+    w = 136.0; GAP = 48.0
+    yU, yC = (0.0, 1.2), (0.75, 1.0)
+    function pair!(ax, f_r, f_p1)
+        map(((f_r, -0.2, "pfrec"), (f_p1, 0.2, "pfrp1"))) do (f, δ, col)
+            x = [getfield(d, f) for d ∈ D]
+            B = box_stats.(vcat(x, [reduce(vcat, x)]))
+            foreach(k -> box!(ax, B[k], k + δ; hw = 0.16, colour = col, fill = "$(col)!25"), 1:8)
+            B
+        end
+    end
+    l = pair_axis("l", w, yU..., raw"$\mathrm{NMSE_u}$")
+    BU = pair!(l, :u_r, :u_p1)
+    r = pair_axis("r", w, yC..., raw"$\mathrm{CS_t}$"; at = "l", gap = GAP)
+    BC = pair!(r, :cs_r, :cs_p1)
+    (maximum(d -> maximum(d.u_p1), D) < yU[2] && minimum(d -> minimum(d.cs_p1), D) > yC[1]) || error("Fig. A.13: data outside the axes")
+
+    name = "figA13_box_perf_metrics"
+    dir = joinpath(STAGE, name)
+    build(dir, name, TikzPicture(l, r))
+    n₂ = sum(d -> d.n₂, D)
+    write_source(dir, name; figure = "Fig. A.13 (fig:box_perf_metrics)", inputs = reduce(vcat, [d.inputs for d ∈ D]),
+        subject = "cases 1–7, FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), $(N_EVENTS) events before conditioning",
+        notes = vcat(["Two boxes per case: left (orange) two-pass, right (dark red) first-pass reconstruction, the colours of Fig. 8; metrics over the band [t_lb, t_ub]",
+                      "Box = quartiles and median, whiskers at 1.5 IQR, dots = outliers, All = pooled",
+                      "Caption: the first-pass NMSE_u is pessimistic, its GEEs come from the joint fit (II-41)",
+                      "$(N_EVENTS - n₂) of $(N_EVENTS) events have no 2nd-pass GEEs: both reconstructions are the same there",
+                      "Checked: both metrics recomputed for every event (NMSE_u from u′ and the GEEs, CS_t from the stored records); first-pass values equal recon of CleanDsets.db"],
+                     ["NMSE_u, two-pass. Case: n, median, Q1, Q3, outliers"], box_note(BU[1]), ["NMSE_u, first-pass"], box_note(BU[2]),
+                     ["CS_t, two-pass. Case: n, median, Q1, Q3, outliers"], box_note(BC[1]), ["CS_t, first-pass"], box_note(BC[2])))
+    return (; D, BU, BC)
+end
+
+#############################################################################################
 const FIGS = Dict(:fig02 => fig02_DTev, :fig07 => fig07_GEEs_FWGs, :fig08 => fig08_recon_demo,
-                  :fig04 => fig04_tail_model)
+                  :fig04 => fig04_tail_model, :fig05 => fig05_tension_drivers,
+                  :fig06 => fig06_arrival_rate, :fig09 => fig09_box_widths,
+                  :figA11 => figA11_box_AOmn, :figA12 => figA12_box_CWE_pars,
+                  :figAx => figAx_box_carrier, :figA13 => figA13_box_perf_metrics)
 for f ∈ RUN
     FIGS[f]()
 end
