@@ -820,6 +820,12 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
     other boxplots, but the values beyond them are not drawn (author's choice; `whiskers` of
     `figN4_CWE_durations`): the dots squeezed the boxes, and one dot per band does not fit a weighted
     box. *(2026-12-24)*
+  - Colours (the author, 2026-12-24): `ColorSchemes.darkrainbow` by number, named blue (2), teal (3),
+    green (4), moss (5), olive (6), yellow (7), gold (8), orange (9), red (10), and blacks (`COLOURS`).
+    A colour keeps its role: two-pass red, first-pass gold (its thin lines and dots darkened by 25 %,
+    gold being pale on white), the CWE and the long runs blue, single boxes green with a 45 % fill, the
+    Tₚ groups tinted red, gold, blue. Exceptions: thresholds are red on the green boxes (Figs 5, 9),
+    green in Figs 4 and N3; Fig. 4 is gold (data) and red (fit).
 
 - **Run groups (`plan.md` 4f): the OW3D output stays at the depth level for every group; a group
   holds everything from the decomposition's outputs on. `validation/` has its own decomposition

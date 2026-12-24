@@ -29,7 +29,8 @@ import .HyperGroupsResponse
 
 #############################################################################################
 # Settings
-const RUN = (:figN1, :figN2, :figN3, :figN4)   # figures to make (keys of FIGS, at the end), e.g. (:fig02, :fig07, :fig08)
+const RUN = (:fig02, :fig04, :fig05, :fig06, :fig07, :fig08, :fig09, :figA11, :figA12, :figA13, :figAx,
+             :figN1, :figN2, :figN3, :figN4)   # figures to make (keys of FIGS, at the end), e.g. (:fig02, :fig07, :fig08)
 const REREAD_RECORDS = false   # Figs 4a, N2: read the OpenFAST records again instead of the cached peaks
 
 const ROOT = pwd()
@@ -53,17 +54,27 @@ const FS = 8.0   # [Hz] sampling frequency of the hyper-group records (WAVEGEM.f
 const COLW = 360.0       # [pt] \columnwidth = \textwidth of elsarticle preprint 11pt
 const AXW = 318.0        # [pt] axis width of full-width figures (y labels and ticks take ≈ 42 pt)
 
-# Colours (provisional: the author adjusts them here). RGB 0–255.
+# Colours: ColorSchemes.darkrainbow (its number in brackets) and blacks. RGB 0–255.
 const COLOURS = (
-    eta   = (31, 73, 125),    # η₁
-    env   = (192, 80, 77),    # u
-    omega = (31, 73, 125),    # ω_𝓗/ω̄
-    bound = (0, 140, 70),     # t_lb, t_ub: green dashed
-    peak  = (128, 50, 160),   # response peak: purple dash-dot
-    band  = (110, 110, 110),  # band limits 0 and 2
-    rec   = (221, 132, 32),   # two-pass reconstruction η_r, G (Fig. 8)
-    rp1   = (160, 40, 40),    # first-pass reconstruction η_r,P1, G_P1 (Fig. 8, dashed)
+    eta   = (65, 88, 142),    # blue (2): η₁, the CWE, the long runs
+    env   = (186, 61, 59),    # red (10): u
+    omega = (65, 88, 142),    # blue (2): ω_𝓗/ω̄
+    bound = (74, 122, 69),    # green (4): t_lb, t_ub (dashed)
+    box   = (74, 122, 69),    # green (4): boxes without a role of their own
+    peak  = (0, 0, 0),        # black: response peak (dash-dotted)
+    band  = (110, 110, 110),  # grey: band limits 0 and 2
+    thr   = (186, 61, 59),    # red (10): thresholds
+    rec   = (186, 61, 59),    # red (10): two-pass reconstruction η_r, G
+    rp1   = (224, 186, 83),   # gold (8): first-pass reconstruction η_r,P1, G_P1 (dashed as a line)
+    fit   = (186, 61, 59),    # red (10): fitted distributions (Fig. 4)
+    dat   = (224, 186, 83),   # gold (8): the data they are fitted to (Fig. 4)
+    rnd   = (207, 132, 77),   # orange (9): the band at a random instant (N4)
+    rp1d  = (168, 140, 62),   # gold darkened by 25 %: first-pass where thin lines and dots are on white or a tint
+    mark  = (207, 132, 77),   # orange (9): single marks on the boxes (record carrier)
 )
+const TP_TINTS = ("pfrec", "pfrp1", "pfeta")   # shading of the Tₚ groups 8, 10, 12 s: red, gold, blue
+const TP_OPACITY = 0.13
+const BOX_FILL = 45   # [%] colour of a box in its fill (the rest white); its lines are of the full colour
 const SHADE = "black!7"   # outside [t_lb, t_ub]
 const GEE_CMAP = ColorSchemes.darkrainbow   # one colour per GEE (in time order), none repeated
 const GEE_OPACITY = 0.85                    # GEEs of Fig. 7 top, slightly reduced
@@ -482,7 +493,7 @@ function fig08_recon_demo(; ev = EVENT)
     leg = @pgf { legend_columns = 3, "legend image code/.code" = raw"\draw[#1] (0cm,0cm)--(0.42cm,0cm);",
                  legend_style = merge(LEGEND_STYLE, { font = raw"\footnotesize", at = "{(0.01,0.98)}", anchor = "north west",
                                                      "/tikz/every even column/.append style" = "{column sep=2pt}" }) }
-    ST = (cwe = "color=pfeta, thick", r = "color=pfrec, thick", p1 = "color=pfrp1, thick, dashed")
+    ST = (cwe = "color=pfeta, very thick", r = "color=pfrec, thick", p1 = "color=pfrp1, thick, dotted")
 
     yU = ceil(maximum(vcat(U.u′, G)) * 1.45; digits = 0)
     tl = @pgf Axis(merge(opts(WL), leg, { name = "tl", xmin = t0, xmax = t1, ymin = 0, ymax = yU,
@@ -680,15 +691,15 @@ function fig04_tail_model(; c = FIG4_CASE)
     sub(w = W) = @pgf { width = "$(w)pt", height = "$(H)pt", scale_only_axis, axis_on_top,
                         tick_label_style = { font = raw"\footnotesize" }, label_style = { font = raw"\small" } }
     pts(x, y) = join(("($(a),$(b))" for (a, b) ∈ zip(x, y)), " ")
-    FIT = "color=pfenv, thick"
+    FIT = "color=pffit, thick"
     THR = "color=pfbound, dashed, thick"
-    DAT = "color=pfeta"
+    DAT = "color=pfrp1d"
 
     # Histogram as bars of density; edges from the data range
     function hist_plot!(ax, x, edges)
         h = [count(v -> (edges[i] ≤ v < edges[i+1]) || (i == length(edges) - 1 && v == edges[end]), x) for i ∈ 1:length(edges)-1]
         dens = h ./ (length(x) .* diff(edges))
-        push!(ax, "\\addplot[ybar interval, fill=pfeta!25, draw=pfeta!70, forget plot] coordinates {$(pts(edges, vcat(dens, dens[end])))};")
+        push!(ax, "\\addplot[ybar interval, fill=pfdat!$(BOX_FILL), draw=pfrp1d, forget plot] coordinates {$(pts(edges, vcat(dens, dens[end])))};")
         return maximum(dens)
     end
 
@@ -754,7 +765,7 @@ function fig04_tail_model(; c = FIG4_CASE)
     push!(b3, "\\addplot[only marks, mark=*, mark size=0.8pt, $(DAT)] coordinates {$(pts(x, Sb))};")
     push!(b3, "\\addplot[$(FIT)] coordinates {$(pts(xg, ccdf.(B.d, xg)))};")
     push!(b3, vline(B.u, 1e-3, 1, THR))
-    push!(b3, vline(B.p99, 1e-3, 1, "color=pfenv, densely dotted, thick"))
+    push!(b3, vline(B.p99, 1e-3, 1, "color=pffit, densely dotted, thick"))
     push!(b3, "\\addplot[black!50, densely dotted, forget plot] coordinates {($(B.u - 0.05),0.01) ($(xb_max),0.01)};")
 
     # Row labels (the numbers of the fits are in the caption: author, 2026-12-24)
@@ -783,11 +794,12 @@ const TP_GROUPS = ((8, 1:2), (10, 3:5), (12, 6:7))   # nominal Tₚ [s] => cases
 const POOLED_DB = joinpath(LIB, "TotStats", FOWT_MDL, "AggregateCleanDBs", "P1", "CleanDsets.db")
 const N_EVENTS = 950   # events of the datasets (before conditioning), 7 cases
 
-# Light shading of the Tₚ groups: the first and the last, the middle one left white
+# Tints of the Tₚ groups (red, gold, blue); "All" stays white
 function group_shade!(ax, y0, y1)
-    for k ∈ (1, 3)
+    for (k, col) ∈ enumerate(TP_TINTS)
         r = TP_GROUPS[k][2]
-        push!(ax, shade(first(r) - 0.5, last(r) + 0.5, y0, y1))
+        push!(ax, "\\addplot[fill=$(col), fill opacity=$(TP_OPACITY), draw=none, forget plot] coordinates " *
+                  "{($(first(r) - 0.5),$(y0)) ($(last(r) + 0.5),$(y0)) ($(last(r) + 0.5),$(y1)) ($(first(r) - 0.5),$(y1))} -- cycle;")
     end
 end
 
@@ -804,7 +816,7 @@ function box_stats(x)
 end
 
 # One box at x₀ of half-width hw (lines `colour`, box filled with `fill`), outliers as small dots
-function box!(ax, b, x₀; hw = 0.3, colour = "pfeta", fill = "pfeta!25")
+function box!(ax, b, x₀; hw = 0.3, colour = "pfbox", fill = "pfbox!$(BOX_FILL)")
     seg(x1, y1, x2, y2, w) = "\\addplot[$(colour), $(w), forget plot] coordinates {($(x1),$(y1)) ($(x2),$(y2))};"
     l, r = x₀ - hw, x₀ + hw
     push!(ax, seg(x₀, b.w1, x₀, b.q1, "semithick"), seg(x₀, b.q3, x₀, b.w2, "semithick"),
@@ -823,12 +835,12 @@ function case_boxes!(ax, x)
     return vcat(B, [all_])
 end
 
-# Two boxes per case and for All: two-pass (left, orange) and first-pass (right, dark red), the
+# Two boxes per case and for All: two-pass (left, red) and first-pass (right, gold), the
 # colours of the two reconstructions in Fig. 8; returns the statistics of each
 function recon_boxes!(ax, x_r, x_p1)
-    map(((x_r, -0.2, "pfrec"), (x_p1, 0.2, "pfrp1"))) do (x, δ, col)
+    map(((x_r, -0.2, "pfrec", "pfrec"), (x_p1, 0.2, "pfrp1d", "pfrp1"))) do (x, δ, col, fil)
         B = box_stats.(vcat(x, [reduce(vcat, x)]))
-        foreach(k -> box!(ax, B[k], k + δ; hw = 0.16, colour = col, fill = "$(col)!25"), 1:8)
+        foreach(k -> box!(ax, B[k], k + δ; hw = 0.16, colour = col, fill = "$(fil)!$(BOX_FILL)"), 1:8)
         B
     end
 end
@@ -882,10 +894,10 @@ function fig05_tension_drivers()
     l = @pgf Axis(merge(opts, { name = "l", xmin = 2.5, xmax = 5.5, ymin = 0.45, ymax = 1.15,
                     xlabel = raw"$\epsilon_{ss}$ [\%]", ylabel = raw"$\overline{F}^i_{99^{th}}$" }))
     for (_, r) ∈ TP_GROUPS
-        push!(l, "\\addplot[pfeta, dashed, thick, forget plot] coordinates {$(join(("($(100D[c].ϵ),$(D[c].u))" for c ∈ r), " "))};")
+        push!(l, "\\addplot[pfthr, dashed, thick, forget plot] coordinates {$(join(("($(100D[c].ϵ),$(D[c].u))" for c ∈ r), " "))};")
     end
     for c ∈ 1:7
-        push!(l, "\\node[circle, draw=pfeta, fill=white, thick, inner sep=1.2pt, font=\\scriptsize] at (axis cs:$(100D[c].ϵ),$(D[c].u)) {$(c)};")
+        push!(l, "\\node[circle, draw=pfthr, fill=white, thick, inner sep=1.2pt, font=\\scriptsize] at (axis cs:$(100D[c].ϵ),$(D[c].u)) {$(c)};")
     end
     for (Tp, r) ∈ TP_GROUPS   # the group's nominal Tₚ under its lowest case
         c = first(r)
@@ -899,7 +911,7 @@ function fig05_tension_drivers()
     group_shade!(r, y0, y1)
     B = case_boxes!(r, [d.x for d ∈ D])
     for c ∈ 1:7
-        push!(r, "\\addplot[pfbound, very thick, forget plot] coordinates {($(c - 0.42),$(D[c].u)) ($(c + 0.42),$(D[c].u))};")
+        push!(r, "\\addplot[pfthr, very thick, forget plot] coordinates {($(c - 0.42),$(D[c].u)) ($(c + 0.42),$(D[c].u))};")
     end
 
     name = "fig05_tension_drivers"
@@ -908,7 +920,7 @@ function fig05_tension_drivers()
     write_source(dir, name; figure = "Fig. 5 (fig:Ftot_GEV)", inputs = reduce(vcat, [d.inputs for d ∈ D]),
         subject = "cases 1–7, FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), all 20 runs per case",
         notes = vcat(["Left: F̅ⁱ₉₉ₜₕ = F₉₉ₜₕ/Fᵢʳᵉᶠ − 1 (Fᵢʳᵉᶠ = $(D[1].F_ref) kN) against ϵ_ss of the JONSWAP fitted to Wave1Elev1 (eps_ss of inp_sea_state); dashed lines join the cases of the same nominal Tₚ",
-                      "Right: F̅ⁱ of the $(N_EVENTS) events of the datasets, before conditioning; box = quartiles and median, whiskers at 1.5 IQR, dots = outliers, green line = threshold of the case, All = pooled",
+                      "Right: F̅ⁱ of the $(N_EVENTS) events of the datasets, before conditioning; box = quartiles and median, whiskers at 1.5 IQR, dots = outliers, red line = threshold of the case, All = pooled",
                       "Checked: peaks against resp_extremes (run, event), threshold and count against GPD_Distros; $(sum(d -> d.Ncwe, D)) CWEs detected, $(N_EVENTS) in the datasets",
                       "Case: ϵ_ss, F₉₉ₜₕ [kN], F̅ⁱ₉₉ₜₕ | n, median, Q1, Q3, max of F̅ⁱ, outliers"],
                      [@sprintf("  %d: %.5f, %.1f, %.3f | %d, %.3f, %.3f, %.3f, %.3f, %d", c, D[c].ϵ, D[c].F_thr, D[c].u,
@@ -962,7 +974,7 @@ function fig06_arrival_rate()
         k > 1 && (ax["at"] = "{(p$(k-1).south east)}"; ax["anchor"] = "south west"; ax["xshift"] = "$(GAP)pt")
         group_shade!(ax, y0, y1)
         for (_, r) ∈ TP_GROUPS   # joined within a Tₚ group only
-            push!(ax, "\\addplot[pfeta, thin, mark=*, mark size=1.6pt, forget plot] coordinates {$(join(("($(c),$(v[c]))" for c ∈ r), " "))};")
+            push!(ax, "\\addplot[pfbox, thin, mark=*, mark size=1.6pt, forget plot] coordinates {$(join(("($(c),$(v[c]))" for c ∈ r), " "))};")
         end
         ax
     end
@@ -1061,7 +1073,7 @@ function fig09_box_widths()
     lr = right_axis!(l, "l", w, yT..., 1/T₀ᵖ, raw"$\overline{T}_d$")
     r = pair_axis("r", w, yΔ..., raw"$\Delta t^c$ [s]"; at = "l", gap = GAP)
     BΔ = case_boxes!(r, [d.Δt for d ∈ D])
-    push!(r, "\\addplot[pfbound, dashed, thick, forget plot] coordinates {(0.5,$(fl)) (8.5,$(fl))};")
+    push!(r, "\\addplot[pfthr, dashed, thick, forget plot] coordinates {(0.5,$(fl)) (8.5,$(fl))};")
     rr = right_axis!(r, "r", w, yΔ..., 1/T₀ᵖ, raw"$\overline{\Delta t}^c_d$")
 
     name = "fig09_box_widths"
@@ -1070,7 +1082,7 @@ function fig09_box_widths()
     write_source(dir, name; figure = "Fig. 9 (fig:box_TTd)", inputs = reduce(vcat, [d.inputs for d ∈ D]),
         subject = "cases 1–7, FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), $(N_EVENTS) events before conditioning, 1st-pass GEEs",
         notes = vcat(["Left T, right Δtᶜ between neighbouring GEEs of an event, in s; right axes divided by T₀ᵖ = $(T₀ᵖ) s",
-                      @sprintf("Dashed line: MinPeakDist = %.4f s = %.4f T₀ᵖ", fl, fl/T₀ᵖ),
+                      @sprintf("Dashed red line: MinPeakDist = %.4f s = %.4f T₀ᵖ", fl, fl/T₀ᵖ),
                       "Box = quartiles and median, whiskers at 1.5 IQR, dots = outliers, All = pooled",
                       "Checked: T/T₀ᵖ and Δtᶜ/T₀ᵖ equal Td and Dtcd of CleanDsets.db, row by row",
                       "T [s]. Case: n, median, Q1, Q3, outliers"], box_note(BT),
@@ -1102,7 +1114,7 @@ end
 
 # Line at 1 (under the boxes) and, over them, the mean ω̄/ωₚ of each case as a marker
 line_at_one!(ax) = push!(ax, "\\addplot[black!60, densely dashed, forget plot] coordinates {(0.5,1) (8.5,1)};")
-carrier_marks!(ax, W) = push!(ax, "\\addplot[only marks, mark=diamond*, mark size=2.2pt, draw=black, fill=pfrec, forget plot] " *
+carrier_marks!(ax, W) = push!(ax, "\\addplot[only marks, mark=diamond*, mark size=2.2pt, draw=black, fill=pfmark, forget plot] " *
                                   "coordinates {$(join(("($(c),$(W[c].mean))" for c ∈ 1:7), " "))};")
 carrier_note(W) = vcat(["ω̄/ωₚ (diamonds: mean of the 20 runs; ω̄ = om_inst of η₁, comp_pars). Case: mean, min, max over the runs"],
                        [@sprintf("  %d: %.3f, %.3f, %.3f", c, W[c].mean, W[c].lo, W[c].hi) for c ∈ 1:7])
@@ -1350,7 +1362,7 @@ function figA13_box_perf_metrics()
     n₂ = sum(d -> d.n₂, D)
     write_source(dir, name; figure = "Fig. A.13 (fig:box_perf_metrics)", inputs = reduce(vcat, [d.inputs for d ∈ D]),
         subject = "cases 1–7, FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), $(N_EVENTS) events before conditioning",
-        notes = vcat(["Two boxes per case: left (orange) two-pass, right (dark red) first-pass reconstruction, the colours of Fig. 8; metrics over the band [t_lb, t_ub]",
+        notes = vcat(["Two boxes per case: left (red) two-pass, right (gold) first-pass reconstruction, the colours of Fig. 8; metrics over the band [t_lb, t_ub]",
                       "Box = quartiles and median, whiskers at 1.5 IQR, dots = outliers, All = pooled",
                       "Caption: the first-pass NMSE_u is pessimistic, its GEEs come from the joint fit (II-41)",
                       "$(N_EVENTS - n₂) of $(N_EVENTS) events have no 2nd-pass GEEs: both reconstructions are the same there",
@@ -1423,7 +1435,7 @@ function figN1_isolation()
     write_source(dir, name; figure = "New figure N1 (II-53): the isolated-CWE benchmark", inputs = reduce(vcat, [d.inputs for d ∈ D]),
         subject = "cases 1–7, FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), $(N_EVENTS) events before conditioning",
         notes = vcat(["Ratios of peak tensions F [kN] of the same event: F_long in the long run; F_iso the exact 1st-order CWE from rest; F_r, F_P1 the two-pass and first-pass reconstructions from rest",
-                      "Left: the cost of the start at rest; right: the cost of the reconstruction, left box (orange) two-pass, right box (dark red) first-pass (colours of Fig. 8); dashed line at 1",
+                      "Left: the cost of the start at rest; right: the cost of the reconstruction, left box (red) two-pass, right box (gold) first-pass (colours of Fig. 8); dashed line at 1",
                       "Box = quartiles and median, whiskers at 1.5 IQR, dots = outliers, All = pooled",
                       "Checked: F_long, F_r, F_P1 against paired_recon.csv event by event; F_iso against the median and the count over the threshold of CWEs_iso_summary.csv",
                       @sprintf("Pooled medians: F_iso/F_long %.3f, F_P1/F_iso %.3f, F_r/F_iso %.3f, F_P1/F_long %.3f, F_r/F_long %.3f; F_iso ≥ F_long in %.0f %% of the events",
@@ -1535,8 +1547,8 @@ function figN2_surge_share()
 
     w = 136.0; GAP = 48.0
     l = pair_axis("l", w, 0, 1, raw"Share of $\sum \Delta F$")
-    PARTS = (("slow surge", "draw=pfeta, fill=pfeta!60"), ("pitch", "draw=pfenv, fill=pfenv"),
-             ("wave frequency", "draw=black!60, fill=white"))
+    PARTS = (("slow surge", "draw=pfbox, fill=pfbox!$(BOX_FILL)"), ("pitch", "draw=pfrp1d, fill=pfrp1"),
+             ("wave frequency", "draw=pfrec, fill=pfrec!$(BOX_FILL)"))
     for k ∈ 1:8
         b = cumsum([0.0, Q[k]...])
         for (i, (_, sty)) ∈ enumerate(PARTS)
@@ -1638,15 +1650,15 @@ function figN3_GEV_GPD(; c = FIGN3_CASE)
     xg = range(x0, x1; length = 300)
     ymax = 1.08max(maximum(h), maximum(hl), maximum(pdf.(R.gev.dist, xg)))
     l = axis("l", @pgf { xmin = x0, xmax = x1, ymin = 0, ymax = ymax, ylabel = raw"$f(\overline{F}^i)$" })
-    push!(l, "\\addplot[ybar interval, fill=pfeta!30, draw=pfeta!70, forget plot] coordinates {$(pts(e, vcat(hl, hl[end])))};",
-             "\\addplot[ybar interval, fill=pfrp1, fill opacity=0.25, draw=pfrp1!70, forget plot] coordinates {$(pts(e, vcat(h, h[end])))};",
-             "\\addplot[color=pfrp1, thick, forget plot] coordinates {$(pts(xg, pdf.(R.gev.dist, xg)))};", vline(R.u, 0, ymax, THR))
+    push!(l, "\\addplot[ybar interval, fill=pfeta!$(BOX_FILL), draw=pfeta, forget plot] coordinates {$(pts(e, vcat(hl, hl[end])))};",
+             "\\addplot[ybar interval, fill=pfrp1, fill opacity=0.45, draw=pfrp1d, forget plot] coordinates {$(pts(e, vcat(h, h[end])))};",
+             "\\addplot[color=pfrp1d, thick, forget plot] coordinates {$(pts(xg, pdf.(R.gev.dist, xg)))};", vline(R.u, 0, ymax, THR))
 
     l["legend style"] = "{font=\\footnotesize, draw=none, fill=none, at={(0.98,0.98)}, anchor=north east}"
     l["legend cell align"] = "left"
     l["legend image code/.code"] = "{\\draw[#1] (0pt,-2.5pt) rectangle (10pt,3.5pt);}"
-    push!(l, "\\addlegendimage{fill=pfrp1, fill opacity=0.25, draw=pfrp1!70}", "\\addlegendentry{first-pass}",
-             "\\addlegendimage{fill=pfeta!30, draw=pfeta!70}", "\\addlegendentry{long runs}")
+    push!(l, "\\addlegendimage{fill=pfrp1, fill opacity=0.45, draw=pfrp1d}", "\\addlegendentry{first-pass}",
+             "\\addlegendimage{fill=pfeta!$(BOX_FILL), draw=pfeta}", "\\addlegendentry{long runs}")
 
     # Right: exceedance probability given F̅ⁱ ≥ u
     xs, m = sort(R.xu), length(R.xu)
@@ -1660,8 +1672,8 @@ function figN3_GEV_GPD(; c = FIGN3_CASE)
     xf = range(R.u, xr1; length = 300)
     push!(r, "\\addplot[black!50, densely dotted, forget plot] coordinates {($(R.u - 0.05),0.01) ($(xr1),0.01)};",
              "\\addplot[only marks, mark=*, mark size=0.8pt, color=pfeta, forget plot] coordinates {$(pts(xl, 1 .- (1:nl) ./ (nl + 1)))};",
-             "\\addplot[only marks, mark=*, mark size=0.8pt, color=pfrp1, forget plot] coordinates {$(pts(xs, 1 .- (1:m) ./ (m + 1)))};",
-             "\\addplot[color=pfrp1, thick] coordinates {$(pts(xf, max.(ccdf.(R.gpd.dist, xf), 1e-6)))};", "\\addlegendentry{first-pass}",
+             "\\addplot[only marks, mark=*, mark size=0.8pt, color=pfrp1d, forget plot] coordinates {$(pts(xs, 1 .- (1:m) ./ (m + 1)))};",
+             "\\addplot[color=pfrp1d, thick] coordinates {$(pts(xf, max.(ccdf.(R.gpd.dist, xf), 1e-6)))};", "\\addlegendentry{first-pass}",
              "\\addplot[color=pfeta, thick] coordinates {$(pts(xf, ccdf.(L.d, xf)))};", "\\addlegendentry{long runs}",
              vline(R.u, P0, 1, THR))
 
@@ -1674,7 +1686,7 @@ function figN3_GEV_GPD(; c = FIGN3_CASE)
     write_source(dir, name; figure = "New figure N3 (II-11): GEV against GPD, first-pass reconstructions", inputs = vcat(reduce(vcat, [d.inputs for d ∈ D]), L.inputs),
         subject = "case $(c) ($(code), $(label)), FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), first-pass reconstructions of the $(length(R.x)) events (table: cases 1–7)",
         notes = vcat(["Peak tensions F̅ⁱ = F/Fᵢʳᵉᶠ − 1 (Fᵢʳᵉᶠ = $(R.F_ref) kN) of the first-pass reconstructions run from rest; dashed green line: u = F̅ⁱ₉₉ₜₕ",
-                      "Left: all $(length(R.x)) peaks, histogram (dark red, bins of 0.1) and GEV, behind it the histogram of the $(length(L.x)) CWE peaks of the long runs (blue), all ≥ u, each of unit area; right: the $(m) peaks ≥ u (dark red) and the $(nl) CWE peaks of the long runs (blue), dots at the plotting positions i/(n+1), lines their GPDs; both given F̅ⁱ ≥ u; dotted line: 1 %",
+                      "Left: all $(length(R.x)) peaks, histogram (gold, bins of 0.1) and GEV, behind it the histogram of the $(length(L.x)) CWE peaks of the long runs (blue), all ≥ u, each of unit area; right: the $(m) peaks ≥ u (gold) and the $(nl) CWE peaks of the long runs (blue), dots at the plotting positions i/(n+1), lines their GPDs; both given F̅ⁱ ≥ u; dotted line: 1 %",
                       "Checked: both fits, refitted with the functions of PostOFastCalibration.jl, equal ReFoGWs_P1_post.db for the 7 cases (parameters, quantiles, metrics; 3 decimals); the long-run GPD of the case equals GPD_Distros",
                       "Stored fits. Case: GEV n, ξ, σ, μ, 99 %, NMSE | set GPD u, n, ξ, σ, 99 %, NMSE | long-run GPD n, ξ, σ, 99 %, NMSE"],
                      [@sprintf("  %d: %d, %.3f, %.3f, %.3f, %.3f, %.3f | %.3f, %d, %.3f, %.3f, %.3f, %.3f | %d, %.3f, %.3f, %.3f, %.3f", k, length(d.x),
@@ -1792,7 +1804,7 @@ function figN4_CWE_durations(; whiskers = :iqr_nodots)
     w = 114.0; GAP = 84.0
     y = (0.0, 50.0*ceil(maximum(b -> maximum(drawn(b).out; init = b.w2), vcat(BC, BR))/50 + 0.1))
     l = pair_axis("l", w, y..., raw"$\Delta T_{ev}$ [s]")
-    STY = (("CWEs", "pfeta", "pfeta!25", -0.2, BC), ("random instant", "black!60", "white", 0.2, BR))
+    STY = (("CWEs", "pfbox", "pfbox!$(BOX_FILL)", -0.2, BC), ("random instant", "pfrnd", "pfrnd!$(BOX_FILL)", 0.2, BR))
     for (_, col, fil, δ, B) ∈ STY
         foreach(k -> box!(l, drawn(B[k]), k + δ; hw = 0.16, colour = col, fill = fil), 1:8)
     end
