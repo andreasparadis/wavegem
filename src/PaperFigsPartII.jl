@@ -24,11 +24,13 @@ include("func/cet.jl")             # cet_response, resp_reference, resp_normalis
 include("func/text_process.jl")    # parse_fxw (outD_, as BatchPostOFast.jl)
 include("ReEvent.jl")              # the FWGs and reconstructions as BatchReEvent.jl builds them
 import .ReEvent                    # (also peaks_max_ext, as BatchPostOFast.jl uses it)
+include("HyperGroupsResponse.jl")  # the GEV and GPD fits of a set as PostOFastCalibration.jl makes them (N3)
+import .HyperGroupsResponse
 
 #############################################################################################
 # Settings
-const RUN = (:figN1,)   # figures to make (keys of FIGS, at the end), e.g. (:fig02, :fig07, :fig08)
-const REREAD_RECORDS = false   # Fig. 4a: read the OpenFAST records again instead of the cached peaks
+const RUN = (:figN1, :figN2, :figN3, :figN4)   # figures to make (keys of FIGS, at the end), e.g. (:fig02, :fig07, :fig08)
+const REREAD_RECORDS = false   # Figs 4a, N2: read the OpenFAST records again instead of the cached peaks
 
 const ROOT = pwd()
 isfile(joinpath(ROOT, "src", "PaperFigsPartII.jl")) ||
@@ -1431,13 +1433,411 @@ function figN1_isolation()
     return (; D, BI, BR)
 end
 
+const SPLIT_F = (0.025, 0.05)   # [Hz] slow surge | pitch | wave frequency (surge 0.0098, pitch 0.038, heave 0.058 Hz)
+const SPLIT_TCLIP = 128.0       # [s] transient left out of the mean
+# Slow-surge share of the summed excess tension, cases 1–7, of the first analysis (SPLIT_CSV). The table
+# of methodology.md §3.6 (MR §4) gives two decimals: 0.63, 0.57, 0.30, 0.24, 0.24, 0.12, 0.11, where the
+# 0.57 of case 2 is 0.5649 rounded twice (0.565 → 0.57)
+const SURGE_SHARE = (0.634, 0.565, 0.304, 0.242, 0.244, 0.117, 0.108)
+const SPLIT_CSV = joinpath(ROOT, "sandbox", "lf_share_cases.csv")   # the first analysis (2026-12-14; local only)
+
+"""
+    split_record(dir, tpk)
+
+Band split of the fairlead tension (FAIRTEN2 of `outD_` in `dir`) at the times `tpk` [s] of one
+run: `Fm`, the mean after the transient, and `LF`, `PB`, `WF` [kN], the parts of F − Fm below, between
+and above the frequencies `SPLIT_F` (zero-phase 4th-order Butterworth low-pass filters over the whole
+record). Fm + LF + PB + WF is the tension at the peak.
+"""
+function split_record(dir, tpk)
+    cont = parse_fxw(joinpath(dir, "outD_"), 5)
+    heads = readdlm(joinpath(dir, "dataHdr"))
+    channels = String.(filter(!isempty, strip.(string.(vec(heads[1, 2:end])))))
+    t, F = cont[:, 1], cont[:, findfirst(==("FAIRTEN2"), channels) + 1]
+    dt = t[2] - t[1]
+    Fm = mean(F[t .≥ SPLIT_TCLIP])
+    lp(f) = filtfilt(digitalfilter(Lowpass(f; fs = 1/dt), Butterworth(4)), F .- Fm)
+    L1, L2 = lp(SPLIT_F[1]), lp(SPLIT_F[2])
+    i = [round(Int, x/dt) + 1 for x ∈ tpk]
+    return DataFrame(Fm = fill(Fm, length(i)), LF = L1[i], PB = L2[i] .- L1[i], WF = F[i] .- Fm .- L2[i])
+end
+
+"""
+    tension_split(; reread = REREAD_RECORDS)
+
+The band split (`split_record`) of the tension at every CWE peak detected in the 20 runs of the 7
+cases (`resp_extremes` of `OFastResp_<case>.db`), one row per CWE: `case`, `run_id`, `cwe_id`, `Fm`,
+`LF`, `PB`, `WF` [kN]. The 140 records are read in parallel on the threads of the session (start
+Julia with `-t auto`), as many at a time as the free memory allows (0.4 GB each), and the result is
+cached in the figure's staging folder (`tension_split.csv`), read from there unless `reread`.
+Checked on every build: the CWEs and their peak tensions (Fm + LF + PB + WF) against
+`resp_extremes`; the slow-surge share of each case against `SURGE_SHARE`; the split of every CWE
+against `sandbox/lf_share_cases.csv` where that file exists.
+"""
+function tension_split(; reread = REREAD_RECORDS)
+    ofr(c) = joinpath(fowt_dir(c), "OFastResp_$(CASES[c][2]).db")
+    ext = reduce(vcat, [insertcols!(sql(ofr(c), "SELECT run_id, cwe_id, t, value FROM resp_extremes WHERE CET = ? ORDER BY run_id, cwe_id", (CET_LABEL,)),
+                                    1, :case => c) for c ∈ 1:7])
+    rec_dir(c, r) = joinpath(LIB, CASES[c][1], DEPTH, string(r), "0", "postOFAST", FOWT_MDL)
+    cache = joinpath(STAGE, "figN2_surge_share", "tension_split.csv")
+    if reread || !isfile(cache)
+        G = collect(groupby(ext, [:case, :run_id]))
+        slots = Base.Semaphore(clamp(floor(Int, Sys.free_memory()/0.4e9), 1, Threads.nthreads()))
+        parts = Vector{DataFrame}(undef, length(G))
+        Threads.@sync for k ∈ eachindex(G)
+            Threads.@spawn Base.acquire(slots) do
+                g = G[k]
+                parts[k] = hcat(DataFrame(g[:, [:case, :run_id, :cwe_id]]), split_record(rec_dir(g.case[1], g.run_id[1]), g.t))
+            end
+        end
+        S = reduce(vcat, parts)
+        mkpath(dirname(cache))
+        open(cache, "w") do io
+            println(io, "# FAIRTEN2 at the CWE peaks [kN]: record mean (t ≥ $(SPLIT_TCLIP) s) and its parts < $(SPLIT_F[1]), $(SPLIT_F[1])–$(SPLIT_F[2]), > $(SPLIT_F[2]) Hz; cases 1–7, $(FOWT_MDL), $(DEPTH)")
+            println(io, "# ", join(names(S), ","))
+            writedlm(io, Matrix(S), ',')
+        end
+    end
+    m = readdlm(cache, ','; comments = true)
+    S = DataFrame(case = Int.(m[:, 1]), run_id = Int.(m[:, 2]), cwe_id = Int.(m[:, 3]), Fm = m[:, 4], LF = m[:, 5], PB = m[:, 6], WF = m[:, 7])
+    S.dT = S.LF .+ S.PB .+ S.WF
+    (S.case == ext.case && S.run_id == ext.run_id && S.cwe_id == ext.cwe_id && maximum(abs.(S.Fm .+ S.dT .- ext.value)) < 1e-6) ||
+        error("tension_split.csv does not match the CWE peaks of resp_extremes (REREAD_RECORDS = true reads the records again)")
+    share = [sum(S.LF[S.case .== c])/sum(S.dT[S.case .== c]) for c ∈ 1:7]
+    round.(share; digits = 3) == collect(SURGE_SHARE) || error("Slow-surge shares $(share) differ from those of methodology.md §3.6 $(SURGE_SHARE)")
+    old = isfile(SPLIT_CSV)
+    if old
+        m₀, h = readdlm(SPLIT_CSV, ','; header = true)
+        o = DataFrame(m₀, vec(String.(h)))
+        o = o[o.cwe .== true, :]
+        # same order: cases, runs, cwe_id
+        (nrow(o) == nrow(S) && o.case == [CASES[c][1] for c ∈ S.case] && o.run_id == S.run_id &&
+         all(k -> maximum(abs.(o[:, k] .- S[:, k])) < 1e-6, (:dT, :LF, :PB, :WF))) ||
+            error("The split differs from sandbox/lf_share_cases.csv")
+    end
+    inputs = vcat([ofr(c) for c ∈ 1:7],
+                  [joinpath(LIB, CASES[c][1], DEPTH, "<run 1–20>", "0", "postOFAST", FOWT_MDL, "outD_") for c ∈ 1:7],
+                  [cache * " (the split of the records above, cached)"], old ? [SPLIT_CSV * " (check only)"] : String[])
+    return (; S, old, inputs)
+end
+
+# N2 (II-30), the slow-surge share: shares of slow surge, pitch and wave frequency in the summed
+# excess tension at the CWE peaks | slow-surge share of each CWE
+function figN2_surge_share()
+    T = tension_split()
+    S = T.S
+    x = [S.LF[S.case .== c] ./ S.dT[S.case .== c] for c ∈ 1:7]
+    sh(d) = (sum(d.LF), sum(d.PB), sum(d.WF)) ./ sum(d.dT)
+    Q = vcat([sh(S[S.case .== c, :]) for c ∈ 1:7], [sh(S)])
+    minimum(minimum, Q) ≥ 0 || error("Fig. N2: a negative share cannot be stacked")
+    lo, hi = extrema(reduce(vcat, x))
+    y = (min(0.0, floor(10lo - 0.2)/10), max(1.0, ceil(10hi + 0.2)/10))
+
+    w = 136.0; GAP = 48.0
+    l = pair_axis("l", w, 0, 1, raw"Share of $\sum \Delta F$")
+    PARTS = (("slow surge", "draw=pfeta, fill=pfeta!60"), ("pitch", "draw=pfenv, fill=pfenv"),
+             ("wave frequency", "draw=black!60, fill=white"))
+    for k ∈ 1:8
+        b = cumsum([0.0, Q[k]...])
+        for (i, (_, sty)) ∈ enumerate(PARTS)
+            push!(l, "\\addplot[$(sty), forget plot] coordinates {($(k-0.3),$(b[i])) ($(k+0.3),$(b[i])) ($(k+0.3),$(b[i+1])) ($(k-0.3),$(b[i+1]))} -- cycle;")
+        end
+    end
+    l["legend style"] = "{font=\\footnotesize, draw=none, fill=none, at={(0.5,1.01)}, anchor=south, legend columns=3, inner sep=1pt, column sep=1.5pt}"
+    l["legend image code/.code"] = "{\\draw[#1] (0pt,-2.5pt) rectangle (6pt,3.5pt);}"
+    for (lab, sty) ∈ PARTS
+        push!(l, "\\addlegendimage{$(sty)}", "\\addlegendentry{$(lab)}")
+    end
+    r = pair_axis("r", w, y..., raw"$\Delta F_\mathrm{surge}/\Delta F$"; at = "l", gap = GAP)
+    r["ytick"] = "{0,0.2,0.4,0.6,0.8,1}"
+    y[1] < 0 && push!(r, "\\addplot[black!60, densely dashed, forget plot] coordinates {(0.5,0) (8.5,0)};")
+    B = case_boxes!(r, x)
+
+    # The same shares on the events of the datasets, for the notes
+    P = sql(POOLED_DB, "SELECT case_id, run_id, local_id AS cwe_id FROM CWE")
+    P.case = [findfirst(c -> CASES[c][1] == id, 1:7) for id ∈ P.case_id]
+    S₉ = semijoin(S, P, on = [:case, :run_id, :cwe_id])
+    nrow(S₉) == N_EVENTS || error("$(nrow(S₉)) of the $(N_EVENTS) events of the datasets are among the detected CWEs")
+    q₉ = [sh(S₉[S₉.case .== c, :])[1] for c ∈ 1:7]
+
+    name = "figN2_surge_share"
+    dir = joinpath(STAGE, name)
+    build(dir, name, TikzPicture(l, r))
+    write_source(dir, name; figure = "New figure N2 (II-30): the slow-surge share of the extreme tension", inputs = T.inputs,
+        subject = "cases 1–7, FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), all $(nrow(S)) CWEs detected in the 20 runs (not the $(N_EVENTS) events of the datasets)",
+        notes = vcat(["Excess tension at the CWE peak ΔF = F − mean of the record (t ≥ $(SPLIT_TCLIP) s), FAIRTEN2; split by zero-phase 4th-order Butterworth filters: slow surge < $(SPLIT_F[1]) Hz, pitch $(SPLIT_F[1])–$(SPLIT_F[2]) Hz, wave frequency (with heave) > $(SPLIT_F[2]) Hz",
+                      "Left: each part summed over the CWEs of the case, over the summed ΔF (All = pooled sums); right: the slow-surge share of each CWE",
+                      "Box = quartiles and median, whiskers at 1.5 IQR, dots = outliers, All = pooled",
+                      "$(nrow(S)) CWEs: the table of methodology.md §3.6 (MR §4) counts all detected CWEs; the datasets, and the other figures, hold $(N_EVENTS)",
+                      "Checked: peak tensions against resp_extremes, CWE by CWE; slow-surge shares equal those behind the table of methodology.md §3.6 (3 decimals; its 0.57 for case 2 is 0.5649 rounded twice, so 0.56)" *
+                      (T.old ? "; the split equals sandbox/lf_share_cases.csv, CWE by CWE" : ""),
+                      "Shares. Case: CWEs, slow surge, pitch, wave frequency"],
+                     [@sprintf("  %s: %d, %.3f, %.3f, %.3f", k == 8 ? "All" : string(k), k == 8 ? nrow(S) : count(==(k), S.case), Q[k]...) for k ∈ 1:8],
+                     ["Slow-surge share on the $(N_EVENTS) events of the datasets, cases 1–7: " * join((@sprintf("%.3f", v) for v ∈ q₉), ", "),
+                      @sprintf("CWEs with a negative slow part, cases 1–7: %s", join((count(<(0), v) for v ∈ x), ", ")),
+                      "Slow-surge share of each CWE. Case: n, median, Q1, Q3, outliers"], box_note(B)))
+    return (; S, Q, B)
+end
+
+const P1_POST_DB = joinpath(LIB, "TotStats", FOWT_MDL, "PostOFastCalibration", "P1", "ReFoGWs_P1_post.db")
+
+"""
+    recon_fits(c)
+
+The peak tensions F̅ⁱ of the first-pass reconstructions of case `c` (`Fi_nrm` of
+`refogws_p1_lin_resp`, `HyperGroupsResp_<case>.db`), all events (`x`) and those at or over
+u = F̅ⁱ₉₉ₜₕ (`xu`), with the GEV of `x` and the GPD of `xu` over u, refitted with the functions of
+`PostOFastCalibration.jl` (`gev_summary`, `gpd_summary`). Checked: every stored value of both fits in
+`ReFoGWs_P1_post.db` (3 decimals; tables `GEV_DHGs_Fi_norm`, `GPD_DHGs_F99_Fi_norm`: "DHGs" in the names
+is the set of that database), and `Fi_nrm` against `F_max`. `sv`, `sp`, `sl`: the stored rows of the GEV,
+the GPD and the long-run GPD (`GPD_long_Fi_norm`).
+"""
+function recon_fits(c)
+    code, label = CASES[c]
+    hgr = joinpath(fowt_dir(c), "HyperGroupsResponse", "HyperGroupsResp_$(label).db")
+    ofr = joinpath(fowt_dir(c), "OFastResp_$(label).db")
+    d = sql(hgr, "SELECT F_max, Fi_nrm FROM refogws_p1_lin_resp")
+    F_ref = only(sql(ofr, "SELECT DISTINCT init_ref FROM thres_peaks_dist WHERE CET = ?", (CET_LABEL,)).init_ref)
+    u = only(sql(ofr, "SELECT threshold FROM ext_resp_stats WHERE CET = ?", (CET_LABEL,)).threshold)/F_ref - 1
+    x = Float64.(d.Fi_nrm)
+    maximum(abs.(d.F_max ./ F_ref .- 1 .- x)) < 1e-9 || error("Case $(c) ($(code)): Fi_nrm does not follow from F_max")
+    xu = filter(≥(u), x)
+    gev, gpd = HyperGroupsResponse.gev_summary(x), HyperGroupsResponse.gpd_summary(xu, u)
+    row(t) = only(eachrow(sql(P1_POST_DB, "SELECT * FROM $(t) WHERE case_id = ?", (code,))))
+    sv, sp, sl = row("GEV_DHGs_Fi_norm"), row("GPD_DHGs_F99_Fi_norm"), row("GPD_long_Fi_norm")
+    same(fit, r, third) = all(isapprox.(round.((fit.pars..., fit.quants..., fit.metrics...); digits = 3),
+                              (r.xi, r.sigma, third, r.Q2, r.Q1st, r.Q99th, r.NMSE, r.AIC, r.BIC, r.KS_stat); atol = 1e-9))
+    (same(gev, sv, sv.mu) && same(gpd, sp, sp.u) && length(xu) == sp.n && sl.u == sp.u) ||
+        error("Case $(c) ($(code)): the fits differ from ReFoGWs_P1_post.db")
+    return (; x, xu, u, F_ref, gev, gpd, sv, sp, sl, inputs = [hgr, ofr, P1_POST_DB])
+end
+
+const FIGN3_CASE = 6
+
+# N3 (II-11), GEV against GPD on the first-pass reconstructions of one case: all their peaks with the
+# GEV | those over u with their GPD, against the long-run GPD (exceedance probability)
+function figN3_GEV_GPD(; c = FIGN3_CASE)
+    D = [recon_fits(k) for k ∈ 1:7]
+    sum(d -> length(d.x), D) == N_EVENTS || error("$(sum(d -> length(d.x), D)) events, not $(N_EVENTS)")
+    R = D[c]
+    L = cwe_gpd(c, R.F_ref)   # checked against GPD_Distros
+    (round(L.ξ; digits = 3) ≈ R.sl.xi && round(L.σ; digits = 3) ≈ R.sl.sigma && round(L.p99; digits = 3) ≈ R.sl.Q99th && length(L.x) == R.sl.n) ||
+        error("Case $(c): the long-run GPD differs between GPD_Distros and ReFoGWs_P1_post.db")
+    code, label = CASES[c]
+    pts(x, y) = join(("($(a),$(b))" for (a, b) ∈ zip(x, y)), " ")
+    axis(name, opts) = @pgf Axis(merge({ name = name, width = "136pt", height = "$(PAIR_H)pt", scale_only_axis, axis_on_top,
+                     tick_label_style = { font = raw"\footnotesize" }, label_style = { font = raw"\small" }, xlabel = raw"$\overline{F}^i$" }, opts))
+    THR = "color=pfbound, dashed, thick"
+
+    # Left: histograms (0.1 wide) of the CWE peaks of the long runs (behind) and of the set, and its GEV
+    x0, x1 = 0.1*floor(10minimum(R.x)) - 0.1, 0.1*ceil(10max(maximum(R.x), maximum(L.x))) + 0.1
+    e = collect(range(x0, x1; step = 0.1))
+    dens(x) = [count(v -> e[i] ≤ v < e[i+1], x) for i ∈ 1:length(e)-1] ./ (length(x)*0.1)
+    h, hl = dens(R.x), dens(L.x)
+    (isapprox(sum(h)*0.1, 1) && isapprox(sum(hl)*0.1, 1)) || error("Fig. N3: peaks outside the histogram")
+    xg = range(x0, x1; length = 300)
+    ymax = 1.08max(maximum(h), maximum(hl), maximum(pdf.(R.gev.dist, xg)))
+    l = axis("l", @pgf { xmin = x0, xmax = x1, ymin = 0, ymax = ymax, ylabel = raw"$f(\overline{F}^i)$" })
+    push!(l, "\\addplot[ybar interval, fill=pfeta!30, draw=pfeta!70, forget plot] coordinates {$(pts(e, vcat(hl, hl[end])))};",
+             "\\addplot[ybar interval, fill=pfrp1, fill opacity=0.25, draw=pfrp1!70, forget plot] coordinates {$(pts(e, vcat(h, h[end])))};",
+             "\\addplot[color=pfrp1, thick, forget plot] coordinates {$(pts(xg, pdf.(R.gev.dist, xg)))};", vline(R.u, 0, ymax, THR))
+
+    l["legend style"] = "{font=\\footnotesize, draw=none, fill=none, at={(0.98,0.98)}, anchor=north east}"
+    l["legend cell align"] = "left"
+    l["legend image code/.code"] = "{\\draw[#1] (0pt,-2.5pt) rectangle (10pt,3.5pt);}"
+    push!(l, "\\addlegendimage{fill=pfrp1, fill opacity=0.25, draw=pfrp1!70}", "\\addlegendentry{first-pass}",
+             "\\addlegendimage{fill=pfeta!30, draw=pfeta!70}", "\\addlegendentry{long runs}")
+
+    # Right: exceedance probability given F̅ⁱ ≥ u
+    xs, m = sort(R.xu), length(R.xu)
+    xl, nl = sort(L.x), length(L.x)
+    xr1 = 0.1*ceil(10max(maximum(xs), maximum(xl), L.p99)) + 0.1
+    P0 = 3e-3
+    r = axis("r", @pgf { at = "{(l.south east)}", anchor = "south west", xshift = "48pt", ymode = "log",
+                         xmin = R.u - 0.05, xmax = xr1, ymin = P0, ymax = 1, ylabel = raw"$P_\mathrm{exc}$",
+                         legend_pos = "north east", legend_cell_align = "left",
+                         legend_style = { font = raw"\footnotesize", draw = "none", fill = "none" } })
+    xf = range(R.u, xr1; length = 300)
+    push!(r, "\\addplot[black!50, densely dotted, forget plot] coordinates {($(R.u - 0.05),0.01) ($(xr1),0.01)};",
+             "\\addplot[only marks, mark=*, mark size=0.8pt, color=pfeta, forget plot] coordinates {$(pts(xl, 1 .- (1:nl) ./ (nl + 1)))};",
+             "\\addplot[only marks, mark=*, mark size=0.8pt, color=pfrp1, forget plot] coordinates {$(pts(xs, 1 .- (1:m) ./ (m + 1)))};",
+             "\\addplot[color=pfrp1, thick] coordinates {$(pts(xf, max.(ccdf.(R.gpd.dist, xf), 1e-6)))};", "\\addlegendentry{first-pass}",
+             "\\addplot[color=pfeta, thick] coordinates {$(pts(xf, ccdf.(L.d, xf)))};", "\\addlegendentry{long runs}",
+             vline(R.u, P0, 1, THR))
+
+    # Both families on all events: P(F̅ⁱ ≥ u) and the 99th percentile (GPD: with the observed fraction over u)
+    pu = [length(d.xu)/length(d.x) for d ∈ D]
+    g99 = [quantile(d.gpd.dist, 1 - 0.01/p) for (d, p) ∈ zip(D, pu)]
+    name = "figN3_GEV_GPD"
+    dir = joinpath(STAGE, name)
+    build(dir, name, TikzPicture(l, r))
+    write_source(dir, name; figure = "New figure N3 (II-11): GEV against GPD, first-pass reconstructions", inputs = vcat(reduce(vcat, [d.inputs for d ∈ D]), L.inputs),
+        subject = "case $(c) ($(code), $(label)), FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), first-pass reconstructions of the $(length(R.x)) events (table: cases 1–7)",
+        notes = vcat(["Peak tensions F̅ⁱ = F/Fᵢʳᵉᶠ − 1 (Fᵢʳᵉᶠ = $(R.F_ref) kN) of the first-pass reconstructions run from rest; dashed green line: u = F̅ⁱ₉₉ₜₕ",
+                      "Left: all $(length(R.x)) peaks, histogram (dark red, bins of 0.1) and GEV, behind it the histogram of the $(length(L.x)) CWE peaks of the long runs (blue), all ≥ u, each of unit area; right: the $(m) peaks ≥ u (dark red) and the $(nl) CWE peaks of the long runs (blue), dots at the plotting positions i/(n+1), lines their GPDs; both given F̅ⁱ ≥ u; dotted line: 1 %",
+                      "Checked: both fits, refitted with the functions of PostOFastCalibration.jl, equal ReFoGWs_P1_post.db for the 7 cases (parameters, quantiles, metrics; 3 decimals); the long-run GPD of the case equals GPD_Distros",
+                      "Stored fits. Case: GEV n, ξ, σ, μ, 99 %, NMSE | set GPD u, n, ξ, σ, 99 %, NMSE | long-run GPD n, ξ, σ, 99 %, NMSE"],
+                     [@sprintf("  %d: %d, %.3f, %.3f, %.3f, %.3f, %.3f | %.3f, %d, %.3f, %.3f, %.3f, %.3f | %d, %.3f, %.3f, %.3f, %.3f", k, length(d.x),
+                               d.sv.xi, d.sv.sigma, d.sv.mu, d.sv.Q99th, d.sv.NMSE, d.sp.u, d.sp.n, d.sp.xi, d.sp.sigma, d.sp.Q99th, d.sp.NMSE,
+                               d.sl.n, d.sl.xi, d.sl.sigma, d.sl.Q99th, d.sl.NMSE) for (k, d) ∈ enumerate(D)],
+                     ["Same set, both families over all its events. Case: P(F̅ⁱ ≥ u) observed, GEV | 99th percentile of all events GPD, GEV"],
+                     [@sprintf("  %d: %.3f, %.3f | %.3f, %.3f", k, pu[k], ccdf(d.gev.dist, d.u), g99[k], quantile(d.gev.dist, 0.99)) for (k, d) ∈ enumerate(D)]))
+    return (; D, L)
+end
+
+# Table of methodology.md §3.1, "Correction (2026-12-24": bands of the 20 runs, median CWE band [s], median
+# band at a random instant [s], CWEs longer than it [%]; and the medians of lead/duration (MR §3)
+const BAND_REF = (n = (3614, 2979, 4042, 3682, 3240, 4240, 3973), cwe = (106.1, 156.8, 77.3, 92.9, 109.6, 77.9, 82.2),
+                  rnd = (68.4, 85.1, 58.5, 64.9, 78.8, 56.8, 60.4), longer = (76, 78, 69, 68, 66, 73, 75),
+                  lead = (0.56, 0.52, 0.49, 0.50, 0.43, 0.45, 0.46), lead_all = 0.48)
+
+# Quantile of the values `x` with the weights `w`: the smallest value whose cumulative weight reaches p
+function wquantile(x, w, p)
+    o = sortperm(x)
+    W = cumsum(w[o])
+    return x[o][searchsortedfirst(W, p*W[end])]
+end
+
+# ω_𝓗 and its record mean ω̄ as `instant_freq` computes them (not at the two end samples, left at 0), without
+# its event statistics, which take about 1 s per record
+function carrier_freq(x, t)
+    θ = unwrap(angle.(hilbert(x)))
+    ωᴴ = zeros(length(t))
+    for i ∈ 2:length(t)-1
+        ωᴴ[i] = (θ[i+1] - θ[i-1])/(t[i+1] - t[i-1])
+    end
+    return ωᴴ, mean(ωᴴ[2:end-1])
+end
+
+"""
+    case_bands(c)
+
+Durations [s] of the bands of case `c`: `dur`, all bands of the 20 runs, i.e. the runs of samples with
+|ω_𝓗/ω̄ − 1| ≤ 1 (`in_freq_band`) on η₁ of the whole record (`Decomp_<case>.db`, `carrier_freq`), from
+the first to the last sample, without the two end samples of the record, where ω_𝓗 is not computed; `cwe`, the bands of the CWEs of the datasets, t_ub − t_lb
+(`CWEs_<case>.db`), and `lead` = −t_lb/(t_ub − t_lb), the place of the response peak in the band.
+Checked: ω_𝓗 against `instant_freq` on the first run; every CWE band is one of the bands of its run (within one sample), and the values of
+`BAND_REF`.
+"""
+function case_bands(c)
+    code, label = CASES[c]
+    cwe = joinpath(fowt_dir(c), "CWEs", "CWEs_$(label).db")
+    ofr = joinpath(fowt_dir(c), "OFastResp_$(label).db")
+    dec = joinpath(case_dir(c), "Decomp_$(label).db")
+    b = innerjoin(sql(cwe, "SELECT run_id, local_id, t_lb, t_ub FROM time_histories WHERE CET = ?", (CET_LABEL,)),
+                  sql(ofr, "SELECT run_id, cwe_id AS local_id, t AS tpk FROM resp_extremes WHERE CET = ?", (CET_LABEL,)),
+                  sql(POOLED_DB, "SELECT run_id, local_id FROM CWE WHERE case_id = ?", (code,)), on = [:run_id, :local_id])
+    db = SQLite.DB(dec)
+    runs = read_decomp_provenance(db).run_id
+    dur = Float64[]
+    for r ∈ runs
+        x = read_decomp_elev(db, r; cols = ("time", "lin"))
+        t = Float64.(x.time)
+        η = Float64.(x.lin)
+        ωᴴ, ω̄ = carrier_freq(η, t)
+        if r == first(runs)
+            _, _, ω₀, _, ω̄₀ = instant_freq(η, t)
+            (ωᴴ ≈ ω₀ && ω̄ ≈ ω̄₀) || error("carrier_freq differs from instant_freq")
+        end
+        in_ = in_freq_band.(ωᴴ, ω̄, 1.0)
+        in_[1] = in_[end] = false
+        n = length(in_)
+        i₁ = [i for i ∈ 1:n if in_[i] && (i == 1 || !in_[i-1])]
+        i₂ = [i for i ∈ 1:n if in_[i] && (i == n || !in_[i+1])]
+        append!(dur, t[i₂] .- t[i₁])
+        tol = 1.01*(t[2] - t[1])
+        for e ∈ eachrow(b[b.run_id .== r, :])
+            any(k -> abs(t[i₁[k]] - e.tpk - e.t_lb) ≤ tol && abs(t[i₂[k]] - e.tpk - e.t_ub) ≤ tol, eachindex(i₁)) ||
+                error("Case $(c) ($(code)), EV_$(r)_$(e.local_id): its band is not among those of the run")
+        end
+    end
+    close(db)
+    d = Float64.(b.t_ub .- b.t_lb)
+    lead = -Float64.(b.t_lb) ./ d
+    rnd = wquantile(dur, dur, 0.5)
+    got = (length(dur), median(d), rnd, 100mean(d .> rnd), median(lead))
+    ref = (BAND_REF.n[c], BAND_REF.cwe[c], BAND_REF.rnd[c], BAND_REF.longer[c], BAND_REF.lead[c])
+    (got[1] == ref[1] && all(abs.(got[2:3] .- ref[2:3]) .≤ 0.0501) && abs(got[4] - ref[4]) ≤ 0.501 && abs(got[5] - ref[5]) ≤ 0.00501) ||
+        error("Case $(c) ($(code)): bands $(got) differ from methodology.md §3.1 $(ref)")
+    return (; dur, cwe = d, lead, inputs = [cwe, ofr, dec, POOLED_DB])
+end
+
+# N4 (II-27), the CWE durations: CWE bands and the band at a random instant (all bands weighted by their
+# duration), right axis ΔTₑᵥ/T₀ˢ | place of the response peak in the band. `whiskers`, the same in all boxes:
+# `:iqr`, the furthest value within 1.5 IQR of the quartiles and the values beyond as dots, as the other
+# boxplots (at a random instant: weighted quartiles, every band beyond the fences one dot); `:iqr_nodots`, the
+# same without the dots (their number and, at a random instant, their share of the time in `source.txt`); `:pct`, the 5th
+# and 95th percentiles (weighted at a random instant), nothing drawn beyond
+function figN4_CWE_durations(; whiskers = :iqr_nodots)
+    whiskers ∈ (:iqr, :iqr_nodots, :pct) || error("whiskers = $(whiskers): :iqr, :iqr_nodots or :pct")
+    dots = whiskers == :iqr
+    drawn(b) = dots ? b : merge(b, (; out = Float64[]))
+    D = [case_bands(c) for c ∈ 1:7]
+    sum(d -> length(d.cwe), D) == N_EVENTS || error("$(sum(d -> length(d.cwe), D)) events, not $(N_EVENTS)")
+    P = (0.05, 0.25, 0.5, 0.75, 0.95)
+    function box(x, q)
+        whiskers == :pct && return (w1 = q[1], q1 = q[2], q2 = q[3], q3 = q[4], w2 = q[5], out = Float64[], n = length(x))
+        lo, hi = q[2] - 1.5*(q[4] - q[2]), q[4] + 1.5*(q[4] - q[2])
+        in_ = filter(v -> lo ≤ v ≤ hi, x)
+        return (w1 = minimum(in_), q1 = q[2], q2 = q[3], q3 = q[4], w2 = maximum(in_), out = filter(v -> v < lo || v > hi, x), n = length(x))
+    end
+    plain(x) = box(x, quantile(x, P))
+    timed(x) = box(x, [wquantile(x, x, p) for p ∈ P])
+    pool(f) = reduce(vcat, [getfield(d, f) for d ∈ D])
+    BC = vcat([plain(d.cwe) for d ∈ D], [plain(pool(:cwe))])
+    BR = vcat([timed(d.dur) for d ∈ D], [timed(pool(:dur))])
+    BL = vcat([plain(d.lead) for d ∈ D], [plain(pool(:lead))])
+    abs(BL[8].q2 - BAND_REF.lead_all) ≤ 0.00501 || error("lead/duration of all cases: $(BL[8].q2), not $(BAND_REF.lead_all)")
+
+    w = 114.0; GAP = 84.0
+    y = (0.0, 50.0*ceil(maximum(b -> maximum(drawn(b).out; init = b.w2), vcat(BC, BR))/50 + 0.1))
+    l = pair_axis("l", w, y..., raw"$\Delta T_{ev}$ [s]")
+    STY = (("CWEs", "pfeta", "pfeta!25", -0.2, BC), ("random instant", "black!60", "white", 0.2, BR))
+    for (_, col, fil, δ, B) ∈ STY
+        foreach(k -> box!(l, drawn(B[k]), k + δ; hw = 0.16, colour = col, fill = fil), 1:8)
+    end
+    l["legend style"] = "{font=\\footnotesize, draw=none, fill=none, at={(0.5,1.01)}, anchor=south, legend columns=2, inner sep=1pt, column sep=1.5pt}"
+    l["legend image code/.code"] = "{\\draw[#1] (0pt,-2.5pt) rectangle (6pt,3.5pt);}"
+    for (lab, col, fil, _, _) ∈ STY
+        push!(l, "\\addlegendimage{draw=$(col), fill=$(fil)}", "\\addlegendentry{$(lab)}")
+    end
+    lr = right_axis!(l, "l", w, y..., 1/T₀ˢ, raw"$\Delta T_{ev}/T_0^s$")
+    r = pair_axis("r", w, 0, 1, raw"Lead/$\Delta T_{ev}$"; at = "l", gap = GAP)
+    push!(r, "\\addplot[black!60, densely dashed, forget plot] coordinates {(0.5,0.5) (8.5,0.5)};")
+    foreach(k -> box!(r, drawn(BL[k]), k), 1:8)
+
+    longer = [100mean(D[c].cwe .> BR[c].q2) for c ∈ 1:7]
+    nm(k) = k == 8 ? "All" : string(k)
+    note(B) = [@sprintf("  %s: %d, %.4g, %.4g, %.4g, %.4g, %.4g, %d", nm(k), B[k].n, B[k].q2, B[k].q1, B[k].q3, B[k].w1, B[k].w2, length(B[k].out)) for k ∈ 1:8]
+    name = "figN4_CWE_durations"
+    dir = joinpath(STAGE, name)
+    build(dir, name, TikzPicture(l, lr, r))
+    write_source(dir, name; figure = "New figure N4 (II-27): the durations of the CWEs", inputs = reduce(vcat, [d.inputs for d ∈ D]),
+        subject = "cases 1–7, FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), $(N_EVENTS) events before conditioning; all bands of the 20 runs per case",
+        notes = vcat(["Band: consecutive samples with |ω_𝓗/ω̄ − 1| ≤ 1 on η₁ of the whole record; duration from its first to its last sample",
+                      "Left: the bands of the CWEs, and the band at a random instant = all bands (CWE bands included) weighted by their duration; right axis divided by T₀ˢ = $(T₀ˢ) s",
+                      "Right: lead/duration = −t_lb/(t_ub − t_lb), the place of the response peak in the CWE band; dashed line at 0.5",
+                      whiskers == :iqr_nodots ?
+                      @sprintf("Box = quartiles and median (weighted at a random instant), whiskers at 1.5 IQR, All = pooled; the values beyond the whiskers are not drawn: in the 7 cases %d of the %d CWE bands, and %d of the %d bands, which hold %.1f %% of the time in the bands; none in lead/duration", sum(b -> length(b.out), BC[1:7]), N_EVENTS, sum(b -> length(b.out), BR[1:7]), BR[8].n, 100sum(b -> sum(b.out), BR[1:7])/sum(sum(d.dur) for d ∈ D)) :
+                      whiskers == :iqr ?
+                      "Box = quartiles and median, whiskers at 1.5 IQR, dots = outliers, All = pooled; at a random instant the quartiles are weighted, and each dot is one band, whatever its weight" :
+                      "Box = quartiles and median, whiskers at the 5th and 95th percentiles (weighted for the random instant), values beyond them not drawn; unlike the 1.5 IQR of the other boxplots; All = pooled",
+                      "Checked: ω_𝓗 against instant_freq (first run of each case); every CWE band is one of the bands of its run; number of bands, medians, share of longer CWEs and lead/duration equal methodology.md §3.1 and MR §3",
+                      "CWEs longer than the median band at a random instant, cases 1–7 [%]: " * join((@sprintf("%.0f", v) for v ∈ longer), ", "),
+                      "Longest CWE band, cases 1–7 [s]: " * join((@sprintf("%.0f", maximum(d.cwe)) for d ∈ D), ", "),
+                      "CWE bands [s]. Case: n, median, Q1, Q3, whiskers, outliers"], note(BC),
+                     ["Band at a random instant [s] (n = bands)"], note(BR), ["Lead/duration"], note(BL)))
+    return (; D, BC, BR, BL)
+end
+
 #############################################################################################
 const FIGS = Dict(:fig02 => fig02_DTev, :fig07 => fig07_GEEs_FWGs, :fig08 => fig08_recon_demo,
                   :fig04 => fig04_tail_model, :fig05 => fig05_tension_drivers,
                   :fig06 => fig06_arrival_rate, :fig09 => fig09_box_widths,
                   :figA11 => figA11_box_AOmn, :figA12 => figA12_box_CWE_pars,
                   :figAx => figAx_box_carrier, :figA13 => figA13_box_perf_metrics,
-                  :figN1 => figN1_isolation)
+                  :figN1 => figN1_isolation, :figN2 => figN2_surge_share,
+                  :figN3 => figN3_GEV_GPD, :figN4 => figN4_CWE_durations)
 for f ∈ RUN
     FIGS[f]()
 end

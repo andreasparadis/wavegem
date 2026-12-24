@@ -505,7 +505,7 @@ of the summed excess at the CWE peaks:
 | Case | Tₚ [s] | CWEs | LF | Pitch band | WF | r(ΔT, LF) | r(ΔT, WF) | Surge X: percentile, X/σ | Ẋ/σ median |
 |---|---|---|---|---|---|---|---|---|---|
 | LAE | 8 | 113 | 0.63 | 0.02 | 0.35 | 0.71 | 0.62 | 99.2, 2.33 | 0.71 |
-| LAF | 8 | 105 | 0.57 | 0.02 | 0.41 | 0.81 | 0.75 | 99.1, 2.28 | 0.83 |
+| LAF | 8 | 105 | 0.56 | 0.02 | 0.41 | 0.81 | 0.75 | 99.1, 2.28 | 0.83 |
 | LCF | 10 | 171 | 0.30 | 0.01 | 0.69 | 0.32 | 0.77 | 96.2, 1.79 | 0.55 |
 | LCG | 10 | 152 | 0.24 | 0.01 | 0.75 | 0.49 | 0.81 | 96.3, 1.75 | 0.52 |
 | LCH | 10 | 148 | 0.24 | 0.01 | 0.75 | 0.49 | 0.79 | 97.6, 1.94 | 0.58 |
@@ -518,8 +518,9 @@ of the summed excess at the CWE peaks:
   height better than the wave-frequency part; about 25 % at 10 s; about 11 % at 12 s. The short
   waves load the mooring little at wave frequency, so slow drift carries the extreme; this
   agrees with the longer CWEs and later peaks of the Tₚ = 8 s cases (§3.1).
-- The slow part is positive at every CWE peak at Tₚ = 8 and 10 s (130–131 of 135–137 at 12 s),
-  and its share is about flat across peak levels within each case (from the median wave-cycle
+- The slow part is positive at every CWE peak at Tₚ = 8 s and at nearly every one at 10 s (all but
+  2 of the 171 of LCF; 130–131 of 135–137 at 12 s) *(corrected 2026-12-24, with the share of LAF,
+  0.5649, given as 0.57 before)*, and its share is about flat across peak levels within each case (from the median wave-cycle
   peak to the top 0.1 %): where resonance matters, it matters throughout the upper tail.
 - On LEH, where it is smallest, the slow part at the CWE peaks is still high for itself: median
   1.6 of its std (49 kN), the 93rd percentile of its distribution. About 75 kN is 0.7 of the
@@ -664,7 +665,7 @@ points rank the forms only roughly, but show whether the gain is the DAF's or �
 the FOWT's dynamics enter the DHGs.**
 
 1. *A crossing of the dominant tension driver between Tₚ = 8 and 10 s.* The slow-surge share of
-   the extreme is ≈ 60 % at 8 s (LAE 0.63, LAF 0.57) and 24–30 % at 10 s (11 % at 12 s): from 10 s on
+   the extreme is ≈ 60 % at 8 s (LAE 0.63, LAF 0.56) and 24–30 % at 10 s (11 % at 12 s): from 10 s on
    the linear component dominates, at 8 s the 2nd-order difference-frequency component. A shift of
    the main driver, not a switch: at 8 s the wave-frequency part still carries 35–41 %; at 12 s the
    slow part is high for itself at the CWE peaks (1.6 of its own std at LEH) and the surge-band

@@ -814,7 +814,12 @@ below: OpenFAST input, CWE time origin, skipped events, ERGEEs methodology).
     vanishes the count of 2π is undetermined, so above q ≈ 1.7 the CWE lies 2π below the
     reconstructions, and below q ≈ 0.55 the curves drift apart; explained in the paper.
   - The new figures (GEV vs GPD of the Hyper-Group distributions; II-53, II-30, II-27) were
-    specified after the others were settled (`plan.md`, "Paper figures, Part II"). *(2026-12-24)*
+    specified after the others were settled (`plan.md`, "Paper figures, Part II"). N2 reads the 140
+    `outD_` records in threads and caches the split (`tension_split.csv`), as Fig. 4a. N4 draws the band
+    at a random instant with quartiles weighted by duration; its whiskers are at 1.5 IQR, as in the
+    other boxplots, but the values beyond them are not drawn (author's choice; `whiskers` of
+    `figN4_CWE_durations`): the dots squeezed the boxes, and one dot per band does not fit a weighted
+    box. *(2026-12-24)*
 
 - **Run groups (`plan.md` 4f): the OW3D output stays at the depth level for every group; a group
   holds everything from the decomposition's outputs on. `validation/` has its own decomposition

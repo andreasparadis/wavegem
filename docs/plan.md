@@ -489,17 +489,18 @@ author changes them) and `changes.md` section K. Choices settled 2026-12-24 in
 - [x] Figs 4, 7, 8 rebuilt on `f01870b` (2026-12-24; content unchanged).
 - The new figures, specified with the author 2026-12-24. All are pairs at full width in the style
   of the boxplots (cases 1–7, Tₚ groups shaded), each shown to the author before the next:
-  - [ ] N1, isolated-CWE benchmark (II-53): left F_iso/F_long (cost of the start at rest); right
+  - [x] N1, isolated-CWE benchmark (II-53; `figN1_isolation`, accepted by the author 2026-12-24): left F_iso/F_long (cost of the start at rest); right
     F_r/F_iso and F_P1/F_iso side by side (cost of the reconstruction, colours of A.13); the same
     y axis, line at 1. 950 events.
-  - [ ] N2, slow-surge share (II-30): left, stacked bars of the shares of slow surge, pitch and
+  - [x] N2, slow-surge share (II-30; `figN2_surge_share`, accepted by the author 2026-12-24): left, stacked bars of the shares of slow surge, pitch and
     wave frequency in the summed excess tension at the CWE peaks; right, boxplot of the slow-surge
     share of each CWE. From the raw records: the split of `sandbox/lf_share_cases.jl` moves into
     the script, cached as Fig. 4a, checked against the table of `methodology.md` §3.6.
-  - [ ] N3, GEV vs GPD (II-11), case 6, first-pass reconstructions only: left, all peaks with
+  - [x] N3, GEV vs GPD (II-11; `figN3_GEV_GPD`, accepted by the author 2026-12-24, with the CWE peaks
+    of the long runs added to both panels), case 6, first-pass reconstructions only: left, all peaks with
     their GEV; right, those over u with their GPD against the long-run GPD (exceedance
     probability). The other cases in a table (stored fits).
-  - [ ] N4, CWE durations (II-27): left, CWE bands against the band at a random instant (all bands
+  - [x] N4, CWE durations (II-27; `figN4_CWE_durations`, accepted by the author 2026-12-24): left, CWE bands against the band at a random instant (all bands
     weighted by duration), secondary axis ΔTₑᵥ/T₀ˢ; right, lead/duration of the peak, line at 0.5.
 
 ## Open decisions (yours)
