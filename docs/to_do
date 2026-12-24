@@ -1,0 +1,164 @@
+Correlation of reconstruction metrics to mooring tension replication accuracy
+
+----------------------------------------------------
+
+darkrainbow colormap:
+
+1: (0.237736, 0.340215, 0.575113)  ->  RGB(61, 87, 147)
+2: (0.253651, 0.344893, 0.558151)  ->  RGB(65, 88, 142) -> denim blue
+3: (0.264425, 0.423024, 0.3849)  ->  RGB(67, 108, 98) -> dark teal
+4: (0.291469, 0.47717, 0.271411)  ->  RGB(74, 122, 69)  -> fern green
+5: (0.416394, 0.555345, 0.24182)  ->  RGB(106, 142, 62) -> moss green
+6: (0.624866, 0.673302, 0.264296)  ->  RGB(159, 172, 67) -> light olive
+7: (0.813033, 0.766292, 0.303458)  ->  RGB(207, 195, 77) -> mustard yellow
+8: (0.877875, 0.731045, 0.326896)  ->  RGB(224, 186, 83) -> gold
+9: (0.812807, 0.518694, 0.303459)  ->  RGB(207, 132, 77) -> copper orange
+10: (0.72987, 0.239399, 0.230961)  ->  RGB(186, 61, 59) -> brick red
+11: (0.72987, 0.239399, 0.230961)  ->  RGB(186, 61, 59)
+
+---------------------------------------------------
+
+Read docs/context.md and follow its rules for this codebase. Then read:
+- docs/issues.md, the two entries of 2026-12-24 on src/BatchPostOFast.jl
+  (removal of duplicate CWEs; Lᵣ and r₀);
+- src/BatchPostOFast.jl from the threshold statistics to
+  add_ext_resp_stats, src/Events.jl around lines 118-134, and
+  instant_freq, in_freq_band and cwe_bounds in src/func/event_proc.jl;
+- docs/methodology.md §1.6 (return periods) and §3.1-3.4 (CWE bounds);
+- library/paper_figures/Part_II/handback_notes.md, "For the author to
+  decide" and the items on Figs 6 and N2.
+
+State: the 15 figures of the Part II paper (src/PaperFigsPartII.jl) are
+done, on clean commits (N1-N4 on 66aee07). docs/plan.md and
+docs/context.md were updated after that commit. The issues below came up
+while making the figures. The calibration chain and the DHG model rest on
+the present CWEs (961 detected, 950 in the datasets).
+
+Goal: settle these three, in this order. For each, first measure the
+effect read-only, then propose options, and wait for my decision before
+changing code or rerunning anything.
+
+1. Duplicate CWEs. BatchPostOFast groups the peaks over the threshold
+   into CWEs by the lower bound of their band, computed from OpenFAST's
+   Wave1Elev1; Events uses η₁ of the decomposition (Decomp_<case>.db).
+   - Repeat the grouping of the 7 calibration cases with η₁, first
+     reproducing the stored 961 with Wave1Elev1 (N_cwe per case: 113,
+     105, 171, 152, 148, 135, 137).
+   - Report per case N_cwe, C_cwe, r_cwe, and which events of
+     resp_extremes appear, disappear or change peak. Do the 11 CWEs that
+     are not in the datasets explain part of it?
+   - If it changes: what would have to be rerun, and which numbers and
+     figures of the paper would move (Figs 4-6, N2, the GPD fits, Table 2)?
+
+2. L_R and r₀. The paper gives L_R = 7851.625 s; the rates use 7723.75 s
+   (without the 128 s transient), but the peaks in r₀ include the
+   transient, so r₀ is up to 1.7 % too high.
+   - Count the peaks over rms and the CWEs that peak in the first 128 s,
+     per case, and give r₀ and r_cwe both ways: transient left out of
+     peaks and length, or whole length for both.
+   - Recommend one, with the text and Table 2 values for the paper.
+     Issue 1 may change N_cwe, so give the final rates after it.
+
+3. instant_freq (not in issues.md yet; log it there).
+   - It recomputes maximum(x) inside its loop, about 1.2 s per record;
+     carrier_freq in PaperFigsPartII.jl gives the same ω_𝓗 and ω̄ without it.
+   - It leaves ω_𝓗 = 0 at the first and last sample, which counts as in
+     band (|0/ω̄ − 1| ≤ 1). Check whether any caller is affected
+     (cwe_bounds and idᵤₚ seem to avoid the ends).
+   - Propose a fix that keeps its outputs identical, with a test.
+
+Rules:
+- Never overwrite pipeline outputs or library databases; scratch results
+  go to the scratchpad. The 140 outD_ records take about 2 min on 8
+  threads, about 0.11 GB each: read them in parallel and cache what you
+  need.
+- Update handback_notes.md when an item is decided. When an issue is
+  fixed, remove it from issues.md; log a change of method in
+  methodology.md.
+- Before a commit that touches code, run the full suite: the files of
+  test/runtests.jl as separate processes, 4 at a time, about 2.5 min
+  (last run: 1152 pass, 5 known broken). Then give me a commit message; I
+  commit myself.
+- A changed figure needs a rebuild after my commit. Build only those
+  concerned (RUN in PaperFigsPartII.jl).
+
+Not for this session: carrying the figures and handback_notes.md into the
+paper repo (read-only from here), which needs a session there.
+
+--------------------------------------------------------------
+
+This is the paper repo dhg_papers_git; work in Part_II/. Read
+Part_II/claude_context/paper_context.md and any instructions of this repo
+first. Then read:
+- Part_II/claude_context/figures.md and changes.md (section K and items
+  II-11, II-27, II-30, II-53);
+- /home/andreasp/WAVEGEM/library/paper_figures/Part_II/handback_notes.md:
+  the captions, corrections and remarks to carry over, figure by figure;
+- methodology_results.md (MR) only in the sections the notes correct
+  (§3, §4, §8).
+
+State: the 15 figures of Part II are finished and accepted, made by
+src/PaperFigsPartII.jl in WAVEGEM. Each is staged in
+/home/andreasp/WAVEGEM/library/paper_figures/Part_II/<name>/ with
+<name>.tex (to \input, PGFPlots), <name>.pdf and source.txt (inputs,
+checks, values, WAVEGEM commit). WAVEGEM is read-only from here.
+
+Goal, in this order:
+1. Check the staging folder: 15 figures, each source.txt with a commit
+   and no "uncommitted tracked changes". When this was written all 15
+   were on WAVEGEM 526065a (common colours; same data as before). A later
+   commit in a source.txt means the figure was rebuilt: use that one, and
+   check the notes for changed numbers.
+2. Propose a plan before editing: where each figure goes (existing files
+   and labels it replaces, new labels for N1-N4 and A.x), in the main text
+   or the appendix, and which old figures are dropped. Wait for my
+   approval.
+3. Copy the .tex and .pdf files and add a line per figure to
+   changelog.txt: source path, script, case/event, WAVEGEM commit. Leave
+   the caches (peaks_over_rms_LEG.csv, tension_split.csv) in WAVEGEM.
+4. Insert the figures and draft the captions from the notes. The figures
+   are full width: \columnwidth, unscaled (Fig. 2's .tex now has 0.75).
+   Check that the paper's preamble has the PGFPlots set-up they were
+   built with (figures/pgf_setup.tex).
+5. Go through the notes for the text, one item at a time: show me the
+   present sentence, the proposed one and its changes.md item. Do not
+   miss:
+   - Fig. 4 and MR §8: ξ of case 6 is 0.187, not 0.190;
+   - MR §4: slow-surge share of case 2 is 0.56, not 0.57; the slow part
+     is negative at 13 of the 961 CWE peaks;
+   - II-27 and MR §3: "82 s against 25 s" is not a fair comparison;
+     against the band at a random instant the CWE bands are 1.3-1.8 times
+     longer in the median;
+   - N2 uses all 961 detected CWEs, the other per-event figures 950: say
+     so in the caption;
+   - N3: the table of the 7 cases, and the lighter tail as a statement on
+     all seven cases, not on case 6 alone;
+   - N4: the caption must say that the values beyond the whiskers are not
+     drawn, and define lead.
+    - Captions: use the colour names in the "Colours, all figures" remark
+     of the notes. Say once that the shading marks Tp = 8, 10 and 12 s,
+     and name the threshold line in each caption (green in Figs 4 and N3,
+     red in Figs 5 and 9).
+6. Update figures.md, changes.md and MR to match, marking the items done.
+7. Compile the paper and look at every page with a new figure: size,
+   fonts, legends, references, overfull boxes. Report warnings and
+   undefined references.
+
+Open: L_R (7851.625 s in the paper, 7723.75 s in the rates) and the
+removal of duplicate CWEs, both being settled in a WAVEGEM session. Check
+"For the author to decide" in the notes. If they are still there, leave
+L_R, r₀, N_cwe and r_cwe (text, Table 2, Fig. 6) as they are and mark
+them as pending.
+
+Rules:
+- Take numbers from source.txt or the notes, never from reading a plot.
+  If they disagree with the paper or MR, stop and tell me.
+- Do not edit the figure .tex files: a change to a figure is made in
+  WAVEGEM and the figure rebuilt there.
+- Keep my wording where the notes don't ask for a change.
+- I do all commits, pulls and pushes; give me a commit message at the end.
+-
+
+------------------------------------------------------------------
+
+------------------------------------------------------------------
