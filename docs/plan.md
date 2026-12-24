@@ -486,7 +486,7 @@ author changes them) and `changes.md` section K. Choices settled 2026-12-24 in
 - Fig. 8 settled (the author, 2026-12-24): u′ stays drawn over the whole window (the text explains
   that the metrics are within the band); q axis to 3; phase unwrapped continuously and aligned
   at the spectral peak (`decisions.md`); legends of the left panels made smaller.
-- [ ] After the commit of the script: rebuild Figs 4, 7, 8 for the commit in `source.txt`.
+- [x] Figs 4, 7, 8 rebuilt on `f01870b` (2026-12-24; content unchanged).
 - Not in this pass, specification first: the new figures (GEV vs GPD of the Hyper-Group
   distributions; II-53, II-30, II-27).
 
