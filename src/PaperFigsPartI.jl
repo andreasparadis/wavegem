@@ -13,6 +13,7 @@ using Statistics, Random, Printf, Dates, DelimitedFiles
 using Distributions
 using PGFPlotsX
 using LaTeXStrings
+import ColorSchemes
 
 include("func/SQLiteQueries.jl")
 include("func/paper_figs.jl")      # cases, paths, build, write_source, boxplots (shared with Part II)
@@ -43,8 +44,9 @@ const COLOURS = (
     rp1  = (224, 186, 83),   # gold (8): first-pass reconstruction, the GEE data (fills)
     rp1d = (168, 140, 62),   # gold darkened by 25 %: its lines and dots
     thr  = (0, 0, 0),        # black: threshold u and the limits of the screens
-    wt3  = (67, 108, 98),    # teal (3): FOWT 3 (Fig. 17; FOWT 1 in the red of the DHGs, FOWT 4 black)
-    so   = (67, 108, 98),    # teal (3): 2nd-order part of the elevation (Fig. 8)
+    wt3  = (224, 186, 83),   # gold (8): FOWT 3 (Fig. 17; FOWT 1 in the red of the DHGs)
+    wt4  = (74, 122, 69),    # green (4): FOWT 4 (Fig. 17)
+    so   = (74, 122, 69),    # green (4): 2nd-order part of the elevation (Fig. 8)
     # Fig. 10, one colour per case: the hue of its Tₚ group (as the shading), shades of it within
     c1 = (120, 35, 34), c2 = (224, 130, 128), c3 = (123, 102, 46), c4 = (168, 140, 62), c5 = (224, 186, 83),
     c6 = (35, 50, 90), c7 = (130, 155, 215),
@@ -102,6 +104,14 @@ box_legend(colour, fill, label) = ["\\addlegendimage{area legend, draw=$(colour)
 # Legend of the sets above the axis, its `anchor` at `at` (axis fractions), `n` entries in a row
 box_legend_style(at, n; anchor = "south") = "{font=\\footnotesize, draw=none, fill=none, at={$(at)}, anchor=$(anchor), legend columns=$(n), " *
                           "/tikz/every even column/.append style={column sep=6pt}}"
+
+# Labels of the shaded Tₚ groups (`group_shade!`) along the top `y1` of an axis with cases 1–7
+function tp_labels!(ax, y1)
+    for (k, (Tp, r)) ∈ enumerate(TP_GROUPS)
+        lab = k == 1 ? "\$T_p=$(Tp)\$ s" : "$(Tp) s"
+        push!(ax, "\\node[anchor=north, inner sep=3pt, font=\\scriptsize, text=black!70] at (axis cs:$((first(r) + last(r))/2),$(y1)) {$(lab)};")
+    end
+end
 
 # Notes for source.txt: n, median, quartiles, largest value and number of outliers per case
 set_note(B, x) = [@sprintf("  %d: %d, %.3f, %.3f, %.3f, %.3f, %d", c, B[c].n, B[c].q2, B[c].q1, B[c].q3, maximum(x[c]), length(B[c].out)) for c ∈ 1:7]
@@ -332,29 +342,32 @@ function fig16_DHG_eff()
     Δ50, Δ95 = ΔQ(Q50), ΔQ(Q95)
     all(c -> isapprox(Δ50[c], summary_row("DHGs_summary.csv", c).dQ2; atol = 1e-6), 1:7) || error("ΔQ₅₀ differs from dQ2 of DHGs_summary.csv")
 
-    yl, yr = (-20.0, 50.0), (30.0, 90.0)
+    yl, yr = (-20.0, 55.0), (0.0, 100.0)
     all(yl[1] .< vcat(Δ50, Δ95) .< yl[2]) && all(yr[1] .< vcat(E...) .< yr[2]) || error("Fig. 16: values outside the axes")
     w = INPUT_W - 3   # [pt] the labels of the left axis are wider than in the inputs figures
     l = pair_axis("l", w, yl..., raw"$\Delta Q$ [\%]"; ticks = CASE_TICKS)
     r = pair_axis("r", w, yr..., raw"$EL$ [\%]"; at = "l", gap = INPUT_GAP, ticks = CASE_TICKS)
-    for (ax, st) ∈ ((l, box_legend_style("(0.0,1.02)", 2; anchor = "south west")), (r, box_legend_style("(1.0,1.02)", 3; anchor = "south east")))
-        ax["legend style"] = st
+    # Bars from 0, side by side in each case: (values, line, fill, label)
+    function bars!(ax, sets, hw; at = "(0.5,1.02)", anchor = "south")
+        n = length(sets)
+        ax["legend style"] = replace(box_legend_style(at, n; anchor), "column sep=6pt" => "column sep=3pt")
         ax["legend cell align"] = "left"
-        ax["legend image code/.code"] = raw"\draw[#1, mark repeat=2, mark phase=2] plot coordinates {(0cm,0cm) (0.25cm,0cm) (0.5cm,0cm)};"
-    end
-    push!(l, "\\addplot[black!60, thin, forget plot] coordinates {(0.5,0) (7.5,0)};")
-    # Points of the cases, joined within a Tₚ group only (as Fig. 6 of Part II)
-    function series!(ax, y, line, mark, lab)
-        for (_, g) ∈ TP_GROUPS
-            push!(ax, "\\addplot[$(line), thin, $(mark), mark options={solid}, forget plot] coordinates {$(join(("($(c),$(y[c]))" for c ∈ g), " "))};")
+        ax["legend image code/.code"] = raw"\draw[#1] (0pt,-2pt) rectangle (7pt,4pt);"
+        ax["xtick style"] = "{draw=none}"
+        for (k, (y, col, fil, lab)) ∈ enumerate(sets)
+            for c ∈ 1:7
+                x = c + (2k - n - 1)*hw
+                push!(ax, "\\addplot[draw=$(col), fill=$(fil), forget plot] coordinates {($(x - hw),0) ($(x - hw),$(y[c])) ($(x + hw),$(y[c])) ($(x + hw),0)} -- cycle;")
+            end
+            push!(ax, "\\addlegendimage{draw=$(col), fill=$(fil)}", LegendEntry(lab))   # not `area legend`: its swatch is wider
         end
-        push!(ax, "\\addlegendimage{$(line), thin, $(mark), mark options={solid}}", LegendEntry(lab))
+        tp_labels!(ax, ax["ymax"])
     end
-    series!(l, Δ50, "pfdhg", "mark=*, mark size=1.8pt", raw"$\Delta Q_{50}$")
-    series!(l, Δ95, "pfdhg, densely dashed", "mark=triangle*, mark size=2.4pt", raw"$\Delta Q_{95}$")
-    series!(r, E.dhg, "pfdhg", "mark=*, mark size=1.8pt", "DHG")
-    series!(r, E.p1, "pfrp1d", "mark=square*, mark size=1.6pt", "first-pass")
-    series!(r, E.iso, "pfcwe, densely dashed", "mark=o, mark size=1.9pt", "isolated CWE")
+    bars!(l, ((Δ50, "pfdhg", "pfdhg!30", raw"$\Delta Q_{50}$"), (Δ95, "pfdhg", "pfdhg", raw"$\Delta Q_{95}$")), 0.19)
+    push!(l, "\\addplot[black, thin, forget plot] coordinates {(0.5,0) (7.5,0)};")
+    # The order and colours of Fbox; the isolated CWE paler than the in-situ one
+    bars!(r, ((E.iso, "pfcwe", "pfcwe!45", "isolated CWE"), (E.p1, "pfrp1d", "pfrp1", "first-pass"), (E.dhg, "pfdhg", "pfdhg", "DHG")), 0.13;
+          at = "(1.0,1.02)", anchor = "south east")   # as wide as the panel
 
     name = "fig16_DHG_eff"
     dir = joinpath(STAGE, name)
@@ -363,7 +376,7 @@ function fig16_DHG_eff()
         inputs = vcat(reduce(vcat, [d.inputs for d ∈ D]), [joinpath(SETS_DIR, "CWEs_iso_summary.csv")]),
         subject = "cases 1–7, FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL); $(N_DHG) DHGs per case, $(N_EVENTS) CWEs in situ and isolated, their first-pass reconstructions",
         notes = vcat(["Left: ΔQ = (Q_DHG − Q_long)/Q_long of F̅ⁱ, empirical quantiles (Julia's default, linear), all DHGs of a case against its in-situ CWE peaks",
-                      "Right: EL, the share of the trains with F̅ⁱ > u (u the case's F̅ⁱ₉₉ₜₕ); lines join the cases of a Tₚ group only",
+                      "Right: EL, the share of the trains with F̅ⁱ > u (u the case's F̅ⁱ₉₉ₜₕ); shaded: the Tₚ groups",
                       "Checked: tensions and counts as Fbox; EL and ΔQ₅₀ against the summaries of PostSetsCalibration (EL0, dQ2). Q₉₅ is computed here, stored nowhere",
                       "Case: ΔQ₅₀, ΔQ₉₅ [%] | Q₅₀ DHG, in situ | Q₉₅ DHG, in situ"],
                      [@sprintf("  %d: %+.1f, %+.1f | %.3f, %.3f | %.3f, %.3f", c, Δ50[c], Δ95[c], Q50[c].d, Q50[c].l, Q95[c].d, Q95[c].l) for c ∈ 1:7],
@@ -406,28 +419,42 @@ end
 
 function fig17_DHG_validation()
     V = [[validation_EL(F, n) for n ∈ F.N] for F ∈ VAL_FOWTS]
+    # FOWT 1 on N1: calibration case 3, the same sea state (its threshold from the 20 calibration runs)
+    VAL_CASES[1][1] == CASES[3][1] || error("Fig. 17: N1 is not calibration case 3")
+    C = set_tensions(3)
+    ELc = 100count(>(C.u), C.dhg)/length(C.dhg)
+    isapprox(ELc, summary_row("DHGs_summary.csv", 3).EL0; atol = 1e-6) || error("Fig. 17: EL of case 3 differs from DHGs_summary.csv")
     y0, y1 = 0.0, 100.0
     w, h = 190.0, PAIR_H   # [pt] 0.65 of the text width with the labels
     ax = @pgf Axis({ name = "a", width = "$(w)pt", height = "$(h)pt", scale_only_axis, axis_on_top,
                      tick_label_style = { font = raw"\footnotesize" }, label_style = { font = raw"\small" },
-                     xmin = 0.5, xmax = 4.5, xtick = "{1,2,3,4}", xticklabels = "{N1,N2,N3,N4}", xlabel = "Validation sea state",
+                     xmin = 0.5, xmax = 4.5, xtick = "{1,2,3,4}", xticklabels = "{$(join(("{N$(n)\\\\\\scriptsize\$$(h), $(T)\$}" for (n, (h, T)) ∈ enumerate(((6, 10), (6, 12), (10, 14), (12, 16)))), ","))}",
+                     "xticklabel style" = "{align=center}", "xtick style" = "{draw=none}", xlabel = raw"Validation sea state ($H_s$ [m], $T_p$ [s])",
                      ymin = y0, ymax = y1, ylabel = raw"$EL$ [\%]", "legend cell align" = "left" })
-    ax["legend style"] = box_legend_style("(0.5,1.02)", 3)
+    ax["legend style"] = box_legend_style("(0.5,1.02)", 2)
     push!(ax, shade(0.5, 2.5, y0, y1),
-          "\\node[anchor=south, font=\\footnotesize, text=black!60] at (axis cs:1.5,$(y0 + 1)) {calibration range};")
-    for (F, v, col, mark, lab) ∈ zip(VAL_FOWTS, V, ("pfdhg", "pfwt3, densely dashed", "black, densely dotted"),
-                                     ("mark=*, mark size=1.8pt", "mark=square*, mark size=1.6pt", "mark=triangle*, mark size=2.4pt"),
-                                     ("FOWT 1", "FOWT 3", "FOWT 4"))
-        push!(ax, "\\addplot[$(col), semithick, $(mark), mark options={solid}] coordinates {$(join(("($(n),$(x.EL))" for (n, x) ∈ zip(F.N, v)), " "))};", LegendEntry(lab))
+          "\\node[anchor=north, inner sep=3pt, font=\\scriptsize, text=black!70] at (axis cs:1.5,$(y1)) {within calibration range};")
+    ax["legend image code/.code"] = raw"\draw[#1] (0pt,-2pt) rectangle (7pt,4pt);"
+    hw = 0.13   # half the width of a bar
+    bar!(k, n, y, sty) = (c = n + 2(k - 2)*hw; push!(ax, "\\addplot[$(sty), forget plot] coordinates {($(c - hw),0) ($(c - hw),$(y)) ($(c + hw),$(y)) ($(c + hw),0)} -- cycle;"))
+    STY = ("draw=pfdhg, fill=pfdhg", "draw=pfrp1d, fill=pfwt3", "draw=pfwt4, fill=pfwt4")
+    CAL = "draw=pfdhg, densely dashed, semithick, fill=pfdhg!15"
+    bar!(1, 1, ELc, CAL)
+    for (k, (F, v)) ∈ enumerate(zip(VAL_FOWTS, V)), (n, x) ∈ zip(F.N, v)
+        bar!(k, n, x.EL, STY[k])
+    end
+    for (sty, lab) ∈ ((STY[1], "OC4, 100 m"), (CAL, "OC4, 100 m, calibration"), (STY[2], "OC4, 200 m"), (STY[3], "IEA 15 MW, 200 m"))
+        push!(ax, "\\addlegendimage{$(sty)}", LegendEntry(lab))
     end
 
     name = "fig17_DHG_validation"
     dir = joinpath(STAGE, name)
     build(dir, name, TikzPicture(ax))
-    write_source(dir, name; figure = "Fig. 17 (fig:DHG_validation)", inputs = reduce(vcat, [x.inputs for v ∈ V for x ∈ v]),
+    write_source(dir, name; figure = "Fig. 17 (fig:DHG_validation)", inputs = vcat(reduce(vcat, [x.inputs for v ∈ V for x ∈ v]), C.inputs),
         subject = "DHGs ($(N_DHG) per pair) on the validation sea states N1–N4 = LCF, LEF, LGJ, LIL; FOWT 1 (d100m, N2–N4), FOWTs 3, 4 (d200m); CET $(CET_LABEL)",
         notes = vcat(["EL: share of the DHGs with F̅ⁱ > u, u from the long runs of the same FOWT and sea state (5 runs)",
-                      "Shaded: N1, N2, sea states within the calibration range (Tₚ 8–12 s, Hₛ 5–8 m; I-65). FOWT 1 on N1 is a calibration case, not shown",
+                      "Shaded: N1, N2, sea states within the calibration range (Tₚ 8–12 s, Hₛ 5–8 m; I-65). OC4, 100 m = FOWT 1, OC4, 200 m = FOWT 3, IEA 15 MW, 200 m = FOWT 4",
+                      @sprintf("Dashed: FOWT 1 on N1 is calibration case 3, not a validation result: EL %.1f %%, u %.4f, from the 20 calibration runs (the validation pairs: 5 runs)", ELc, C.u),
                       "Checked: EL against DHGs_summary.csv of PostSetsValidation, u against long_stats of PostOFastValidation",
                       "FOWT, sea state: EL [%], u, CWEs behind u"],
                      [@sprintf("  %s, N%d (%s): %.1f, %.4f, %d", F.mdl, n, VAL_CASES[n][1], x.EL, x.u, x.Ncwe) for (F, v) ∈ zip(VAL_FOWTS, V) for (n, x) ∈ zip(F.N, v)]))
@@ -668,33 +695,35 @@ function fig08_DHG_exam(; c = FIG8.case, id = FIG8.dhg)
     (isapprox(sum(S.asp.^2)/2 * S.df*T, sum(abs2, R.η)/length(R.η); rtol = 1e-3) && isapprox(sum(AJ.^2)/2 * (fJ[2] - fJ[1])*T, Hs^2/16; rtol = 1e-3)) ||
         error("Fig. 8: the two spectra are not on the same scale")
 
-    H, GX, GY = 104.0, 46.0, 40.0   # [pt] panel height, gaps
+    H, GX, GY = 104.0, 46.0, 12.0   # [pt] panel height, gaps
     pts(x, y) = join((@sprintf("(%.6g,%.5g)", a, b) for (a, b) ∈ zip(x, y)), " ")
     axis(name, opts) = @pgf Axis(merge({ name = name, width = "130pt", height = "$(H)pt", scale_only_axis, axis_on_top,
                      tick_label_style = { font = raw"\footnotesize" }, label_style = { font = raw"\small" }, legend_cell_align = "left",
                      "legend image post style" = "{xscale=0.6}", legend_style = { font = raw"\footnotesize", draw = "none", fill = "none", inner_sep = "1pt" } }, opts))
     line!(ax, sty, x, y, lab = nothing) = (push!(ax, "\\addplot[$(sty)$(lab === nothing ? ", forget plot" : "")] coordinates {$(pts(x, y))};"); lab === nothing || push!(ax, LegendEntry(lab)))
-    time = @pgf { xmin = R.t[1], xmax = R.t[end], xtick = "{0,64,128,192,256}", xlabel = raw"$t$ [s]" }
-    NL, L1, L2 = "color=pfdhg, thick", "color=black, thin", "color=pfso, thick"
+    time = @pgf { xmin = R.t[1], xmax = R.t[end], xtick = "{0,64,128,192,256}" }
+    # The panels of a column share the x axis: its numbers and label at the bottom only
+    QMAX = 5
+    freq = @pgf { xmin = 0, xmax = QMAX, xtick = "{0,1,...,$(QMAX)}" }
+    top, tlab, qlab = @pgf({ xticklabels = "{}" }), @pgf({ xlabel = raw"$t$ [s]" }), @pgf({ xlabel = raw"$q = f/f_p$" })
+    NL, NL₂, L1, L2 = "color=pfdhg, thick", "color=pfdhg, line width=1.4pt", "color=pfrp1, semithick", "color=pfso, semithick"
 
-    a = axis("a", merge(time, @pgf { ymin = -6, ymax = 10, ylabel = raw"$\eta$ [m]", legend_pos = "north west" }))
-    line!(a, NL, R.t, R.η, "nonlinear"); line!(a, L1, R.t, R.η₁, raw"$1^\mathrm{st}$ order")
-    ib = findall(≤(3), q)
-    b = axis("b", @pgf { at = "{(a.south east)}", anchor = "south west", xshift = "$(GX)pt", xmin = 0, xmax = 3, ymin = 0,
-                         ymax = 0.1ceil(10*1.1*max(maximum(S.asp), maximum(AJ))), xlabel = raw"$q = f/f_p$", ylabel = raw"$A(f)$ [m]", legend_pos = "north east" })
+    a = axis("a", merge(time, top, @pgf { ymin = -6, ymax = 10, ylabel = raw"$\eta$ [m]", legend_pos = "north west" }))
+    line!(a, NL₂, R.t, R.η, "nonlinear"); line!(a, L1, R.t, R.η₁, raw"$1^\mathrm{st}$ order")
+    ib = findall(≤(QMAX), q)
+    b = axis("b", merge(freq, top, @pgf { at = "{(a.south east)}", anchor = "south west", xshift = "$(GX)pt", ymin = 0,
+                         ymax = 0.1ceil(10*1.1*max(maximum(S.asp), maximum(AJ))), ylabel = raw"$A(f)$ [m]", legend_pos = "north east" }))
     line!(b, NL, q[ib], S.asp[ib], "nonlinear")
-    jb = findall(≤(3), fJ .* Tp)
+    jb = findall(≤(QMAX), fJ .* Tp)
     line!(b, "color=black, semithick, densely dotted", fJ[jb] .* Tp, AJ[jb], "JONSWAP")
     yF = (floor(5minimum(R.F))/5, 0.2*ceil(5*1.1*maximum(R.F)))
-    d = axis("c", merge(time, @pgf { at = "{(a.south west)}", anchor = "north west", yshift = "-$(GY)pt", ymin = yF[1], ymax = yF[2], ylabel = raw"$\overline{F}^i$" }))
+    d = axis("c", merge(time, tlab, @pgf { at = "{(a.south west)}", anchor = "north west", yshift = "-$(GY)pt", ymin = yF[1], ymax = yF[2], ylabel = raw"$\overline{F}^i$" }))
     line!(d, NL, R.t, R.F)
     push!(d, "\\addplot[pfthr, densely dashed, thick, forget plot] coordinates {(0,$(R.u)) ($(R.t[end]),$(R.u))};",
              "\\node[anchor=south west, inner sep=2pt, font=\\footnotesize] at (axis cs:0,$(R.u)) {\$\\overline{F}^i_{99\\mathrm{th}}\$};")
-    qmax = Tp/Tcut
-    iq = findall(≤(qmax), q)
-    e = axis("d", @pgf { at = "{(c.south east)}", anchor = "south west", xshift = "$(GX)pt", ymode = "log", xmin = 0, xmax = qmax, ymin = 1e-3, ymax = 10,
-                         xlabel = raw"$q = f/f_p$", ylabel = raw"$A(f)$ [m]", legend_pos = "north east", legend_columns = 3 })
-    line!(e, NL, q[iq], S.asp[iq], "nonlinear"); line!(e, L1, q[iq], S₁.asp[iq], raw"$1^\mathrm{st}$"); line!(e, L2, q[iq], S₂.asp[iq], raw"$2^\mathrm{nd}$")
+    e = axis("d", merge(freq, qlab, @pgf { at = "{(c.south east)}", anchor = "south west", xshift = "$(GX)pt", ymode = "log", ymin = 1e-3, ymax = 10,
+                         ylabel = raw"$A(f)$ [m]", legend_pos = "north east", legend_columns = 3 }))
+    line!(e, NL₂, q[ib], S.asp[ib], "nonlinear"); line!(e, L1, q[ib], S₁.asp[ib], raw"$1^\mathrm{st}$"); line!(e, L2, q[ib], S₂.asp[ib], raw"$2^\mathrm{nd}$")
 
     share(X, lo, hi) = 100sum(X.asp[lo .≤ q .< hi].^2)/sum(X.asp.^2)
     name = "fig08_DHG_exam"
@@ -702,7 +731,8 @@ function fig08_DHG_exam(; c = FIG8.case, id = FIG8.dhg)
     build(dir, name, TikzPicture(a, b, d, e))
     write_source(dir, name; figure = "Fig. 8 (fig:dhg_exam)", inputs = R.inputs,
         subject = "DHG $(id) of case $(c) ($(CASES[c][1]), $(CASES[c][2])), FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL)",
-        notes = ["a) elevation in OpenFAST: Wave1Elev (to 2nd order, red), Wave1Elev1 (1st order, black); b) magnitudes of the nonlinear elevation, the JONSWAP of the case (dotted); c) F̅ⁱ(t), dashed: u = $(@sprintf("%.3f", R.u)); d) magnitudes of the nonlinear elevation, its 1st-order part and their difference (2nd order, teal), to the cut-off frequency",
+        notes = ["a) elevation in OpenFAST: Wave1Elev (to 2nd order, red), Wave1Elev1 (1st order, gold); b) magnitudes of the nonlinear elevation, the JONSWAP of the case (dotted); c) F̅ⁱ(t), dashed: u = $(@sprintf("%.3f", R.u)); d) magnitudes of the nonlinear elevation, its 1st-order part and their difference (2nd order, green); b), d) to q = 5",
+                 "The 1st order exceeds the nonlinear one where the 2nd is out of phase with it (complex sum; e.g. q = 2.5): cancellation",
                  @sprintf("JONSWAP fitted to the long runs: Hₛ %.3f m, Tₚ %.3f s, γ %.3f", Hs, Tp, γ),
                  "Magnitudes: spectral_analysis, whole record, no window; the JONSWAP on the same record length, A = √(2S/T), T = $(T) s",
                  "Unlike train_figure (HyperGroupsResponse.jl): its JONSWAP uses the df of the zero-padded record (√2 too low against the train), its decomposition a Hann window (about twice the magnitudes, as the train is in the middle)",
@@ -769,8 +799,9 @@ function fig04_marg_dists()
     pts(x, y) = join((@sprintf("(%.6g,%.6g)", a, b) for (a, b) ∈ zip(x, y)), " ")
     axis(name, opts) = @pgf Axis(merge({ name = name, width = "132pt", height = "$(H)pt", scale_only_axis, axis_on_top,
                      tick_label_style = { font = raw"\footnotesize" }, label_style = { font = raw"\small" } }, opts))
-    # Histogram with the density | Q–Q of the sample `m` against its fit; `e`: bin edges, `lims`: the axis
-    function row!(m, e, lims, sym, names, place, ticks)
+    # Histogram with the density | Q–Q of the sample `m` against its fit; `e`: bin edges, `lims`: the axis, `fam`: the
+    # index of the fitted quantiles
+    function row!(m, e, lims, sym, fam, names, place, ticks)
         f(x) = pdf(m.d, x - m.shift)
         h = [count(v -> e[i] ≤ v < e[i+1], m.x) for i ∈ 1:length(e)-1] ./ (length(m.x)*step(e))
         isapprox(sum(h)*step(e), 1) || error("Fig. 4: values of $(sym) outside the histogram")
@@ -780,17 +811,22 @@ function fig04_marg_dists()
         push!(l, "\\addplot[ybar interval, fill=pfrp1!$(BOX_FILL), draw=pfrp1d, forget plot] coordinates {$(pts(e, vcat(h, h[end])))};",
                  "\\addplot[color=pfdhg, very thick, forget plot] coordinates {$(pts(xg, f.(xg)))};")
         n = length(m.x)
-        Q, q̂ = quantile.(m.d, (1:n) ./ (n + 1)) .+ m.shift, sort(m.x)
+        # The sample ends at the fences, so the fit is cut there too (author, 2026-12-25): the full fit bends the ends flat
+        Q, q̂ = quantile.(truncated(m.d, m.lb - m.shift, m.ub - m.shift), (1:n) ./ (n + 1)) .+ m.shift, sort(m.x)
         all(lims[1] .≤ vcat(Q, q̂) .≤ lims[2]) || error("Fig. 4: quantiles of $(sym) outside the axis: $(extrema(vcat(Q, q̂)))")
         r = axis(names[2], @pgf { at = "{($(names[1]).south east)}", anchor = "south west", xshift = "$(GX)pt", xmin = lims[1], xmax = lims[2],
-                                  ymin = lims[1], ymax = lims[2], xtick = ticks, ytick = ticks, xlabel = raw"$Q(p)$", ylabel = raw"$\hat{Q}(p)$" })
+                                  ymin = lims[1], ymax = lims[2], xtick = ticks, ytick = ticks, xlabel = "\$Q_{$(fam)}(p)\$", ylabel = raw"$\hat{Q}(p)$" })
         push!(r, "\\addplot[black!50, densely dashed, forget plot] coordinates {($(lims[1]),$(lims[1])) ($(lims[2]),$(lims[2]))};",
                  "\\addplot[only marks, mark=*, mark size=0.7pt, color=pfrp1d, forget plot] coordinates {$(pts(Q, q̂))};")
         return l, r, ymax, (Q, q̂)
     end
-    a, b, _, qt = row!(M.tdom, range(-0.45, 0.35; step = 0.05), (-0.5, 0.4), raw"\overline{t}^c_{d,\mathrm{dom}}", ("a", "b"), @pgf({}), "{-0.4,-0.2,0,0.2,0.4}")
-    c, d, yc, qs = row!(M.s, range(M.s.lb; step = 0.05, length = 20), (0.6, 2.0), "s", ("c", "d"),
+    a, b, _, qt = row!(M.tdom, range(-0.45, 0.35; step = 0.05), (-0.5, 0.4), raw"\overline{t}^c_{d,\mathrm{dom}}", "t", ("a", "b"), @pgf({}), "{-0.4,-0.2,0,0.2,0.4}")
+    c, d, yc, qs = row!(M.s, range(M.s.lb; step = 0.05, length = 20), (0.6, 2.0), "s", raw"\Gamma", ("c", "d"),
                     @pgf({ at = "{(a.south west)}", anchor = "north west", yshift = "-$(GY)pt" }), "{0.8,1.2,1.6,2}")
+    a["legend style"] = "{font=\\footnotesize, draw=none, fill=none, at={(0.02,0.98)}, anchor=north west}"
+    a["legend cell align"] = "left"
+    a["legend image post style"] = "{xscale=0.6}"
+    push!(a, box_legend("pfrp1d", "pfrp1!$(BOX_FILL)", "data")..., "\\addlegendimage{color=pfdhg, very thick}", LegendEntry("fit"))
     push!(c, "\\addplot[pfthr, densely dashed, thick, forget plot] coordinates {($(M.s.lb),0) ($(M.s.lb),$(yc))};",
              "\\node[anchor=north west, inner sep=2pt, font=\\footnotesize] at (axis cs:$(M.s.lb),$(yc)) {\$1/\\sqrt{2}\$};")
 
@@ -799,7 +835,7 @@ function fig04_marg_dists()
     build(dir, name, TikzPicture(a, b, c, d))
     t, s = M.tdom, M.s
     write_source(dir, name; figure = "Fig. 4 (fig:marg_dists)", inputs = M.inputs, subject = "cases 1–7 pooled, first-pass GEEs of the kept events",
-        notes = ["Left: histogram (gold, bins of 0.05, unit area) and fitted density (red); right: sorted sample against the quantiles of the fit, plotting positions i/(n+1), dashed: 1:1",
+        notes = ["Left: histogram (gold, bins of 0.05, unit area) and fitted density (red); right: sorted sample against the quantiles of the fit truncated to the fences of the sample, plotting positions i/(n+1), dashed: 1:1",
                  @sprintf("t̅ᶜ_d,dom = centre of the GEE closest to the response peak, over T₀ᵖ: Student-t μ %.4f, σ %.4f, ν %.1f; NMSE %.3f, KS %.3f; n %d of %d events, within [%.3f, %.3f] (1.5·IQR)", t.row.mu, t.row.sigma, t.row.v, t.row.NMSE, t.row.KS_stat, length(t.x), length(t.all), t.lb, t.ub),
                  @sprintf("  outside the fences: %d below, %d above; the values reach %.2f and %.2f", count(<(t.lb), t.all), count(>(t.ub), t.all), extrema(t.all)...),
                  @sprintf("s = Δt̅ᶜ_d/(T̅_d,i + T̅_d,i+1) of adjacent GEEs: s − 1/√2 ~ Gamma(%.2f, %.3f) (shape, scale); NMSE %.3f, KS %.3f; n %d of %d pairs, within (1/√2, %.3f]", s.row.par1, s.row.par2, s.row.NMSE, s.row.KS_stat, length(s.x), length(s.all), s.ub),
@@ -811,27 +847,49 @@ function fig04_marg_dists()
 end
 
 #############################################################################################
-# Heatmaps of joint probabilities (Figs 5, 6, 14): white to dark blue, one linear scale per panel from 0
-const HEAT_MAP = "{pfheat}{rgb255(0cm)=(255,255,255); rgb255(1cm)=(203,214,236); rgb255(2cm)=(120,146,200); rgb255(3cm)=(65,88,142); rgb255(4cm)=(22,30,62)}"
+# Maps of joint probabilities (Figs 5, 6, 14): filled contours in plasma, `MAP_LEVELS` equal levels per panel from 0
+const MAP_LEVELS = 16
+const MAP_REFINE = 4      # points per cell of the interpolation: the shading of coarser meshes shows its diagonals
+const PLASMA = [get(ColorSchemes.plasma, (k - 0.5)/MAP_LEVELS) for k ∈ 1:MAP_LEVELS]
+tex_rgb(z) = @sprintf("%.4f,%.4f,%.4f", z.r, z.g, z.b)
+const MAP_COLOURS = "{pfplasma}{" * join(("rgb=($(tex_rgb(z)))" for z ∈ PLASMA), " ") * "}"
 const GEE_LABELS = Dict("tcd" => raw"$\overline{t}^c_d$", "A" => raw"$\overline{A}$", "Td" => raw"$\overline{T}_d$", "Omn" => raw"$\Omega_n$",
                         "DTev" => raw"$\overline{\Delta T}_{ev}$", "N" => raw"$\overline{N}$")
 
 """
     heat_plot(P, e₁, e₂, wx, wy)
 
-The `\\addplot` of the probabilities `P` [%] (x₂ cells × x₁ cells) over the bin edges `e₁`, `e₂`, each cell at its
-place, those outside the windows `wx`, `wy` left out; and the largest value drawn.
+The `\\addplot` of the probabilities `P` [%] (x₂ cells × x₁ cells) over the bin edges `e₁`, `e₂` as filled contours in
+the windows `wx`, `wy`, and the largest value at a cell centre in them. The values belong to the centres of the cells
+and are interpolated bilinearly between them (no smoothing); beyond the outer edges they are 0. The `contourf`
+of `joint_pdf_hmap` puts them at the lower edges instead, half a cell too low and too far to the left.
 """
 function heat_plot(P, e₁, e₂, wx, wy)
-    i, j = (findall(k -> e[k+1] > w[1] && e[k] < w[2], 1:length(e)-1) for (e, w) ∈ ((e₁, wx), (e₂, wy)))
-    c(e, k) = (e[k] + e[k+1])/2
-    rows = join((@sprintf("%.6g %.6g %.4g\\\\", c(e₁, a), c(e₂, b), P[b, a]) for b ∈ j for a ∈ i), "")
-    return "\\addplot[matrix plot*, mesh/cols=$(length(i)), point meta=explicit, forget plot] table[row sep=\\\\, x index=0, y index=1, meta index=2] {$(rows)};", maximum(P[j, i])
+    # Cell centres, continued to cover the window; the number of cells added below and above
+    function centres(e, w)
+        h = step(e); c = e[1:end-1] .+ h/2
+        lo, hi = max(0, ceil(Int, (c[1] - w[1])/h)), max(0, ceil(Int, (w[2] - c[end])/h))
+        return vcat(c[1] .- h .* (lo:-1:1), c, c[end] .+ h .* (1:hi)), lo, hi
+    end
+    (c₁, l₁, h₁), (c₂, l₂, h₂) = centres(e₁, wx), centres(e₂, wy)
+    Z = zeros(length(c₂), length(c₁))
+    Z[l₂+1:end-h₂, l₁+1:end-h₁] .= P
+    inside(c, w) = findall(v -> w[1] ≤ v ≤ w[2], c)
+    pmax = maximum(Z[inside(c₂, wy), inside(c₁, wx)])
+    # From the last centre before the window to the first one after it (the axis clips), in steps of 1/MAP_REFINE cell
+    cover(c, w) = (a = max(1, searchsortedlast(c, w[1])); b = min(length(c), searchsortedfirst(c, w[2]));
+                   range(a, b; length = MAP_REFINE*(b - a) + 1))
+    lin(v, s) = (a = min(floor(Int, s), length(v) - 1); v[a] + (s - a)*(v[a+1] - v[a]))
+    bilin(s, r) = (a = min(floor(Int, s), size(Z, 1) - 1); (1 - s + a)*lin(view(Z, a, :), r) + (s - a)*lin(view(Z, a + 1, :), r))
+    i, j = cover(c₁, wx), cover(c₂, wy)
+    # One point per line: TeX limits the length of a line
+    rows = join((@sprintf("%.6g %.6g %.4g\\\\", lin(c₁, a), lin(c₂, b), bilin(b, a)) for b ∈ j for a ∈ i), "\n")
+    return "\\addplot[surf, shader=interp, mesh/cols=$(length(i)), point meta=explicit, forget plot] table[row sep=\\\\, x index=0, y index=1, meta index=2] {$(rows)};", pmax
 end
 
-# Axis of a heatmap with its colour bar (probability per cell in %) along the top
+# Axis of a map with its colour bar (probability per cell in %) along the top
 heat_axis(name, w, h, wx, wy, pmax, opts) = @pgf Axis(merge({ name = name, width = "$(w)pt", height = "$(h)pt", scale_only_axis, axis_on_top,
-    xmin = wx[1], xmax = wx[2], ymin = wy[1], ymax = wy[2], "colormap" = HEAT_MAP, "point meta min" = 0, "point meta max" = pmax,
+    xmin = wx[1], xmax = wx[2], ymin = wy[1], ymax = wy[2], "colormap" = MAP_COLOURS, "colormap access" = "piecewise constant", "point meta min" = 0, "point meta max" = pmax,
     "colorbar horizontal", "colorbar style" = "{at={(0,1.03)}, anchor=south west, width=$(w)pt, height=4pt, xticklabel pos=upper, xticklabel style={font=\\scriptsize, inner sep=1.5pt}, tick style={draw=none}, scaled ticks=false}",
     tick_label_style = { font = raw"\footnotesize" }, label_style = { font = raw"\small" } }, opts))
 
@@ -873,7 +931,7 @@ function fig05_jpds_all()
                               'a' + k - 1, a, b, length(x), length(x) - sum(N), length(e₁) - 1, length(e₂) - 1, step(e₁), step(e₂), 100maximum(P), maximum(N),
                               (e₁[i[2]] + e₁[i[2]+1])/2, (e₂[i[1]] + e₂[i[1]+1])/2, length(x) - inw, DHGModel.corspearman(x, y)))
         if k == 6   # the values the generator uses
-            push!(ax, "\\addplot[only marks, mark=x, mark size=3.5pt, very thick, color=pfdhg, forget plot] coordinates {($(mpv["DTev"]),$(mpv["N"]))};")
+            push!(ax, "\\addplot[only marks, mark=x, mark size=3.5pt, very thick, color=white, forget plot] coordinates {($(mpv["DTev"]),$(mpv["N"]))};")
             r, c = searchsortedlast(e₂, mpv["N"]), searchsortedlast(e₁, mpv["DTev"])
             push!(notes, @sprintf("     cross: the most probable values of the generator (%.2f, %.3f): N̅ the median of its Normal, ΔT̅ₑᵥ the centre of the fullest cell of the row of that N̅ (%d events, against %d in the fullest cell of all)", mpv["DTev"], mpv["N"], N[c, r], maximum(N)))
         end
@@ -885,7 +943,7 @@ function fig05_jpds_all()
     build(dir, name, TikzPicture(axs...))
     write_source(dir, name; figure = "Fig. 5 (fig:jpds_all)", inputs = [POOLED_DB, STATS_DB, MODEL_DB], subject = "cases 1–7 pooled, first-pass GEEs of the kept events ($(size(D.G, 1)) GEEs, $(size(D.E, 1)) events)",
         notes = vcat(["Probability per cell [%] (colour bar above each panel, each with its own scale); joint_pdf_hmap with Freedman–Diaconis bins, as jpd_figures of DHGModel.jl; axes on the central 99 % of each variable, widened by 5 %",
-                      "Drawn as cells at their place; the figures of jpd_figures are contours of the cell values at the lower edges, so half a cell lower and to the left",
+                      "Filled contours, $(MAP_LEVELS) equal levels, of the cell values at the cell centres, bilinear in between, no smoothing; those of jpd_figures have the values at the lower edges, so half a cell lower and to the left",
                       "Checked: the numbers of GEEs and events against ERGEEsStats.db; the most probable values, recomputed, equal DHGModel.db"], notes))
     return D
 end
@@ -936,7 +994,7 @@ function fig06_jpd_models()
     axs, notes = [], String[]
     for (k, (mod, a, b, bins)) ∈ enumerate(PANELS)
         m, x, y = M[mod], D.x[a], D.x[b]
-        _, P, e₁, e₂, _ = DHGModel.joint_pdf_hmap(x, y, 1)   # the heatmaps of Fig. 5
+        _, P, e₁, e₂, _ = DHGModel.joint_pdf_hmap(x, y, 1)   # the maps of Fig. 5
         wx, wy = DHGModel.window(x), DHGModel.window(y)
         plt, pmax = heat_plot(100P, e₁, e₂, wx, wy)
         place = k == 1 ? @pgf({}) : k == 2 ? @pgf({ at = "{(q1.south east)}", anchor = "south west", xshift = "$(GX)pt" }) :
@@ -948,7 +1006,7 @@ function fig06_jpd_models()
         xm = m.x₃ === nothing ? collect(range(wx...; length = 300)) : bins.centres
         mq(p) = m.x₃ === nothing ? [quantile(DHGModel.cond_dist(m.m, v), p) for v ∈ xm] : [DHGModel.mix_quantile(m.d[i], p) for i ∈ mem]
         for p ∈ PS
-            push!(ax, "\\addplot[color=pfdhg, $(p == 0.5 ? "very thick" : "thick, densely dashed"), forget plot] coordinates {$(pts(xm, mq(p)))};")
+            push!(ax, "\\addplot[color=white, $(p == 0.5 ? "very thick" : "thick, densely dashed"), forget plot] coordinates {$(pts(xm, mq(p)))};")
         end
         bq = [[quantile(y[i], p) for i ∈ mem] for p ∈ PS]
         for (p, v) ∈ zip(PS, bq)
@@ -964,17 +1022,18 @@ function fig06_jpd_models()
                               m.x₃ === nothing ? "" : ", model lines = mixture over the GEEs of each bin", q̂[w], 100PS[w[2]], bins.centres[w[1]]))
         push!(axs, ax)
     end
-    LG = (("pfdhg, very thick", "model, median"), ("pfdhg, thick, densely dashed", raw"model, 10, 90\%"),
+    LG = (("white, very thick", "model, median"), ("white, thick, densely dashed", raw"model, 10, 90\%"),
           ("only marks, mark=*, mark size=1.3pt, mark options={fill=white, draw=black, line width=0.4pt}", "bins, median"),
           ("only marks, mark=diamond*, mark size=1.4pt, mark options={fill=white, draw=black, line width=0.4pt}", raw"bins, 10, 90\%"))
-    axs[1]["legend style"] = "{font=\\footnotesize, draw=none, fill=none, at={($((W + GX/2)/W),1.21)}, anchor=south, legend columns=4, /tikz/every even column/.append style={column sep=6pt}}"
+    # On the darkest colour of the map, for the white lines
+    axs[1]["legend style"] = "{font=\\footnotesize, draw=none, fill={rgb,1:red,$(PLASMA[1].r);green,$(PLASMA[1].g);blue,$(PLASMA[1].b)}, text=white, at={($((W + GX/2)/W),1.21)}, anchor=south, legend columns=4, /tikz/every even column/.append style={column sep=6pt}}"
     foreach(l -> push!(axs[1], "\\addlegendimage{$(l[1])}", "\\addlegendentry{$(l[2])}"), LG)
 
     name = "fig06_jpd_models"
     dir = joinpath(STAGE, name)
     build(dir, name, TikzPicture(axs...))
     write_source(dir, name; figure = "Fig. 6 (fig:jpd_models)", inputs = [POOLED_DB, STATS_DB, MODEL_DB], subject = "cases 1–7 pooled, $(size(D.G, 1)) first-pass GEEs of the kept events; models of the variant direct",
-        notes = vcat(["Heatmaps as in Fig. 5 (probability per cell, %). Red: 10, 50 and 90 % quantiles of the model; white marks: those of equal-count bins of the GEEs, at the median of the bin",
+        notes = vcat(["Maps as in Fig. 5 (probability per cell, %). White lines: 10, 50 and 90 % quantiles of the model; white marks: those of equal-count bins of the GEEs, at the median of the bin",
                       "Models as the generator reads them (DHGModel.db); fit: direct = maximum likelihood on all GEEs, binned = polynomials through the maximum-likelihood fits of the bins"],
                      [@sprintf("  %s: %s, %d parameters, fit %s; GEEs below its 10, 50, 90 %% quantiles: %.1f, %.1f, %.1f %%", n, nameof(M[n].m.family), M[n].npar, M[n].fit, (100 .* M[n].cov)...) for n ∈ ("A_tcd", "Td_A", "Omn_Td")],
                      notes, ["Beyond the outer bins the parameters of the models are held at their edge values",
@@ -1047,19 +1106,25 @@ function fig07_phin()
     a = axis("a", 150, @pgf { xmin = -3, xmax = 3, ymin = -Float64(π), ymax = Float64(π), ytick = "{-3.14159,-1.5708,0,1.5708,3.14159}",
                               yticklabels = raw"{$-\pi$,$-\pi/2$,$0$,$\pi/2$,$\pi$}", xlabel = raw"$\overline{t}^c = t^c/T_p$", ylabel = raw"$\phi_n$" })
     a["legend style"] = LEG(3)
+    # Light grid behind the data, one line per period
+    a["axis on top"] = "false"
+    a["xtick"] = "{-3,-2,-1,0,1,2,3}"
+    a["grid"] = "major"
+    a["major grid style"] = "{black!15, very thin}"
     a["legend image post style"] = "{xscale=0.6}"
-    push!(a, "\\addplot[only marks, mark=*, mark size=0.55pt, color=pfrp1d, forget plot] coordinates {$(pts(x[i], D.ϕ[i]))};")
+    a["clip mode"] = "individual"   # else PGFPlots draws all marks last, over the lines of the model
+    push!(a, "\\addplot[only marks, mark=*, mark size=0.85pt, mark options={fill opacity=0.65, draw opacity=0}, color=pfrp1d, forget plot] coordinates {$(pts(x[i], D.ϕ[i]))};")
     uu = range(-3 - l, 3 - l; length = 1501)
     μ = DHGModel.phase_mean.(Ref(m), uu)
     sd = min.(π, sqrt.(-2 .* log.(DHGModel.vm_resultant.(DHGModel.phase_kappa.(Ref(m), uu)))))
     for q ∈ wrapped(uu .+ l, μ)
-        push!(a, "\\addplot[color=pfdhg, semithick, forget plot] coordinates {$(q)};")
+        push!(a, "\\addplot[color=pfdhg, thick, forget plot] coordinates {$(q)};")
     end
     for sg ∈ (-1, 1), q ∈ wrapped(uu .+ l, DHGModel.wrap_angle.(μ .+ sg .* sd))
         push!(a, "\\addplot[color=pfdhg, thin, densely dashed, forget plot] coordinates {$(q)};")
     end
     push!(a, vline(l, -Float64(π), Float64(π), "black, densely dotted, thick"))
-    for (sty, lab) ∈ (("pfdhg, semithick", "model mean"), ("pfdhg, thin, densely dashed", raw"$\pm$ s.d."), ("black, densely dotted, thick", "crest"))
+    for (sty, lab) ∈ (("pfdhg, thick", "model mean"), ("pfdhg, thin, densely dashed", raw"$\pm$ s.d."), ("black, densely dotted, thick", "crest"))
         push!(a, "\\addlegendimage{$(sty)}", "\\addlegendentry{$(lab)}")
     end
 
@@ -1149,11 +1214,11 @@ function fig14_jpmds_DHGs()
         delete!(b, "colorbar horizontal"); delete!(b, "colorbar style")
         push!(b, p2)
         for (ax, lab) ∈ ((t, "data"), (b, "DHG"))
-            k == 1 && push!(ax, "\\node[anchor=north west, inner sep=2pt, font=\\footnotesize] at (rel axis cs:0,1) {$(lab)};")
+            k == 1 && push!(ax, "\\node[anchor=north west, inner sep=2pt, font=\\footnotesize, text=white] at (rel axis cs:0,1) {$(lab)};")
         end
         if k == 4
             for (ax, z) ∈ ((t, ρ[2][1]), (b, ρ[2][2]))
-                push!(ax, "\\node[anchor=north west, inner sep=2pt, font=\\footnotesize] at (rel axis cs:0,1) {\$\\rho=$(@sprintf("%.2f", z))\$};")
+                push!(ax, "\\node[anchor=north west, inner sep=2pt, font=\\footnotesize, text=white] at (rel axis cs:0,1) {\$\\rho=$(@sprintf("%.2f", z))\$};")
             end
         end
         append!(axs, [t, b])
@@ -1184,7 +1249,7 @@ function fig14_jpmds_DHGs()
     gc = [findfirst(c -> CASES[c][1] == id, 1:7) for id ∈ g.case_id[g.kept .== 1]]
     write_source(dir, name; figure = "Fig. 14 (fig:jpmds_DHGs)", inputs = vcat([POOLED_DB, STATS_DB], dbs),
         subject = "cases 1–7 pooled; data: $(size(D.G, 1)) first-pass GEEs of the kept events, $(length(pd.T)) pairs; DHGs as generated (before OpenFAST): 7 × $(N_DHG), $(nrow(q)) GEEs, $(length(pg.T)) pairs",
-        notes = vcat(["Top: data, bottom: DHGs. Probability per cell [%] of all GEEs (pairs); Freedman–Diaconis bins of the data for both; one colour scale per column (bar above it); axes as in Fig. 5",
+        notes = vcat(["Top: data, bottom: DHGs. Probability per cell [%] of all GEEs (pairs); Freedman–Diaconis bins of the data for both; one colour scale per column (bar above it); axes and filled contours as in Fig. 5",
                       "Last column: pairs of GEEs adjacent in time (pair_s; of the data only those with both GEEs kept), the sum of their widths and the distance of their centres",
                       @sprintf("  correlation: Spearman (in the panels) data %.3f, DHG %.3f; Pearson %.3f, %.3f", ρ[2]..., ρ[1]...),
                       "  s = Δt̅ᶜ_d/(sum of the widths), 5, 25, 50, 75, 95 %: data $(qs(pd.Δt ./ pd.T)); DHG $(qs(pg.Δt ./ pg.T))",
@@ -1248,29 +1313,40 @@ function fig20_dependence_metrics(; nperm = 100)
     end
 
     W, GX = 140.0, 38.0
-    function panel(name, M, col, xl, opts)
+    FULL = 0.3   # |value| of the full colour: the pairs reach 0.29, only the diagonal 1
+    all(abs(M[i, j]) ≤ FULL for M ∈ (ρ, dc) for (i, j) ∈ prs if !isnan(M[i, j])) || error("Fig. 20: a value beyond the colour scale")
+    negligible(i, j) = i != j && dc[i, j] < lev[minmax(i, j)]   # not above the level of independent variables
+    pct(z) = 100abs(z)/FULL
+    # Colour bar above a panel, from `lo` to FULL: the mixtures with white of the cells
+    tex(k) = "rgb255=($(join(COLOURS[k], ",")))"
+    bar(map, lo, ticks) = @pgf { "colormap" = "{$(map[1])}{$(join(map[2], " "))}", "point meta min" = lo, "point meta max" = FULL, "colorbar horizontal",
+        "colorbar style" = "{at={(0,1.03)}, anchor=south west, width=$(W)pt, height=4pt, xtick={$(ticks)}, xticklabel pos=upper, xticklabel style={font=\\scriptsize, inner sep=1.5pt}, tick style={draw=none}, scaled ticks=false}" }
+    function panel(name, M, col, ttl, grey, opts)
         ax = @pgf Axis(merge({ name = name, width = "$(W)pt", height = "$(0.8W)pt", scale_only_axis, axis_on_top, xmin = 0.5, xmax = K + 0.5, ymin = 0.5, ymax = K + 0.5,
                  "y dir" = "reverse", xtick = "{1,...,$(K)}", ytick = "{1,...,$(K)}", xticklabels = "{$(join(LAB, ","))}", yticklabels = "{$(join(LAB, ","))}",
-                 "tick style" = "{draw=none}", tick_label_style = { font = raw"\small" }, label_style = { font = raw"\small" }, xlabel = xl }, opts))
+                 "tick style" = "{draw=none}", tick_label_style = { font = raw"\small" }, title_style = { font = raw"\small", yshift = "13pt" }, title = "\\strut " * ttl }, opts))
         for i ∈ 1:K, j ∈ 1:K
             z = M[i, j]
-            push!(ax, "\\fill[$(isnan(z) ? "black!12" : col(z))] (axis cs:$(j - 0.5),$(i - 0.5)) rectangle (axis cs:$(j + 0.5),$(i + 0.5));")
-            isnan(z) || push!(ax, "\\node[font=\\footnotesize, text=$(abs(z) > 0.6 ? "white" : "black")] at (axis cs:$(j),$(i)) {\$$(@sprintf("%.2f", z))\$};")
+            push!(ax, "\\fill[$(isnan(z) ? "black!8" : i == j ? "black!25" : col(z))] (axis cs:$(j - 0.5),$(i - 0.5)) rectangle (axis cs:$(j + 0.5),$(i + 0.5));")
+            isnan(z) || push!(ax, "\\node[font=\\footnotesize, text=$(grey(i, j) ? "black!45" : i != j && pct(z) > 75 ? "white" : "black")] at (axis cs:$(j),$(i)) {\$$(@sprintf("%.2f", z))\$};")
         end
         for k ∈ 1:K-1
             push!(ax, "\\draw[white, thin] (axis cs:$(k + 0.5),0.5) -- (axis cs:$(k + 0.5),$(K + 0.5)) (axis cs:0.5,$(k + 0.5)) -- (axis cs:$(K + 0.5),$(k + 0.5));")
         end
         return ax
     end
-    pc(z) = @sprintf("%.0f", 100abs(z))
-    a = panel("a", ρ, z -> (z < 0 ? "pfcwe!" : "pfdhg!") * pc(z), raw"Spearman $\rho$", @pgf {})
-    b = panel("b", dc, z -> "pfcwe!" * pc(z), "distance correlation", @pgf { at = "{(a.south east)}", anchor = "south west", xshift = "$(GX)pt" })
+    pc(z) = @sprintf("%.0f", pct(z))
+    a = panel("a", ρ, z -> (z < 0 ? "pfcwe!" : "pfdhg!") * pc(z), raw"Spearman $\rho$", (i, j) -> false,
+              bar(("pfdiv", (tex(:cwe), "rgb255=(255,255,255)", tex(:dhg))), -FULL, "-0.3,-0.2,-0.1,0,0.1,0.2,0.3"))
+    b = panel("b", dc, z -> "pfcwe!" * pc(z), "Distance correlation", negligible,
+              merge(bar(("pfseq", ("rgb255=(255,255,255)", tex(:cwe))), 0, "0,0.1,0.2,0.3"), @pgf { at = "{(a.south east)}", anchor = "south west", xshift = "$(GX)pt" }))
     name = "fig20_dependence_metrics"
     dir = joinpath(STAGE, name)
     build(dir, name, TikzPicture(a, b))
     ci(i, j, st) = (z = S[(nm.(S.x1) .== V[i]) .& (nm.(S.x2) .== V[j]) .& (S.stat .== st), :]; nrow(z) == 1 ? @sprintf(" [%.2f, %.2f]", z.lo[1], z.hi[1]) : "")
     write_source(dir, name; figure = "Fig. 20 (fig:dependece_metrics)", inputs = [POOLED_DB, STATS_DB, MODEL_DB], subject = "cases 1–7 pooled, data only: $(n) first-pass GEEs of the kept events",
-        notes = vcat(["Left: Spearman ρ, blue negative, red positive, full colour at ±1; grey: ϕₙ, an angle wrapped at ±π, has no rank. Right: distance correlation, white 0 to blue 1; ϕₙ as (cos ϕₙ, sin ϕₙ)",
+        notes = vcat(["Left: Spearman ρ, blue negative, red positive, full colour at ±$(FULL); empty light grey: ϕₙ, an angle wrapped at ±π, has no rank. Right: distance correlation, white 0 to blue $(FULL); ϕₙ as (cos ϕₙ, sin ϕₙ). Diagonal (1 by definition) grey",
+                      "Right, printed in grey: below the level of independent variables (last column here): " * join(("($(V[i]), $(V[j]))" for (i, j) ∈ prs if negligible(i, j)), ", "),
                       "Checked: the 6 pairs of t̅ᶜ_d, A̅, T̅_d, Ωₙ against the table dependence of DHGModel.db",
                       "Pair: ρ, dCor (with their 95 % intervals from DHGModel.db); level of dCor for independent variables (95 % of $(nperm) shuffles of the pair)"],
                      [@sprintf("  (%s, %s): %s; dCor %.3f%s; %.3f", V[i], V[j], isnan(ρ[i, j]) ? "–" : @sprintf("ρ %.3f%s", ρ[i, j], ci(i, j, "spearman")), dc[i, j], ci(i, j, "dcor"), lev[(i, j)]) for (i, j) ∈ prs]))
