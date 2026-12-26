@@ -200,7 +200,10 @@ function instant_freq(x,t; α = 1.0)
     nₜ = length(t)
     ωᴴ = zeros(Float64, nₜ)     # Instantaneous frequency
     evsep = zeros(Float64, nₜ)  # Event separator line
+    xₘₐₓ = maximum(x)           # its level inside the band
 
+    # ωᴴ is not computed at the two end samples: it stays 0 there, which in_freq_band counts as
+    # in band, so a caller that tests the whole vector must leave them out
     for i ∈ 2:nₜ-1
         ωᴴ[i] = (θ[i+1] - θ[i-1]) / (t[i+1]-t[i-1])
     end
@@ -213,7 +216,7 @@ function instant_freq(x,t; α = 1.0)
     inband = [in_freq_band(ωᴴ[i], ω̅ᵢₙₛₜ, α) for i in 1:nₜ]
     for i ∈ 2:nₜ-1
         if inband[i]
-            evsep[i] = maximum(x)
+            evsep[i] = xₘₐₓ
         end
     end
     idᵤₚ = filter(i -> !inband[i] && inband[i+1], 2:nₜ-2)   # interior only (ωᴴ[1], ωᴴ[nₜ] not computed)

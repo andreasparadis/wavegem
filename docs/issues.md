@@ -24,18 +24,21 @@ Format: **file:line — `function`** · what is wrong · effect. *(date found)*
   normalises the CWE and GEE parameters is Hm0 (`read_sea_state`); it is also rounded to 5
   digits. `ERGEEs.ergees_norm` computes ϵₛₛ from Hm0 itself, so the stored column is not
   the ϵₛₛ of ΔT̅ₑᵥ. Decide which Hₛ the column should use. *(2026-12-12)*
-- **`src/BatchPostOFast.jl:343-350` — removal of duplicate CWEs** · Peaks of the same CWE are
-  recognised by a common lower bound of the band, computed (`instant_freq`, `cwe_bounds`) from
-  OpenFAST's `Wave1Elev1`, with its ω_𝓗 and ω̄; `Events.jl:118-134` computes the bounds of the
-  CWEs from η₁ of the decomposition. The two can group the peaks differently. Tested
-  2026-12-24 on all 140 records of the 7 calibration cases: η₁ gives the same 961 events, so no
-  effect there. The inconsistency remains for new cases. *(2026-12-24)*
-- **`src/BatchPostOFast.jl:370-372` — `Lᵣ`, `r₀`** · Lᵣ leaves out the 128 s transient
-  (`nextpow(2,T₀ₛ)`), but the peaks counted in Nₚᵗʰʳ come from the whole record, the transient
-  clipped to mean ± 3 std included (L167-169). Effect: r₀ is up to 1.7 % too high
-  (7851.75/7723.75 s), the same bound for every case; r_cwe is affected only by CWEs peaking in
-  the transient, if any (not checked). The Part II paper gives L_R = 7851.625 s, the rates use
-  7723.75 s. Count the peaks after the transient, or use the whole length. *(2026-12-24)*
+- **`src/func/event_proc.jl` — `cwe_bounds`, CWEs whose response peak is out of the band** · The
+  sample of the peak itself is not tested: if ω_𝓗 is outside (0, 2ω̄) there, the band is one sample
+  (0.125 s) and always counts as a CWE of its own. 2 of the 961 calibration CWEs, both LCF:
+  `EV_6_9` (t = 563.0 s) and `EV_10_4` (t = 2296.5 s, 3.1 s before `EV_10_6`, which is kept, so
+  probably one event counted twice). `Events` skips both (no complete wave), so the datasets are not
+  affected, except that the larger peak of that pair (1034.0 against 986.8 kN) is the one left out.
+  Effect: N_cwe of LCF may be 170 instead of 171. *(2026-12-26)*
+- **`src/BatchPostOFast.jl` — an extreme in the start-up transient, FOWT 4 LEF** · The clip to
+  mean ± 3 std does not keep the first 256 s below the threshold there: 8 peaks above it, stored as
+  one CWE, `EV_2_10`, 2.25 s after the start of run 2 (43 CWEs in all; the only such case among the
+  7 calibration cases and the 11 validation pairs). It counts in `Np_99th`, `Ncwe` and `rcwe`, while
+  `Lr` leaves the transient out. The script warns since 2026-12-26. Leave such peaks out of
+  `resp_extremes`, which changes the event ids of the run, so `Events` has to follow. *(2026-12-26)*
+- **`src/ExtremeWaveStats.jl:106-108`** · `maximum(A̅00)` is recomputed for every sample in the band,
+  as `instant_freq` did until 2026-12-26: about 1 s per record. Speed only. *(2026-12-26)*
 - **`src/DHGFunctions.jl:532` — `spectral_parameters`; `src/HyperGroupsResponse.jl:553` —
   `train_figure`** · The JONSWAP amplitudes use the frequency step of the zero-padded record, so the
   curve is √2 too low against the train; `train_figure` draws the decomposition with a Hann window,

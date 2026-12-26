@@ -235,6 +235,44 @@ FOWT, set-down from the mooring weight) or a wave-induced mean, which would infl
 LAE runs 1–3 the heave mean is +0.136 m against std 0.13 m. Every CET stays on the rms
 threshold, since no comparison between CETs is needed. *(`func/cet.jl`, `BatchPostOFast.jl`)*
 
+### 1.8 The arrival rates leave the start-up transient out of the peaks as well as of the length *(2026-12-26; author's decision)*
+
+**Decision.** The first nextpow2(T₀ˢ) of each run (128 s for FOWTs 1 and 3, 256 s for FOWT 4) are left
+out of the run length L_R and of N_F, the peaks over the rms behind r₀ (`Np_thr`). r_cwe is stored as
+N_cwe/(N_R·L_R) from the counts, with 6 decimals, not as the product of the rounded factors. The
+threshold does not change: its sample is still every peak over the rms, the clipped transient
+included.
+
+**Problem.** L_R = 7723.75 s left the transient out, but the peaks of r₀ included it, so r₀ was
+1.4–1.7 % too high. The stored r_cwe had 5 decimals in 1/s, up to 0.6 % off.
+
+**Evidence (MaxFair, FOWT 1, 20 runs per case).**
+
+| Case | N_F, whole record | of these in the first 128 s | r₀ [1/s] before | r₀ now | r_cwe [1/s] before | r_cwe now |
+|---|---|---|---|---|---|---|
+| LAE | 24313 | 390 | 0.1574 | 0.1549 | 0.00073 | 0.000732 |
+| LAF | 22375 | 312 | 0.1448 | 0.1428 | 0.00068 | 0.000680 |
+| LCF | 22302 | 340 | 0.1444 | 0.1422 | 0.00110 | 0.001107 |
+| LCG | 21322 | 311 | 0.1380 | 0.1360 | 0.00098 | 0.000984 |
+| LCH | 20177 | 336 | 0.1306 | 0.1284 | 0.00096 | 0.000958 |
+| LEG | 17883 | 273 | 0.1158 | 0.1140 | 0.00087 | 0.000874 |
+| LEH | 17477 | 279 | 0.1131 | 0.1113 | 0.00089 | 0.000887 |
+
+**Reasoning.** The alternative was the whole length, 7851.75 s, for both. In these cases no CWE can
+peak in the transient: the clip to mean ± 3 std lies below the threshold in every run (unclipped, 134
+peaks would exceed it there). The whole length would count time in which a CWE cannot occur and
+lower r_cwe by 1.6 %. Taking the transient out of the threshold's sample as well would raise the
+threshold by 0.7–4 kN and lose 11 of the 961 CWEs (14 with the rms recomputed), and the calibration
+chain would have to be rerun for a level that is a choice anyway (§1.6).
+
+**Consequences.** CWEs, threshold and L_R are unchanged, so nothing downstream of `resp_extremes`
+moves. P₉₉ = N_Fx/N_F becomes 1.02 % instead of 1 %, since the two samples differ. The records are
+7851.75 s long (t = 0 … 7851.75 s, from 340.0 s of the OW3D run); the paper's 7851.625 s is one step
+short.
+
+**Open.** On FOWT 4 LEF the clip does not keep the transient below the threshold: one CWE peaks there
+(`issues.md`). *(`func/cet.jl`: `count_after_transient`, `cwe_rates`; `BatchPostOFast.jl`)*
+
 ---
 
 ## 2. Sea states and the input to the models
@@ -446,6 +484,13 @@ bandwidth; mention the coherence time as the global counterpart.
 Bound harmonics push the nonlinear ωᴴ up at steep crests. Applied consistently in Events,
 Decomposition, TemporalProcess, ReEventAlt, BatchReEvent, PostOpenFast, BatchPostOFast and
 ExtremeWaveStats.
+
+**Addition *(2026-12-26; author's decision)*.** `BatchPostOFast`, which groups the peaks over the
+threshold into CWEs by the lower bound of their band, takes the bounds from η₁ of the decomposition,
+as `Events`, and no longer from OpenFAST's `Wave1Elev1`. The two signals differ by up to 2 m at the
+ends of the records and up to 0.4 m more than 100 s inside, and ω̄ by up to 0.35 %. On the 7 calibration
+cases (1462 peaks) the lower bound moves for 210 peaks, by up to 55 s, but the grouping is the same:
+the same 961 events, with the same peaks. The 11 validation pairs also keep their events.
 
 ### 3.3 The time of a stored CWE is relative to the extreme response: t = 0 at the response peak *(2026-12-10; from `decisions.md`)*
 

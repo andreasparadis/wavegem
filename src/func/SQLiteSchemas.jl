@@ -73,7 +73,8 @@ case and FOWT, for the long full-sea-state runs. Written by `BatchPostOFast.jl`;
   (`Empirical`, `Weibull`);
 - `ext_resp_stats`: the critical-event statistics per `CET`, with the threshold source and
   value that selected the extremes (`thr_source`, `threshold`, in the response's units) and
-  `Np_diff`, the number of peaks between the Empirical and Weibull 99th percentiles;
+  `Np_diff`, the number of peaks between the Empirical and Weibull 99th percentiles; `Lr` and
+  `Np_thr` (peaks over rms) leave out the start-up transient of each run;
 - `resp_extremes`: time and value of the extreme response of each CWE, per `CET` and run;
 - `resp_stats`: statistics of each OpenFAST response channel per run.
 

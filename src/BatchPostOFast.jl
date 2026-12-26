@@ -112,6 +112,7 @@ for i ∈ 1:Nc
     CaseRespVar = Vector{Vector{Float64}}()
     CaseWave1Elev = Vector{Vector{Float64}}()
     CaseWave1Elev1 = Vector{Vector{Float64}}()
+    CaseEta1 = Vector{Vector{Float64}}()   # η₁ of the decomposition, per run (CWE bounds)
     AllCasePlots = Array{Any}(undef,0)
     CasePlotNames = Array{Any}(undef,0)
     
@@ -158,6 +159,7 @@ for i ∈ 1:Nc
         println("Run $(run_id): Wave1Elev1 against the stored linear elevation, max |Δ| = $(round(echo, sigdigits = 2)) m")
         ## OW3D nonlinear elevation, for the comparative spectra (same samples as outD_)
         push!(CaseSurfElev, dec.nln)
+        push!(CaseEta1, dec.lin)
 
         #############################################################################################
         # Critical Event statistics & selection
@@ -250,9 +252,9 @@ for i ∈ 1:Nc
     resp_mean = cet.demean ? round(μᴿ, digits=3) : missing   # resp_mean column (NULL when not removed)
 
     ## Find all maxima above μ + rms of the selected response time history
-    RespVar_Peaks, tpeaks, _ = peaks_max_ext(CaseRespVar,tₜₒₜ, μᴿ + RefVar, 0, false)
+    RespVar_Peaks, tpeaks, ipeaks, _ = peaks_max_ext(CaseRespVar,tₜₒₜ, μᴿ + RefVar, 0, false)
     SampVar = resp_normalise(RespVar_Peaks, μᴿ, RefVar)   # Sample variable: (peak − μ)/RefVar − 1
-    Nₚᵗʰʳ = length(RespVar_Peaks)   # Number of peaks above rms
+    Nₚʳᵐˢ = length(RespVar_Peaks)   # Number of peaks above rms: the sample of the threshold
 
     # Define empirical quantiles (normalised)
     Q2 = quantile(SampVar, 0.5);    Q2 = round(Q2, digits=3)
@@ -286,7 +288,7 @@ for i ∈ 1:Nc
     X₉₉ = resp_absolute(X̅₉₉, μᴿ, RefVar)    # μ + (X̅₉₉ + 1)·RefVar
     Nₚᵈⁱᶠᶠ = count(x -> min(Q₉₉, F̅₁ₚ) < x ≤ max(Q₉₉, F̅₁ₚ), SampVar)
     println(case_label, ": threshold = ", round(X₉₉, digits=3), " (", cet.thr_source, "); ",
-            Nₚᵈⁱᶠᶠ, " of ", Nₚᵗʰʳ, " peaks lie between the Empirical and ", cet.peak_fit, " 99th percentiles")
+            Nₚᵈⁱᶠᶠ, " of ", Nₚʳᵐˢ, " peaks lie between the Empirical and ", cet.peak_fit, " 99th percentiles")
 
     # Outliers/Quantiles of fitted distribution
     Q2_fit = quantile(fitted_dist, 0.5);    Q2_fit = round(Q2_fit, digits=3)
@@ -325,6 +327,7 @@ for i ∈ 1:Nc
     Nₚ⁹⁹ᵗʰ::Int64 = 0   # Number of peaks above 99th threshold
     Nᶜʷᵉ::Int64 = 0     # Number of CWEs
     Nₜ = length(t)
+    iₜᵣ = Int(round(nextpow(2,T₀ₛ)/dt))   # Transient range of each run
 
     db_temp = SQLite.DB(ofast_db_path)
     for (k, run_id) ∈ enumerate(run_ids)   # k: position of the run in the concatenated records
@@ -337,11 +340,14 @@ for i ∈ 1:Nc
         Aᵢ, tᵢ, i⁺, _ = peaks_max_ext(RespVar, t, X₉₉, 0, true)
         Nₚ⁹⁹ᵗʰ_run = length(Aᵢ)        # Number of peaks above threshold
         Nₚ⁹⁹ᵗʰ += Nₚ⁹⁹ᵗʰ_run
+        # The rates assume no extreme in the transient, which Lᵣ leaves out
+        Nₚᵗʳ = count(≤(iₜᵣ), i⁺)
+        Nₚᵗʳ == 0 || @warn "$(case_id), run $(run_id): $(Nₚᵗʳ) peak(s) above the threshold in the first $(nextpow(2,T₀ₛ)) s (transient), kept as extremes and counted in the rates"
 
         if Nₚ⁹⁹ᵗʰ_run > 0
             # Identify corresponding wave events
-            Wave1Elev1 = CaseWave1Elev1[Int((k-1)*Nₜ+1):Int(k*Nₜ)]
-            u, θ, ωᴴ,_, ω̄,_,_,_,Nᵤₚ,_ = instant_freq(Wave1Elev1,t) 
+            # (bounds from η₁ of the decomposition, as Events.jl)
+            _, _, ωᴴ, _, ω̄ = instant_freq(CaseEta1[k], t)
 
             ## Starting point of corresponding event
             lbs = zeros(Int64,Nₚ⁹⁹ᵗʰ_run)
@@ -366,13 +372,14 @@ for i ∈ 1:Nc
     end
     SQLite.close(db_temp)
 
-    # Duration of each run [s] (2^13 s truncated for NLN mixing)
-    Lᵣ = t[end] - nextpow(2,T₀ₛ)   
+    # Duration of each run [s] (2^13 s truncated for NLN mixing), without its transient, and the
+    # peaks above rms in it (docs/methodology.md §1.8)
+    Lᵣ = t[end] - nextpow(2,T₀ₛ)
+    Nₚᵗʰʳ = count_after_transient(ipeaks, Nₜ, iₜᵣ)
 
-    r₀ = round.(Nₚᵗʰʳ/(NoRuns*Lᵣ), digits=4)  # Baseline arrival rate of peaks over threshold
-    P₉₉ₜₕ = round.(Nₚ⁹⁹ᵗʰ/Nₚᵗʰʳ, digits=4)    # Probability  P(X > X99th | X > Xthr) 
-    Cᶜʷᵉ = round.(Nᶜʷᵉ/Nₚ⁹⁹ᵗʰ, digits=4)      # Declustering ratio (grouping of extreme peaks to CWEs, clustering ratio = 1/Cᶜʷᵉ)
-    rᶜʷᵉ = round.(r₀*Cᶜʷᵉ*P₉₉ₜₕ, digits=5)    # CWE arrival rate
+    # Baseline arrival rate of peaks over rms, P(X > X99th | X > rms), declustering ratio (grouping
+    # of extreme peaks to CWEs, clustering ratio = 1/Cᶜʷᵉ) and CWE arrival rate (func/cet.jl)
+    r₀, P₉₉ₜₕ, Cᶜʷᵉ, rᶜʷᵉ = cwe_rates(NoRuns, Lᵣ, Nₚᵗʰʳ, Nₚ⁹⁹ᵗʰ, Nᶜʷᵉ)
 
     cwe_stats = (NoRuns, Lᵣ, Nₚᵗʰʳ, Nₚ⁹⁹ᵗʰ, Nᶜʷᵉ, r₀, P₉₉ₜₕ, Cᶜʷᵉ, rᶜʷᵉ)
     add_ext_resp_stats(ofast_db_path, case_str, cet.thr_source, round(X₉₉, digits=3), Nₚᵈⁱᶠᶠ, cwe_stats)

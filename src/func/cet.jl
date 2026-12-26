@@ -113,3 +113,25 @@ Response value, in the response's units, of the normalised value x̅ = (x − μ
 x = μ + (x̅ + 1)·ref. Inverse of [`resp_normalise`](@ref).
 """
 resp_absolute(x̅, μ, ref) = @. μ + (x̅ + 1) * ref
+
+"""
+    count_after_transient(ids, nₜ, iₜᵣ)
+
+Number of the peaks at the sample indices `ids` of joined runs of `nₜ` samples each that lie
+after the first `iₜᵣ` samples (the start-up transient) of their run.
+"""
+count_after_transient(ids, nₜ::Integer, iₜᵣ::Integer) = count(i -> mod1(i, nₜ) > iₜᵣ, ids)
+
+"""
+    cwe_rates(Nr, Lr, Np_thr, Np_99th, Ncwe)
+
+Arrival rates of a case from its counts over `Nr` runs of `Lr` seconds each, the start-up
+transient left out of `Lr` and of `Np_thr`, the peaks over the rms (docs/methodology.md §1.8):
+`r0` = Np_thr/(Nr·Lr) [1/s] (4 decimals), `P99th` = Np_99th/Np_thr, `Ccwe` = Ncwe/Np_99th (4
+decimals) and `rcwe` = Ncwe/(Nr·Lr) [1/s] (6 decimals), from the counts and not from the
+rounded factors. Returns them as a named tuple, as stored in `ext_resp_stats`.
+"""
+function cwe_rates(Nr, Lr, Np_thr, Np_99th, Ncwe)
+    return (r0 = round(Np_thr/(Nr*Lr), digits = 4), P99th = round(Np_99th/Np_thr, digits = 4),
+            Ccwe = round(Ncwe/Np_99th, digits = 4), rcwe = round(Ncwe/(Nr*Lr), digits = 6))
+end

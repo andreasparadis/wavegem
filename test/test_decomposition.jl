@@ -148,6 +148,38 @@ quiet(f) = redirect_stdout(f, devnull)    # decomp_3rd prints the peak bin and p
         @test_throws ErrorException echo_check(w1e1[1:end-1], lin, dt; wlo = 0.19635, whi = 3.33794)
     end
 
+    @testset "instant_freq: outputs, band and end samples" begin
+        # The event statistics written out plainly: evsep at max(x) inside the band, the re-entries
+        # into the band as event limits, and the times and maxima between them
+        function plain(x, t)
+            n = length(t)
+            θ = unwrap(angle.(hilbert(x)))
+            ω = [i in (1, n) ? 0.0 : (θ[i+1] - θ[i-1]) / (t[i+1] - t[i-1]) for i in 1:n]
+            ω̄ = mean(ω[2:n-1])
+            b = in_freq_band.(ω, ω̄, 1.0)
+            sep = [1 < i < n && b[i] ? maximum(x) : 0.0 for i in 1:n]
+            up = [i for i in 2:n-2 if !b[i] && b[i+1]]
+            e = [1; up]                                   # start of each event; the first at the record start
+            N = length(up)
+            ΔT = N == 0 ? t[end] - t[1] : N == 1 ? t[up[1]] : [t[up[1]]; diff(t[up])]
+            tm = [k == 1 ? t[up[1]]/2 : (t[up[k-1]] + t[up[k]])/2 for k in 1:N]
+            A = [maximum(x[e[k]:e[k+1]]) for k in 1:N]
+            return abs.(hilbert(x)), θ, ω, sep, ω̄, ΔT, tm, up, N, A
+        end
+        t = collect(0:0.125:200.0)
+        for (x, N) in ((cos.(t), 0), (cos.(t) .+ 1.2 .* cos.(1.02 .* t), 1), (cos.(t) .+ 0.8 .* cos.(1.3 .* t), 10),
+                       (-2 .- abs.(cos.(t)), 1))          # none, one and several events; negative x
+            r = instant_freq(x, t)
+            @test r[9] == N
+            @test all(isequal(a, b) for (a, b) in zip(r, plain(x, t)))
+            # ωᴴ = 0 at the ends, not computed: the limits and the bounds do not use it
+            ω, ω̄ = r[3], r[5]
+            @test ω[1] == ω[end] == 0
+            w = copy(ω);  w[1] = w[end] = NaN
+            @test all(cwe_bounds(w, ω̄, i) == cwe_bounds(ω, ω̄, i) for i in 2:length(t)-2)
+        end
+    end
+
     @testset "git_state" begin
         commit, dirty = git_state(joinpath(@__DIR__, ".."))
         @test commit == "unknown" || occursin(r"^[0-9a-f]{40}$", commit)

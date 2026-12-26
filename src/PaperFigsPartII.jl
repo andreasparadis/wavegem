@@ -481,7 +481,8 @@ for FOWT 1), its first nextpow2(T₀ˢ) clipped to mean ± 3 std; the runs joine
 above the rms (`peaks_max_ext`, `resp_reference` without demeaning) normalised as
 y = F/F_rms − 1 (`resp_normalise`). The sample is cached in the figure's staging folder
 (`peaks_over_rms_<case>.csv`) and read from there unless `reread`. Checked against
-`thres_peaks_dist` of `OFastResp_<case>.db`: the number of peaks (`ext_resp_stats.Np_thr`), F_rms,
+`thres_peaks_dist` of `OFastResp_<case>.db`: the number of peaks after the transient
+(`ext_resp_stats.Np_thr`; stored in the header of the cache, without which it is made again), F_rms,
 the empirical y₉₉ and the Weibull k, λ (all as stored, rounded to 3 decimals). Returns `(y, F_rms,
 y99, weib, F_ref, inputs)`, `weib` the Weibull fitted by maximum likelihood (as `dist_fit`).
 """
@@ -496,13 +497,15 @@ function rms_peaks(c; reread = REREAD_RECORDS)
 
     cache = joinpath(STAGE, "fig04_tail_model", "peaks_over_rms_$(code).csv")
     inputs = [ofr_path]
-    if reread || !isfile(cache)
+    NTAG = r"after the transient: (\d+)"
+    head = isfile(cache) ? match(NTAG, readline(cache)) : nothing
+    if reread || head === nothing
         ddb = SQLite.DB(joinpath(case_dir(c), "Decomp_$(label).db"))
         runs = read_decomp_provenance(ddb).run_id
         close(ddb)
         T₀ₛ = 102.388   # [s] surge natural period of FOWT 1 (WAVEGEM.FOWT_periods): the transient range
         F = Float64[]
-        dt = 0.0
+        dt, iₜᵣ = 0.0, 0
         for r ∈ runs
             dir = joinpath(LIB, code, DEPTH, string(r), "0", "postOFAST", FOWT_MDL)
             cont = parse_fxw(joinpath(dir, "outD_"), 5)
@@ -519,25 +522,27 @@ function rms_peaks(c; reread = REREAD_RECORDS)
         push!(inputs, joinpath(LIB, code, DEPTH, "<run 1–$(length(runs))>", "0", "postOFAST", FOWT_MDL, "outD_"))
         t = collect(range(0, step = dt, length = length(F)))
         μ, ref = resp_reference(F, false)
-        Fpk, _, _ = ReEvent.peaks_max_ext(F, t, μ + ref, 0, false)
+        Fpk, _, ipk = ReEvent.peaks_max_ext(F, t, μ + ref, 0, false)
+        n_tr = count_after_transient(ipk, length(F) ÷ length(runs), iₜᵣ)
         y = resp_normalise(Fpk, μ, ref)
         mkpath(dirname(cache))
         open(cache, "w") do io
-            println(io, "# Peaks over rms of FAIRTEN2, case $(code) ($(label)), runs $(first(runs))–$(last(runs)), y = F/F_rms - 1; F_rms = $(ref) kN")
+            println(io, "# Peaks over rms of FAIRTEN2, case $(code) ($(label)), runs $(first(runs))–$(last(runs)), y = F/F_rms - 1; F_rms = $(ref) kN; after the transient: $(n_tr)")
             writedlm(io, y)
         end
     else
         y = vec(readdlm(cache; comments = true))
+        n_tr = parse(Int, head[1])
         ref = only(emp.threshold)
         push!(inputs, joinpath(LIB, code, DEPTH, "<runs of Decomp_$(label).db>", "0", "postOFAST", FOWT_MDL, "outD_"),
               cache * " (the peaks of the records above, cached)")
     end
     y99 = quantile(y, 0.99)
     weib = fit(Weibull, y)
-    ok = length(y) == Np && round(ref; digits = 3) ≈ only(emp.threshold) &&
+    ok = n_tr == Np && round(ref; digits = 3) ≈ only(emp.threshold) &&
          round(y99; digits = 3) ≈ only(emp.Q99th_thr) &&
          round(weib.α; digits = 3) ≈ only(wb.par1) && round(weib.θ; digits = 3) ≈ only(wb.par2)
-    ok || error("Peaks over rms of $(code) differ from OFastResp: n = $(length(y)) ($(Np)), F_rms = $(ref) ($(only(emp.threshold))), " *
+    ok || error("Peaks over rms of $(code) differ from OFastResp: n after the transient = $(n_tr) ($(Np)), F_rms = $(ref) ($(only(emp.threshold))), " *
                 "y99 = $(y99) ($(only(emp.Q99th_thr))), k = $(weib.α) ($(only(wb.par1))), λ = $(weib.θ) ($(only(wb.par2)))")
     return (; y, F_rms = ref, y99, weib, F_ref = only(emp.init_ref), inputs)
 end
@@ -652,7 +657,7 @@ function fig04_tail_model(; c = FIG4_CASE)
         subject = "case $(c) ($(code), $(label)), FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), all 20 runs",
         notes = [@sprintf("a) %d peaks over rms of FAIRTEN2, F_rms = %.3f kN, y = F/F_rms − 1; empirical y99 = %.4f (threshold %.1f kN); Weibull (ML) k = %.4f, λ = %.4f, its 99th %.4f (description only)",
                           n, A.F_rms, A.y99, (A.y99 + 1)*A.F_rms, A.weib.α, A.weib.θ, quantile(A.weib, 0.99)),
-                 "   Checked against thres_peaks_dist / ext_resp_stats of OFastResp (n, F_rms, y99, k, λ). Peak sample cached as peaks_over_rms_$(code).csv",
+                 "   Checked against thres_peaks_dist / ext_resp_stats of OFastResp (n after the 128 s transient, F_rms, y99, k, λ). Peak sample cached as peaks_over_rms_$(code).csv",
                  @sprintf("b) %d CWE peaks, F̅ⁱ = F/Fᵢʳᵉᶠ − 1 (Fᵢʳᵉᶠ = %.3f kN); GPD over u = %.4f (stored, GPD_Distros): σ = %.4f, ξ = %.4f, 99 %% = %.4f, NMSE = %.4f",
                           m, A.F_ref, B.u, B.σ, B.ξ, B.p99, B.NMSE),
                  "   ξ = 0.187 is the value to quote (author, 2026-12-24); the 0.190 of figures.md / MR §8 is from a preliminary fit",
@@ -738,9 +743,8 @@ end
 
 Arrival rates of case `c` as stored in `ext_resp_stats` of `OFastResp_<case>.db` (all detected
 CWEs, not only those of the datasets): r₀ and r_cwe per hour, C_cwe. Checked: the stored values
-follow from the stored counts with the formulas and rounding of `BatchPostOFast.jl`, and `Ncwe`
-is the number of rows of `resp_extremes`. `r_cnt` is r_cwe from the counts, N_cwe/(N_R·L_R), without
-the rounding of the stored one (5 decimals in 1/s).
+follow from the stored counts (`cwe_rates`, func/cet.jl), and `Ncwe`
+is the number of rows of `resp_extremes`. L_R and the peaks behind r₀ leave out the transient.
 """
 function case_rates(c)
     code, label = CASES[c]
@@ -749,13 +753,10 @@ function case_rates(c)
     e = only(eachrow(DBInterface.execute(db, "SELECT * FROM ext_resp_stats WHERE CET = ?", (CET_LABEL,)) |> DataFrame))
     n = only((DBInterface.execute(db, "SELECT COUNT(*) AS n FROM resp_extremes WHERE CET = ?", (CET_LABEL,)) |> DataFrame).n)
     close(db)
-    r₀ = round(e.Np_thr/(e.Nr*e.Lr); digits = 4)
-    P = round(e.Np_99th/e.Np_thr; digits = 4)
-    C = round(e.Ncwe/e.Np_99th; digits = 4)
-    r = round(r₀*C*P; digits = 5)
-    (n == e.Ncwe && r₀ ≈ e.r0 && P ≈ e.P99th && C ≈ e.Ccwe && r ≈ e.rcwe) ||
+    r = cwe_rates(e.Nr, e.Lr, e.Np_thr, e.Np_99th, e.Ncwe)
+    (n == e.Ncwe && all(k -> r[k] ≈ e[k], keys(r))) ||
         error("Case $(c) ($(code)): the stored rates do not follow from the counts of ext_resp_stats")
-    return (; r₀ = 3600e.r0, C = e.Ccwe, r = 3600e.rcwe, r_cnt = 3600e.Ncwe/(e.Nr*e.Lr),
+    return (; r₀ = 3600e.r0, C = e.Ccwe, r = 3600e.rcwe, P = 100e.P99th,
             Ncwe = e.Ncwe, Nr = e.Nr, Lr = e.Lr, input = path)
 end
 
@@ -787,10 +788,10 @@ function fig06_arrival_rate()
         subject = "cases 1–7, FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), all 20 runs per case",
         notes = vcat(["Values stored in ext_resp_stats, rates × 3600; all $(sum(d -> d.Ncwe, D)) detected CWEs ($(N_EVENTS) in the datasets)",
                       "Shaded: Tₚ groups (cases 1–2, 3–5, 6–7); lines join the cases of a group only",
-                      "Checked: the stored rates follow from the stored counts with BatchPostOFast.jl's formulas and rounding",
-                      "The stored r_cwe is rounded to 5 decimals in 1/s; last column: N_cwe/(N_R·L_R) without that rounding (N_R = $(D[1].Nr), L_R = $(D[1].Lr) s)",
-                      "Case: N_cwe, r₀ [1/h], C_cwe, r_cwe [1/h] | r_cwe from the counts [1/h]"],
-                     [@sprintf("  %d: %d, %.1f, %.4f, %.3f | %.3f", c, D[c].Ncwe, D[c].r₀, D[c].C, D[c].r, D[c].r_cnt) for c ∈ 1:7]))
+                      "Checked: the stored rates follow from the stored counts (cwe_rates, func/cet.jl)",
+                      "r_cwe = N_cwe/(N_R·L_R), stored with 6 decimals in 1/s; N_R = $(D[1].Nr), L_R = $(D[1].Lr) s, the first 128 s of each run left out of L_R and of the peaks behind r₀",
+                      "Case: N_cwe, r₀ [1/h], C_cwe, r_cwe [1/h], P [%]"],
+                     [@sprintf("  %d: %d, %.1f, %.4f, %.3f, %.2f", c, D[c].Ncwe, D[c].r₀, D[c].C, D[c].r, D[c].P) for c ∈ 1:7]))
     return D
 end
 
@@ -1456,7 +1457,7 @@ function wquantile(x, w, p)
 end
 
 # ω_𝓗 and its record mean ω̄ as `instant_freq` computes them (not at the two end samples, left at 0), without
-# its event statistics, which take about 1 s per record
+# its event statistics
 function carrier_freq(x, t)
     θ = unwrap(angle.(hilbert(x)))
     ωᴴ = zeros(length(t))

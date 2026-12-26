@@ -223,9 +223,9 @@ end
 
 The critical-event statistics of the long runs of the cases, from the row of the CET in
 `ext_resp_stats` of each `OFastResp_<case>.db` (`ext`, a `DataFrame` with one such row per
-case, in the order of `case_id`): `Np_thr` (peaks over rms), `Np_99th`, `Ncwe`, `Nr`, `Lr`,
+case, in the order of `case_id`): `Np_thr` (peaks over rms after the transient), `Np_99th`, `Ncwe`, `Nr`, `Lr`,
 `r0` = Np_thr/(Nr·Lr) [1/s] (λ₀), `P99th` = Np_99th/Np_thr, `Ccwe` = Ncwe/Np_99th (declustering
-ratio), `rcwe` = r0·P99th·Ccwe = Ncwe/(Nr·Lr) [1/s] (λ_cwe), and `rcwe_3h`, the expected CWEs in 3 h.
+ratio), `rcwe` = Ncwe/(Nr·Lr) = r0·P99th·Ccwe [1/s] (λ_cwe), and `rcwe_3h`, the expected CWEs in 3 h.
 Replaces the counts of the old campaign hard-coded in PostDHGsCalibration.jl.
 """
 function cwe_table(ext::AbstractDataFrame, case_id::AbstractVector)

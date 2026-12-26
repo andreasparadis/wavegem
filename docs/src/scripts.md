@@ -198,7 +198,10 @@ with `correct` = 0, 1, 2, …
   `resp_stats` (statistics of every OpenFAST channel per run, `resp_channel_stats`),
   `thres_peaks_dist` (Empirical and the CET's `peak_fit`), `resp_extremes`, `ext_resp_stats` with the
   threshold source and value used and `Np_diff`, the peaks between the two 99th
-  percentiles); case figures (GR, `.svg` only, not displayed).
+  percentiles, and the arrival rates (`cwe_rates`), the start-up transient left out of `Lr` and
+  `Np_thr`); case figures (GR, `.svg` only, not displayed).
+- **Notes on the CWEs:** peaks above the threshold with the same lower bound of the band on η₁ (`lin`)
+  are one CWE, as `Events.jl` computes it. Warns if one lies in the transient.
 - **Depends on:** `func/{openfast, signal_processing, text_process, peak_detect, jonswap, event_proc, stat_process, peak_dist, directories, SQLiteQueries, wave_theory, decomposition, cet}.jl`, `WAVEGEM.jl`.
 - **Notes:** Database successor of `PostOpenFast.jl`. Stops for a run whose `outD_` is missing
   or whose `Wave1Elev1` does not match the stored linear elevation as SeaState processes it
@@ -691,7 +694,8 @@ with `correct` = 0, 1, 2, …
   differs from the stored one (Fig. 2: the band of the event; Figs 7, 8: the stored
   reconstructions and NMSE_u; Fig. 4: the peak statistics of `thres_peaks_dist` and the GPD of
   `GPD_Distros`). Fig. 4a reads the 20 `outD_` records once (about 1 min) and caches the peaks
-  over rms as `peaks_over_rms_<case>.csv` in its folder (`REREAD_RECORDS` reads them again).
+  over rms as `peaks_over_rms_<case>.csv` in its folder (`REREAD_RECORDS` reads them again, as does
+  a cache without the number of peaks after the transient in its header).
   Shares `func/paper_figs.jl` with `PaperFigsPartI.jl`.
 
 ## Experimental data

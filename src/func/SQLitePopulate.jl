@@ -281,7 +281,8 @@ Write the extreme-response statistics of the critical event type `CET` (its labe
 `ext_resp_stats`, with the threshold that selected the extremes: its `thres_peaks_dist`
 source `thr_source` and value `threshold` (response units), and `Np_diff`, the number of
 peaks between the Empirical and Weibull 99th percentiles.
-`stats = (Nr, Lr, Np_thr, Np_99th, Ncwe, r0, P99th, Ccwe, rcwe)`. Returns `nothing`. Opens
+`stats = (Nr, Lr, Np_thr, Np_99th, Ncwe, r0, P99th, Ccwe, rcwe)`, the rates from `cwe_rates`
+(`Lr` and `Np_thr` without the transient). Returns `nothing`. Opens
 and closes the connection; the `CET`'s row is replaced (`INSERT OR REPLACE`).
 """
 function add_ext_resp_stats(db_path::String, CET::String, thr_source::String, threshold::Real,

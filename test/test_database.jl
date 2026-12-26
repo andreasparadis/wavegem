@@ -581,6 +581,15 @@ mktempdir() do dir
         @test [c.demean for c in CETS] == [false, true, true]   # mean kept for tension only
     end
 
+    @testset "Arrival rates without the transient" begin
+        # Two joined runs of 10 samples, transient 3: indices 1–3 and 11–13 are left out
+        @test count_after_transient([1, 3, 4, 10, 11, 13, 14, 20], 10, 3) == 4
+        @test count_after_transient(Int[], 10, 3) == 0
+        # LCF (2026-12-26): r_cwe from the counts, not from the rounded factors (0.001107, not 0.00111)
+        r = cwe_rates(20, 7723.75, 21962, 224, 171)
+        @test r == (r0 = 0.1422, P99th = 0.0102, Ccwe = 0.7634, rcwe = 0.001107)
+    end
+
     @testset "CET response normalisation (mean removed for pitch and heave)" begin
         x = 0.136 .+ 0.13 .* sin.(range(0, 20π; length = 4001))[1:4000]   # whole periods
         μ, ref = resp_reference(x, true)
