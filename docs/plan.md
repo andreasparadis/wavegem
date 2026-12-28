@@ -81,17 +81,22 @@ files) and FOWTs 3, 4 at d200m used decompositions made with the same `decomp_3r
 
          | FOWT | case | threshold [kN] | Np_thr | Np_99th | Ncwe | r_cwe [1/s] |
          |---|---|---|---|---|---|---|
-         | 3 | LCF | 1419.0 | 5565 | 56 | 39 | 0.00102 |
-         | 3 | LEF | 1437.4 | 5310 | 54 | 45 | 0.00117 |
-         | 3 | LGJ | 2157.0 | 3725 | 38 | 27 | 0.00069 |
-         | 3 | LIL | 2599.8 | 3170 | 32 | 31 | 0.00079 |
-         | 4 | LCF | 2722.0 | 6708 | 67 | 30 | 0.00080 |
-         | 4 | LEF | 2665.8 | 7226 | 76 | 43 | 0.00113 |
-         | 4 | LGJ | 2885.1 | 6297 | 63 | 37 | 0.00097 |
-         | 4 | LIL | 3041.2 | 5966 | 60 | 46 | 0.00120 |
-         | 1 | LEF | 991.7 | 4855 | 49 | 42 | 0.00108 |
-         | 1 | LGJ | 1777.9 | 3460 | 35 | 30 | 0.00076 |
-         | 1 | LIL | 2311.4 | 3000 | 30 | 30 | 0.00076 |
+         | 3 | LCF | 1419.0 | 5469 | 56 | 39 | 0.001018 |
+         | 3 | LEF | 1437.4 | 5241 | 54 | 45 | 0.001164 |
+         | 3 | LGJ | 2157.0 | 3666 | 38 | 27 | 0.000694 |
+         | 3 | LIL | 2599.8 | 3118 | 32 | 31 | 0.000793 |
+         | 4 | LCF | 2722.0 | 6368 | 67 | 30 | 0.000796 |
+         | 4 | LEF | 2665.8 | 6838 | 76 | 43 | 0.001131 † |
+         | 4 | LGJ | 2885.1 | 6022 | 63 | 37 | 0.000967 |
+         | 4 | LIL | 3041.2 | 5672 | 60 | 46 | 0.001197 |
+         | 1 | LEF | 991.7 | 4786 | 49 | 42 | 0.001077 |
+         | 1 | LGJ | 1777.9 | 3403 | 35 | 30 | 0.000766 |
+         | 1 | LIL | 2311.4 | 2944 | 30 | 30 | 0.000763 |
+
+         Np_thr and r_cwe of the rerun of 2026-12-28, the start-up transient left out (first 128 s of
+         each run, 256 s for FOWT 4; `methodology.md` §1.8); the other columns are as on 2026-12-21.
+         † One of the 43 CWEs, `EV_2_10`, peaks in the transient and still counts in Np_99th, Ncwe
+         and r_cwe (`issues.md`, not fixed).
 
       2. [ ] DHG sets of the validation pairs. `DHGenerator`'s custom case (`fcase = false`,
          `DHGen_IO.CustomCase`) is typed by hand (Hₛ, Tₚ, γ, T₀ₛ, T₀ₚ, d, `Nw`; the current values
@@ -479,8 +484,10 @@ author changes them) and `changes.md` section K. Choices settled 2026-12-24 in
   cases (only `Np_thr`, `r0`, `P99th` and `rcwe` changed, to the values of `methodology.md` §1.8) and
   `PostSetsCalibration` for its rate table and `CWE_stats` (its `.csv` unchanged); Figs 4 (unchanged)
   and 6 (new r₀, r_cwe) rebuilt on `3b07a9b`.
-- [ ] Rerun `BatchPostOFast` on the 11 validation pairs: they keep the old r₀, `Np_thr`, `P99th` and
-  `rcwe` until then (table in R3).
+- [x] `BatchPostOFast` rerun on the 11 validation pairs (2026-12-28; table in R3): only `Np_thr`, `r0`,
+  `P99th` and `rcwe` changed. r₀ falls by 1.3–1.8 % on FOWTs 1 and 3 and by 4.4–5.4 % on FOWT 4
+  (256 s transient); P₉₉ is 1.02–1.04 % and 1.05–1.11 %. `PostSetsValidation` rerun: only the rate
+  tables and `CWE_stats` changed.
 - Fig. 2 settled (the author, 2026-12-24): full `\columnwidth`; `EV_15_2` stays, the caption
   explains that ω_𝓗/ω̄ peaks at 1.9986 near t = −42 s, just inside the limit 2. Rebuilt on
   `9d67eb1`, unchanged.
