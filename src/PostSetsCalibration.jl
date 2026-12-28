@@ -15,6 +15,10 @@
 #   once                the critical-event rates of the long runs (λ₀, C_cwe, P₉₉, λ_cwe)
 #   all sets            side by side
 #   fpaired             both reconstructions: F_P1 against F_all and F_cwe, event by event
+#   freccorr            both reconstructions: their metrics (NMSE, CCR, CS of the elevation and its
+#                       spectrum, NMSE_u) against the peak tension, alone and over that of the CWE
+#                       (long run) and of the exact CWE from rest (methodology.md §5.4); it reads the
+#                       databases itself, whatever `sets` holds
 #   fgen                each DHG set: the generated GEE parameters against the clean GEEs (the method
 #                       of PostDHGsCalibration.jl), their phases against the phase model
 #
@@ -22,7 +26,8 @@
 #   OFastResp_<case>.db                         ext_resp_stats (CET row)
 #   HyperGroupsResponse/HyperGroupsResp_<case>.db   <set>_lin_resp, newwave
 #   CleanDatasets/P<fgee>/CleanDsets_<case>.db  Fmoor (all CWE peaks: the median of the long runs);
-#                                               event_flags (F_cwe, kept; fpaired, P1)
+#                                               event_flags (F_cwe, kept; fpaired, freccorr, P1)
+#   CWEs/<CET>/ReEvent_<case>.db, ERGEEs_<case>.db  recon_stats; NMSE_u, NMSE_u_1p of cwe_pars (freccorr)
 # and library/SE/TotStats/<FOWT>/PostOFastCalibration/P<fgee>/<Set>_post.db,
 # TotStats/<FOWT>/AggregateCleanDBs/P<fgee>/CleanDsets.db, library/DHGs/<FOWT>/<Set>/DHG_<case>.db
 # and TotStats/<FOWT>/FitDHGModel/P<fgee>/<model_variant>/DHGModel.db (phase model, crest lag) (fgen).
@@ -31,6 +36,7 @@
 #   figures/                 CWE_stats, compare_sets, paired_*; figures/generator/<Set>/ (fgen)
 #   <Set>_summary.csv        the per-case table of each set (SetsSummary.set_table; comma-separated)
 #   paired_recon.csv, paired_summary.csv   (fpaired)
+#   recon_correlations.csv   (freccorr; long format: recon, response, metric, case_id, n, pearson, spearman)
 # Figures: GR .svg. Settings from WAVEGEM.jl (FOWT, T₀ₚ, CET, cases) and WAVEGEM.case (paths).
 using SQLite, DataFrames, DelimitedFiles, Statistics, Plots
 
@@ -45,6 +51,7 @@ cases = WAVEGEM.cases          # all calibration cases
 sets = ("cwe_iso", )  # any of "refogws_p1", "refogws", "cwe_iso", "dhg", "dhg_e99"
 fgee = 1           # Pass of the long-run statistics the sets were compared with (PostOFastCalibration)
 fpaired = false     # Both reconstructions, event by event
+freccorr = true     # Reconstruction metrics against the peak tension
 fgen = false        # Generator check (a DHG set and the DHG databases needed)
 model_variant = "direct"   # The DHG model the DHGs were generated with (DHGen_IO.model_variant; fgen)
 fsave = true       # Save the figures and tables
@@ -166,6 +173,29 @@ if fpaired && haskey(lins, "refogws_p1") && haskey(lins, "refogws")
     write_csv("paired_summary.csv", PS)
 elseif fpaired
     @info "fpaired: both reconstruction sets are needed; skipped"
+end
+
+# Reconstruction metrics against the peak tension
+# One row per event and reconstruction of a case, for `recon_correlations`
+function recon_table(c)
+    cs, k = css[c], [:run_id, :local_id]
+    cet_dir = joinpath(cs.summ_dir, fowt, "CWEs", case_str)
+    stats, _ = query_table(joinpath(cet_dir, "ReEvent_$(cs.case_label).db"), "recon_stats")
+    pars, _ = query_table(joinpath(cet_dir, "ERGEEs_$(cs.case_label).db"), "cwe_pars"; cols = ["run_id", "local_id", "NMSE_u", "NMSE_u_1p"])
+    flags, _ = query_table(WAVEGEM.clean_db_file(cs, fowt, 1), "event_flags"; cols = ["run_id", "local_id", "F_cwe"])
+    F(set, nm) = select(read_hgresp(hgresp(cs), "$(set)_lin_resp"), k..., :F_max => nm)
+    iso = F("cwe_iso", :F_iso)
+    return reduce(vcat, map((("ReFoGWs_P1", "refogws_p1", :NMSE_u_1p), ("ReFoGWs", "refogws", :NMSE_u))) do (recon, set, u)
+        D = innerjoin(filter(:recon => ==(recon), stats), select(pars, k..., u => :NMSE_u), F(set, :F_rec), on = k)
+        D = leftjoin(leftjoin(D, flags, on = k), iso, on = k)
+        insertcols!(D, 1, :case_id => c)
+    end)
+end
+if freccorr
+    RC = recon_correlations(reduce(vcat, recon_table.(ids)))
+    println("\nReconstruction metrics against the peak tension, all cases (Spearman):")
+    show(unstack(filter(:case_id => ==("All"), RC), [:recon, :metric], :response, :spearman), allrows = true, allcols = true); println()
+    write_csv("recon_correlations.csv", RC)
 end
 
 # Generator check: the DHG parameters against the clean GEEs of the long runs

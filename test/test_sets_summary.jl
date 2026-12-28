@@ -1,5 +1,5 @@
 # Summary of the sets of input wave trains over the cases: src/SetsSummary.jl (set_table,
-# power_law_fits, cwe_table, paired_recon, paired_summary, the figures and generator_check), on
+# power_law_fits, cwe_table, paired_recon, paired_summary, recon_correlations, the figures and generator_check), on
 # synthetic post-database rows and response tables.
 module TestSetsSummary
 
@@ -100,6 +100,24 @@ end
         P2 = paired_recon(p1, all, flags[1:2, :])
         @test ismissing(P2.F_cwe[3]) && ismissing(P2.r_p1_cwe[3])
         @test nrow(paired_summary(P2)) == 2
+    end
+
+    @testset "recon_correlations" begin
+        # Two cases at different tension levels; F_rec falls with t_NMSE within each case
+        x = collect(1.0:5)
+        one(c, F₀) = DataFrame(case_id = c, recon = "ReFoGWs", NMSE_u = x, t_NMSE = x, t_CCR = -x, t_CS = -x,
+                               s_NMSE = x, s_CCR = -x, s_CS = -x, F_rec = F₀ .- 10x, F_cwe = fill(F₀, 5),
+                               F_iso = [missing; fill(F₀ - 30, 4)])
+        C = recon_correlations(vcat(one("LAE", 1000.0), one("LEH", 2000.0)))
+        row(r, m, c) = only(eachrow(filter(q -> q.response == r && q.metric == m && q.case_id == c, C)))
+        @test nrow(C) == 4 * 7 * 3                          # responses × metrics × (2 cases + All)
+        @test row("F_rec", "t_NMSE", "LAE").pearson == -1.0
+        @test row("F_rec", "t_NMSE", "All").pearson == -1.0  # standardised: the level of the case drops out
+        @test row("F_rec", "t_CS", "All").spearman == 1.0
+        @test row("F_rec/F_cwe", "t_NMSE", "LEH").spearman == -1.0
+        @test row("F_rec/F_iso", "t_NMSE", "LAE").n == 4     # the event without F_iso left out
+        # |F/F_iso − 1| of x = 2:5 is 10, 0, 10, 20 over F_iso
+        @test row("abs(F_rec/F_iso-1)", "t_NMSE", "LAE").pearson ≈ round(cor(x[2:5], [10, 0, 10, 20]), digits = 3)
     end
 
     @testset "figures" begin

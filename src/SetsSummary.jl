@@ -15,7 +15,8 @@ module SetsSummary
 # 3. `compare_figure`: the sets side by side; `fowts_figure`: one set over several FOWTs on the
 #    same sea states (the validation chain), against Tₚ/T₀ₕ.
 # 4. `paired_recon`, `paired_summary`, `paired_figures`: the reconstructions only, the response
-#    to ReFoGWs_P1 against that to ReFoGWs and to the CWE, event by event.
+#    to ReFoGWs_P1 against that to ReFoGWs and to the CWE, event by event; `recon_correlations`,
+#    their reconstruction metrics against that response.
 # 5. `generator_check`: the DHGs only, the parameters of the generated GEEs against the clean
 #    GEEs of the long runs (the method of PostDHGsCalibration.jl), and their phases against the
 #    phase model of the generator (func/phase_model.jl).
@@ -37,7 +38,8 @@ default(titlefontsize = 11, guidefontsize = 11, tickfontsize = 10, legendfontsiz
         fontfamily = "Computer Modern")
 
 export SETS, set_table, power_law_fits, cwe_table, box_figures, set_figures, cwe_figure,
-       compare_figure, fowts_figure, paired_recon, paired_summary, paired_figures, generator_check
+       compare_figure, fowts_figure, paired_recon, paired_summary, paired_figures, recon_correlations,
+       generator_check
 
 #############################################################################################
 # Sets
@@ -395,6 +397,52 @@ function paired_figures(P::AbstractDataFrame)
     vline!(ph, [1.0], lc = :black, ls = :dash, lab = false)
     return ["paired_F" => plot(p1, p2, p3, layout = (1, 3), size = (1500, 500), left_margin = 5mm, bottom_margin = 5mm),
             "paired_ratios" => ph, "paired_dt" => plot(pt, size = (800, 500))]
+end
+
+"""
+    RECON_METRICS
+
+The reconstruction metrics of `recon_correlations`: `NMSE_u` of the envelope fit (`cwe_pars`) and
+the errors of the elevation in time (`t_`) and of its amplitude spectrum (`s_`) of `recon_stats`.
+"""
+const RECON_METRICS = (:NMSE_u, :t_NMSE, :t_CCR, :t_CS, :s_NMSE, :s_CCR, :s_CS)
+
+"""
+    recon_correlations(R)
+
+Pearson and Spearman correlation of the reconstruction metrics (`RECON_METRICS`) with the peak
+fairlead tension of the reconstructions (`methodology.md` §5.4). `R` has one row per event and
+reconstruction: `case_id`, `recon`, the metrics, `F_rec`, `F_cwe` (the CWE in its long run) and
+`F_iso` (the exact CWE from rest) [kN]; `F_cwe`, `F_iso` may be `missing`. The `response` is
+- `F_rec`: the tension itself, standardised within each case (so that the pooled value does not
+  measure the differences between the sea states);
+- `F_rec/F_cwe`, `F_rec/F_iso`: the ratios to the two references;
+- `abs(F_rec/F_iso-1)`: the size of the mismatch, whatever its sign.
+Returns a `DataFrame` with `recon`, `response`, `metric`, `case_id`, `n`, `pearson`, `spearman`
+(3 decimals): one row per case and one over all cases (`case_id` = "All"), over the rows with
+both values, none where fewer than 3.
+"""
+function recon_correlations(R::AbstractDataFrame)
+    out = DataFrame(recon = String[], response = String[], metric = String[], case_id = String[],
+                    n = Int[], pearson = Float64[], spearman = Float64[])
+    for g ∈ groupby(R, :recon; sort = false)
+        ids = unique(g.case_id)
+        F_std = Vector{Float64}(undef, nrow(g))
+        for c ∈ ids
+            i = g.case_id .== c
+            F_std[i] = (g.F_rec[i] .- mean(g.F_rec[i])) ./ std(g.F_rec[i])
+        end
+        r_iso = g.F_rec ./ g.F_iso
+        for (resp, y) ∈ ("F_rec" => F_std, "F_rec/F_cwe" => g.F_rec ./ g.F_cwe, "F_rec/F_iso" => r_iso,
+                         "abs(F_rec/F_iso-1)" => abs.(r_iso .- 1)), m ∈ RECON_METRICS, c ∈ [ids; "All"]
+            ok = findall(((c == "All") .| (g.case_id .== c)) .& .!ismissing.(y) .& .!ismissing.(g[!, m]))
+            length(ok) ≥ 3 || continue
+            a, b = Float64.(g[ok, m]), Float64.(y[ok])
+            push!(out, (g.recon[1], resp, string(m), c, length(ok), round(cor(a, b), digits = 3),
+                        round(corspearman(a, b), digits = 3)))
+        end
+    end
+    return out
 end
 
 #############################################################################################

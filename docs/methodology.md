@@ -3862,6 +3862,98 @@ separates the reconstruction from the start at rest (§5.16, last addition). *Re
 §5.16):* of the median shortfall F_P1/F_cwe = 0.920, the start at rest accounts for ≈ 2.3 % (more at
 Tₚ = 8 s, nothing at 12 s) and the reconstruction for ≈ 4.7 % (most at Tₚ = 10 s).
 
+**Addition *(2026-12-28; question by the author, numbers by Claude)*: every reconstruction metric
+against the peak tension.** Cause 2 above used the NMSEs only, and only the ratio to the CWE's
+long-run peak. The table adds CCR and CS (of the elevation, ₜ, and of its amplitude spectrum, ₛ),
+the tension of the reconstruction itself (F_rec, standardised within each case) and the ratio to
+the exact CWE run from rest (F_iso, §5.16), which leaves the start at rest out of the comparison.
+Spearman ρ over the 950 events, pooled (lowest to highest of the 7 cases):
+
+| Set | Metric | F_rec | F_rec/F_cwe | F_rec/F_iso | \|F_rec/F_iso − 1\| |
+|---|---|---|---|---|---|
+| ReFoGWs_P1 | NMSEᵤ | −0.15 (−0.30 to −0.08) | −0.12 (−0.23 to −0.01) | −0.07 (−0.21 to −0.02) | +0.12 (+0.08 to +0.37) |
+| ReFoGWs_P1 | NMSEₜ | −0.16 (−0.24 to −0.12) | −0.19 (−0.31 to −0.08) | −0.16 (−0.37 to −0.01) | +0.19 (+0.10 to +0.43) |
+| ReFoGWs_P1 | CCRₜ | +0.15 (+0.11 to +0.23) | +0.19 (+0.08 to +0.31) | +0.16 (+0.01 to +0.37) | −0.18 (−0.42 to −0.10) |
+| ReFoGWs_P1 | CSₜ | +0.16 (+0.12 to +0.24) | +0.19 (+0.08 to +0.31) | +0.17 (+0.01 to +0.38) | −0.18 (−0.42 to −0.10) |
+| ReFoGWs_P1 | NMSEₛ | −0.15 (−0.26 to −0.05) | −0.16 (−0.32 to −0.02) | −0.15 (−0.31 to −0.07) | +0.17 (+0.11 to +0.43) |
+| ReFoGWs_P1 | CCRₛ | +0.14 (+0.05 to +0.25) | +0.15 (+0.01 to +0.31) | +0.14 (+0.08 to +0.30) | −0.15 (−0.42 to −0.10) |
+| ReFoGWs_P1 | CSₛ | +0.13 (+0.04 to +0.25) | +0.15 (+0.00 to +0.30) | +0.14 (+0.07 to +0.31) | −0.15 (−0.42 to −0.10) |
+| ReFoGWs | NMSEᵤ | −0.09 (−0.15 to −0.02) | −0.01 (−0.08 to +0.10) | +0.07 (−0.05 to +0.14) | +0.05 (−0.06 to +0.25) |
+| ReFoGWs | NMSEₜ | −0.13 (−0.26 to +0.00) | −0.13 (−0.24 to +0.02) | −0.07 (−0.20 to +0.13) | +0.12 (−0.02 to +0.40) |
+| ReFoGWs | CCRₜ | +0.13 (−0.01 to +0.26) | +0.13 (−0.00 to +0.24) | +0.08 (−0.11 to +0.21) | −0.12 (−0.40 to +0.02) |
+| ReFoGWs | CSₜ | +0.13 (+0.01 to +0.26) | +0.14 (−0.00 to +0.24) | +0.08 (−0.11 to +0.21) | −0.12 (−0.40 to +0.02) |
+| ReFoGWs | NMSEₛ | −0.14 (−0.25 to −0.04) | −0.13 (−0.22 to +0.06) | −0.09 (−0.23 to +0.10) | +0.12 (+0.03 to +0.36) |
+| ReFoGWs | CCRₛ | +0.14 (+0.06 to +0.24) | +0.14 (−0.04 to +0.23) | +0.10 (−0.07 to +0.27) | −0.12 (−0.36 to −0.04) |
+| ReFoGWs | CSₛ | +0.14 (+0.06 to +0.24) | +0.14 (−0.05 to +0.23) | +0.10 (−0.08 to +0.27) | −0.12 (−0.36 to −0.04) |
+
+- All are weak: at most 0.19 in size pooled, 0.43 in a single case (LAF, ReFoGWs_P1, the size of
+  the mismatch). The signs are the expected ones, a closer reconstruction responding slightly more
+  strongly, except for NMSEᵤ of the ReFoGWs against F_rec/F_iso (about zero).
+- CCR and CS add nothing to the NMSE: within time and within the spectrum the three give nearly the
+  same ρ, with the sign turned.
+- Against F_iso the correlations are no stronger than against the long run, so the scatter of the
+  start at rest is not what hides a dependence on the reconstruction error.
+
+So the metrics measure how faithful the elevation is, not how well the reconstruction reproduces
+the peak tension; the reading of cause 2 stands. This does not contradict the ≈ 4.7 % that the
+reconstruction costs in the median (§5.16): that is a bias of the whole set, these are the
+differences between events. `PostSetsCalibration` (`freccorr`, `SetsSummary.recon_correlations`)
+writes the table, with the Pearson r and every case, to `recon_correlations.csv`.
+
+**Addition *(2026-12-28; question by the author, reasoning and numbers by Claude)*: why the metrics
+correlate so weakly with the peak tension.** *The question.* The 2nd-order waves are bound to the
+linear ones, so they should add little error of their own, and at least NMSEᵤ and CSₜ were expected
+to correlate better. *The reasoning.* The metrics measure the size of the error averaged over the
+event; the peak tension depends on its sign, its place and its timing.
+1. *No sign.* A group 5 % too high and one 5 % too low give similar NMSEs and push the tension in
+   opposite directions, so even a strong physical link leaves ρ near zero.
+2. *The whole band, against a local peak.* The peak comes from a few waves and the surge state at
+   that moment. An error in a trailing group counts in full in the metric and hardly in the peak.
+3. *CSₜ repeats NMSEₜ, over a narrow range.* For nearly equal energies NMSEₜ ≈ 2(1 − CSₜ); the
+   medians agree (2(1 − 0.972) = 0.056, the median NMSEₜ). CSₜ is 0.946–0.984 (10–90th).
+4. *NMSEᵤ weights all times equally.* The slow-drift force goes with u² through a lightly damped
+   surge oscillator (§4.1), so what counts is the signed error of u², weighted by its timing.
+
+The 2nd-order components are indeed fixed by the linear elevation and add no independent error, but
+the difference-frequency force is quadratic in the envelope: a relative amplitude error roughly
+doubles in it, and it acts near the surge resonance.
+
+*Check (950 events, ReFoGWs_P1 against `cwe_iso`, both from rest).* Spearman ρ with F_P1/F_iso,
+pooled (lowest to highest of the 7 cases); the ratios are reconstruction over event:
+
+| Measure | Signed | ρ |
+|---|---|---|
+| NMSEᵤ | no | −0.07 (−0.21 to −0.02) |
+| NMSEₜ | no | −0.16 (−0.37 to −0.01) |
+| CSₜ | no | +0.17 (+0.01 to +0.38) |
+| NMSE of the elevation near the peak | no | −0.24 (−0.38 to −0.03) |
+| Largest envelope near the peak, ratio | yes | +0.13 (+0.07 to +0.25) |
+| Highest crest near the peak, ratio | yes | +0.26 (+0.16 to +0.36) |
+| Crest-to-trough range near the peak, ratio | yes | +0.29 (+0.15 to +0.40) |
+| Energy of the whole record, ratio | yes | +0.34 (+0.25 to +0.46) |
+| Surge oscillator driven by u², difference at the peak | yes | +0.34 (+0.22 to +0.45) |
+| Energy near the peak, ratio | yes | +0.36 (+0.20 to +0.40) |
+
+"Near the peak" is from 2Tₚ before to ½Tₚ after the tension peak of the `cwe_iso` run. The oscillator
+has T₀ˢ = 102.388 s and ζ = 2 % and starts from rest; its difference is taken at that peak, over the
+largest displacement of the event's.
+
+- Most signed measures do about twice as well as the global metrics (the largest envelope does not).
+  Making the error local helps less than giving it a sign.
+- They still explain little: a linear fit on the ranks gives R² 0.03 for NMSEₜ, CSₜ and NMSEᵤ
+  together and 0.22 for five signed ones (range, envelope and energy near the peak, oscillator, energy
+  of the record).
+- The reconstructions hold a median 0.92 of the energy of the event's record (10–90th 0.81–0.99).
+  This is consistent with their bias (F_P1/F_iso 0.953); that it causes it is not shown.
+
+*Limits.* Exploratory: the window and ζ were not varied, the R² are of the fitted sample, and the
+measures use the whole record, `recon_stats` the band. Computed with a scratch script, not part of
+the chain. *Not tested*, possible sources of the rest: the timing of the wave-frequency peak on the
+slow surge, the nonlinear mooring stiffness, and the narrow spread of F_P1/F_iso (0.83–1.04, 10–90th).
+
+*For the paper (proposal, not decided).* NMSE and CS as measures of the fidelity of the waves; a
+signed energy ratio if a metric linked to the response is wanted.
+
 ### 5.3 The responses to input wave trains are normalised by the equivalent JONSWAP, and compared per case *(2026-12-14)*
 
 **Decision.** The wave parameters of each input wave train (DHGs, ReFoGWs, ReFoGWs_P1) are

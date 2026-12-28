@@ -608,23 +608,26 @@ with `correct` = 0, 1, 2, …
   - `compare_figure`: the sets side by side; `fowts_figure`: one set over several FOWTs
     against Tₚ/T₀ₕ (`PostSetsValidation`);
   - for the reconstructions: `paired_recon`, `paired_summary` and `paired_figures` (F_P1
-    against F_all and F_cwe, event by event, with the time of each peak);
+    against F_all and F_cwe, event by event, with the time of each peak); `recon_correlations` (the reconstruction
+    metrics NMSE, CCR, CS and NMSEᵤ against the peak tension, `methodology.md` §5.4);
   - for the DHGs: `generator_check` (joint PDFs of the generated GEE parameters against the
     clean GEEs, Δt̅ᶜ_d; ϕₙ against the distance from the crest u with the phase model's mean and
     10–90 % band, and the share inside it; until 2026-12-16 −π erf(e·t̅)).
 
   `PostSetsCalibration.jl` loops over `sets` and skips a set without its `<Set>_post.db`.
 - **Inputs:** `WAVEGEM.jl` (FOWT, T₀ᵖ, CET, `cases`, `stats_path`) and `WAVEGEM.case`; its own
-  `sets`, `fgee`, `fpaired`, `fgen`, `model_variant`, `fsave`, `fdisp`, `watch` (events to print in the paired
+  `sets`, `fgee`, `fpaired`, `freccorr`, `fgen`, `model_variant`, `fsave`, `fdisp`, `watch` (events to print in the paired
   comparison). It reads `TotStats/<FOWT>/PostOFastCalibration/P<fgee>/<Set>_post.db`, per case
   `ext_resp_stats` of `OFastResp_<case>.db`, `<set>_lin_resp` and `newwave` of
   `HyperGroupsResp_<case>.db`, `event_flags` of `CleanDatasets/P1/CleanDsets_<case>.db`
-  (`fpaired`), and for `fgen` `DHG_<case>.db` of each DHG set (`library/DHGs/<FOWT>/<Set>/`),
+  (`fpaired`, `freccorr`), for `freccorr` also `recon_stats` of `ReEvent_<case>.db` and `cwe_pars`
+  of `ERGEEs_<case>.db`, and for `fgen` `DHG_<case>.db` of each DHG set (`library/DHGs/<FOWT>/<Set>/`),
   the pooled `CleanDsets.db` and the phase model and crest lag of `DHGModel.db`.
 - **Outputs:** `TotStats/<FOWT>/PostSetsCalibration/P<fgee>/`: `figures/<Set>/` (`box_set1`,
   `box_set2`, `Dmed_ess`, `efficiency`, `pl_coeffs`, `power_law`), `figures/` (`CWE_stats`,
   `compare_sets`, `paired_F`, `paired_ratios`, `paired_dt`), `figures/generator/<Set>/`; the
-  tables `<Set>_summary.csv`, `paired_recon.csv`, `paired_summary.csv`. GR `.svg`.
+  tables `<Set>_summary.csv`, `paired_recon.csv`, `paired_summary.csv`,
+  `recon_correlations.csv`. GR `.svg`.
 
 ### `PostSetsValidation.jl`
 - **Purpose:** Summary of the responses to the DHG sets over the validation pairs of each FOWT
