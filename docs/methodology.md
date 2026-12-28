@@ -479,6 +479,38 @@ form of that distribution was quoted from memory. For the paper: call it phase c
 carrier, defined by the band; cite Rice for the distribution, to justify α relative to the
 bandwidth; mention the coherence time as the global counterpart.
 
+**Addition *(2026-12-28)*: the effect of α on the durations, and the near misses of the limits (paper
+item II-118; table and near-miss definition agreed with the author).** The 950 CWEs and their response peaks
+are kept and only the bounds are recomputed, with `cwe_bounds` on η₁ of the whole record; α = 1 reproduces the
+stored `t_lb`, `t_ub` exactly. T₀ˢ = 102.4 s.
+
+| α | Duration, median (quartiles) [s] | Median / T₀ˢ | Case medians [s] | CWEs changed by > 10 % | Their duration / that for α = 1, median |
+|---|---|---|---|---|---|
+| 0.5 | 52 (36–73) | 0.51 | 40–79 | 76 % | 0.51 |
+| 0.75 | 74 (51–110) | 0.72 | 60–116 | 39 % | 0.64 |
+| 0.9 | 84 (58–129) | 0.82 | 69–133 | 16 % | 0.68 |
+| 1 | 93 (61–140) | 0.91 | 77–157 | – | – |
+| 1.1 | 102 (66–154) | 0.99 | 81–163 | 16 % | 1.44 |
+| 1.25 | 114 (74–169) | 1.11 | 98–175 | 33 % | 1.51 |
+| 1.5 | 132 (84–195) | 1.29 | 110–192 | 52 % | 1.67 |
+
+- The median grows steadily with α; no value of α stands out. For a single CWE the change is mostly all or
+  nothing: at α = 0.9 or 1.1 most bounds move by a few samples, but one CWE in six loses or gains a
+  whole piece of the wave train.
+- *Consequence for the choice of α.* The closeness of the median duration to T₀ˢ depends on α, so it is not
+  evidence for α = 1, and the "supports the resonance hypothesis" above does not hold on this ground either.
+  α = 1 rests on its other reasons: it keeps the lower limit ωᴴ = 0 of the old rule, it is symmetric about ω̄,
+  and the carrier variation does not reach its limits. Durations are to be quoted with their α.
+- *Near misses.* A CWE has one if, in its band, ωᴴ/ω̄ comes within δ of 0 or 2 and moves away without crossing
+  (the approach to the crossing that ends the band is not counted). δ = 0.01: 19 CWEs (2.0 %); δ = 0.05:
+  87 (9.2 %). The duration changes by more than 10 % in 15 CWEs (1.6 %) at α = 0.99 and in 78 (8.2 %) at
+  0.95. `EV_15_2` (LEG; δ = 0.0014) is one of only two that close. So near misses are rare within 0.01, but
+  not within 0.05.
+
+*Not tested:* the effect of α on what follows the bounds (the GEEs, the reconstructions and the DHG model all
+use the bands of α = 1). *(`src/PaperFigsPartII.jl`: `tabN5_alpha`, `case_alpha`, `near_miss`; values per case in
+`library/paper_figures/Part_II/tabN5_alpha/source.txt`)*
+
 ### 3.2 The CWE boundary rule is applied to the linear (1st-order) elevation *(2026-12-09; from `decisions.md`)*
 
 Bound harmonics push the nonlinear ωᴴ up at steep crests. Applied consistently in Events,
