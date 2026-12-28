@@ -475,11 +475,12 @@ author changes them) and `changes.md` section K. Choices settled 2026-12-24 in
   the paper repo from a session there, with the figures.
 - [x] Duplicate CWEs, L_R/r₀ and `instant_freq` settled (the author, 2026-12-26; `methodology.md` §1.8,
   §3.2): code and tests done, checked on scratch copies of the 7 cases (the same extremes and threshold).
-- [ ] After the commit of 2026-12-26: rerun `BatchPostOFast` on the 7 calibration cases (needs
-  `fcoff = true`, `fgamma = false`, `group = ""` in `WAVEGEM.jl` and `cases = WAVEGEM.cases`,
-  `runs = nothing` in the script), then rebuild Figs 4 and 6 (they stop on the old rates until then) and
-  rerun `PostSetsCalibration` for its rate tables. The validation pairs keep the old r₀, `Np_thr` and
-  `rcwe` until their own rerun (table in R3).
+- [x] After the commit of 2026-12-26 (done 2026-12-28): `BatchPostOFast` rerun on the 7 calibration
+  cases (only `Np_thr`, `r0`, `P99th` and `rcwe` changed, to the values of `methodology.md` §1.8) and
+  `PostSetsCalibration` for its rate table and `CWE_stats` (its `.csv` unchanged); Figs 4 (unchanged)
+  and 6 (new r₀, r_cwe) rebuilt on `3b07a9b`.
+- [ ] Rerun `BatchPostOFast` on the 11 validation pairs: they keep the old r₀, `Np_thr`, `P99th` and
+  `rcwe` until then (table in R3).
 - Fig. 2 settled (the author, 2026-12-24): full `\columnwidth`; `EV_15_2` stays, the caption
   explains that ω_𝓗/ω̄ peaks at 1.9986 near t = −42 s, just inside the limit 2. Rebuilt on
   `9d67eb1`, unchanged.
