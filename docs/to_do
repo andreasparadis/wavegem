@@ -185,3 +185,9 @@ from a plot; if they disagree with the paper beyond the listed items, stop
 and tell me. WAVEGEM is read-only from here. Say "calibration", not
 "training". I do all commits, pulls and pushes; give me a commit message
 at the end.
+
+---------------------
+
+Suggested sentence for §2.4.2: "Such a near miss is rare: the ratio comes within 0.01 of a limit, without crossing it, in 2 % of the CWEs, and within 0.05 in 9 %."
+
+---------------------

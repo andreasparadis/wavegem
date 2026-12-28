@@ -520,12 +520,15 @@ author changes them) and `changes.md` section K. Choices settled 2026-12-24 in
   that holds them, `526065a` (2026-12-24; plotted data unchanged).
 - [ ] Changes after the first look (the author, 2026-12-28; the paper repo's `figures.md`). Fig. 6 stays as
   it is.
-  - [ ] Style only, plotted data unchanged; code ready, to rebuild on the commit that holds it. Fig. 8:
+  - [x] Style only, plotted data unchanged; accepted by the author and rebuilt on `2e59d42` (2026-12-28). Fig. 8:
     curves of 2, 1.5 and 1 pt (CWE, two-pass, first-pass), the first-pass one dashed, last, in the
     standard gold. N1: legend inside the right panel, y label F/F_iso. N3: the models named in the
     legends (GEV left, GPD right).
-  - [ ] Effect of α on the CWE durations (II-118): the bounds of the 950 CWEs recomputed for several α,
-    and the near misses of the band limits counted; the definition and the form agreed with the author first.
+  - [ ] Effect of α on the CWE durations (II-118): `tabN5_alpha`, a table (form and near-miss definition
+    agreed with the author, 2026-12-28); code ready, to build on the commit that holds it. The bounds of the
+    950 CWEs for α = 0.5–1.5, peaks kept; α = 1 reproduces the stored bounds. Pooled median 84, 93 and
+    102 s for α = 0.9, 1 and 1.1; 16 % of the durations change by more than 10 % either way. Near misses:
+    19 CWEs (2.0 %) within 0.01ω̄ of a limit, 87 (9.2 %) within 0.05ω̄.
 
 ## Paper figures, Part I (`src/PaperFigsPartI.jl`)
 

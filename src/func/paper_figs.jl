@@ -40,16 +40,17 @@ function git_info()
 end
 
 """
-    write_source(dir, name; figure, inputs, subject, notes)
+    write_source(dir, name; figure, inputs, subject, notes, files)
 
 `source.txt` of a staged figure: the figure, the script, the case/event, the inputs read and
 the WAVEGEM commit (with any uncommitted tracked files), for a line in the paper's changelog.
+`files`: the files of the figure (a table has no `.pdf`).
 """
-function write_source(dir, name; figure, inputs, subject, notes = String[])
+function write_source(dir, name; figure, inputs, subject, notes = String[], files = "$(name).pdf, $(name).tex")
     g = git_info()
     open(joinpath(dir, "source.txt"), "w") do io
         println(io, "Figure:  $(figure)")
-        println(io, "Files:   $(name).pdf, $(name).tex (staging: $(relpath(dir, ROOT)))")
+        println(io, "Files:   $(files) (staging: $(relpath(dir, ROOT)))")
         println(io, "Script:  $(SCRIPT) ($(name))")
         println(io, "Subject: $(subject)")
         println(io, "WAVEGEM: $(g.commit)", isempty(g.dirty) ? "" : " (uncommitted tracked changes, below)")

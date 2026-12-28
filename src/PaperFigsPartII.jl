@@ -31,7 +31,7 @@ import .HyperGroupsResponse
 #############################################################################################
 # Settings
 const RUN = (:fig02, :fig04, :fig05, :fig06, :fig07, :fig08, :fig09, :figA11, :figA12, :figA13, :figAx,
-             :figN1, :figN2, :figN3, :figN4)   # figures to make (keys of FIGS, at the end), e.g. (:fig02, :fig07, :fig08)
+             :figN1, :figN2, :figN3, :figN4, :tabN5)   # figures to make (keys of FIGS, at the end), e.g. (:fig02, :fig07, :fig08)
 const REREAD_RECORDS = false   # Figs 4a, N2: read the OpenFAST records again instead of the cached peaks
 
 isfile(joinpath(ROOT, "src", "PaperFigsPartII.jl")) ||
@@ -1597,13 +1597,138 @@ function figN4_CWE_durations(; whiskers = :iqr_nodots)
 end
 
 #############################################################################################
+# Table (II-118): the effect of the band half-width α on the CWE durations, and the near misses
+const ALPHAS = (0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5)
+const NEAR = (0.01, 0.05)   # δ of the near misses, in units of ω̄
+
+"""
+    near_miss(q, lb, ub, δ)
+
+Whether q = ω_𝓗/ω̄ comes within `δ` of a band limit (0 or 2) inside the band `lb:ub` and moves away
+again without crossing it: a run of samples with |q − 1| ≥ 1 − δ that touches neither end of the band
+(there it is the approach to the crossing that ends the band).
+"""
+function near_miss(q, lb, ub, δ)
+    near = abs.(q[lb:ub] .- 1) .≥ 1 - δ
+    i, j = findfirst(!, near), findlast(!, near)
+    return i !== nothing && any(near[i:j])
+end
+
+"""
+    case_alpha(c)
+
+The bounds of the CWEs of case `c` (events of the datasets) for other half-widths α of the band
+|ω_𝓗/ω̄ − 1| ≤ α, with the response peaks kept: `cwe_bounds` on η₁ of the whole record, as `Events.jl`.
+One row per CWE: `d`, the durations [s] for `ALPHAS`; `dn`, those for α = 1 − δ, δ of `NEAR`; `near`,
+the near misses (`near_miss`) for the same δ; `q`, ω_𝓗/ω̄ in the band of α = 1; `out`, `edge`: the peak
+outside the band, the band reaching the end of the record, for `ALPHAS`. Checked: α = 1 gives the stored
+`t_lb`, `t_ub`, and no duration falls as α grows.
+"""
+function case_alpha(c)
+    code, label = CASES[c]
+    cwe = joinpath(fowt_dir(c), "CWEs", "CWEs_$(label).db")
+    ofr = joinpath(fowt_dir(c), "OFastResp_$(label).db")
+    dec = joinpath(case_dir(c), "Decomp_$(label).db")
+    b = innerjoin(sql(cwe, "SELECT run_id, local_id, t_lb, t_ub FROM time_histories WHERE CET = ?", (CET_LABEL,)),
+                  sql(ofr, "SELECT run_id, cwe_id AS local_id, t AS tpk FROM resp_extremes WHERE CET = ?", (CET_LABEL,)),
+                  sql(POOLED_DB, "SELECT run_id, local_id FROM CWE WHERE case_id = ?", (code,)), on = [:run_id, :local_id])
+    db = SQLite.DB(dec)
+    rows = NamedTuple[]
+    for r ∈ sort(unique(b.run_id))
+        x = read_decomp_elev(db, r; cols = ("time", "lin"))
+        t = Float64.(x.time)
+        ωᴴ, ω̄ = carrier_freq(Float64.(x.lin), t)
+        dt = t[2] - t[1]
+        for e ∈ eachrow(b[b.run_id .== r, :])
+            i₀ = round(Int, e.tpk/dt) + 1
+            B = [cwe_bounds(ωᴴ, ω̄, i₀; α) for α ∈ ALPHAS]
+            d = [t[ub] - t[lb] for (lb, ub) ∈ B]
+            lb, ub = B[findfirst(==(1.0), ALPHAS)]
+            (abs(t[lb] - e.tpk - e.t_lb) < 1e-6 && abs(t[ub] - e.tpk - e.t_ub) < 1e-6 && issorted(d)) ||
+                error("Case $(c) ($(code)), EV_$(r)_$(e.local_id): the bounds for α = 1 differ from the stored ones, or a duration falls with α")
+            dn = [t[u] - t[l] for (l, u) ∈ (cwe_bounds(ωᴴ, ω̄, i₀; α = 1 - δ) for δ ∈ NEAR)]
+            q = ωᴴ[lb:ub] ./ ω̄
+            push!(rows, (; case = c, run_id = r, local_id = e.local_id, d, dn, near = [near_miss(q, 1, length(q), δ) for δ ∈ NEAR], q,
+                         out = [!in_freq_band(ωᴴ[i₀], ω̄, α) for α ∈ ALPHAS], edge = [l ≤ 2 || u ≥ length(t) - 1 for (l, u) ∈ B]))
+        end
+    end
+    close(db)
+    return (; rows, inputs = [cwe, ofr, dec, POOLED_DB])
+end
+
+# Rows: α; pooled median and quartiles of ΔTₑᵥ, range of the case medians, share of CWEs whose duration
+# changes by more than 10 % from α = 1, and the median ratio of their durations. A .tex to \input
+# (booktabs), the caption left to the paper; per case and the near misses in source.txt
+function tabN5_alpha()
+    D = [case_alpha(c) for c ∈ 1:7]
+    E = reduce(vcat, [d.rows for d ∈ D])
+    length(E) == N_EVENTS || error("$(length(E)) events, not $(N_EVENTS)")
+    of(k) = k == 8 ? E : D[k].rows
+    nm(k) = k == 8 ? "All" : string(k)
+    k₁ = findfirst(==(1.0), ALPHAS)
+    dur(k, i) = [e.d[i] for e ∈ of(k)]
+    ratio(k, i) = dur(k, i) ./ dur(k, k₁)
+    big(r) = abs.(r .- 1) .> 0.1
+    med = [median(dur(k, i)) for k ∈ 1:7, i ∈ eachindex(ALPHAS)]
+
+    name = "tabN5_alpha"
+    dir = joinpath(STAGE, name)
+    mkpath(dir)
+    open(joinpath(dir, "$(name).tex"), "w") do io
+        println(io, "% $(name): $(SCRIPT) (WAVEGEM $(git_info().commit))")
+        println(io, raw"\begin{tabular}{ccccc}", "\n", raw"\toprule")
+        println(io, raw"$\alpha$ & $\Delta T_{ev}$ [s] & Case medians [s] & Changed [\%] & Ratio ", "\\\\\n", raw"\midrule")
+        for (i, α) ∈ enumerate(ALPHAS)
+            q, r = quantile(dur(8, i), (0.25, 0.5, 0.75)), ratio(8, i)
+            println(io, @sprintf("%g & %.0f (%.0f--%.0f) & %.0f--%.0f & ", α, q[2], q[1], q[3], extrema(med[:, i])...),
+                    i == k₁ ? "-- & --" : @sprintf("%.0f & %.2f", 100mean(big(r)), median(r[big(r)])), " \\\\")
+        end
+        println(io, raw"\bottomrule", "\n", raw"\end{tabular}")
+    end
+
+    # Near misses, and how close the example event comes
+    ex = only(e for e ∈ E if (e.case, e.run_id, e.local_id) == (EVENT.case, EVENT.run, EVENT.id))
+    all(ex.near) || error("The example event is not a near miss")
+    δ₀ = minimum(1 .- abs.(ex.q[near_free(ex.q)] .- 1))
+    as_close = [count(e -> near_miss(e.q, 1, length(e.q), δ₀ + 1e-9), of(k)) for k ∈ 1:8]
+    cut(k, j) = big([e.dn[j]/e.d[k₁] for e ∈ of(k)])
+    hit(k, j) = [e.near[j] for e ∈ of(k)]
+    pc(v) = @sprintf("%d (%.1f %%)", count(v), 100mean(v))
+    write_source(dir, name; figure = "Table (II-118): the CWE durations for other α", files = "$(name).tex", inputs = reduce(vcat, [d.inputs for d ∈ D]),
+        subject = "cases 1–7, FOWT $(FOWT_MDL), $(DEPTH), CET $(CET_LABEL), $(N_EVENTS) events before conditioning",
+        notes = vcat(["Bounds recomputed with cwe_bounds on η₁ of the whole record for the band |ω_𝓗/ω̄ − 1| ≤ α; the events and their response peaks are kept",
+                      "Columns: median (quartiles) of all events; lowest and highest case median; events whose duration changes by more than 10 % from α = 1; the median ratio of their durations to those of α = 1",
+                      "Checked: α = 1 gives the stored t_lb, t_ub of every event; no duration falls as α grows",
+                      "Response peak outside the band, for α = $(join(ALPHAS, ", ")): " * join((count(e -> e.out[i], E) for i ∈ eachindex(ALPHAS)), ", ") *
+                      "; band cut by the end of the record: " * join((count(e -> e.edge[i], E) for i ∈ eachindex(ALPHAS)), ", ")],
+                     reduce(vcat, [vcat("α = $(α). Case: median, Q1, Q3 [s] | duration changed at all, by > 1 s, by > 10 % [% of the events] | median ratio of those changed by > 10 %",
+                          [begin
+                               q, r, δd = quantile(dur(k, i), (0.5, 0.25, 0.75)), ratio(k, i), abs.(dur(k, i) .- dur(k, k₁))
+                               @sprintf("  %s: %.1f, %.1f, %.1f", nm(k), q...) * (i == k₁ ? "" :
+                               @sprintf(" | %.0f, %.0f, %.0f | %.2f", 100mean(δd .> 1e-6), 100mean(δd .> 1), 100mean(big(r)), median(r[big(r)])))
+                           end for k ∈ 1:8]) for (i, α) ∈ enumerate(ALPHAS)]),
+                     ["Near misses: ω_𝓗/ω̄ within δ of 0 or 2 inside the band, without crossing (the approach to the crossing that ends the band not counted)",
+                      "Case: near miss δ = $(NEAR[1]), δ = $(NEAR[2]) | duration shorter by > 10 % for α = $(1 - NEAR[1]), $(1 - NEAR[2])"],
+                     ["  $(nm(k)): $(pc(hit(k, 1))), $(pc(hit(k, 2))) | $(pc(cut(k, 1))), $(pc(cut(k, 2)))" for k ∈ 1:8],
+                     [@sprintf("As close to a limit as EV_%d_%d of case %d (δ = %.4f), cases 1–7, All: ", EVENT.run, EVENT.id, EVENT.case, δ₀) * join(as_close, ", ")]))
+    return (; D, E)
+end
+
+# Samples of `q` between the first and the last one that lie away from the limits (1 − δ, the largest δ of NEAR)
+function near_free(q)
+    near = abs.(q .- 1) .≥ 1 - maximum(NEAR)
+    return findfirst(!, near):findlast(!, near)
+end
+
+#############################################################################################
 const FIGS = Dict(:fig02 => fig02_DTev, :fig07 => fig07_GEEs_FWGs, :fig08 => fig08_recon_demo,
                   :fig04 => fig04_tail_model, :fig05 => fig05_tension_drivers,
                   :fig06 => fig06_arrival_rate, :fig09 => fig09_box_widths,
                   :figA11 => figA11_box_AOmn, :figA12 => figA12_box_CWE_pars,
                   :figAx => figAx_box_carrier, :figA13 => figA13_box_perf_metrics,
                   :figN1 => figN1_isolation, :figN2 => figN2_surge_share,
-                  :figN3 => figN3_GEV_GPD, :figN4 => figN4_CWE_durations)
+                  :figN3 => figN3_GEV_GPD, :figN4 => figN4_CWE_durations,
+                  :tabN5 => tabN5_alpha)
 for f ∈ RUN
     FIGS[f]()
 end
