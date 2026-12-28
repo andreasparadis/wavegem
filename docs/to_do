@@ -1,7 +1,3 @@
-Correlation of reconstruction metrics to mooring tension replication accuracy
-
-----------------------------------------------------
-
 darkrainbow colormap:
 
 1: (0.237736, 0.340215, 0.575113)  ->  RGB(61, 87, 147)
@@ -17,79 +13,175 @@ darkrainbow colormap:
 11: (0.72987, 0.239399, 0.230961)  ->  RGB(186, 61, 59)
 
 --------------------------------------------------------------
-
-This is the paper repo dhg_papers_git; work in Part_II/. Read
-Part_II/claude_context/paper_context.md and any instructions of this repo
-first. Then read:
-- Part_II/claude_context/figures.md and changes.md (section K and items
-  II-11, II-27, II-30, II-53);
-- /home/andreasp/WAVEGEM/library/paper_figures/Part_II/handback_notes.md:
+This is the paper repo dhg_papers_git; work in Part_I/. Read the repo's
+CLAUDE.md and Part_I/claude_context/paper_context.md first. Then read:
+- Part_I/claude_context/figures.md and changes.md (decisions P1-P10 and
+  section K, I-110 to I-128, with the items they cite);
+- /home/andreasp/WAVEGEM/library/paper_figures/Part_I/handback_notes.md:
   the captions, corrections and remarks to carry over, figure by figure;
-- methodology_results.md (MR) only in the sections the notes correct
-  (§3, §4, §8).
+- methodology_results.md (MR) only in the sections the notes concern
+  (§3.4, §4, §5, §6.2, §7, §8, §9.2, §10);
+- /home/andreasp/WAVEGEM/library/paper_figures/Part_II/handback_notes.md,
+  only "Decided by the author, 2026-12-26" (L_R, r₀, r_cwe).
 
-State: the 15 figures of Part II are finished and accepted, made by
-src/PaperFigsPartII.jl in WAVEGEM. Each is staged in
-/home/andreasp/WAVEGEM/library/paper_figures/Part_II/<name>/ with
-<name>.tex (to \input, PGFPlots), <name>.pdf and source.txt (inputs,
-checks, values, WAVEGEM commit). WAVEGEM is read-only from here.
+State: the 14 data figures of Part I are finished, made by
+src/PaperFigsPartI.jl in WAVEGEM. Each is staged in
+/home/andreasp/WAVEGEM/library/paper_figures/Part_I/<name>/ with
+<name>.tex (PGFPlots), <name>.pdf and source.txt (inputs, checks, values,
+WAVEGEM commit). They are Figs 4-10, 14, 16, 17 and 20 (old numbers) and
+the new Fbox, inputsA and inputsB, which replace Figs 12 and 15.
+WAVEGEM is read-only from here.
+Not staged: Fig. 1 (I touch it up last) and Fig. 3, the flowchart (I
+redraw it from the .odg). Leave both files as they are.
+
+The same process was done for Part II on 2026-12-28; follow its pattern:
+Part_II/figures/results/make_pdf.tex, the end of Part_II/changelog.txt,
+and the captions in Part_II_WaveGEn.tex. Its changes may be uncommitted:
+read them, but do not edit anything in Part_II/.
 
 Goal, in this order:
-1. Check the staging folder: 15 figures, each source.txt with a commit
-   and no "uncommitted tracked changes". When this was written all 15
-   were on WAVEGEM 526065a (common colours; same data as before). A later
-   commit in a source.txt means the figure was rebuilt: use that one, and
-   check the notes for changed numbers.
-2. Propose a plan before editing: where each figure goes (existing files
-   and labels it replaces, new labels for N1-N4 and A.x), in the main text
-   or the appendix, and which old figures are dropped. Wait for my
+1. Check the staging folder: 14 figures, each source.txt with a commit
+   and no "uncommitted tracked changes". When this was written, Fbox,
+   inputsA, inputsB, fig09 and fig10 were on c93fa59 and the other nine
+   on 0727518. A later commit means the figure was rebuilt: use that one,
+   and check the notes for changed numbers. Compare source.txt with the
+   notes and report any conflict.
+2. Propose a plan before editing: where each figure goes (labels it
+   replaces, new labels for Fbox and the inputs figures, order in the
+   text: the inputs come before the responses, I-66), main text or
+   appendix, the new numbering, and which old figures are dropped
+   (decided: 2, 11, 13, A.18, A.19). List every \ref the dropped figures
+   leave dangling. Say which tables follow from the figures
+   (tab:distros, tab:basic_inputs, the coefficient tables, tab:case_stats,
+   tab:jpmd_metrics_comparison, tab:valid_stats), which you can fill from
+   source.txt or the notes, and which need other sources. Wait for my
    approval.
-3. Copy the .tex and .pdf files and add a line per figure to
-   changelog.txt: source path, script, case/event, WAVEGEM commit. Leave
-   the caches (peaks_over_rms_LEG.csv, tension_split.csv) in WAVEGEM.
-4. Insert the figures and draft the captions from the notes. The figures
-   are full width: \columnwidth, unscaled (Fig. 2's .tex now has 0.75).
-   Check that the paper's preamble has the PGFPlots set-up they were
-   built with (figures/pgf_setup.tex).
+3. Copy the .tex files to Part_I/figures/results/ and generate the PDFs
+   here, in the paper's class and fonts, with a make_pdf.tex as in Part
+   II. Use Part I's own packages (its preamble has no microtype). Compile
+   up to four at a time, remove the auxiliary files, and check that each
+   .tex is identical to the staged one. Add a line per figure to
+   Part_I/changelog.txt: source path, script, case/set, WAVEGEM commit.
+4. Insert the figures with \includegraphics on the generated PDFs,
+   unscaled (they are drawn at full width, Fig. 17 at 0.65 \textwidth),
+   and draft the captions from the notes. Edit only the environments I
+   approved in step 2, and show me that no prose changed.
 5. Go through the notes for the text, one item at a time: show me the
-   present sentence, the proposed one and its changes.md item. Do not
-   miss:
-   - Fig. 4 and MR §8: ξ of case 6 is 0.187, not 0.190;
-   - MR §4: slow-surge share of case 2 is 0.56, not 0.57; the slow part
-     is negative at 13 of the 961 CWE peaks;
-   - II-27 and MR §3: "82 s against 25 s" is not a fair comparison;
-     against the band at a random instant the CWE bands are 1.3-1.8 times
-     longer in the median;
-   - N2 uses all 961 detected CWEs, the other per-event figures 950: say
-     so in the caption;
-   - N3: the table of the 7 cases, and the lighter tail as a statement on
-     all seven cases, not on case 6 alone;
-   - N4: the caption must say that the values beyond the whiskers are not
-     drawn, and define lead.
-    - Captions: use the colour names in the "Colours, all figures" remark
-     of the notes. Say once that the shading marks Tp = 8, 10 and 12 s,
-     and name the threshold line in each caption (green in Figs 4 and N3,
-     red in Figs 5 and 9).
-6. Update figures.md, changes.md and MR to match, marking the items done.
-7. Compile the paper and look at every page with a new figure: size,
-   fonts, legends, references, overfull boxes. Report warnings and
-   undefined references.
+   present sentence, the proposed one and its changes.md item; I put it
+   in. Start with the dangling \refs. Do not miss:
+   - I-119, Figs 9 and 10: the DHG GPD Q99 is 12-87 % above the long-run
+     one, not 12-80 %; case 6, the one drawn in Fig. 9, has the smallest
+     difference, and the difference is within the noise in cases 3 and 6;
+   - Fbox: the in-situ peaks lie above the threshold by definition, so
+     the boxes do not compare directly in spread; the largest DHG exceeds
+     the largest in-situ CWE in six of seven cases (the open upper-tail
+     question, I-85);
+   - Fig. 16: ΔQ50 near zero is not agreement of the distributions; only
+     case 3 is above the isolated-CWE ceiling beyond the noise;
+   - inputs figures: all metrics are on the 1st-order elevation for both
+     sets, the CWEs over their analysis window, not [t_lb, t_ub]; the
+     caption sentence on two elevations goes (corrects I-121);
+   - S_max of the DHGs reaches 0.50 (1st order) and 0.66 (2nd order), not
+     <= 0.41; say why a few DHGs fall beyond the screens (OpenFAST
+     removes the content below 1/32 Hz);
+   - Fig. 8: the peak tension is 2.08 times the initial one, not
+     "approximately three times"; no "pronounced" sub-harmonic energy;
+   - Fig. 6: T̅_d | A̅ is still the binned fit, only A̅ and Ωₙ are fitted
+     by ML on all GEEs (corrects I-115, P1, I-20);
+   - Fig. 5: the cross in f) is not "the most probable cell" (corrects
+     I-114); "almost perfectly symmetric" goes (I-26);
+   - Fig. 4: define s and state the 1.5 IQR fences;
+   - Fig. 14 and tab:jpmd_metrics_comparison: "faithfully preserved" does
+     not hold for the two pairs with t̅ᶜ_d; the generated sample does not
+     weight the cases equally (corrects I-122); say that ρ is Spearman's;
+   - Fig. 20: the phase shows almost no dependence although it is locked
+     to the crest (Fig. 7): explain it, or the two seem to contradict;
+   - Fig. 17: N4 is a limit for FOWT 1 only; EL is not equally demanding
+     for the three FOWTs; differences under about 8 points mean little;
+   - r_cwe in tab:case_stats: the values of 2026-12-26, L_R = 7723.75 s,
+     from all 961 CWEs, in the unit of Part II's Table 2 (per hour).
+   Captions: use the colour names in the "Colours" remark of the notes.
+   Say once that the shading marks Tp = 8, 10 and 12 s, define the boxes
+   and whiskers once, and name the threshold line in each caption (black
+   dashed in Part I; it is green or red in Part II). Call the trains
+   in-situ CWE, isolated CWE and first-pass reconstruction, as in Part II.
+6. Update figures.md, changes.md, paper_context.md and MR to match,
+   marking the items done. The corrections above also apply to
+   figures.md ("Data status", "Target specs").
+7. Compile the paper in the scratchpad and look at every page with a new
+   figure: size, fonts, legends, references, overfull boxes. Report
+   warnings and undefined references, separating old from new. Already
+   undefined before this work: tab:mutual_information, ParadMarEng2026.
 
-Open: L_R (7851.625 s in the paper, 7723.75 s in the rates) and the
-removal of duplicate CWEs, both being settled in a WAVEGEM session. Check
-"For the author to decide" in the notes. If they are still there, leave
-L_R, r₀, N_cwe and r_cwe (text, Table 2, Fig. 6) as they are and mark
-them as pending.
+Open, for me to decide; do not settle them yourself: whether the other
+marginals (A̅, T̅_d, Ωₙ, ΔT̅_ev, N̅) stay in the appendix or go, and the
+symbol s (clash with the unit). Ask about the marginals in the plan.
 
 Rules:
 - Take numbers from source.txt or the notes, never from reading a plot.
-  If they disagree with the paper or MR, stop and tell me.
+  If they disagree with the paper or MR, stop and tell me, except for the
+  corrections listed above.
+- Values marked "scratch check" in the notes are not in the script: say
+  so when you propose one for the text.
 - Do not edit the figure .tex files: a change to a figure is made in
   WAVEGEM and the figure rebuilt there.
-- Keep my wording where the notes don't ask for a change.
+- Never edit the prose. Keep my wording where the notes don't ask for a
+  change. Say "calibration", not "training". NewWave is dropped from the
+  paper entirely (P9): no caption or proposed sentence may use it.
 - I do all commits, pulls and pushes; give me a commit message at the end.
--
 
 ------------------------------------------------------------------
 
-------------------------------------------------------------------
+Paper repo dhg_papers_git, work in Part_II/. Read CLAUDE.md and the
+context for Part II, then claude_context/changes.md (sections K and L) and
+figures.md, "Changes after the first look". The remarks behind most items
+are in /home/andreasp/WAVEGEM/library/paper_figures/Part_II/handback_notes.md.
+
+State: the 15 figures and most tables of Part II_WaveGEn.tex were updated
+on 2026-12-28. The text around them is mostly still the old one, and
+Table 4 (tab:recon_stats) still has the old 998-CWE values.
+
+Goal, in this order:
+1. If WAVEGEM has rebuilt fig08_recon_demo, figN1_isolation or
+   figN3_GEV_GPD (check the commit in source.txt; the present ones are
+   c93fa59), copy the .tex, compile the .pdf with
+   figures/results/make_pdf.tex, and update changelog.txt and the captions.
+   If the alpha results are there, propose where they go (II-118, promised
+   in §2.4.2). If not, say so and go on.
+2. Table 4 (II-50): find the source of each metric in WAVEGEM for the 950
+   CWEs, show me the new values, and update the table when I approve.
+3. The text, one item at a time: the present sentence, the proposed one
+   and its changes.md item. I put it in. In this order:
+   - record length, §2.2 and §3.1.1 (II-05): records of 7851.75 s from
+     340 s; L_R = 7723.75 s without the first 128 s;
+   - §3.1.1 (II-10, 11, 12, 112, 119): empirical threshold and GPD
+     instead of the exponential and GEV fits; title; "171 extreme peaks"
+     for case 6 is now 135; the references to panels a and b of Fig. 5;
+   - §3.1.2 (II-15, 95, 113): P_Fx = 1.02 % in every case, the trends
+     (readings in figures.md), 961 against 950 CWEs, the unit of the rates;
+   - §3.1.3, new: slow-surge share (II-30) and durations (II-27; not
+     "82 s against 25 s", see the notes);
+   - §3.2 (II-41, 50, 55, 101, 111): names of the reconstructions, the
+     colours and curves of Figs 9 and 10, 998 CWEs and the per-case counts;
+   - §3.2.1 and §3.2.2, new: isolated CWE (II-53), GEV and GPD (II-11);
+   - §3.3 (II-44, 45, 46, 61, 62, 64, 65, 114, 115, 120): old values, the
+     CoV argument (the T_p rows left the tables; their CoVs, 14.5 and
+     17.2 % against 2.8 and 2.1 %, can stay in the text), the resonance
+     readings, t^c/T_p in the paragraph on omitted CoVs; phi-tilde changed
+     the sign of its median: find out why before writing about it;
+   - §2.7: the Delta T_HG normalisation goes (II-44);
+   - appendix (II-60, 116, 121, 122): the paragraphs on the "Total" and
+     "Inc." columns and on the performance figure (now Fig. 11, §3.2), the
+     panels a-d, and the place of the steepness equation.
+4. Update changes.md, figures.md, paper_context.md and
+   methodology_results.md: mark the items done and carry over the
+   corrections of the notes (MR §3, §4, §8).
+5. Compile in the scratchpad, look at the changed pages, and report
+   warnings and undefined references.
+
+Rules: never edit the prose. Edit tables and figures only when I say so.
+Take numbers from source.txt, the notes, changes.md or the databases, never
+from a plot; if they disagree with the paper beyond the listed items, stop
+and tell me. WAVEGEM is read-only from here. Say "calibration", not
+"training". I do all commits, pulls and pushes; give me a commit message
+at the end.

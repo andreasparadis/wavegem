@@ -389,11 +389,12 @@ function fig08_recon_demo(; ev = EVENT)
     GAP = 46.0                      # [pt] right panels' y labels and ticks
     WL = round(0.6*(COLW - 47 - GAP)); WR = COLW - 47 - GAP - WL
     opts(w) = @pgf { width = "$(w)pt", height = "$(h)pt", scale_only_axis, axis_on_top, tick_label_style = { font = raw"\small" } }
-    # Legends of the narrow left panels: smaller font, short line samples
-    leg = @pgf { legend_columns = 3, "legend image code/.code" = raw"\draw[#1] (0cm,0cm)--(0.42cm,0cm);",
+    # Legends of the narrow left panels: smaller font, short line samples (9 pt: two dashes and their gap)
+    leg = @pgf { legend_columns = 3, "legend image code/.code" = raw"\draw[#1] (0pt,0pt)--(9pt,0pt);",
                  legend_style = merge(LEGEND_STYLE, { font = raw"\footnotesize", at = "{(0.01,0.98)}", anchor = "north west",
                                                      "/tikz/every even column/.append style" = "{column sep=2pt}" }) }
-    ST = (cwe = "color=pfeta, very thick", r = "color=pfrec, thick", p1 = "color=pfrp1, thick, dotted")
+    # Drawn in this order, each thinner than the one under it; the first-pass curve last and dashed
+    ST = (cwe = "color=pfeta, line width=2pt", r = "color=pfrec, line width=1.5pt", p1 = "color=pfrp1, line width=1pt, dashed")
 
     yU = ceil(maximum(vcat(U.u′, G)) * 1.45; digits = 0)
     tl = @pgf Axis(merge(opts(WL), leg, { name = "tl", xmin = t0, xmax = t1, ymin = 0, ymax = yU,
@@ -1203,9 +1204,15 @@ function figN1_isolation()
     l = pair_axis("l", w, y..., raw"$F_\mathrm{iso}/F_\mathrm{long}$")
     line_at_one!(l)
     BI = case_boxes!(l, q_iso)
-    r = pair_axis("r", w, y..., raw"$F_r/F_\mathrm{iso}$, $F_\text{P1}/F_\mathrm{iso}$"; at = "l", gap = GAP)
+    r = pair_axis("r", w, y..., raw"$F/F_\mathrm{iso}$"; at = "l", gap = GAP)
     line_at_one!(r)
     BR = recon_boxes!(r, q_r, q_p1)
+    # Legend above the boxes
+    r["legend style"] = "{font=\\footnotesize, draw=none, fill=none, at={(0.5,0.98)}, anchor=north, legend columns=2, inner sep=1pt, column sep=1.5pt}"
+    r["legend image code/.code"] = "{\\draw[#1] (0pt,-2.5pt) rectangle (6pt,3.5pt);}"
+    for (lab, col, fil) ∈ (("two-pass", "pfrec", "pfrec"), ("first-pass", "pfrp1d", "pfrp1"))
+        push!(r, "\\addlegendimage{draw=$(col), fill=$(fil)!$(BOX_FILL)}", "\\addlegendentry{$(lab)}")
+    end
 
     long, iso, p1, rr = (reduce(vcat, [getfield(d, f) for d ∈ D]) for f ∈ (:long, :iso, :p1, :r))
     name = "figN1_isolation"
@@ -1400,10 +1407,11 @@ function figN3_GEV_GPD(; c = FIGN3_CASE)
              "\\addplot[ybar interval, fill=pfrp1, fill opacity=0.45, draw=pfrp1d, forget plot] coordinates {$(pts(e, vcat(h, h[end])))};",
              "\\addplot[color=pfrp1d, thick, forget plot] coordinates {$(pts(xg, pdf.(R.gev.dist, xg)))};", vline(R.u, 0, ymax, THR))
 
-    l["legend style"] = "{font=\\footnotesize, draw=none, fill=none, at={(0.98,0.98)}, anchor=north east}"
+    l["legend style"] = "{font=\\footnotesize, draw=none, fill=none, inner sep=1pt, at={(0.99,0.97)}, anchor=north east}"
     l["legend cell align"] = "left"
     l["legend image code/.code"] = "{\\draw[#1] (0pt,-2.5pt) rectangle (10pt,3.5pt);}"
     push!(l, "\\addlegendimage{fill=pfrp1, fill opacity=0.45, draw=pfrp1d}", "\\addlegendentry{first-pass}",
+             "\\addlegendimage{legend image code/.code={\\draw[pfrp1d, thick] (0pt,0.5pt) -- (10pt,0.5pt);}}", "\\addlegendentry{first-pass (GEV)}",
              "\\addlegendimage{fill=pfeta!$(BOX_FILL), draw=pfeta}", "\\addlegendentry{long runs}")
 
     # Right: exceedance probability given F̅ⁱ ≥ u
@@ -1419,8 +1427,8 @@ function figN3_GEV_GPD(; c = FIGN3_CASE)
     push!(r, "\\addplot[black!50, densely dotted, forget plot] coordinates {($(R.u - 0.05),0.01) ($(xr1),0.01)};",
              "\\addplot[only marks, mark=*, mark size=0.8pt, color=pfeta, forget plot] coordinates {$(pts(xl, 1 .- (1:nl) ./ (nl + 1)))};",
              "\\addplot[only marks, mark=*, mark size=0.8pt, color=pfrp1d, forget plot] coordinates {$(pts(xs, 1 .- (1:m) ./ (m + 1)))};",
-             "\\addplot[color=pfrp1d, thick] coordinates {$(pts(xf, max.(ccdf.(R.gpd.dist, xf), 1e-6)))};", "\\addlegendentry{first-pass}",
-             "\\addplot[color=pfeta, thick] coordinates {$(pts(xf, ccdf.(L.d, xf)))};", "\\addlegendentry{long runs}",
+             "\\addplot[color=pfrp1d, thick] coordinates {$(pts(xf, max.(ccdf.(R.gpd.dist, xf), 1e-6)))};", "\\addlegendentry{first-pass (GPD)}",
+             "\\addplot[color=pfeta, thick] coordinates {$(pts(xf, ccdf.(L.d, xf)))};", "\\addlegendentry{long runs (GPD)}",
              vline(R.u, P0, 1, THR))
 
     # Both families on all events: P(F̅ⁱ ≥ u) and the 99th percentile (GPD: with the observed fraction over u)

@@ -518,6 +518,14 @@ author changes them) and `changes.md` section K. Choices settled 2026-12-24 in
   clean commits. In N4 the values beyond the 1.5 IQR whiskers are not drawn (`decisions.md`).
 - [x] Common colours of all 15 figures (the author, 2026-12-24; `decisions.md`); all rebuilt on the commit
   that holds them, `526065a` (2026-12-24; plotted data unchanged).
+- [ ] Changes after the first look (the author, 2026-12-28; the paper repo's `figures.md`). Fig. 6 stays as
+  it is.
+  - [ ] Style only, plotted data unchanged; code ready, to rebuild on the commit that holds it. Fig. 8:
+    curves of 2, 1.5 and 1 pt (CWE, two-pass, first-pass), the first-pass one dashed, last, in the
+    standard gold. N1: legend inside the right panel, y label F/F_iso. N3: the models named in the
+    legends (GEV left, GPD right).
+  - [ ] Effect of α on the CWE durations (II-118): the bounds of the 950 CWEs recomputed for several α,
+    and the near misses of the band limits counted; the definition and the form agreed with the author first.
 
 ## Paper figures, Part I (`src/PaperFigsPartI.jl`)
 
